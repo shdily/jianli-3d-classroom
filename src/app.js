@@ -27,9 +27,12 @@ const send=action=>window.dispatchEvent(new CustomEvent('jianli',{detail:{action
 let course,values,lesson,record,step=0,u=0,tab=0,playing=false,speed=1,view=0,snapshot
 let missionState='',answer=-1,stage,timer=0,previous,used=false,finished=false,speech=false,voice
 let sheetSeconds=10,raf=0,comparison
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+let preview=false,inView=true,customView=false
 const tts=window.speechSynthesis
 function interact(){if(!used){send('interact');used=true}}
-try{stage=new Stage($('#viewport'),interact,updateParams,loadedModels)}catch(e){console.error(e);$('#fallback').hidden=false}
+function aim(){customView=true;interact()}
+try{stage=new Stage($('#viewport'),aim,updateParams,loadedModels)}catch(e){console.error(e);$('#fallback').hidden=false}
 let request=0,pendingLanding=false
 function loadScene(fit=true){
  if(!stage)return
@@ -41,6 +44,7 @@ function loadScene(fit=true){
   stage.setTime(u)
   $('#viewport').removeAttribute('aria-busy')
   $('#viewport').dataset.ready=c.id
+  schedule()
  }
  delete $('#viewport').dataset.ready
  if(loadedModels[c.id]){mount();return}
@@ -52,7 +56,8 @@ function loadScene(fit=true){
   showOperation()
  }).catch(err=>{
   if(request!==seq)return
-  console.error(err);$('#stageLoading').hidden=true
+  stop();console.error(err);$('#stageLoading').hidden=true
+  $('#viewport').removeAttribute('aria-busy')
   $('#fallback').hidden=false;$('#fallback').textContent='此课模型未能加载，请保留整个课堂文件夹，刷新后重试。讲解和练习仍可使用。'
  })
 }
@@ -77,7 +82,8 @@ function go(id,params,at=0){
  pendingLanding=false
  cancelAnimationFrame(raf)
  close();stop();snapshot=null;$('#snap').removeAttribute('aria-pressed');$('#snap span').textContent='拍快照'
- course=next;missionState='';used=finished=false;answer=-1;tab=0;step=-1
+ course=next;missionState='';used=finished=customView=false;answer=-1;tab=0;step=-1
+ app.dataset.level=stageOf(course.grade)
  values=normalize(course,params||[])
  record=data[id]??={seen:[],notes:'',attempts:0,correct:false}
  record.last=Date.now()
@@ -102,6 +108,7 @@ function go(id,params,at=0){
  refresh()
  seek(at)
  save('lastLesson',course.id);send('open')
+ if(stage&&!reduced.matches)start(true)
  if(window.innerWidth<=940)window.scrollTo({top:0,behavior:'instant'})
 }
 function refresh(){
@@ -229,16 +236,19 @@ function progress(){
  if($('#time').textContent!==stamp)$('#time').textContent=stamp
  stage?.setTime(u)
 }
-function seek(time,fit=true){
+function seek(time,fit=true,automatic=false){
  time=Math.min(4,Math.max(time,0))
  const i=Math.min(3,Math.floor(time));u=time-i
  if(i!==step){
-  step=i;view=0
-  if(!record.seen.includes(i))record.seen.push(i)
-  record.step=i;save('history',data)
+  step=i
+  if(fit){view=0;customView=false}
+  if(!automatic){
+   if(!record.seen.includes(i))record.seen.push(i)
+   record.step=i;save('history',data)
+  }
   loadScene(fit)
   displayStep()
-  if(playing&&speech)speak()
+  if(playing&&speech&&!automatic)speak()
  }
  progress()
  if(time===4){
@@ -254,22 +264,44 @@ function speak(){
  tts.speak(msg)
 }
 function stop(){
- cancelAnimationFrame(timer)
+ cancelAnimationFrame(timer);timer=0
  if(speech)tts?.cancel()
- if(playing){play.innerHTML=icon('Play');playing=false}
+ playing=preview=false
+ playbackIcon()
+}
+function playbackIcon(){
+ play.innerHTML=icon(playing?'Pause':'Play')
+ play.title=playing?(preview?'暂停自动演示':'暂停讲解'):'播放讲解'
+ play.setAttribute('aria-label',play.title)
+ play.dataset.state=preview?'preview':playing?'play':'paused'
+}
+// A silent loop shows the motion on entry. Only an explicit playback,
+// chapter selection or seek may advance the learner's saved progress.
+function schedule(){
+ if(!playing||timer||document.hidden||!inView||$('#stageLoading').hidden===false)return
+ previous=performance.now()
+ timer=requestAnimationFrame(advance)
+}
+function start(auto){
+ playing=true;preview=auto
+ playbackIcon()
+ if(!auto){send('play');speak()}
+ schedule()
 }
 function advance(t){
- if(!playing)return
- const delta=Math.min((t-previous)/1000,.25);previous=t
- seek(step+u+delta*speed/sheetSeconds)
- if(playing)timer=requestAnimationFrame(advance)
+ if(!playing||document.hidden||!inView){timer=0;return}
+ if(t-previous>=30){
+  const delta=Math.min((t-previous)/1000,.25);previous=t
+  const next=step+u+delta*speed/sheetSeconds
+  seek(preview?next%4:next,!customView,preview)
+ }
+ timer=playing?requestAnimationFrame(advance):0
 }
 play.onclick=()=>{
  if(playing)return stop()
  if(tab&&tab!==3)setTab(0)
  if(step+u>=4){seek(0);finished=false}
- playing=true;send('play');play.innerHTML=icon('Pause');previous=performance.now()
- speak();timer=requestAnimationFrame(advance)
+ start(false)
 }
 $('#timeline').oninput=e=>{stop();interact();seek(+e.target.value/1000)}
 $('#rate').onclick=()=>{const speeds=[1,1.25,1.5,2,.75];speed=speeds[(speeds.indexOf(speed)+1)%speeds.length];$('#rate').textContent=speed+'×';if(playing)speak()}
@@ -278,26 +310,34 @@ $('#voice').onclick=()=>{
  if(!voice){$('.caption').hidden=false;$('#cc').setAttribute('aria-pressed',true);toast('本机没有可用的离线中文语音，已开启字幕。');return}
  speech=!speech;$('#voice').setAttribute('aria-pressed',speech)
  $('#voice').innerHTML=icon(speech?'Volume2':'VolumeX')
- if(!speech)tts.cancel();else if(playing)speak();else toast('已开启本机中文朗读，点击播放开始。')
+ if(!speech)tts.cancel();else if(playing){preview=false;playbackIcon();speak()}else toast('已开启本机中文朗读，点击播放开始。')
 }
 tts?.getVoices()
 $('#cc').onclick=()=>{const cc=$('.caption');cc.hidden=!cc.hidden;$('#cc').setAttribute('aria-pressed',!cc.hidden)}
 $('#cam').onclick=()=>{
  if(!stage?.k)return
- view=(view+1)%4;const poses=[stage.k.pose,[0,.012,1],[0,1.54,1],[1.52,.19,1]]
- stage.change(poses[view]);interact();toast(['初始视角','正视图','俯视图','侧视图'][view])
+ const poses=[stage.k.pose,[0,0,1],[0,Math.PI/2-.001,1],[Math.PI/2,0,1],[Math.PI,0,1],[-Math.PI/2,0,1],[0,-Math.PI/2+.001,1]]
+ view=(view+1)%poses.length
+ stage.change(poses[view]);aim();toast(['初始视角','正视图','俯视图','右视图','后视图','左视图','仰视图'][view])
 }
-$('#reset').onclick=()=>{stage?.reset();view=0}
-$('#in').onclick=()=>stage?.zoom(1.16)
-$('#out').onclick=()=>stage?.zoom(1/1.16)
+$('#reset').onclick=()=>{stage?.reset();view=0;customView=false}
+$('#in').onclick=()=>{stage?.zoom(1.16);aim()}
+$('#out').onclick=()=>{stage?.zoom(1/1.16);aim()}
 $('#scale').onclick=()=>stage?.zoom(0)
-$('#viewport').ondblclick=()=>stage?.reset()
+$('#viewport').ondblclick=()=>$('#reset').click()
 $('#tags').onclick=()=>{if(stage){stage.showLabels=!stage.showLabels;$('#tags').setAttribute('aria-pressed',stage.showLabels);stage.ask()}}
 $('#full').onclick=()=>{
  const full=app.classList.toggle('expanded');$('#full').innerHTML=icon(full?'Minimize':'Maximize')
  if(full)window.scrollTo(0,0)
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+function visibility(){
+ if(!document.hidden&&inView)return schedule()
+ cancelAnimationFrame(timer);timer=0
+ if(speech&&playing&&!preview)stop()
+}
+document.addEventListener('visibilitychange',visibility)
+new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;visibility()}).observe($('#viewport'))
+reduced.addEventListener('change',()=>{if(reduced.matches&&preview)stop()})
 window.addEventListener('keydown',e=>{
  if(dialog.open||/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName))return
  if(e.key==='Escape'){if(app.classList.contains('expanded'))$('#full').click()}
