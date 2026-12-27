@@ -1,0 +1,369 @@
+import * as T from 'three'
+import {round} from './courses.js'
+import {planets,planetType,poles,organs,route,elements,imageDistance} from './nature.js'
+import {scienceFx} from './science-models.js'
+const {batch,specks,luminous,shell,sphere,beacon,terrainNoise}=scienceFx
+const {PI,cos,sin}=Math,tau=2*PI
+const mint='#60ffef',gold='#ffbd3d',blue='#2cbafa',white='#fff6dc',pink='#ff4d74',navy='#132957'
+const arc=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
+function ellipse(k,pos,size,m,parent=k.root){
+ const o=k.ball(1,m,pos,parent)
+ o.scale.set(...size)
+ return o
+}
+function select(k,pos,r,parent=k.root,color=gold){
+ const mark=k.ring(r,.014,k.basic(color),pos,parent)
+ mark.rotation.x=0
+ k.tick(t=>mark.scale.setScalar(1+.056*sin(tau*2*t)))
+}
+function pathMarker(k,points,c,r=.056){
+ const f=new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a)))
+ const b=beacon(k,points[0],c,k.root,r)
+ k.tick(t=>f.getPointAt(t,b.position))
+ return b
+}
+function planet(k,i,pos,r){
+ if(i===3)return sphere(k,r,pos,[.48,.26,.837],'#04d6eb','#0c1750',true)
+ const colors=['#ff4405','#796b6c','#dc7e20','#02a5ee','#d74820','#ad4826','#d78741','#08bfcf','#1933cb']
+ const highs=['#fff036','#e4c6a4','#ffdab2','#bceddf','#ffaf5d','#ffe9ca','#ffe9bb','#baffea','#1674ff']
+ const material=new T.ShaderMaterial({
+  uniforms:{low:{value:new T.Color(colors[i])},high:{value:new T.Color(highs[i])},planet:{value:i}},
+  vertexShader:`varying vec3 N,V,q;
+   void main(){vec4 mv=modelViewMatrix*vec4(position,1.);q=normal;N=normalMatrix*normal;V=-mv.xyz;gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:terrainNoise+`varying vec3 N,V,q;uniform vec3 low,high;uniform int planet;
+   void main(){
+    vec3 n=normalize(q);float field=fbm(5.6*n);
+    float v=planet==1?lunar(n):smoothstep(.25,.84,field);
+    if(planet==4 && abs(n.y)>.93+.045*field)v=1.;
+    if(planet==2||planet>=5){
+     float twist=planet==2?.32:.084;
+     float y=n.y+twist*(field-.5);
+     v=.66*fbm(vec3(n.x,y*42.,n.z))+.28*sin(y*21.+field*3.)+.12*sin(y*53.);
+     if(planet>=7)v=.44+.39*v;
+    }
+    float light=max(dot(normalize(N),normalize(vec3(-.54,.66,.56))),0.);
+    float rim=pow(1.-clamp(dot(normalize(N),normalize(V)),0.,1.),2.4);
+    vec3 col=mix(low,high,clamp(v,0.,1.))*(.23+.82*light)+high*.34*rim;
+    if(planet==0)col=mix(low,high,field)+vec3(.28,.17,.01);
+    gl_FragColor=vec4(col,1.);
+    #include <colorspace_fragment>
+   }`
+ })
+ const o=k.mesh(new T.SphereGeometry(r,48,32),material,pos)
+ if(i===6){
+  const axis=k.group([0,0,0],o)
+  axis.rotation.z=.31
+  for(const [inner,outer,c] of [[1.18,1.35,'#a78678'],[1.36,1.61,'#ffc67e'],[1.67,1.81,'#e7b48b']]){
+   k.mesh(new T.RingGeometry(r*inner,r*outer,96),k.basic(c,.84),[0,0,0],axis).rotation.x=PI/2
+  }
+ }
+ return o
+}
+function solar(k,[i],step){
+ k.view([.21,-.1,.07,0][step],[.25,.14,.34,.12][step],1.02)
+ const sun=planet(k,0,[-3.35,-1.2,0],.35)
+ k.glow([0,0,0],'#ff6426',1.78,sun)
+ k.label('太阳',[-3.35,-1.48,0],gold)
+ const rail=j=>-2.58+.811*(j-1)
+ k.arrow([-2.95,-1.61,0],[3.57,-1.61,0],k.basic('#8ad9ff'),.016)
+ for(let j=1;j<=8;j++){
+  const x=rail(j)
+  const o=planet(k,j,[x,-1.2,0],[0,.132,.17,.175,.146,.297,.19,.194,.19][j])
+  k.bind?.(o,0,j)
+  k.rod([x,-1.66,0],[x,-1.56,0],.014,k.basic(j===i?gold:blue))
+  if(i===j)select(k,[x,-1.2,0],.34)
+ }
+ const chosen=planet(k,i,[0,.48,0],1.07)
+ const base=k.ring(i===6?2.02:1.42,.012,k.basic(blue,.75),[0,-.68,0])
+ base.scale.y=.69
+ k.tick(t=>{chosen.rotation.y=.22*sin(tau*t);base.material.opacity=.5+.24*cos(tau*t)})
+ k.label('第 '+i+' 颗 · '+planets[i-1],[rail(i),-1.02,0],gold)
+ k.label('放大观察 · '+planetType(i),[.48,1.22,.44],mint)
+}
+function magnets(k,[a,b],step){
+ k.view([.18,-.12,0,.18][step],[.31,.13,.18,.4][step],1.09)
+ k.soft([6.82,.18,1.58],k.mat(navy,1,.55,.2),[0,-.63,0])
+ for(const z of [-.68,.68])k.rod([-3.32,-.52,z],[3.32,-.52,z],.021,k.basic(blue))
+ const repels=a===b
+ for(const side of [-1,1]){
+  const inner=side<0?a:b,x=side*1.89
+  const g=k.group([x,0,0])
+  k.bind?.(g,side<0?0:1,3-inner)
+  for(const dir of [-1,1]){
+   const pole=dir===-side?inner:3-inner,c=pole===1?'#ff2353':'#0b72fd'
+   k.soft([1.195,.94,.91],luminous(k,c,.21,.37),[dir*.598,0,0],g,.098)
+   // Reversible three-dimensional N/S stencil, readable from either face.
+   const paths=pole===1?[[0,0],[0,1],[1,0],[1,1]]:[[1,1],[0,1],[0,.5],[1,.5],[1,0],[0,0]]
+   for(const z of [-1,1]){
+    const path=paths.map(([u,v])=>[dir*.598+(u-.5)*.298*z,(v-.5)*.47,z*.465])
+    for(let j=1;j<path.length;j++)k.rod(path[j-1],path[j],.039,k.basic(white),g)
+   }
+   k.soft([1.06,.026,.15],k.basic(c),[dir*.6,.463,0],g)
+  }
+  k.label(poles[inner-1]+' 极',[x-.99*side,.36,.42],inner===1?'#ff9a92':'#7bd6ff')
+  const direction=side*(repels?1:-1)
+  const from=[x-.61*direction,1.11,0],to=[x+.61*direction,1.11,0]
+  k.arrow(from,to,k.basic(repels?gold:mint),.048)
+  const dot=beacon(k,from,repels?gold:mint)
+  k.tick(t=>dot.position.x=from[0]+1.18*direction*(t*2%1))
+ }
+ k.label(repels?'相互排斥':'相互吸引',[0,1.11,0],repels?gold:mint)
+}
+
+function petal(k,rotation,leaf=false){
+ const v=[],colors=[],indices=[],n=39,m=32
+ const base=new T.Color(leaf?'#05692c':'#fd9e23'),tip=new T.Color(leaf?'#72bd48':'#f5316f'),line=new T.Color(leaf?'#a6ec4b':'#ffc0d6')
+ for(let j=0;j<=n;j++)for(let i=0;i<=m;i++){
+  const t=j/n,w=i/m*2-1,width=leaf?.42:1.1
+  const x=w*width*Math.pow(sin(t*PI),.64)
+  const z=.12+(leaf?1.71:2.54)*t
+  const y=leaf?-.79-.22*sin(PI*t)-.27*t+.048*w*w*sin(PI*t):-.74+.86*t+.22*t*t+.227*w*w*sin(PI*t)+.054*sin(12*w)*t*sin(PI*t)
+  v.push(x,y,z)
+  const c=base.clone().lerp(tip,Math.min(1,1.86*t)).lerp(line,.139*(1+cos(w*PI*4))*t+.047)
+  c.multiplyScalar(.872+.111*cos(12*PI*w+.62*t)+.017*Math.sin(i*34.7+j*24.5))
+  colors.push(...c.toArray())
+  if(i&&j){const a=j*(m+1)+i;indices.push(a-m-2,a-1,a,a-m-2,a,a-m-1)}
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals()
+ const mat=k.mat(0xffffff,1,.09,.32);mat.side=T.DoubleSide;mat.vertexColors=true
+ const o=k.mesh(geo,mat)
+ o.rotation.y=rotation
+ const vein=k.mat(leaf?'#c0f327':'#ac2c39',.48,.124,.325)
+ for(const j of leaf?[0]:[-1,0,1]){
+  const path=arc(24,u=>{
+   const t=.066+.871*u,w=j*.463*(.51+.49*sin(t*PI))
+   const y=leaf?-.79-.22*sin(PI*t)-.27*t:-.74+.86*t+.22*t*t+.227*w*w*sin(PI*t)+.054*sin(12*w)*t*sin(PI*t)
+   return [w*1.1*sin(PI*t)**.64,y+.008,.12+(leaf?1.71:2.54)*t]
+  })
+  k.tube(path,leaf?.014:.007,vein,o)
+ }
+ k.bind?.(o,0,leaf?1:2)
+ return o
+}
+function flower(k,[i],step){
+ k.view([.355,-.22,.14,.41][step],i===1?.08:i===5?.18:[.678,.39,.36,.41][step],1.026)
+ const green=luminous(k,'#169552',.09,.15)
+ k.rod([0,-1.82,0],[0,-.72,0],.117,green)
+ ellipse(k,[0,-.87,0],[.61,.24,.61],green)
+ const positions=[[1.25,-1.08,.36],[1.73,-.08,.31],[-.79,.69,0],[0,1.35,0],[0,-.52,0]]
+ for(let j=0;j<5;j++){
+  const a=j*tau/5-PI/2
+  const leaf=petal(k,a+PI/5,true),p=petal(k,a)
+  if(j===2){positions[0]=[1.5*sin(a+PI/5),-1.12,1.5*cos(a+PI/5)];positions[1]=[2*sin(a),-.03,2*cos(a)]}
+  if(i===1||i===5){p.material.opacity=.232;p.material.transparent=true;p.material.depthWrite=false;p.children.forEach(c=>c.visible=false)}
+  if(i===1)leaf.material.emissive.set('#16420c')
+  const tx=.79*sin(a),tz=.79*cos(a)
+  k.tube([[.19*sin(a),-.6,.19*cos(a)],[.58*sin(a),-.08,.58*cos(a)],[tx,.63,tz]],.035,'#ffce93')
+  const anther=k.group([tx,.69,tz])
+  anther.rotation.y=a
+  for(const s of [-1,1])ellipse(k,[s*.072,0,0],[.081,.189,.094],luminous(k,'#ec730b',.164),anther)
+  const dust=arc(54,t=>{
+   const a=41*PI*t,h=.338*t-.169,r=Math.sqrt(1-(h/.189)**2)
+   return [[Math.sign(cos(a))*.072+.082*r*cos(a),h,.093*r*sin(a)],.019]
+  })
+  specks(k,dust,k.mat('#ffca2c',1,.097,.383),anther)
+  k.bind?.(anther,0,3)
+ }
+ const ov=ellipse(k,[0,-.46,0],[.334,.418,.334],shell('#73ff7c',i===5?.42:.96))
+ k.bind?.(ov,0,5)
+ for(const x of [-.115,.115])for(const y of [-.55,-.37])ellipse(k,[x,y,0],[.084,.084,.107],'#d8ffe7')
+ k.cyl(.082,.116,1.53,green,[0,.523,0])
+ const stigma=ellipse(k,[0,1.34,0],[.248,.132,.246],luminous(k,'#e3ff36',.32))
+ const papillose=arc(54,t=>{
+  const a=t*131.924,r=Math.sqrt(t)*.943
+  return [[r*cos(a),Math.sqrt(1-r*r),r*sin(a)],[.056,.132,.064]]
+ })
+ specks(k,papillose,k.mat('#c9bc11'),stigma)
+ k.bind?.(stigma,0,4)
+ const pollen=specks(k,arc(12,t=>[[.068*cos(17*t),.063*sin(12*t),.067*sin(17*t)],.026]),k.basic(gold))
+ const curve=new T.CatmullRomCurve3([[-.79,.83,0],[-.8,1.44,.12],[-.39,1.73,.13],[0,1.5,0]].map(v=>new T.Vector3(...v)))
+ k.tick(t=>curve.getPointAt(step>=2||i===4?t:0,pollen.position))
+ select(k,positions[i-1],[0,.267,.32,.275,.285,.364][i])
+ k.label(i+' · '+organs[i-1],positions[i-1],gold)
+ const alt=i===4?3:4
+ k.label(organs[alt-1],positions[alt-1],mint)
+ if(step>=2)k.label('花粉',[0,.06,0],white,pollen)
+}
+
+function heart(k,[i],step){
+ k.view([.14,-.19,.22,0][step],[.23,.1,.19,.055][step],1)
+ const blueBlood='#126ef5',redBlood='#fb174b'
+ const nodes=[[-.57,.56,0],[-.57,-.56,0],[-2.57,.04,0],[.57,.56,0],[.57,-.56,0],[2.57,.04,0]]
+ const edges=[[],[[-1.04,-1.37,0],[-2.29,-1.15,0]],[[-2.25,1.18,-.3],[-.1,1.47,-.34]],[],[[1.11,-1.37,0],[2.28,-1.11,0]],[[2.21,1.61,.34],[.15,1.94,.43]]]
+ const ticker=[]
+ for(const [j,point] of nodes.entries()){
+  const path=[point,...edges[j],nodes[(j+1)%6]]
+  const src=j===0||j===1||j===5?blueBlood:redBlood
+  const f=new T.CatmullRomCurve3(path.map(v=>new T.Vector3(...v)))
+  const active=i===j+1||[0,1,3,5][step]===j
+  k.tube(path,.101,luminous(k,src,active?.43:.14,.21))
+  const marker=beacon(k,point,active?gold:mint,k.root,active?.157:.131)
+  const from=f.getPointAt(.48),to=f.getPointAt(.48+Math.min(.18,.38/f.getLength()))
+  k.arrow(from,to,k.basic(white),.057)
+  ticker.push([f,marker])
+  const g=k.group(point)
+  if(j===2||j===5){
+   const tint=j===2?'#e385fc':'#03cdcd'
+   if(j===2){
+    for(const s of [-1,1]){
+     const l=ellipse(k,[s*.26,0,0],[.26,.532,.37],shell(tint,.83),g)
+     l.rotation.z=.24*s
+     k.rod([0,.69,0],[s*.23,.07,0],.065,'#f6acbd',g)
+    }
+   }else{
+    for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)ellipse(k,[x*.273,y*.278,0],[.148,.142,.154],shell(tint,.77),g)
+   }
+   for(let n=-2;n<=2;n++)k.tube([[0,-.41,.186],[.148*n,0,.39],[0,.41,.186]],.018,k.basic('#ff98bf'),g)
+  }else{
+   const lower=j===1||j===4
+   ellipse(k,[0,0,0],[.431,lower?.57:.384,.418],shell(src,.93,1.21),g)
+   ellipse(k,[0,0,0],[.326,lower?.428:.295,.315],luminous(k,src,.16),g)
+  }
+  k.bind?.(g,0,j+1)
+ }
+ k.tick(t=>ticker.forEach(([curve,dot])=>curve.getPointAt((2*t+.27)%1,dot.position)))
+ select(k,nodes[i-1],.593)
+ const labels=new Set([i-1,i%6,...[ [0,1],[1,2,3],[3,4,5],[0,2,5] ][step]])
+ for(const j of [...labels].slice(0,4))k.label((j+1)+' '+route[j],nodes[j],j===i-1?gold:mint)
+}
+
+function shells(k,[z],step){
+ k.view([.14,-.22,.16,.02][step],[.26,.21,.14,.03][step],1)
+ const atom=k.group([-.27,.25,0])
+ k.ball(.343,luminous(k,'#ff4368',.38),[0,0,0],atom)
+ k.ball(.38,shell('#ff9552',.16),[0,0,0],atom)
+ k.label('+'+z,[0,0,.35],gold,atom)
+ const dots=[]
+ for(const [j,count] of [Math.min(2,z),Math.max(0,z-2)].entries()){
+  if(!count)continue
+  const r=j?1.61:.844,clr=j?mint:gold
+  const ring=k.ring(r,.018,k.basic(clr,step===j+1?1:.73),[0,0,0],atom)
+  ring.rotation.x=0
+  for(let n=0;n<count;n++){
+   const a=tau*n/count+(j?PI/8:0)
+   const pos=[r*cos(a),r*sin(a),0]
+   const ball=k.ball(.104,luminous(k,clr,.47),pos,atom)
+   dots.push(ball.material)
+   k.glow(pos,clr,.418,atom)
+  }
+  k.label((j?'第二层 ':'第一层 ')+count+' 个',[j?-r:r,0,0],clr,atom)
+ }
+ // Counting pulses leave all markers fixed. They are not orbiting particles.
+ k.tick(t=>dots.forEach((m,j)=>m.emissiveIntensity=.28+(j===Math.floor(t*(z+1))?.84:0)))
+ for(let n=1;n<=10;n++){
+  const x=(n-5.5)*.59
+  const key=k.soft([.524,.25,.42],n===z?luminous(k,'#ff8c12'):navy,[x,-1.826,0])
+  k.bind?.(key,0,n)
+  const pip=arc(n-1||1,j=>[[x+(j-.5)*Math.min(.42,(n-1)*.07),-1.824,.22],.017]).slice(0,n)
+  specks(k,pip,k.basic(n===z?white:mint))
+ }
+ k.label(elements[z-1],[(z-5.5)*.59,-1.826,0],gold)
+}
+function salt(k,[d,type],step){
+ k.view([.44,.11,.38,.71][step],[.34,.08,.41,.51][step],1.06)
+ const saltColor='#be6cff',chloride='#39ff91',center=type===1?saltColor:chloride,neighbor=type===1?chloride:saltColor
+ const radius=type===1?.317:.555
+ const core=k.ball(radius,luminous(k,center,.23))
+ k.bind?.(core,1,3-type)
+ k.ball(radius+.027,shell(center,.21))
+ k.label('中心 '+(type===1?'Na⁺':'Cl⁻'),[0,.036,radius],center)
+ const axes=[[1,0,0],[0,1,0],[0,0,1]],markers=[]
+ for(const [j,axis] of axes.entries()){
+  for(const dir of [-1,1]){
+   const pos=axis.map(n=>n*1.47*dir)
+   if(j>=d)continue
+   const dots=arc(10,t=>[pos.map(n=>n*t),.02])
+   specks(k,dots,k.basic(mint,.9))
+   const r=type===1?.555:.317
+   const sphere=k.ball(r,luminous(k,neighbor,.16))
+   sphere.position.set(...pos)
+   k.bind?.(sphere,1,3-type)
+   markers.push(sphere.material)
+   if(dir===1&&j===0)k.label(type===1?'Cl⁻':'Na⁺',pos,neighbor)
+  }
+ }
+ k.tick(t=>markers.forEach((m,j)=>m.emissiveIntensity=.21+.6*Math.max(0,cos(t*tau-PI*Math.floor(j/2)/d*2))**5))
+ k.label(2*d+' 个最近邻已显示',[-1.46,-.37,0],white)
+}
+function lens(k,[u],step){
+ k.view([.16,-.19,.11,.0][step],[.18,.21,.076,.016][step],1.04)
+ const f=1,v=imageDistance(u)/10,d=u/10,h=.64,imageH=-h*v/d
+ const lens=k.group()
+ ellipse(k,[0,0,0],[.177,1.51,1.51],shell('#55ccff',.29,1.32),lens)
+ const rim=k.ring(1.51,.046,luminous(k,'#15bfff',.2),[0,0,0],lens)
+ rim.rotation.set(0,PI/2,0)
+ k.rod([-3.49,0,0],[3.49,0,0],.013,k.basic('#b0cbff',.75))
+ for(const x of [-2,-1,1,2]){
+  k.rod([x,-.093,0],[x,.093,0],.018,k.basic(white))
+  if(Math.abs(x)===1)k.ball(.052,k.basic(gold),[x,0,0])
+ }
+ const source=[-d,h,0],target=[v,imageH,0]
+ const object=k.arrow([-d,0,0],source,gold,.043)
+ k.dragXY?.(object,(x)=>({0:Math.max(15,Math.min(30,Math.round(-x*10)))}))
+ k.arrow([v,0,0],target,mint,.043)
+ k.soft([6.79,.14,.67],navy,[0,-1.77,0])
+ for(let j=0;j<=30;j++){
+  const x=(j-15)*.2
+  k.rod([x,-1.73,.335],[x,j%5?-1.8:-1.834,.335],.012,k.basic(blue))
+  if(x<=-1.5){
+   const key=k.box([.17,.092,.55],k.basic('#2c80ff'),[x,-1.676,0])
+   k.bind?.(key,0,-Math.round(x*10))
+  }
+ }
+ k.rod([0,-1.75,0],[0,-1.51,0],.084,blue)
+ for(const [j,mid] of [[0,[0,h,0]],[1,[0,0,0]]]){
+  const c=j?mint:'#ffb64d'
+  for(const [a,b] of [[source,mid],[mid,target]]){
+   k.rod(a,b,.017,k.basic(c))
+   k.rod(a,b,.039,k.basic(c,.19))
+  }
+  const dot=beacon(k,source,c,k.root,.058)
+  k.tick(t=>{
+   const x=(d+v)*t-d
+   dot.position.set(x,x<0?h+(mid[1]-h)*(x+d)/d:mid[1]+(imageH-mid[1])*x/v,0)
+  })
+ }
+ k.label('物距 '+u+' cm',source,gold)
+ k.label('像距 '+(Math.abs(v*10-round(v*10))<1e-8?'':'≈ ')+round(v*10)+' cm',target,mint)
+ k.label('焦点 F',[f,0,0],white)
+}
+function pressure(k,[force,area],step){
+ k.view([.47,.03,.31,.13][step],[.34,.89,.25,.45][step],1.06)
+ const n=area/10,W=1.22,X=(n-4)*W/2
+ k.soft([5.42,.228,2.17],k.mat(navy,1,.52,.18),[0,-1.074,0])
+ k.soft([5.39,.045,2.181],k.basic('#1397fb'),[0,-1.109,0])
+ const arrows=[]
+ for(let j=1;j<=4;j++){
+  const x=(j-2.5)*W
+  const tile=k.box([W,.125,1.5],j<=n?luminous(k,'#03e2be',.25):navy,[x,-.891,0])
+  k.bind?.(tile,1,j*10)
+  const led=k.box([1.062,.068,.075],k.basic(j<=n?mint:'#2671f7'),[x,-.882,.786])
+  k.bind?.(led,1,j*10)
+  if(j>n)continue
+  const m=k.arrow([x,-.205,.87],[x,-.806,.87],k.basic(mint),.026)
+  arrows.push(m)
+ }
+ const width=n*W
+ // Keep all loaded tiles contiguous. Only the thin line graphics separate them.
+ const plate=k.box([width,.38,1.5],shell('#09aeff',.68),[X,-.6385,0])
+ k.box([width,.086,1.5],luminous(k,'#155aad',.23),[X,-.406,0])
+ for(let j=0;j<=n;j++){
+  const x=X-width/2+j*W
+  k.rod([x,-.836,.756],[x,-.36,.756],.013,k.basic(white))
+  k.rod([x,-.358,-.748],[x,-.358,.748],.014,k.basic(white))
+ }
+ k.rod([X,-.349,0],[X,-.24,0],.186,k.mat('#b7c6d7',1,.72,.16))
+ const tail=.47+.113*force
+ const arrow=k.arrow([X,tail,0],[X,-.185,0],gold,.081)
+ k.dragXY?.(arrow,(_,y)=>({0:Math.max(2,Math.min(10,Math.round((y-.47)/.113)))}))
+ k.label('总压力 '+force+' N',[X,tail,0],gold)
+ k.label('接触面 '+area+' cm²',[X,-.858,.773],mint)
+ k.label('每格 10 cm²',[-1.83,-.86,.77],white)
+ k.tick(t=>{
+  plate.material.uniforms.power.value=.8+.21*sin(tau*t)
+  for(const a of arrows)a.position.y=.056*cos(2*tau*t)
+ })
+}
+export const natureModels={planets:solar,magnets,flower,heart,shells,salt,lens,pressure}
+

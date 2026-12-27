@@ -1,0 +1,11 @@
+{
+  "kind": "jianli.assignment/1",
+  "course": "fraction",
+  "version": "0.1.0",
+  "values": [
+    8,
+    3
+  ],
+  "question": "保持选取的份数不变，增加等分数。橙色部分的大小怎样变？请用自己的话解释原因。",
+  "key": "分数课01"
+}

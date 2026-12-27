@@ -1,0 +1,526 @@
+// Original illustrative inline four. X is the crank axis, Y the bore axis.
+// Bearing centres and piston wrist pins are constrained by the same crank radius
+// and rod length at every angle. No sampled animation or external model.
+import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {batchRigidParts} from './batches.js'
+import {fastenerKit,markPiece as piece} from './fasteners.js'
+import {texture} from './primitives.js'
+import {ignition,strokeAt,pistonState} from './motor.js'
+const {PI,sin,cos}=Math,TAU=2*PI,cy=-1.097,cr=.431,link=1.043
+const origin=[0,0,0],up=new T.Vector3(0,1,0)
+const xOf=i=>(i-1.5)*1.019
+export const parts={
+ 缸盖和凸轮轴:'凸轮轴控制气门的开闭。曲轴每转两圈，凸轮轴转一圈，配合四个冲程。',
+ 气缸体:'缸体为活塞提供直线运动的导向，并支撑曲轴。剖去近侧材料可以看见缸内运动。',
+ 活塞与活塞环:'活塞接收气体压力，环带帮助密封。缸内两个止点之间的距离就是行程。',
+ 连杆:'小头接活塞销，大头接曲柄销。连杆长度不变，把活塞往复运动与曲轴转动联系起来。',
+ 曲轴:'曲柄销偏离旋转轴线，以此形成力臂。两端气缸的活塞同向，中间两个与它们反向。',
+ 正时传动:'标出的轮系保持曲轴和两根凸轮轴的相位关系。下轮转两圈，上轮各转一圈。',
+ 进气歧管:'进气歧管把来流分送到不同的进气道，与相应的气门开闭配合。',
+ 排气歧管:'金属支管汇集排出的气体。剖面模式暂时移除近侧汇管，便于观察活塞。',
+ 飞轮:'飞轮与曲轴同转，通过储存和释放转动动能，减小各冲程引起的转速波动。',
+ 发电机:'附件从曲轴获得机械能。这里仅显示外形和传动轮，不模拟发电电路。',
+ 油底壳:'容纳回流的润滑油，构成发动机底部的封闭空间。'
+}
+function finish(k){
+ const metal=(color,metalness=.64,roughness=.26)=>{
+  const m=k.mat(color,1,metalness,roughness);m.side=T.DoubleSide;return m
+ }
+ const paint=(color)=>new T.MeshPhysicalMaterial({color,metalness:.23,roughness:.255,clearcoat:.51,clearcoatRoughness:.215})
+ const black=metal('#101b2a',.4,.31),dark=metal('#2a3749',.52,.34),gun=metal('#53667e',.75,.287)
+ const steel=metal('#a8bad1',.74,.214),alloy=metal('#d6e4ef',.72,.229),white=metal('#ebf4ff',.49,.247)
+ const chrome=metal('#cedfeb',.876,.157),tint=metal('#557a9a',.63,.182),graphite=metal('#243045',.28,.42)
+ const blue=paint('#116fe6'),red=paint('#ea3726'),crimson=metal('#911f19',.34,.36)
+ const brass=metal('#f5ae36',.56,.218),bronze=metal('#cc8024',.52,.26),copper=metal('#ff7628',.48,.26)
+ const slate=paint('#173f75'), peacock=metal('#04969c',.44,.25),bronzeLine=metal('#a45514',.46,.34),enamel=metal('#edf4ff',.33,.22)
+ const ice=k.basic('#49f4ff'),fire=k.basic('#ff941e'),ink=k.basic('#172845')
+ return {slate,peacock,bronzeLine,enamel,black,dark,gun,steel,alloy,white,chrome,tint,graphite,blue,red,crimson,brass,bronze,copper,ice,fire,ink}
+}
+function components(kit){
+ const k=Object.create(kit)
+ const geos=new Map()
+ const geometry=(key,make)=>{
+  if(!geos.has(key))geos.set(key,make())
+  return geos.get(key)
+ }
+ k.soft=(size,m,p,g,r=.055)=>k.mesh(geometry('soft'+[...size,r],()=>new RoundedBoxGeometry(...size,2,r)),m,p,g)
+ k.box=(size,m,p,g)=>k.mesh(geometry('box'+size,()=>new T.BoxGeometry(...size)),m,p,g)
+ const cyl=(g,p,r,h,m,axis='y',n=48,r2=r)=>{
+  const geom=geometry('c'+[r,h,n,r2],()=>new T.CylinderGeometry(r,r2,h,n))
+  const o=k.mesh(geom,m,p,g)
+  if(axis==='x')o.rotation.z=-PI/2
+  if(axis==='z')o.rotation.x=PI/2
+  return o
+ }
+ const rim=(g,p,r,w,m,axis='x')=>{
+  const geo=geometry('r'+[r,w],()=>new T.TorusGeometry(r,w,8,64))
+  const o=k.mesh(geo,m,p,g)
+  if(axis==='x')o.rotation.y=PI/2
+  if(axis==='y')o.rotation.x=PI/2
+  return o
+ }
+ const repeat=(g,geo,m,count,locate)=>{
+  const obj=new T.InstancedMesh(geo,m,count)
+  for(let j=0;j<count;j++){
+   const angle=TAU*j/count
+   obj.setMatrixAt(j,locate(angle,j))
+  }
+  g.add(obj);return obj
+ }
+ const circular=(g,x,y,z,r,n,size,m)=>repeat(g,new T.BoxGeometry(...size),m,n,t=>new T.Matrix4().makeRotationX(t).setPosition(x,y+r*cos(t),z+r*sin(t)))
+ const palette=finish(k)
+ const screw=fastenerKit(k,palette.alloy,palette.gun)
+ const annulus=(parent,pos,inner,outer,height,mat,gap=0)=>{
+  const h=height/2
+  const edge=[[inner,-h],[outer-.004,-h],[outer,-h+.004],[outer,h-.004],[outer-.004,h],[inner,h],[inner,-h]]
+  const geom=geometry('ann'+[inner,outer,height,gap],()=>new T.LatheGeometry(edge.map(([x,y])=>new T.Vector2(x,y)),56,gap/2,TAU-gap))
+  return k.mesh(geom,mat,pos,parent)
+ }
+ const group=(id,parent,p)=>{const o=k.group(p,parent);o.userData.concept=id;return o}
+ return {k,geometry,...palette,cyl,rim,repeat,circular,screw,group,annulus}
+}
+
+function powertrain(c,base){
+ const {k,cyl,rim,steel,alloy,gun,white,dark,black,brass,bronze,chrome,copper,group,screw}=c
+ const shaft=piece(group('曲轴',base,[0,cy,0]),'曲轴总成',[0,-1,0],parts.曲轴)
+ const cycles=[]
+ const gasColors=['#08ade6','#4340e9','#ff8a14','#ce5b55']
+ for(let j=0;j<5;j++){
+  const x=(j-2)*1.019
+  cyl(shaft,[x,0,0],.144,.391,alloy,'x')
+  const journal=c.annulus(base,[x,cy,0],.146,.183,.179,dark)
+  journal.rotation.z=PI/2
+  piece(journal,'第 '+(j+1)+' 道主轴瓦示意环',[0,0,1],'主轴瓦安装在轴承座内，支承旋转的主轴颈。用整环标出滑动界面，省略分半结构和油膜。')
+  for(const side of [-1,1])rim(shaft,[x+side*.111,0,0],.142,.013,brass)
+ }
+ for(let i=0;i<4;i++){
+  const x=xOf(i),angle0=ignition.indexOf(i+1)*PI
+  const pair=k.group([x,0,0],shaft);pair.rotation.x=-angle0
+  cyl(pair,[0,cr,0],.121,.66,chrome,'x')
+  for(let side of [-1,1]){
+   const tx=.276*side
+   const cheek=k.group([tx,0,0],pair)
+   // Counterweights are opposite each eccentric journal.
+   const s=new T.Shape()
+   s.moveTo(-.155,.429);s.quadraticCurveTo(-.151,.601,0,.604);s.quadraticCurveTo(.158,.601,.158,.429)
+   s.lineTo(.208,.011);s.lineTo(.331,-.297);s.quadraticCurveTo(0,-.524,-.331,-.297);s.lineTo(-.211,.004);s.closePath()
+   const plate=k.mesh(c.geometry('cheek',()=>new T.ExtrudeGeometry(s,{depth:.124,bevelThickness:.013,bevelSize:.012,bevelSegments:3})),c.slate,[0,0,0],cheek)
+   plate.rotation.y=PI/2;plate.position.x=-.062
+   for(const z of [-.135,.135]){
+    cyl(cheek,[0,-.228,z],.069,.16,steel,'x',28)
+    cyl(cheek,[0,-.228,z],.046,.165,dark,'x',24)
+   }
+   for(const face of [-1,1]){
+    const xx=.078*face
+    k.soft([.012,.234,.097],gun,[xx,.20,0],cheek,.006)
+    k.soft([.014,.176,.033],alloy,[xx,.205,0],cheek,.005)
+    for(const z of [-.135,.135])rim(cheek,[xx,-.228,z],.068,.006,chrome)
+   }
+   cyl(cheek,[0,cr,0],.124,.16,bronze,'x')
+   rim(pair,[side*.188,cr,0],.124,.012,brass)
+  }
+  const tag=(kind)=>String(i+1)+' 号缸'+kind
+  const piston=piece(group('活塞与活塞环',base,[x,0,0]),tag('活塞体'),[0,1,0],parts.活塞与活塞环)
+  for(const [y,r,len,m] of [[-.01,.393,.297,steel],[.116,.396,.049,chrome],[.185,.371,.098,gun],[.247,.399,.038,white],[.269,.366,.008,dark],[.275,.291,.009,alloy]]){
+   cyl(piston,[0,y,0],r,len,m)
+  }
+  for(let [n,y] of [.154,.186,.217].entries()){
+   const ring=c.annulus(piston,[0,y,0],.373,.41,.023,n?alloy:brass,.064)
+   ring.rotation.y=n*TAU/3
+   piece(ring,tag(['油环','第二道气环','第一道气环'][n]),[0,1,0],n?'开口环装在活塞环槽中，帮助限制高压气体沿间隙泄漏。各环开口角度为示意。':'油环帮助调节留在缸壁上的润滑油量。组合结构和回油通道从略。')
+  }
+  // The wrist pin is parallel to the crank. The rod pivots in the YZ plane.
+  const wrist=c.annulus(piston,[0,0,0],.046,.081,.789,brass)
+  wrist.rotation.z=PI/2
+  piece(wrist,tag('活塞销'),[1,0,0],'穿过活塞和连杆小头，轴线与曲轴平行。连杆能绕这根销摆动，活塞仍沿气缸轴线移动。')
+  for(const side of [-1,1])rim(piston,[side*.388,0,0],.091,.009,dark)
+  for(const t of [-.15,-.127])rim(piston,[0,t,0],.387,.009,white,'y')
+  for(const [y,mat] of [[.119,c.slate],[.095,chrome],[.083,white]])rim(piston,[0,y,0],.396,.0055,mat,'y')
+  // Small oil return drillings are shaded inserts on this teaching section.
+  for(let n=0;n<10;n++){
+   const ang=TAU*n/10
+   const hole=cyl(piston,[.394*sin(ang),.067,.394*cos(ang)],.011,.009,gun,'z',12)
+   hole.quaternion.setFromUnitVectors(up,new T.Vector3(sin(ang),0,cos(ang)))
+  }
+  const rod=piece(group('连杆',base,[x,0,0]),tag('连杆'),[0,0,1],parts.连杆)
+  c.annulus(rod,origin,.145,.199,.359,brass).rotation.z=PI/2
+  const bearing=c.annulus(rod,origin,.122,.145,.366,bronze)
+  bearing.rotation.z=PI/2
+  piece(bearing,tag('连杆轴瓦示意环'),[1,0,0],'位于曲柄销和连杆大头之间。用整环示意滑动配合，省略上下两片之间的接缝。')
+  c.annulus(rod,[0,link,0],.082,.135,.187,alloy).rotation.z=PI/2
+  const outline=new T.Shape()
+  outline.moveTo(-.113,.121);outline.lineTo(-.063,.293);outline.lineTo(-.051,.913);outline.lineTo(-.08,1)
+  outline.lineTo(.08,1);outline.lineTo(.051,.913);outline.lineTo(.063,.293);outline.lineTo(.113,.121);outline.closePath()
+  k.mesh(c.geometry('rod',()=>new T.ExtrudeGeometry(outline,{depth:.12,bevelThickness:.013,bevelSize:.011,bevelSegments:3})),bronze,[0,0,-.06],rod)
+  for(const s of [-1,1]){
+   k.soft([.082,.686,.017],c.bronzeLine,[0,.562,s*.075],rod,.008)
+   k.soft([.038,.615,.019],copper,[0,.57,s*.078],rod,.008)
+  }
+  for(let side of [-1,1]){
+   k.soft([.033,.792,.161],brass,[.078*side,.558,0],rod,.014)
+   k.soft([.147,.163,.124],brass,[0,.011,.186*side],rod,.025)
+   screw(rod,[0,.092,.196*side],.043,[0,1,0],tag('连杆盖'),gun,false,'连接连杆体与大头盖，预紧使两者夹紧。这里用简化的轴瓦和盖板表示配合位置。')
+  }
+  for(const s of [-1,1])rim(rod,[s*.178,0,0],.179,.008,chrome)
+  piece(k.soft([.221,.044,.339],alloy,[0,-.126,0],rod,.012),tag('连杆盖示意件'),[0,-1,0],'连杆大头分合面的下侧。此处用单独的盖板示意，实际曲柄销周围的轮廓随发动机设计而异。')
+  const gas=k.group([x,.71,0],base)
+  const mix=new T.MeshBasicMaterial({color:0x4b97ff,transparent:true,opacity:.33,side:T.DoubleSide,depthWrite:false})
+  cyl(gas,[0,-.5,0],.394,1,mix)
+  const light=k.glow([0,-.54,.262],'#ff710c',.74,gas)
+  const glow=k.glow([0,-.231,.331],'#ffdc80',.635,gas)
+  const update=theta=>{
+   const {phase,stroke}=strokeAt(theta,i+1)
+   const state=pistonState(theta-angle0)
+   piston.position.y=cy+state.pin
+   rod.position.set(x,cy+state.y,state.z)
+   rod.rotation.x=-Math.asin(state.z/link)
+   gas.scale.y=Math.max(.01,.710-(piston.position.y+.2795))
+   mix.color.set(gasColors[stroke]);mix.opacity=stroke===2?.49:stroke===3?.155:.269
+   light.visible=glow.visible=stroke===2
+   const v=sin(phase-TAU)
+   light.material.opacity=.47+.42*v
+   glow.material.opacity=.68
+  }
+  cycles.push({update,gas,rod,piston,pair})
+ }
+ return {shaft,cycles}
+}
+function casting(c,base){
+ const {k,cyl,rim,white,dark,black,graphite,steel,gun,alloy,tint,crimson,red,blue,bronze,chrome,brass,group,screw}=c
+ const body=piece(group('气缸体',base),'缸体剖视件',[0,0,-1],parts.气缸体)
+ const lid=piece(group('气缸体',base),'缸体观察面',[0,0,1],'为观察活塞而单独显示的近侧剖示面，实际缸体通常没有这样的开口。')
+ const pan=piece(group('油底壳',base),'油底壳',[0,-1,0],parts.油底壳)
+ // The front casting is removable, the rear half contains the four bores.
+ k.soft([4.404,1.649,.433],gun,[0,-.104,-.565],body,.098)
+ k.soft([4.448,.749,.394],dark,[0,-1.202,-.658],body,.113)
+ for(let i=0;i<4;i++){
+  const x=xOf(i)
+  const shell=new T.CylinderGeometry(.434,.434,1.282,54,1,true,PI/2,PI)
+  k.mesh(shell,dark,[x,.088,0],body)
+  piece(k.mesh(new T.CylinderGeometry(.42,.42,1.26,54,1,true,PI/2,PI),tint,[x,.088,0],body),String(i+1)+' 号缸套剖面',[0,1,0],'活塞环沿缸套内表面往复滑动，观察环与缸壁的相对位置。这里只保留后半圆。')
+  for(let s of [-1,1]){
+   const edge=x+s*.431
+   k.box([.026,1.283,.067],alloy,[edge,.09,.014],body)
+   k.box([.012,1.25,.01],bronze,[edge,.088,.055],body)
+  }
+  k.soft([.92,1.281,.162],gun,[x,.028,.674],lid,.053)
+  k.soft([.789,.974,.051],dark,[x,.061,.757],lid,.073)
+  for(let n=0;n<6;n++)k.soft([.781,.035,.061],steel,[x,.421-n*.15,.792],lid,.01)
+  k.soft([.875,.688,.157],graphite,[x,-1.09,.674],lid,.063)
+  cyl(body,[x,-.157,-.782],.144,.131,dark,'z')
+  cyl(body,[x,-.157,-.853],.119,.02,bronze,'z')
+ }
+ for(let i=0;i<5;i++){
+  const x=(i-2)*1.019
+  k.soft([i===0||i===4?.223:.124,1.402,.508],steel,[x,.045,-.174],body,.024)
+  k.soft([.052,1.333,.041],white,[x,.044,.085],body,.009)
+  k.soft([.022,1.275,.014],c.peacock,[x,.044,.11],body,.005)
+  for(const y of [-.48,.039,.57])cyl(body,[x,y,.127],.027,.031,gun,'z',10)
+  k.soft([.069,1.41,.104],alloy,[x,.008,.727],lid,.02)
+  for(const y of [.544,-.341])screw(lid,[x,y,.779],.044,[0,0,1],'剖示面固定')
+  if(i===0||i===4){
+   k.soft([.201,.664,1.137],gun,[x,-1.097,-.067],body,.041)
+   k.soft([.199,1.34,1.298],dark,[x,.014,.014],body,.062)
+  }
+ }
+ for(let sign of [-1,1]){
+  const z=sign*.697
+  for(let j=0;j<10;j++)screw(pan,[-2.008+.447*j,-1.735,z],.045,[0,-1,0],'油底壳法兰')
+ }
+ k.soft([4.43,.111,1.558],c.slate,[0,-1.637,0],pan,.048)
+ k.soft([4.412,.072,1.566],black,[0,-1.698,0],pan,.024)
+ k.soft([4.205,.306,1.285],graphite,[0,-1.854,-.023],pan,.119)
+ k.soft([2.737,.166,1.105],dark,[.542,-2.017,0],pan,.069)
+ for(let n=0;n<13;n++)k.soft([.054,.181,1.22],gun,[-.782+n*.219,-2.002,-.022],pan,.021)
+ screw(pan,[1.731,-1.94,.602],.063,[0,0,1],'放油孔密封',brass,true,'放油孔由带密封件的螺塞封闭。几何形状示意，垫片材料和拧紧要求因机型而异。')
+ k.soft([4.275,.13,.737],steel,[0,-.609,.442],lid,.048)
+ k.soft([4.34,.092,.197],black,[0,-.523,.663],lid,.031)
+ return {body,lid,pan}
+}
+
+export function valveLift(theta,phase){
+ // Cosine-squared lift gives zero velocity on the seat. Suppress the
+ // opposite revolution, which belongs to the next stroke of this cylinder.
+ const q=cos((theta-phase)/2)
+ return q>Math.SQRT1_2?.081*(2*q*q-1)**2:0
+}
+function twinCam(c,base){
+ const {k,cyl,rim,steel,gun,white,alloy,black,brass,copper,bronze,chrome,blue,red,crimson,dark,graphite,group,screw}=c
+ const assembly=piece(group('缸盖和凸轮轴',base),'气缸盖',[0,1,0],'缸盖封闭气缸上端，支承气门和凸轮轴。上方可拆开的红色盖件为缸盖罩。')
+ const lid=piece(group('缸盖和凸轮轴',base),'缸盖罩',[0,1,0],'红色罩盖位于配气机构上方，隔离异物并限制机油飞溅。移开罩盖可看两根凸轮轴和气门弹簧。')
+ const intake=piece(group('进气歧管',assembly),'进气歧管',[0,0,-1],parts.进气歧管)
+ const exhaust=piece(group('排气歧管',assembly),'排气歧管',[0,0,1],parts.排气歧管)
+ const valves=[],cams=[],fittings=[],keepers=[]
+ k.soft([4.36,.117,1.478],alloy,[0,.786,0],assembly,.038)
+ k.soft([4.395,.033,1.489],black,[0,.842,0],assembly,.012)
+ k.soft([4.352,.167,1.421],c.slate,[0,.916,0],assembly,.03)
+ k.soft([4.189,.042,.078],chrome,[0,.954,.714],assembly,.019)
+ for(let n=0;n<4;n++){
+  const x=xOf(n)
+  k.soft([.703,.068,.028],c.slate,[x,.951,.749],assembly,.009)
+  for(let j=0;j<=n;j++)k.soft([.045,.039,.013],brass,[x+(j-n*.5)*.078,.951,.766],assembly,.006)
+ }
+ for(let n=0;n<=8;n++)screw(assembly,[-2.008+n*.502,.867,.713],.042,[0,0,1],'缸盖侧板')
+ for(let v of [-1,1]){
+  const z=v*.29
+  const cam=piece(k.group([0,1.447,z],assembly),v===-1?'进气凸轮轴':'排气凸轮轴',[0,1,0],parts.缸盖和凸轮轴)
+  cams.push(cam)
+  cyl(cam,origin,.078,4.636,chrome,'x')
+  for(let j=0;j<5;j++){
+   const x=(j-2)*1.019
+   k.soft([.128,.408,.279],steel,[x,1.236,z],assembly,.033)
+   k.soft([.142,.074,.321],dark,[x,1.401,z],assembly,.027)
+   const support=c.annulus(assembly,[x,1.449,z],.081,.125,.141,alloy)
+   support.rotation.z=PI/2
+   piece(support,'凸轮轴支承示意环',[0,1,0],'支承凸轮轴的轴颈，使轴能在规定位置转动。实际轴承盖和润滑供油结构从略。')
+   for(let s of [-1,1])rim(assembly,[x+s*.074,1.449,z],.093,.014,brass)
+  }
+  for(let i=0;i<4;i++)for(let side of [-1,1]){
+   const x=xOf(i)+side*.158
+   // A cam lobe points down at mid-lift in its associated stroke.
+   const phase=ignition.indexOf(i+1)*PI+(v===-1?.5:3.5)*PI
+   const g=k.group([x,0,0],cam)
+   g.rotation.x=-phase/2
+   cyl(g,origin,.096,.107,gun,'x')
+   cyl(g,[0,-.061,0],.101,.111,v===-1?c.blue:c.copper,'x')
+   rim(g,[.031,-.019,0],.09,.009,brass)
+   const desc=(i+1)+' 号缸'+(side===-1?'左':'右')+(v===-1?'进气':'排气')
+   const valve=piece(k.group([x,0,z],assembly),desc+'门',[0,-1,0],v===-1?'开启时进气道与缸内相通。蓝色标出进气侧，双进气门由同一根轴上的两个凸轮驱动。':'开启时废气随活塞上行经排气道排出。铜色标出排气侧，气门关闭时切断通道。')
+   fittings.push({g:valve,cylinder:i+1,intake:v===-1,phase})
+   cyl(valve,[0,1.023,0],.022,.607,chrome)
+   cyl(valve,[0,.736,0],.079,.032,v===-1?c.blue:c.copper,'y',28,.093)
+   cyl(valve,[0,1.313,0],.083,.05,steel)
+   cyl(valve,[0,1.264,0],.076,.055,v===-1?c.blue:c.copper)
+   rim(valve,[0,1.295,0],.079,.008,chrome,'y')
+   cyl(assembly,[x,1.014,z],.086,.038,steel)
+   cyl(assembly,[x,1.034,z],.067,.013,gun)
+   const spring=piece(k.mesh(c.geometry('spring',()=>new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:65},(_,j)=>new T.Vector3(.061*cos(TAU*j/16),j/64,.061*sin(TAU*j/16)))),130,.0104,10)),brass,origin,assembly),desc+'门弹簧',[0,1,0],'气门被压下时弹簧缩短。凸轮转离高点后，弹簧推动气门回到关闭位置。')
+   keepers.push(spring)
+   spring.position.set(x,1.021,z)
+   valves.push(theta=>{
+    const lift=valveLift(theta,phase)
+    valve.position.y=-lift;spring.scale.y=.215-lift
+   })
+  }
+ }
+ // Slim manifold branches remain visible above the cutaway. The full exhaust
+ // comes forward when viewing the assembled engine.
+ for(let i=0;i<4;i++){
+  const x=xOf(i)
+  for(const side of [-1,1]){
+   const z=side*.743,g=side===-1?intake:exhaust
+   cyl(g,[x,.91,z],.151,.163,dark,'z')
+   cyl(g,[x,.91,z*1.1],.137,.065,alloy,'z')
+   rim(g,[x,.91,z*1.159],.119,.015,bronze,'z')
+  }
+  const path=[[x,.91,-.799],[x,1.009,-1.042],[x,1.323,-1.198],[x,1.562,-1.343],[x,1.579,-1.562],[x,1.301,-1.69]]
+  k.tube(path,.142,graphite,intake)
+  for(let t of [0,.133,.245]){
+   const b=rim(intake,[x,1.135+t,-1.11-t*.5],.147,.018,gun,'y')
+   b.rotation.x+=.465
+  }
+  k.tube([[x,.912,.811],[x,.851,1.085],[x*.916,.655,1.262],[.817*x,.074,1.366],[.385*x+.127,-.221,1.354],[.239*x+.423,-.448,1.279]],.127,i%2?chrome:steel,exhaust)
+  rim(exhaust,[x,.901,.997],.131,.018,copper,'z')
+  k.tube([[x+.049,1.068,.02],[x+.217,1.375,-.042],[x+.199,1.532,-.318],[x+.09,1.584,-.559]],.029,blue,assembly)
+  const plug=piece(k.group([x,0,0],assembly),(i+1)+' 号缸火花塞',[0,1,0],'陶瓷绝缘体隔开中心电极与金属壳体。压缩末期附近的火花点燃缸内混合气，模型按理想时刻表示。')
+  cyl(plug,[0,1.074,0],.079,.248,white)
+  cyl(plug,[0,1.045,0],.093,.085,dark,'y',6)
+  for(let rib=0;rib<4;rib++)rim(plug,[0,1.101+rib*.024,0],.078,.008,alloy,'y')
+  cyl(plug,[0,.871,0],.06,.286,chrome)
+  cyl(plug,[0,.74,0],.04,.104,white)
+  cyl(plug,[0,.686,0],.012,.027,brass)
+ }
+ cyl(intake,[0,1.281,-1.715],.251,4.035,dark,'x')
+ cyl(intake,[0,1.277,-1.713],.224,4.194,steel,'x')
+ for(let x of [-1.819,-.825,0,.825,1.819])rim(intake,[x,1.28,-1.715],.252,.018,chrome)
+ k.tube([[.379,-.389,1.257],[.539,-.631,1.276],[1.305,-.842,1.092],[2.444,-1.173,.975]],.193,steel,exhaust)
+ k.soft([.94,.18,.354],gun,[.41,-.443,1.277],exhaust,.05)
+ // Cam carrier, enamel covers and high-voltage leads.
+ k.soft([4.41,.11,1.402],black,[0,1.609,0],lid,.032)
+ k.soft([4.364,.107,1.423],crimson,[0,1.685,0],lid,.045)
+ k.soft([4.289,.242,1.378],red,[0,1.746,0],lid,.088)
+ for(let s of [-1,1]){
+  k.soft([4.233,.184,.557],red,[0,1.854,s*.34],lid,.087)
+  k.soft([4.009,.019,.085],chrome,[0,1.928,s*.514],lid,.009)
+  for(let i=0;i<9;i++)screw(lid,[-2+i*.5,1.874,.626*s],.039,[0,1,0],'缸盖罩')
+ }
+ k.soft([4.09,.103,.326],black,[0,1.888,0],lid,.047)
+ for(let i=0;i<4;i++){
+  const x=xOf(i)
+  k.soft([.499,.121,.263],graphite,[x,1.943,0],lid,.045)
+  cyl(lid,[x,2.013,0],.102,.046,gun)
+  for(let j=-1;j<=1;j++)k.soft([.116,.022,.027],black,[x,2.033,j*.038],lid,.006)
+  k.tube([[x-.181,1.981,.053],[x-.329,1.987,.165],[x-.354,1.952,.32],[x-.246,1.934,.387]],.023,dark,lid)
+ }
+ for(let j=0;j<3;j++)k.box([2.188,.012,.021],white,[.144,1.945,.268+j*.066],lid)
+ cyl(lid,[-1.885,1.964,.387],.152,.107,graphite,'y',18)
+ cyl(lid,[-1.885,2.018,.387],.117,.013,gun,'y',28)
+ k.soft([.19,.049,.045],brass,[-1.885,2.042,.387],lid,.011)
+ const plate=texture(768,96,ctx=>{
+  ctx.fillStyle='#82170e';ctx.fillRect(0,0,768,96)
+  ctx.fillStyle='#fff8ed';ctx.textBaseline='middle';ctx.font='italic bold 67px Arial'
+  ctx.fillText('J L   /   T W I N   C A M',29,49)
+  for(let i=0;i<3;i++){
+   ctx.save();ctx.translate(621+42*i,15);ctx.transform(1,0,-.32,1,0,0)
+   ctx.fillStyle=['#fcba3a','#ffa914','#ff561f'][i];ctx.fillRect(0,0,27,64);ctx.restore()
+  }
+ })
+ k.mesh(new T.PlaneGeometry(1.414,.166),new T.MeshBasicMaterial({map:plate,toneMapped:false}),[.041,1.742,.693],lid)
+ return {assembly,lid,intake,exhaust,cams,fittings,keepers,update:theta=>{for(const cam of cams)cam.rotation.x=theta*.5;valves.forEach(fn=>fn(theta))}}
+}
+
+// Convex contact belt around pulleys of different radii. Consecutive hull
+// points on one pulley form an arc. Other edges are straight tangent runs.
+function timingBelt(k,parent,x,runs,width,finish){
+ const samples=runs.flatMap(([y,z,r])=>Array.from({length:56},(_,i)=>[y+(r+.013)*cos(TAU*i/56),z+(r+.013)*sin(TAU*i/56)]))
+ samples.sort((a,b)=>a[0]-b[0]||a[1]-b[1])
+ const chain=points=>{
+  const out=[]
+  for(const p of points){
+   while(out.length>1){
+    const a=out.at(-2),b=out.at(-1)
+    if((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])>0)break
+    out.pop()
+   }
+   out.push(p)
+  }
+  return out.slice(0,-1)
+ }
+ const path=chain(samples).concat(chain(samples.reverse()))
+ const points=[],tri=[]
+ for(let i=0;i<path.length;i++){
+  const [y,z]=path[i]
+  points.push(x-width/2,y,z,x+width/2,y,z)
+  const a=i*2,b=((i+1)%path.length)*2
+  tri.push(a,a+1,b,b,a+1,b+1)
+ }
+ const geom=new T.BufferGeometry()
+ geom.setAttribute('position',new T.Float32BufferAttribute(points,3));geom.setIndex(tri);geom.computeVertexNormals()
+ k.mesh(geom,finish,origin,parent)
+ const edge=new T.MeshStandardMaterial({color:'#37485e',roughness:.76,metalness:.13})
+ for(const side of [-1,1]){
+  const curve=new T.CurvePath()
+  path.forEach(([y,z],i)=>{
+   const a=x+width/2*side
+   curve.add(new T.LineCurve3(new T.Vector3(a,y,z),new T.Vector3(a,...path[(i+1)%path.length])))
+  })
+  k.mesh(new T.TubeGeometry(curve,path.length*2,.009,6,true),edge,origin,parent)
+  if(side===1)return curve
+ }
+}
+function transmission(c,base){
+ const {k,cyl,rim,circular,repeat,alloy,steel,gun,white,dark,chrome,black,graphite,brass,bronze,copper,red,blue,group,screw}=c
+ const timing=group('正时传动',base),acc=group('发电机',base)
+ const rear=piece(group('飞轮',base,[2.418,cy,0]),'飞轮盘与齿圈',[1,0,0],parts.飞轮),spin=[]
+ piece(acc,'发电机总成',[0,0,1],parts.发电机)
+ piece(timing,'正时传动支承',[-1,0,0],parts.正时传动)
+ const wheel=(p,y,z,r,m,teeth,ratio=1,parent=timing)=>{
+  const type=teeth===32?(z<0?'进气凸轮轴带轮':'排气凸轮轴带轮'):teeth===16?'曲轴正时带轮':r===.393?'附件主动带轮':r===.158?'发电机带轮':'导向带轮'
+  const g=piece(k.group([p,y,z],parent),type,[-1,0,0],teeth?('轮缘有 '+teeth+' 个齿。曲轴 16 齿轮带动两只 32 齿轮，齿数比使凸轮轴转速为曲轴的一半。'):'带轮通过与传动带接触而转动。模型忽略打滑和弹性变形。')
+  cyl(g,origin,r*.961,.148,dark,'x',56)
+  cyl(g,[-.081,0,0],r*.94,.02,m,'x',56)
+  cyl(g,[-.103,0,0],r*.67,.026,gun,'x')
+  cyl(g,[-.12,0,0],r*.381,.042,alloy,'x')
+  screw(g,[-.141,0,0],r*.201,[-1,0,0],type+'中心',chrome)
+  rim(g,[-.092,0,0],r*.817,.009,chrome)
+  if(teeth)circular(g,0,0,0,r*.942,teeth,[.152,r*.108,.721*TAU*r/teeth],steel)
+  repeat(g,new T.CylinderGeometry(r*.098,r*.098,.03,12).rotateZ(PI/2),graphite,6,t=>new T.Matrix4().makeTranslation(-.115,r*.55*cos(t),r*.55*sin(t)))
+  k.box([.024,.03,r*.245],brass,[-.11,0,.814*r],g)
+  spin.push([g,ratio]);return g
+ }
+ const rollers=[[1.447,-.29,.256],[1.447,.29,.256],[.38,.491,.159],[cy,0,.128],[-.419,-.456,.172]]
+ for(let i=0;i<rollers.length;i++){
+  const [y,z,r]=rollers[i]
+  wheel(-2.298,y,z,r,i<2?brass:i===3?bronze:gun,i<2?32:i===3?16:0,.128/r)
+  cyl(timing,[-2.178,y,z],r*.414,.22,chrome,'x')
+ }
+ const belt=piece(k.group(origin,timing),'正时带',[-1,0,0],'用同一根同步带保持曲轴和两根凸轮轴的相位关系。沿带追踪标记可观察传动方向。')
+ const route=timingBelt(k,belt,-2.303,rollers,.145,graphite)
+ const mark=k.soft([.169,.027,.048],brass,[0,0,0],belt,.009)
+ cyl(timing,[-2.453,cy,0],.131,.549,steel,'x')
+ wheel(-2.63,cy,0,.393,black,0)
+ wheel(-2.63,.131,.95,.158,steel,0,.393/.158,acc)
+ wheel(-2.63,-.533,-.568,.21,gun,0,.393/.21,acc)
+ const auxBelt=piece(k.group(origin,acc),'附件传动带',[-1,0,0],'把曲轴的转动传给发电机带轮，另一个轮用于改变带的走向。')
+ timingBelt(k,auxBelt,-2.637,[[cy,0,.393],[.131,.95,.158],[-.533,-.568,.21]],.129,black)
+ for(let slot=0;slot<3;slot++)rim(timing,[-2.591-slot*.043,cy,0],.377,.012,dark)
+ cyl(acc,[-2.209,.131,.95],.319,.441,bronze,'x')
+ for(let x of [-2.447,-2.04]){
+  cyl(acc,[x,.131,.95],.362,.106,gun,'x')
+  rim(acc,[x-.045,.131,.95],.352,.021,alloy)
+  circular(acc,x-.035,.131,.95,.286,17,[.055,.096,.044],steel)
+ }
+ circular(acc,-2.232,.131,.95,.335,20,[.369,.071,.032],alloy)
+ cyl(acc,[-2.539,.131,.95],.077,.179,chrome,'x')
+ k.tube([[-2.061,.325,1.047],[-1.878,.453,.971],[-1.991,.692,.739],[-2.046,1.022,.625]],.038,black,acc)
+ // Flywheel, toothed starter ring and clutch interface.
+ cyl(rear,origin,.802,.167,gun,'x',72)
+ cyl(rear,[-.104,0,0],.668,.081,steel,'x',64)
+ cyl(rear,[.119,0,0],.635,.092,graphite,'x')
+ cyl(rear,[.174,0,0],.51,.047,alloy,'x')
+ cyl(rear,[.219,0,0],.191,.065,bronze,'x',32)
+ rim(rear,[-.093,0,0],.741,.024,chrome)
+ rim(rear,[.129,0,0],.577,.037,black)
+ circular(rear,0,0,0,.809,78,[.163,.062,.031],alloy)
+ circular(rear,.196,0,0,.391,18,[.022,.178,.062],dark)
+ for(let i=0;i<10;i++)screw(rear,[-.146,.564*cos(i*TAU/10),.564*sin(i*TAU/10)],.045,[-1,0,0],'飞轮侧板',graphite)
+ cyl(rear,[-.199,0,0],.178,.214,chrome,'x')
+ return {timing,rear,acc,spin,belt,update:a=>{
+  spin.forEach(([g,n])=>g.rotation.x=a*n);rear.rotation.x=a
+  const t=((a*.128/route.getLength())%1+1)%1
+  const point=route.getPoint(t),dir=route.getTangent(t)
+  mark.position.set(-2.303,point.y,point.z)
+  mark.rotation.x=Math.atan2(dir.z,dir.y)-PI/2
+ }}
+}
+export function buildMotor(k,[rpm,cylinder],step,preview=false){
+ const base=k.group([0,.037,0]),c=components(k)
+ const drive=powertrain(c,base),h=casting(c,base),head=twinCam(c,base),power=transmission(c,base)
+ batchRigidParts(k,base)
+ let mode='cut'
+ const setMode=name=>{
+  mode=name
+  const closed=name==='shell',train=name==='flow'
+  h.lid.visible=head.exhaust.visible=closed
+  h.body.visible=h.pan.visible=!train
+  head.lid.visible=head.intake.visible=!train
+  power.acc.visible=closed
+  head.assembly.visible=!train;power.timing.visible=!train
+  drive.cycles.forEach(({gas})=>gas.visible=name==='cut')
+ }
+ setMode(mode)
+ const split=value=>{
+  head.lid.position.y=value*1.399;head.assembly.position.y=value*.806
+  h.pan.position.y=-value*.68
+  if(mode==='cut')power.acc.visible=value>.04
+  h.lid.position.z=value*1.098;h.body.position.z=-value*.878
+  power.rear.position.x=2.418+value*1.202
+  power.acc.position.x=-value*1.846;power.timing.position.x=-value*.844
+  base.scale.setScalar(1-.309*value)
+  base.position.y=.037-value*.244
+ }
+ const driveAt=angle=>{
+  drive.shaft.rotation.x=angle
+  drive.cycles.forEach(o=>o.update(angle))
+  head.update(angle);power.update(angle)
+ }
+ const phase=ignition.indexOf(cylinder)*PI
+ if(!preview){
+  const selected=drive.cycles[cylinder-1]
+  k.label(cylinder+' 号活塞',[0,.19,.416],'#77dbf6',selected.piston)
+  k.label(['进气门','曲轴','连杆','排气门'][step],
+   [ [xOf(cylinder-1),1.109,-.29],[0,cy,.152],[0,.592,.1],[xOf(cylinder-1),1.124,.29] ][step],
+   '#ffba73',step===2?selected.rod:base)
+  k.label('正时带',[-2.489,.694,.456],'#92e9ff',base)
+  for(let i=0;i<4;i++)k.bind(drive.cycles[i].piston,1,i+1)
+  k.bind(power.rear,0,rpm===4200?600:rpm+300)
+  k.view([-.465,-.207,.116,.234][step],[.161,.099,.112,.18][step],.961)
+ }
+ k.tick(t=>driveAt(phase+PI*(step+Math.min(t,1-1e-9))))
+ const advanceAt=seconds=>driveAt(1.04+seconds*1.80)
+ advanceAt(0)
+ return {center:base,advanceAt,split,setMode,driveAt,drive,head,power,h}
+}
+export const motorModels={piston:buildMotor}
+

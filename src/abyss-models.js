@@ -1,0 +1,440 @@
+import * as T from 'three'
+import {turn,v,Y,Z,clamp,circle,arc,front,rear,up,down,part,weld,pattern,fasteners,flange,studio} from './abyss-kit.js'
+import {abyssPressure,mpa} from './abyss.js'
+
+export const parts={
+ '球形耐压舱':'载人舱把海水与舱内空气隔开。静水压差作用在舱壁和密封边界上，球形有利于在均匀外压下分布载荷。',
+ '观察窗':'透明承压窗口装在专门的座圈内。可见窗口和周围的承压座圈共同形成舱的密封边界。',
+ '驾驶与观测席':'座椅、操纵装置和显示器都在舱内。剖面便于观察设备布局，实际潜水时舱体保持封闭。',
+ '设备外罩':'分段罩板保护内部设备并整理外形。罩内部分空间可与海水相通，外罩和载人的耐压舱功能不同。',
+ '浮力模块':'高浮力材料在水下排开海水，同时自身质量较小，为整艇提供正浮力贡献。',
+ '双推进器':'两侧螺旋桨对水做功，将水加速推向后方，水给艇体向前的反作用力。水流示意只标出主要方向。',
+ '机械臂':'关节把末端夹爪送到不同位置。对置的指爪可以开合，完成近距离的科考作业。',
+ '观测相机':'透明保护窗后是成像光学系统。相机记录近距离环境，照明设备补充深水中的可见光。',
+ '声学仪器':'声学换能器利用水中传播的声波探测周边环境。回波到达的时间与传播距离有关。',
+ '照明阵列':'多枚独立灯珠为前方提供照明。把灯与镜头分开布置有助于减少悬浮颗粒造成的回散光。',
+ '设备舱与线缆':'密封外壳保护电子设备，线缆把供电及信号连接到各个模块。图示走线只用于辨认连接关系。',
+ '承载框架':'刚性框架连接耐压舱、推进器和外部设备。底部的两条滑橇在落底时提供支承。',
+ '顶部舱口':'顶部舱口是人员进出耐压舱的通道。图中只表示舱盖和周围的保护结构。'
+}
+const {PI,cos,sin}=Math
+
+function capsule(ctx){
+ const {k,mount,box,orb,axle,band,rod,cable,profile,mesh,yellow,orange,silver,steel,blue,body,night,rubber,slate,led,aqua,light,redLed,brass,glass}=ctx
+ const center=[0,.062,.055],hull=mount('球形耐压舱',center)
+ const rt=1.068,angle=.994,aperture=rt*sin(angle),rimZ=rt*cos(angle)
+ const shell=(g,m,r,from,to)=>{
+  const geom=new T.SphereGeometry(r,80,36,0,turn,from,to-from)
+  m.side=T.DoubleSide
+  const o=mesh(g,geom,m,[0,0,0])
+  o.rotation.x=PI/2
+  return o
+ }
+ const walls=part(k.group([0,0,0],hull),'耐压舱球壳',rear,'球壳的两面界定舱壁。橙色轮廓是剖视边界，不能把剖口当成实艇可打开的舱门。')
+ shell(walls,body,rt,angle,PI)
+ shell(walls,blue,rt-.105,angle,PI)
+ band(hull,[0,0,-.128],rt-.001,.049,steel,96)
+ band(hull,[0,0,-.023],rt+.004,.022,night,96)
+ // The cut is a visual section of one pressure sphere, never a bolted seam.
+ const section=k.group([0,0,0],walls)
+ const face=mesh(section,new T.RingGeometry(aperture-.132,aperture+.009,112),silver,[0,0,rimZ])
+ face.material.side=T.DoubleSide
+ profile(section,[0,0,0],[[aperture-.101,rimZ-.124],[aperture-.105,rimZ-.031],[aperture-.139,rimZ+.013],[aperture-.127,rimZ+.031]],slate,84)
+ band(section,[0,0,rimZ+.014],aperture-.011,.032,orange,84)
+ band(section,[0,0,rimZ+.017],aperture-.116,.018,brass,84)
+ const window=mount('观察窗',center,[0,0,.291])
+ part(shell(window,yellow,rt+.008,angle*.54,angle+.008),'球壳前部剖示段',front,'这一段仅在教学剖视中隐去，以便观察驾驶席。实艇承压壳不是按这个大圆切开的结构。')
+ const holes=pattern(.481,16,PI/16)
+ flange(ctx,window,.918,.106,.371,.566,holes,.011,night,'主观察窗支承座','围绕观察孔的承座通过接触面承接窗体的外部载荷，再传给周围舱壁。')
+ flange(ctx,window,.992,.042,.398,.549,holes,.014,silver,'观察窗压圈','位于透明窗体外侧。周向连接件把压圈保持在支承座上，帮助窗体定位。')
+ part(band(window,[0,0,1.006],.408,.023,slate,96),'观察窗密封圈',front,'位于观察窗与座圈交界位置，用于示意阻隔海水的密封界面，实际密封截面已简化。')
+ fasteners(ctx,window,holes,1.013,.023,.115,'观察窗压圈')
+ const glassPane=part(k.group([0,0,.975],window),'主观察窗透明件',front,'前向观察用的透明承压件由座圈支承。球冠外形仅用于说明可见范围和装配关系。')
+ orb(glassPane,[0,0,0],[.414,.414,.176],glass,54)
+ orb(glassPane,[-.101,.147,.162],[.087,.034,.008],light)
+ for(const dir of [-1,1]){
+  const port=k.group([dir*.69,.014,.771],window);port.rotation.y=dir*.776
+  part(port,'斜向观察窗',[dir,0,1],'分布在主观察窗两侧，小型斜向窗口扩展观察方向。')
+  ctx.visor(port,[0,0,0],.181)
+ }
+ const cabin=mount('驾驶与观测席',center,[0,0,.238])
+ band(cabin,[0,0,.152],.826,.067,night,80)
+ band(cabin,[0,0,.227],.811,.021,aqua,80)
+ band(cabin,[0,0,.029],.867,.044,silver,80)
+ box(cabin,[0,-.5,-.095],[1.4,.105,.787],slate)
+ box(cabin,[0,-.384,-.025],[1.287,.174,.586],night)
+ for(const side of [-1,1]){
+  const x=side*.326
+  const seat=part(k.group([0,0,0],cabin),'舱内座椅',[side*.26,0,1],'座椅和安全带布置在耐压舱内，前方留出观测与控制空间。')
+  box(seat,[x,.066,-.188],[.462,.736,.18],night,.081)
+  box(seat,[x,.087,-.101],[.369,.574,.092],blue,.042)
+  for(const v of [-1,1]){
+   box(seat,[x+v*.188,.019,-.062],[.088,.507,.141],slate,.037)
+   box(seat,[x+.095*v,.158,-.035],[.057,.37,.042],orange,.013).rotation.z=v*-.142
+   box(seat,[x+v*.093,.287,-.013],[.051,.082,.036],silver,.008)
+  }
+  box(seat,[x,.424,-.158],[.317,.217,.152],rubber,.052)
+  box(seat,[x,.425,-.072],[.239,.16,.037],steel,.018)
+  box(seat,[x,-.23,.058],[.474,.136,.483],blue,.036)
+  box(seat,[x,-.178,.092],[.385,.081,.32],steel,.032)
+  box(cabin,[x,-.207,.321],[.526,.12,.156],night)
+  const panel=k.group([x,-.309,.458],cabin)
+  part(panel,'舱内显示控制台',front,'在驾驶席前方汇集观测与仪器信息。屏幕图案仅用于标识显示区。')
+  panel.rotation.x=-.459
+  box(panel,[0,0,0],[.533,.287,.114],slate)
+  box(panel,[0,0,.061],[.468,.233,.022],night,.011)
+  box(panel,[-side*.051,.01,.079],[.283,.16,.016],glass,.004)
+  for(let i=0;i<6;i++){
+   const w=.029+.081*(.5+.5*sin(i*4.683))
+   box(panel,[-side*.066-.094+.038*i,.068-w/2,.089],[.017,w,.01],i===3?redLed:led,0)
+   box(panel,[.164*side+(i%2)*.039*side,.071-.061*Math.floor(i/2),.088],[.024,.026,.014],i%2?led:orange,0)
+  }
+  rod(cabin,[side*.578,-.192,.169],[side*.604,.041,.286],.027,silver)
+  orb(cabin,[side*.604,.041,.286],.052,night)
+  const sideWall=k.group([side*.648,.223,.061],cabin)
+  sideWall.rotation.z=side*-.357
+  box(sideWall,[0,0,0],[.165,.47,.13],slate)
+  for(let i=0;i<7;i++)box(sideWall,[0,.177-.061*i,.071],[.104,.022,.017],i%4===0?led:steel,0)
+ }
+ box(cabin,[0,.653,.228],[.661,.102,.15],night)
+ box(cabin,[0,.654,.312],[.574,.039,.028],light)
+ for(let j=0;j<9;j++)box(cabin,[-.286+.071*j,.579,.23],[.049,.022,.057],j%4===0?redLed:steel,0)
+ const hatch=mount('顶部舱口',[0,1.103,.021],[0,.494,0])
+ part(axle(hatch,[0,0,0],.438,.187,night,62,Y),'舱口承座',up,'承座连接顶部舱口和耐压球壳。舱口的局部受力需单独验证。')
+ part(axle(hatch,[0,.097,0],.385,.135,yellow,62,Y),'舱盖',up,'覆盖舱口并构成密封边界的一部分。这里省略了实际的闭锁和密封细节。')
+ part(band(hatch,[0,.163,0],.361,.031,silver,72,Y),'舱盖护环',up,'围绕舱盖外缘的保护结构，和舱口内部的密封面分开。')
+ axle(hatch,[0,.172,0],.321,.035,slate,60,Y)
+ axle(hatch,[0,.213,0],.106,.093,brass,24,Y)
+ const wheel=part(k.group([0,0,0],hatch),'舱盖手轮',up,'用于示意舱口顶部的人机操作部件，省略传动与闭锁细节。')
+ band(wheel,[0,.262,0],.206,.026,orange,52,Y)
+ for(let i=0;i<4;i++)rod(wheel,[0,.266,0],[.199*cos(i*PI/2),.266,.199*sin(i*PI/2)],.018,steel)
+ for(const a of [-1,1])cable(hatch,[[a*.332,.011,-.22],[a*.469,.162,-.232],[a*.469,.169,.235],[a*.329,.028,.233]],.034,silver)
+ return {window,cabin,hull,section}
+}
+
+
+function propeller(hand){
+ const vertices=[],index=[]
+ const count=7,steps=14,sides=12
+ for(let blade=0;blade<count;blade++){
+  const base=vertices.length/3
+  for(let j=0;j<=steps;j++){
+   const t=j/steps,r=.126+.431*t
+   const angle=blade*turn/count+hand*(.115*t+.168*t*t)
+   const chord=.069+.151*sin(t*2.15+.189)
+   const twist=.937-.596*t
+   for(let l=0;l<sides;l++){
+    const f=l*turn/sides,c=cos(f)*chord*.5,h=sin(f)*.017+.022*(1-cos(f)**2)
+    const a=angle+(c*cos(twist)-h*sin(twist))/r
+    vertices.push(...circle(a,r,hand*(c*sin(twist)+h*cos(twist))))
+    if(j>0){
+     const u=base+j*sides+l,w=base+j*sides+(l+1)%sides
+     index.push(u-sides,u,w,u-sides,w,w-sides)
+    }
+   }
+  }
+ }
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.setIndex(index)
+ geometry.computeVertexNormals()
+ return geometry
+}
+
+function drive(ctx,sign){
+ const {k,mount,mesh,axle,orb,box,band,rod,profile,orange,yellow,slate,steel,silver,blue,night,body,brass}=ctx
+ const x=sign*2.559,y=.234,z=-.123
+ const g=mount('双推进器',[x,y,z],[sign*.372,.055,-.162])
+ // Annular duct, intake lip, hub and stator. Counter-rotating, mirrored rotors.
+ const housing=[
+  [.588,.44],[.606,.44],[.634,.44],[.667,.44],[.684,.417],
+  [.696,.383],[.696,-.287],[.691,-.358],[.668,-.423],[.636,-.449],
+  [.604,-.453],[.583,-.437],[.568,-.393],[.565,.356],[.571,.418],[.588,.44]
+ ]
+ const sleeve=profile(g,[0,0,0],housing,yellow,88)
+ part(sleeve,'推进导管外筒',rear,'围绕螺旋桨布置的固定环形结构。它约束流道，也能隔开桨叶与部分外部物体。')
+ sleeve.material.side=T.DoubleSide
+ const inner=profile(g,[0,0,0],[[.566,-.417],[.558,-.363],[.561,.349],[.575,.418],[.584,.445]],night,88)
+ part(inner,'导管内衬',front,'导管内侧与桨尖之间留出转动空间，内衬本身不随桨旋转。')
+ inner.material.side=T.DoubleSide
+ for(const h of [-.293,.301]){
+  part(band(g,[0,0,h],.693,.029,blue,72),'导管加强环',h<0?rear:front,'环绕导管外壁的局部加强结构。')
+  band(g,[0,0,h+.021],.694,.011,silver,72)
+ }
+ const holes=pattern(.733,16,.031)
+ flange(ctx,g,.459,.038,.582,.769,holes,.014,slate,'导管支承法兰','后侧法兰与导管衔接。成对法兰的螺栓孔在同一圆周上对正。')
+ flange(ctx,g,.495,.034,.589,.769,holes,.014,yellow,'推进器前护圈','前护圈位于导管进水侧，与支承法兰配合。外圈通孔用于展示螺栓连接。')
+ fasteners(ctx,g,holes,.512,.024,.115,'护圈法兰',.072)
+ part(band(g,[0,0,.51],.593,.027,silver,80),'进水口圆唇',front,'圆滑的前缘过渡到导管内壁，表示进水口形状。')
+ band(g,[0,0,.516],.649,.018,orange,80)
+ part(axle(g,[0,0,-.183],.16,.391,slate,34),'推进电机壳',rear,'壳体位于导管中部，由多根支臂支承，壳内驱动部件从略。')
+ part(axle(g,[0,0,.056],.078,.143,silver,24),'推进转轴',front,'连接驱动单元与桨毂，传递转矩。')
+ orb(g,[0,0,-.357],[.158,.158,.149],steel)
+ for(let j=0;j<4;j++){
+  const a=.564+j*PI/2
+  part(rod(g,circle(a,.116,-.194),circle(a+.171,.594,-.228),.041,steel),'电机支臂',rear,'支臂连接中心壳体和外部导管，在转动桨叶后侧保持固定。')
+ }
+ for(const q of [-1,1]){
+  const base=k.group([0,q*.703,.04],g)
+  part(base,'导管安装支座',[0,q,0],'支座在环形外筒与外部结构之间提供局部支承。')
+  box(base,[0,0,0],[.301,.079,.479],blue)
+  for(let i=0;i<3;i++)box(base,[-.083+i*.083,.044*q,.062],[.031,.016,.309],silver,0)
+ }
+ const rotor=k.group([0,0,.18],g)
+ rotor.name='impeller'
+ const bronze=k.mat('#c47c2c',1,.573,.24)
+ bronze.side=T.DoubleSide
+ const prop=part(k.group([0,0,0],rotor),'螺旋桨与桨毂',front,'弯曲的叶片与桨毂作为一件转动。两侧镜像桨叶以相反方向转动，动画表示同向推进。')
+ mesh(prop,propeller(sign),bronze,[0,0,0])
+ axle(prop,[0,0,0],.161,.184,night,40)
+ band(prop,[0,0,.074],.164,.019,brass)
+ part(orb(rotor,[0,0,.087],[.145,.145,.102],body),'桨毂整流帽',front,'桨毂前方的圆形整流帽覆盖轴端。')
+ const water=k.group([0,0,0],g)
+ water.name='wake'
+ const paths=[]
+ for(let j=0;j<6;j++){
+  const a=turn*j/6+.107
+  const curve=new T.CatmullRomCurve3(arc(24,t=>{
+   const r=.419+.14*Math.max(0,1-4*t)-.146*t
+   return v(circle(a+sign*(t*.494+1.011*t*t),r,1.368-3.211*t))
+  }))
+  paths.push(curve)
+  mesh(water,new T.TubeGeometry(curve,32,.012,6),k.basic('#008cba',.431),[0,0,0])
+ }
+ const dots=new T.InstancedMesh(new T.SphereGeometry(.031,10,7),k.basic('#15d3fc'),30)
+ dots.frustumCulled=false;water.add(dots)
+ water.traverse(o=>{o.raycast=()=>{};o.userData.helper=true})
+ const o=new T.Object3D()
+ return {rotor,water,run:t=>{
+  rotor.rotation.z=sign*(t*2.281+.115)
+  if(!water.visible)return
+  for(let j=0;j<dots.count;j++){
+   const f=(j/30+t*.427)%1
+   paths[j%6].getPoint(f,o.position)
+   o.scale.set(1,1,1.712);o.updateMatrix()
+   dots.setMatrixAt(j,o.matrix)
+  }
+  dots.instanceMatrix.needsUpdate=true
+ }}
+}
+
+function framework(ctx){
+ const {mount,k,box,axle,band,rod,cable,plate,night,steel,slate,silver,blue,yellow,orange,body,rubber,brass,led}=ctx
+ const frame=mount('承载框架',[0,0,0],[0,-.244,0])
+ for(const z of [-.841,.781]){
+  part(rod(frame,[-1.397,-1.078,z],[1.397,-1.078,z],.071,steel),'框架横梁',down,'跨接两侧滑橇并支承下部设备模块。')
+  for(const sign of [-1,1])rod(frame,[sign*.868,-.561,z*.785],[sign*1.702,-.561,z*.785],.059,slate)
+ }
+ part(box(frame,[0,-1.064,-.012],[2.709,.119,1.529],night),'设备托架',down,'位于球舱下方，把设备支承在框架上。')
+ for(const side of [-1,1]){
+  const x=side*1.271
+  part(box(frame,[x,-1.451,0],[.243,.119,2.62],rubber,.056),'滑橇底垫',down,'底垫与下方表面接触，图中和金属滑橇分别表示。')
+  part(box(frame,[x,-1.397,.004],[.216,.101,2.763],steel,.047),'着底滑橇',down,'两条滑橇构成底部的长条支承面。')
+  cable(frame,[[x,-1.339,-1.356],[x,-1.187,-1.421],[x,-1.091,-.837],[x,-1.056,.716],[x,-1.096,1.152],[x,-1.326,1.401]],.073,yellow,36)
+  for(const z of [-.996,.922]){
+   rod(frame,[x,-1.413,z],[x,-.712,z*.73],.071,slate)
+   rod(frame,[x,-1.187,z],[x*1.318,-.472,z*.55],.047,silver)
+   rod(frame,[x,-1.098,z],[x*.67,-.633,z*.79],.046,steel)
+   part(axle(frame,[x,-1.226,z],.121,.161,silver,18,v([1,0,0])),'滑橇支承套',[side,0,0],'在滑橇立柱与斜支撑交会处，示意局部连接套。')
+   part(axle(frame,[x+side*.088,-1.226,z],.068,.043,night,18,v([1,0,0])),'支承套端盖',[side,0,0],'位于滑橇支承套外端，覆盖端部开口。')
+  }
+  for(const z of [-.566,.076]){
+   const bracket=part(k.group([0,0,0],frame),'推进器支承架',[side,0,0],'连接导管外壁和艇体框架，把推进作用传到整艇。')
+   rod(bracket,[side*1.491,-.55,z],[side*1.994,-.173,z],.094,blue)
+   rod(bracket,[side*1.658,.577,z],[side*1.952,.531,z],.087,slate)
+   rod(bracket,[side*1.621,.751,z],[side*2.227,.831,z],.043,steel)
+   rod(bracket,[side*1.662,-.47,z],[side*1.656,.712,z],.058,steel)
+  }
+  const equipment=mount('设备舱与线缆',[side*1.401,-.21,-.071],[side*.129,-.076,.003])
+  for(const step of [-1,1]){
+   const q=step*.178
+   part(axle(equipment,[q,0,0],.169,1.48,steel,28),'圆筒设备舱',rear,'用于容纳电子部件。这里仅显示外壳，不表示具体耐压等级。')
+   for(const z of [-.637,.023,.627])band(equipment,[q,0,z],.168,.018,silver)
+   part(axle(equipment,[q,0,.765],.135,.102,blue),'设备舱端盖',front,'位于圆筒设备舱的前端，承载外部连接接口。')
+   part(axle(equipment,[q,0,.836],.059,.056,brass,16),'设备线缆接头',front,'位于端盖与线缆之间，内部触点和密封结构从略。')
+   part(cable(equipment,[[q,0,.852],[q,-.221,.923],[-side*.018,-.329,.831],[-side*.155,-.289,.473]],.029,step===1?orange:night),'设备线缆',front,'表示设备舱与外部部件间的供电或信号连接。')
+  }
+  const buoy=mount('浮力模块',[1.42*side,.387,-.338],[.195*side,.143,-.156])
+  for(let j=0;j<3;j++){
+   part(box(buoy,[0,0,(j-1)*.476],[.602,.584,.461],body,.053),'浮力材料块',[side,1,0],'从罩板后方观察低平均密度的浮力材料块。图示数量与单块排水量无关。')
+   part(box(buoy,[0,.181,(j-1)*.476],[.613,.051,.475],steel,.017),'浮力块固定带',[side,1,0],'环绕浮力块，示意浮力模块与支架之间的定位关系。')
+  }
+  const shell=mount('设备外罩',[side*1.411,.396,-.186],[side*.481,.849,.039])
+  const points=[[-.311,-.382],[.235,-.382],[.331,-.178],[.331,.218],[.184,.493],[-.181,.493],[-.311,.292]].map(([u,y])=>[side*u,y])
+  part(plate(shell,points,1.721,-.014,yellow,.049),'侧舱包覆板',[side,1,0],'覆盖浮力材料与部分设备。这里只画外轮廓，罩内空间在拆分后显示。')
+  part(plate(shell,points,.133,.852,blue,.037),'侧舱前端安装座',front,'定位侧舱的前盖和照明装置。')
+  const inset=points.map(([x,y])=>[x*.917,y*.91])
+  part(plate(shell,inset,.077,.958,orange,.037),'侧舱前盖板',front,'覆在侧舱安装座前方，前侧有灯具与观察标识。')
+  for(let i=0;i<5;i++){
+   const xx=side*(-.217+i*.102)
+   box(shell,[xx,.244,1.038],[.047,.15,.016],night,.007).rotation.z=-side*.361
+  }
+  for(const z of [-.566,.136]){
+   box(shell,[side*.014,.547,z],[.404,.032,.055],slate,.009)
+   box(shell,[side*.373,0,z],[.042,.343,.059],blue,.014)
+  }
+  part(cable(shell,[[-side*.189,.48,-.71],[-side*.188,.671,-.706],[-side*.188,.682,.636],[-side*.188,.492,.713]],.034,silver,32),'罩板提手',up,'位于上方的弧形提手，仅表示模块的抓持位置。')
+  box(shell,[0,-.233,1.047],[.524,.097,.056],night,.018)
+  for(let j=0;j<8;j++)box(shell,[-.21+j*.06,-.233,1.075],[.024,.068,.026],j%4===1?led:steel,.004)
+  const flangePos=[[-.193,.269],[.193,.269],[-.193,-.173],[.193,-.173]]
+  const rearCap=part(k.group([0,0,-.99],shell),'侧舱检修面板',rear,'侧舱后面的可见盖板，面板与外罩的连接用于示意检修分区。')
+  rearCap.rotation.y=PI
+  box(rearCap,[0,.042,-.041],[.498,.557,.081],blue,.033)
+  for(let j=0;j<6;j++)box(rearCap,[0,-.131+.071*j,.007],[.361,.029,.031],steel,.009)
+  fasteners(ctx,rearCap,flangePos,0,.018,.067,'侧舱检修面板')
+  for(let j=0;j<5;j++){
+   const z=-.718+.246*j
+   box(shell,[.333*side,.286,z],[.053,.174,.124],slate,.015).rotation.z=-side*.513
+  }
+ }
+ // A lower power module and exposed cooling ribs between the skids.
+ box(frame,[0,-1.142,.069],[1.708,.312,1.388],blue,.052)
+ box(frame,[0,-1.143,.787],[1.536,.24,.086],rubber,.018)
+ for(let i=-7;i<=7;i++)box(frame,[.097*i,-1.142,.841],[.037,.196,.083],steel,.005)
+}
+
+
+function instruments(ctx){
+ const {mount,k,box,orb,axle,band,rod,cable,visor,yellow,orange,silver,steel,slate,blue,brass,rubber,night,body,lamp,led,redLed,green}=ctx
+ for(const side of [-1,1]){
+  const g=mount('照明阵列',[side*1.411,.399,.937],[side*.434,.087,.424])
+  part(axle(g,[0,0,0],.223,.186,night,32),'照明灯壳',front,'位于侧舱的前面，围护独立发光单元。')
+  part(band(g,[0,0,.077],.207,.036,silver),'照明灯保护圈',front,'固定在灯壳外缘，环绕发光单元。')
+  band(g,[0,0,.094],.164,.012,brass)
+  for(let i=0;i<7;i++){
+   const [x,y]=i===6?[0,0]:circle(i*turn/6,.098)
+   axle(g,[x,y,.097],.046,.032,steel,12)
+   orb(g,[x,y,.116],[.035,.035,.02],lamp,12)
+  }
+  const cameras=mount('观测相机',[side*.886,.939,.513],[side*.236,.527,.273])
+  part(axle(cameras,[0,-.201,0],.123,.301,steel,20,Y),'观测相机支架',up,'支架在上部平台上托住相机，调节机构从略。')
+  part(rod(cameras,[0,-.299,0],[side*.314,-.318,0],.079,steel),'观测相机支臂',[side,0,0],'将相机立柱支承在侧舱旁的框架上。')
+  axle(cameras,[0,-.086,0],.166,.091,night,24,Y)
+  part(box(cameras,[0,.057,0],[.419,.287,.427],blue,.067),'相机保护壳',up,'容纳成像部件，外壳与前端的透明窗围护光学系统。')
+  box(cameras,[0,.186,0],[.421,.071,.498],yellow,.026)
+  const lens=part(k.group([0,.048,.231],cameras),'相机镜窗',front,'前端镜窗是光线进入成像部件的通道，透明件和镜头以层叠曲面示意。')
+  visor(lens,[0,0,0],.144)
+  cable(cameras,[[0,.107,-.14],[side*.213,.006,-.334],[side*.312,-.291,-.247],[0,-.298,-.204]],.027,rubber)
+  orb(cameras,[side*.143,.188,.146],.033,side>0?green:redLed,16)
+ }
+ const acoustic=mount('声学仪器',[.552,1.102,-.482],[.091,.412,-.238])
+ axle(acoustic,[0,-.143,0],.108,.536,steel,24,Y)
+ part(axle(acoustic,[0,.119,0],.23,.263,slate,45,Y),'声学换能器外壳',up,'位于上方支架，围护与水交换声能的换能器。')
+ axle(acoustic,[0,.006,0],.245,.068,orange,45,Y)
+ axle(acoustic,[0,.236,0],.241,.071,body,45,Y)
+ band(acoustic,[0,.209,0],.231,.013,led,52,Y)
+ orb(acoustic,[0,.273,0],[.211,.079,.211],silver,28)
+ const mast=mount('声学仪器',[-.69,1.077,-.389],[-.118,.397,-.042])
+ part(axle(mast,[0,0,0],.088,.46,steel,18,Y),'仪器支柱',up,'支柱承担顶部标识灯与仪器的局部支承。')
+ axle(mast,[0,.229,0],.056,.156,night,18,Y)
+ axle(mast,[0,.389,0],.027,.252,silver,14,Y)
+ part(axle(mast,[0,.495,0],.048,.085,redLed,16,Y),'标识灯',up,'发出可见光用于近距离标识，不代表声学信号。')
+ for(const x of [-.176,.176])cable(mast,[[x,-.266,.066],[x,.105,.061],[x*.336,.206,.066]],.023,orange)
+}
+
+function manipulator(ctx,side){
+ const {k,mount,box,orb,rod,band,axle,cable,plate,steel,night,rubber,slate,orange,yellow,silver,blue,brass}=ctx
+ const g=mount('机械臂',[side*1.182,-.486,.768],[.345*side,-.243,.238])
+ const points=[[0,0,0],[.587*side,-.556,.339],[1.049*side,-.327,.512],[1.288*side,-.449,.591]]
+ const pivot=(p,n)=>{
+  const r=[.211,.177,.132][n],hub=k.group(p,g),holes=pattern(r*.814,6)
+  part(axle(hub,[0,0,-.029],r,.263,night,30),'机械臂关节体',rear,'相邻臂段在关节处连接，关节体围护传动件。')
+  flange(ctx,hub,.143,.081,r*.559,r*1.049,holes,.007,orange,'关节端盖','孔位环绕中心销轴，端盖与关节体由一圈螺钉连接。')
+  fasteners(ctx,hub,holes,.1835,.012,.123,'关节端盖')
+  part(axle(hub,[0,0,.018],r*.469,.417,silver,24),'关节销轴',front,'穿过臂段的铰接中心，标出相对转动的轴线。')
+  band(hub,[0,0,.184],r*.565,.012,steel,38)
+  axle(hub,[0,0,.229],r*.28,.01,blue,20)
+ }
+ for(let i=0;i<3;i++){
+  const p=v(points[i]),q=v(points[i+1]),dir=q.clone().sub(p),length=dir.length()
+  const normal=new T.Vector3(-dir.y,dir.x,0).normalize().multiplyScalar(side)
+  const point=(f,u=0,z=0)=>p.clone().addScaledVector(dir,f).addScaledVector(normal,u).add(new T.Vector3(0,0,z)).toArray()
+  part(rod(g,points[i],points[i+1],i===2?.109:.127,night,24),'机械臂臂段',rear,'连接相邻关节并传递末端抓取产生的载荷。')
+  rod(g,point(.18),point(.713),i===2?.125:.141,i===1?steel:yellow,24)
+  for(const u of [.215,.667])rod(g,point(u),point(u+.035/length),.144,orange,24)
+  if(i<2){
+   rod(g,point(.087,.154,.106),point(.867,.154,.106),.038,silver)
+   part(rod(g,point(.18,.154,.106),point(.524,.154,.106),.066,blue),'直线执行器筒体',front,'与沿其轴线运动的杆件共同示意执行机构。图中未计算驱动力。')
+   rod(g,point(.506,.154,.106),point(.574,.154,.106),.067,brass)
+   cable(g,[point(.021,-.047,-.072),point(.121,-.193,-.058),point(.665,-.214,.064),point(.931,-.042,.088)],.028,rubber)
+   cable(g,[point(.021,-.041,-.036),point(.13,-.236,-.035),point(.685,-.254,.093),point(.921,-.077,.068)],.016,orange)
+  }
+  pivot(points[i],i)
+ }
+ const wrist=k.group(points[3],g)
+ wrist.rotation.z=side>0?-.762:-2.264
+ axle(wrist,[.044,0,0],.139,.222,steel,28,v([1,0,0]))
+ axle(wrist,[.139,0,0],.14,.072,orange,24,v([1,0,0]))
+ box(wrist,[.204,0,0],[.178,.309,.217],night,.034)
+ const fingers=[]
+ for(const q of [-1,1]){
+  const finger=k.group([.221,.106*q,0],wrist)
+  const pts=[[0,-.056],[.181,-.057],[.343,-.144],[.417,-.137],[.34,-.043],[.211,.056],[.025,.064]].map(([x,y])=>[x,y*q])
+  part(plate(finger,pts,.108,0,steel,.014),'机械爪夹指',[0,q,0],'两个夹指绕各自枢轴相向转动，改变开口大小。')
+  const pad=[[.181,-.058],[.332,-.144],[.359,-.103],[.194,-.025]].map(([x,y])=>[x,y*q])
+  part(plate(finger,pad,.117,0,rubber,.007),'夹指衬垫',[0,-q,0],'位于夹指的相对内侧，提供接触面。')
+  for(let i=0;i<4;i++)box(finger,[.197+i*.038,(-.077-i*.019)*q,0],[.026,.029,.114],slate,.005).rotation.z=-q*.49
+  part(axle(finger,[0,0,.017],.053,.257,brass,20),'夹指枢轴销',front,'标出夹指相对腕座转动的轴线，属于销连接示意。')
+  band(finger,[0,0,.117],.059,.011,silver,22)
+  fingers.push([finger,q])
+ }
+ return t=>fingers.forEach(([o,q])=>o.rotation.z=q*(.237+.149*sin(t*1.21+side)))
+}
+
+export function buildSubmarine(k,[depth=3000,spread=0]=[],step=0,preview=false){
+ const movers=[],groups=[]
+ function mount(key,pos=[0,0,0],delta=[0,0,0]){
+  const g=k.group(pos)
+  g.userData.concept=key
+  g.name=key
+  groups.push(g)
+  if(delta.some(Boolean))movers.push({g,p:v(pos),d:v(delta)})
+  if(!preview)k.bind?.(g,1,spread?0:100)
+  return g
+ }
+ const ctx={...studio(k),mount}
+ const crew=capsule(ctx)
+ framework(ctx);instruments(ctx)
+ const drives=[drive(ctx,-1),drive(ctx,1)]
+ const fingers=[manipulator(ctx,-1),manipulator(ctx,1)]
+ groups.forEach(weld)
+ // Raycaster also tests invisible descendants. Occluded section groups must
+ // never intercept interaction with the visible cabin or the pressure shell.
+ for(const branch of [crew.cabin,crew.window,crew.section]){
+  branch.traverse(o=>{
+   if(!o.isMesh)return
+   const cast=o.raycast
+   o.raycast=function(ray,hits){if(branch.visible)cast.call(this,ray,hits)}
+  })
+ }
+ let mode='cut'
+ const show=()=>{
+  crew.window.visible=mode!=='cut'
+  crew.cabin.visible=crew.section.visible=mode==='cut'
+  for(const q of drives)q.water.visible=mode==='flow'
+ }
+ const split=value=>{
+  const gap=clamp(value)
+  for(const {g,p,d} of movers)g.position.copy(p).addScaledVector(d,gap)
+ }
+ const setMode=next=>{mode=next==='flow'||next==='shell'?next:'cut';show()}
+ const advanceAt=t=>{
+  for(const d of drives)d.run(t)
+  for(const move of fingers)move(t)
+ }
+ setMode(preview||step===0||step===3?'cut':'shell')
+ split(spread/100);advanceAt(.36)
+ if(!preview){
+  const {delta,outside}=abyssPressure(depth)
+  k.view([-.343,.123,-.2,.329][step],[.192,.196,.11,.134][step],[.898,.955,.987,.924][step])
+  k.label('球形耐压舱',[-.486,.703,.594],'#ffb732',crew.hull)
+  k.label('参考水深 '+depth+' m',[0,-.789,.734],'#38bca9',crew.hull)
+  if(step===0)k.label('设备外罩',[.115,.175,.987],'#ff9d36',groups.find(o=>o.name==='设备外罩'))
+  if(step===1)k.label('每米增加 10045 Pa',[1.092,-.203,.929],'#3687c5')
+  if(step===2)k.label('舱外 '+mpa(outside)+' MPa',[1.061,.039,.271],'#468ade')
+  if(step===3)k.label('压差 '+mpa(delta)+' MPa',[.608,.142,.672],'#00a3d6')
+  k.tick(t=>advanceAt(t*5.8))
+ }
+ return {advanceAt,split,setMode}
+}
+export const abyssModels={submarine:buildSubmarine}
+

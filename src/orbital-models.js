@@ -1,0 +1,360 @@
+// An original orbital campus, assembled from repeated pressure modules,
+// trusses, solar cells, airlocks and a crew tender. No external meshes.
+import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {fastenerKit,markPiece as piece} from './fasteners.js'
+import {texture} from './primitives.js'
+import {ringDynamics} from './orbital.js'
+const {cos,sin,PI}=Math,TAU=2*PI
+const pos=(a,r,z=0)=>[r*cos(a),r*sin(a),z]
+const V=a=>new T.Vector3(...a)
+const zero=[0,0,0]
+const arcPoints=(a,b,r,z,n=32)=>Array.from({length:n+1},(_,i)=>pos(a+(b-a)*i/n,r,z))
+const qAngles=(x=0,y=0,z=0)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z))
+const zUp=new T.Vector3(0,0,1)
+const ALL=new T.Vector3(1,1,1)
+const jet='#112846',ink='#25445d',white='#f1faff',gray='#a0b8d2',gold='#ff9b21',blue='#1b5bdc',aqua='#07cac9'
+function materials(k){
+ const metallic=(c,m=.52,r=.28)=>k.mat(c,1,m,r)
+ const colors={
+  white:metallic(white,.22,.29),tile:metallic('#d8e9f8',.28,.25),pearl:metallic('#ffffff',.2,.26),
+  gray:metallic(gray,.58),titanium:metallic('#718ca7',.68,.25),dark:metallic(ink,.45,.29),carbon:metallic('#132539',.42,.34),
+  visor:metallic('#042346',.78,.137),lapis:metallic(blue,.32,.255),teal:metallic('#00adaf',.32),amber:metallic(gold,.5),
+  foil:metallic('#e9902b',.77,.26),bronze:metallic('#984b21',.65,.31),red:metallic('#eb431c',.32),black:metallic('#091525',.32),
+  cyan:k.basic('#42fcff'),ice:k.basic('#c5f8ff'),signal:k.basic('#ff9922'),whiteLed:k.basic('#ffffff')
+ }
+ colors.visor.emissive.set('#02132c');colors.lapis.emissive.set('#00124e');colors.teal.emissive.set('#003c45')
+ return colors
+}
+// Repeated hardware lives in instanced buffers, partitioned by moving body.
+function batch(host,palette,geom){
+ const bags=new Map()
+ const push=(shape,finish,where,size,q)=>{
+  const id=shape+'.'+finish
+  if(!bags.has(id))bags.set(id,[])
+  bags.get(id).push(new T.Matrix4().compose(V(where),q||new T.Quaternion(),size?V(size):ALL))
+ }
+ const box=(where,size,finish,q,round=false)=>push(round?'rounded':'box',finish,where,size,q)
+ const pipe=(start,end,r,finish)=>{
+  const vec=V(end).sub(V(start)),h=vec.length()
+  if(h<.00001)return
+  const m=V(start).lerp(V(end),.5)
+  push('pipe',finish,m.toArray(),[r,r,h],new T.Quaternion().setFromUnitVectors(zUp,vec.normalize()))
+ }
+ const cylinder=(x,y,z,r,len,finish,q)=>push('cylinder',finish,[x,y,z],[r,r,len],q)
+ const put=()=>{
+  for(const [id,matrices] of bags){
+   const [shape,finish]=id.split('.')
+   const obj=new T.InstancedMesh(geom[shape],palette[finish],matrices.length)
+   for(const [i,m] of matrices.entries())obj.setMatrixAt(i,m)
+   obj.name=id;host.add(obj)
+  }
+ }
+ return {box,pipe,cylinder,put,push}
+}
+function buildGeometries(){
+ return {box:new T.BoxGeometry(1,1,1),rounded:new RoundedBoxGeometry(1,1,1,1,.12),
+ pipe:new T.CylinderGeometry(1,1,1,6).rotateX(PI/2),cylinder:new T.CylinderGeometry(1,1,1,32).rotateX(PI/2)}
+}
+function section(ri,ro,depth,arc,bevel=.013){
+ const a=new T.Shape()
+ a.absarc(0,0,ro,-arc/2,arc/2,false)
+ a.absarc(0,0,ri,arc/2,-arc/2,true)
+ a.closePath()
+ const g=new T.ExtrudeGeometry(a,{depth:depth-2*bevel,curveSegments:4,bevelEnabled:bevel>0,bevelThickness:bevel,bevelSize:bevel,bevelSegments:1})
+ return g.translate(0,0,-depth/2+bevel)
+}
+function ring(k,parent,finish,r,w,z){
+ return k.mesh(new T.TorusGeometry(r,w,8,144),finish,[0,0,z],parent)
+}
+function stamp(k,parent,p,words,width,height,angle=0){
+ const map=texture(384,90,ctx=>{
+  ctx.fillStyle='#123459';ctx.font='bold 60px Menlo,monospace'
+  ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillText(words,192,46,370)
+ })
+ const m=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,toneMapped:false})
+ const o=k.mesh(new T.PlaneGeometry(width,height),m,p,parent);o.rotation.z=angle;return o
+}
+function housingRing(k,host,m,geos,small=false){
+ const R=1.757,C=small?16:24,angle=TAU/C
+ const B=batch(host,m,geos)
+ // Recessed graphite rim under freestanding white hull plates.
+ const annular=(r,h,d,z,mat,n=C,len=.944,phase=0,bevel=.008)=>{
+  const shape=section(r-h*.5,r+h*.5,d,TAU*len/n,bevel)
+  const o=new T.InstancedMesh(shape,m[mat],n),matrix=new T.Matrix4()
+  for(let i=0;i<n;i++)o.setMatrixAt(i,matrix.makeRotationZ(i*TAU/n+phase).setPosition(0,0,z))
+  if(mat==='dark')piece(o,small?'辅助环舱段':'居住环舱段',[1,0,0],'沿圆周重复布置的弧形舱段。半径和角速度共同决定所需的向心加速度。示意分段不代表独立密封的舱室。')
+  if(mat==='visor')piece(o,'环舱观察带',[1,0,0],'表面深色带标记观察窗口区域。真实舷窗需要单独核算承压、热控与防护条件。')
+  host.add(o)
+ }
+ annular(R,.339,.268,-.063,'dark',C,.989)
+ annular(R,.294,.154,.116,'visor',C,.992)
+ annular(R-.171,.072,.267,0,'tile',C,.968)
+ annular(R+.156,.073,.288,0,'white',C,.958)
+ annular(R,.345,.106,-.17,'gray',C,.936)
+ annular(R,.133,.088,.192,'white',C,.945)
+ annular(R+.13,.075,.066,.162,small?'teal':'lapis',C,.921)
+ annular(R-.126,.06,.036,.176,'titanium',C,.938)
+ annular(R+.008,.214,.076,.231,small?'amber':'lapis',C/4,.107)
+ annular(R+.008,.204,.039,.278,'tile',C/4,.097)
+ for(const [r,w,z,finish] of [[1.533,.029,-.135,'titanium'],[1.536,.018,.091,'amber'],[1.577,.01,.152,'cyan'],[1.906,.024,-.172,'lapis'],[1.956,.017,-.082,'titanium'],[1.958,.015,.039,'teal']]){
+  ring(k,host,m[finish],r,w,z)
+ }
+ for(let i=0;i<C;i++){
+  const a=angle*i,rot=qAngles(0,0,a)
+  // Pressurised viewing strip, internal baffles, vent panels, docking lights.
+  for(let j=-3;j<=3;j++){
+   const u=a+j*angle/8.3
+   const viewQ=qAngles(0,0,u)
+   B.box(pos(u,1.659,.2),[.033,.043,.014],(i+j)%4?'cyan':'ice',viewQ)
+   B.box(pos(u,1.967,0),[.012,.054,.127],(j+i)%3?'visor':'dark',viewQ)
+   B.box(pos(u,1.978,-.018),[.009,.026,.057],(i+j)%2?'cyan':'teal',viewQ)
+   if(i%4!==0)B.box(pos(u,R+.014,.237),[.082,.012,.009],j===-3?'red':Math.abs(j)===2?'gray':'tile',viewQ)
+  }
+  const t=a+angle/2
+  B.box(pos(t,R,.174),[.307,.025,.085],'carbon',qAngles(0,0,t))
+  B.box(pos(t,R,.224),[.117,.036,.03],i%3===1?'amber':'titanium',qAngles(0,0,t))
+  if(i%4===0){
+   B.box(pos(a,R,.302),[.086,.192,.026],'dark',rot)
+   for(let j=-1;j<=1;j++)B.box(pos(a+j*.028,R,.319),[.041,.024,.016],j===0?'signal':'cyan',qAngles(0,0,a+j*.028))
+  }else if(i%2){
+   B.box(pos(a,R,.249),[.058,.157,.019],'titanium',rot)
+   for(let j=-2;j<=2;j++)B.box(pos(a+j*.014,R,.26),[.037,.009,.009],'carbon',qAngles(0,0,a+j*.014))
+  }
+  if(i%4!==0)continue
+  // A pressure transfer tube and a diamond lattice connect the shell to its hub.
+  const trans=(r,v=0,z=0)=>[r*cos(a)-v*sin(a),r*sin(a)+v*cos(a),z]
+  B.pipe(trans(.238,0,-.042),trans(1.546,0,-.042),.068,'tile')
+  for(const v of [-1,1]){
+   for(const z of [-.104,.086])B.pipe(trans(.254,v*.099,z),trans(1.518,v*.135,z),.018,'titanium')
+   for(let j=0;j<8;j++){
+    const u=.335+j*.149
+    B.pipe(trans(u,v*(.097+.004*j),j%2?-.1:.087),trans(u+.149,v*(.101+.004*j),j%2?.087:-.1),.01,'gray')
+   }
+   B.pipe(trans(1.047,v*.134,.022),trans(1.545,v*.336,.096),.017,'white')
+  }
+  for(const r of [.39,.584,1.19,1.47]){
+   B.box(trans(r,0,0),[.116,.298,.207],r===.584?'lapis':'tile',rot,true)
+   B.box(trans(r,0,.114),[.051,.234,.029],r>1?'amber':'dark',rot)
+  }
+  B.pipe(trans(.33,0,.064),trans(1.49,0,.064),.012,'teal')
+  B.box(trans(.856,0,.065),[.276,.146,.055],'white',rot)
+  B.box(trans(.856,0,.096),[.204,.083,.014],'dark',rot)
+  for(let n=0;n<5;n++)B.box(trans(.774+n*.041,0,.107),[.019,.055,.014],n<4?'cyan':'signal',rot)
+ }
+ for(const [z,r,h,color] of [[-.167,.446,.131,'dark'],[.004,.371,.351,'white'],[.127,.392,.04,'lapis'],[.198,.393,.1,'titanium'],[.251,.365,.047,'amber']])B.cylinder(0,0,z,r,h,color)
+ B.put()
+}
+
+function solarWings(k,host,m,geos){
+ const B=batch(host,m,geos)
+ const screw=fastenerKit(k,m.titanium,m.amber)
+ const panel=texture(512,288,ctx=>{
+  const gradient=ctx.createLinearGradient(0,0,423,309)
+  for(const [stop,color] of [[0,'#071f54'],[.31,'#0b3da5'],[.5,'#1959c9'],[.72,'#12348e'],[1,'#101f68']])gradient.addColorStop(stop,color)
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,512,288)
+  for(let x=0;x<512;x+=32){
+   ctx.fillStyle=x%128===0?'#ffc870':'#7ea7e2';ctx.fillRect(x,0,x%128===0?3:1.7,288)
+   for(let y=0;y<288;y+=24){
+    ctx.fillStyle=y%144===0?'#cdddfb77':'#c1e2ff55';ctx.fillRect(x+1,y,31,y%144===0?2.5:1.3)
+    ctx.fillStyle=((x/32+y/24)%5===0)?'#85bdff17':'#01051c0d';ctx.fillRect(x+2,y+2,30,22)
+   }
+  }
+ })
+ const surface=new T.MeshStandardMaterial({color:0xffffff,map:panel,roughness:.32,metalness:.21,side:T.DoubleSide})
+ const powerSkin=new T.PlaneGeometry(.655,.932)
+ for(const side of [-1,1]){
+  for(const v of [-1,1]){
+   B.pipe([0,.078*v,.054],[side*4.058,.078*v,.054],.023,'titanium')
+   B.pipe([0,.078*v,-.054],[side*4.058,.078*v,-.054],.02,'tile')
+  }
+  for(let i=0;i<26;i++){
+   const x=.155*i+.014,y=i%2?.079:-.079
+   B.pipe([x*side,y,.057],[(x+.155)*side,-y,.057],.013,'white')
+   B.pipe([x*side,y,-.051],[x*side,-y,.059],.009,'gray')
+  }
+  for(let i=0;i<4;i++){
+   const x=side*(1.464+i*.716)
+   for(let sign of [-1,1]){
+    const g=piece(k.group([x,sign*.612,0],host),'太阳电池板',[0,sign,0],'单块蓝色板面代表电池阵列。光伏单元把部分入射光能转化为电能，框架和桁架承担支承作用。')
+    g.rotation.x=-.223
+    const skin=k.mesh(powerSkin,surface,[0,0,.015],g)
+    skin.renderOrder=1
+    k.box([.682,.959,.028],m.dark,[0,0,-.008],g)
+    for(let e of [-1,1]){
+     k.box([.022,.975,.045],m.foil,[.336*e,0,0],g)
+     k.box([.68,.022,.045],m.amber,[0,.476*e,0],g)
+    }
+    k.box([.014,.93,.012],m.tile,[0,0,.021],g)
+    k.box([.625,.009,.012],m.gray,[0,0,.022],g)
+    B.pipe([x,0,0],[x,sign*.234,.13*sign],.032,'foil')
+   }
+   B.box([x,0,.034],[.091,.228,.152],'white',null,true)
+   for(let sign of [-1,1])screw(host,[x,.065*sign,.11],.021,[0,0,1],'太阳翼支座')
+  }
+  for(const x of [.566,1.019,3.947]){
+   B.box([side*x,0,0],[.156,.263,.243],'dark',null,true)
+   B.box([side*x,0,0],[.079,.265,.245],x<1.1?'amber':'lapis')
+  }
+  B.box([.811*side,0,.094],[.223,.173,.044],'foil')
+  B.box([4.048*side,0,0],[.039,.129,.117],'cyan')
+ }
+ B.put()
+}
+function pressureStack(k,host,m,geos){
+ const screw=fastenerKit(k,m.gray,m.amber)
+ const B=batch(host,m,geos)
+ for(const [z,r,h,c] of [
+  [-1.926,.19,.21,'dark'],[-1.82,.234,.086,'amber'],[-1.612,.244,.38,'gray'],[-1.43,.285,.133,'carbon'],
+  [-1.206,.331,.332,'white'],[-1.041,.346,.07,'dark'],[-.815,.323,.42,'tile'],[-.693,.351,.046,'teal'],
+  [-.48,.29,.121,'carbon'],[-.268,.271,.392,'white'],[.293,.264,.887,'titanium'],[.732,.364,.141,'dark'],
+  [.791,.372,.044,'amber'],[.905,.353,.22,'tile'],[1.01,.35,.074,'lapis'],
+  [1.265,.30,.48,'white'],[1.5,.318,.104,'carbon'],[1.562,.322,.027,'cyan'],[1.665,.307,.196,'tile'],
+  [1.79,.284,.069,'titanium'],[1.836,.234,.08,'bronze'],[1.88,.256,.035,'amber'],[1.922,.231,.055,'carbon'],
+  [1.947,.19,.02,'visor'],[1.956,.129,.024,'cyan'],[1.973,.106,.025,'dark']
+ ])B.cylinder(0,0,z,r,h,c)
+ for(let j=0;j<14;j++){
+  const a=j*TAU/14,rot=qAngles(0,0,a)
+  B.box(pos(a,.343,1.264),[.088,.104,.371],j%4?'white':'titanium',rot,true)
+  B.box(pos(a,.388,1.254),[.016,.063,.259],j%3===1?'lapis':'gray',rot)
+  B.pipe(pos(a,.311,-1.02),pos(a,.311,-.422),.017,j%2?'dark':'foil')
+  B.box(pos(a,.285,1.682),[.078,.08,.11],'visor',rot)
+  B.box(pos(a,.323,1.675),[.016,.057,.064],j%4?'teal':'signal',rot)
+  screw(host,pos(a,.211,1.9495),.013,[0,0,1],'中央舱端环')
+ }
+ for(const s of [-1,1]){
+  for(let z of [-.79,1.288]){
+   const q=qAngles(0,PI/2,0),r=z>0?.138:.193
+   B.cylinder(.424*s,0,z,r,.448,'white',q)
+   B.cylinder(.548*s,0,z,r+.012,.087,'dark',q)
+   B.cylinder(.615*s,0,z,r+.007,.021,'amber',q)
+   B.cylinder(.696*s,0,z,r*.9,.149,'gray',q)
+   B.cylinder(.786*s,0,z,r*.78,.052,'visor',q)
+   B.cylinder(.813*s,0,z,r*.58,.009,'cyan',q)
+   B.box([s*.54,0,z+.138],[.128,.089,.038],'lapis')
+  }
+ }
+ for(const s of [-1,1]){
+  B.pipe([0,s*.232,1.091],[.018,s*.641,1.35],.042,'tile')
+  B.pipe([.018,s*.641,1.35],[.015,s*.72,1.48],.023,'amber')
+  B.pipe([.015,s*.72,1.48],[.14,s*.951,1.356],.017,'dark')
+  B.box([.14,s*.951,1.356],[.083,.053,.104],'lapis')
+  B.pipe([.14,s*.951,1.356],[.19,s*1.135,1.37],.006,'titanium')
+ }
+ B.put()
+ // A parabolic antenna on a hinged mast.
+ const dish=piece(k.group([.214,.835,1.192],host),'抛物面通信天线',[0,1,0],'曲面反射器将平行于对称轴入射的电磁波汇聚到焦区。这里的天线与指向机构为外形示意。');dish.rotation.set(.72,-.56,.1)
+ k.rod([0,.325,1.16],[.206,.825,1.19],.047,m.gray,host)
+ const points=Array.from({length:17},(_,i)=>new T.Vector2(.27*i/16,.095*(i/16)**2))
+ const shell=k.mesh(new T.LatheGeometry(points,48),m.pearl,zero,dish)
+ shell.rotation.x=PI/2
+ m.pearl.side=T.DoubleSide
+ ring(k,dish,m.amber,.268,.012,.096)
+ for(let i=0;i<3;i++)k.rod(pos(i*TAU/3,.226,.059),[0,0,.25],.005,m.dark,dish)
+ k.ball(.035,m.amber,[0,0,.25],dish)
+}
+function tender(k,host,m,geos){
+ const B=batch(host,m,geos)
+ // The vehicle is parked on the non-rotating axial port.
+ const nose=k.mesh(new T.CylinderGeometry(.128,.288,.412,48),m.white,[0,0,.24],host)
+ nose.rotation.x=-PI/2
+ for(const [z,r,h,c] of [[0,.141,.106,'carbon'],[.062,.16,.059,'amber'],[.45,.284,.079,'visor'],[.601,.303,.256,'tile'],[.773,.272,.099,'dark'],[.849,.298,.091,'gray'],[.922,.264,.056,'lapis']]){
+  B.cylinder(0,0,z,r,h,c)
+ }
+ for(let i=0;i<6;i++){
+  const a=i*TAU/6
+  B.box(pos(a,.273,.637),[.122,.103,.311],i%2?'white':'titanium',qAngles(0,0,a),true)
+  B.cylinder(.155*cos(a),.155*sin(a),.97,.062,.123,'carbon')
+  B.cylinder(.155*cos(a),.155*sin(a),1.029,.047,.01,'teal')
+ }
+ for(const side of [-1,1]){
+  const q=qAngles(.08,side*.246,0)
+  B.box([side*.55,.005,.663],[.62,.051,.296],'lapis',q)
+  for(let j=0;j<4;j++){
+   B.box([side*(.338+j*.146),.041,.704-j*.036],[.123,.021,.257],'visor',q)
+   B.box([side*(.334+j*.146),.053,.704-j*.036],[.013,.003,.255],'teal',q)
+  }
+  B.pipe([side*.313,0,.565],[side*.81,0,.44],.012,'amber')
+ }
+ B.put()
+}
+
+export function orbitalCampus(k,[radius,rpm],step,preview=false){
+ const geos=buildGeometries(),m=materials(k)
+ const base=k.group([.04,0,0])
+ const add=(title,z)=>{
+  const group=k.group([0,0,z],base)
+  group.userData.concept=title
+  return piece(group,title,z<0?[0,0,-1]:[0,0,1],parts[title])
+ }
+ const hull=add('旋转居住环',.168),buffer=add('辅助舱环',-.687)
+ const hub=add('中央轴舱',0),panels=add('太阳翼',-1.426),shuttle=add('接驳飞船',1.991)
+ housingRing(k,hull,m,geos)
+ housingRing(k,buffer,m,geos,true)
+ pressureStack(k,hub,m,geos)
+ solarWings(k,panels,m,geos)
+ tender(k,shuttle,m,geos)
+ const relative=.705+.295*radius/100
+ hull.scale.set(relative,relative,1)
+ buffer.scale.set(.785,.785,.71)
+ panels.rotation.z=.029
+ base.rotation.z=.213
+ const actual=ringDynamics(radius,rpm)
+ const ambient=preview?.098:actual.omega
+ const marker=k.group([0,0,.337],hull)
+ const deckPoint=[1.745,0,0]
+ if(preview){
+  marker.visible=false
+  stamp(k,hull,[0,1.748,.261],'JL  /  01',.28,.074)
+ }else{
+  k.ball(.063,m.amber,deckPoint,marker);k.glow(deckPoint,'#ff7714',.445,marker)
+  k.rod([0,0,0],deckPoint,.016,m.amber,marker)
+  k.label('观察点',deckPoint,'#ed9637',marker)
+  k.label('转轴',[0,0,1.003],'#67d5f9',hub)
+  if(step<=1){
+   k.label(step?'每分钟 '+rpm+' 圈':'r = '+radius+' m',[.893,0,0],'#ffcb5e',marker)
+  }else{
+   k.arrow([1.69,0,.05],[.635,0,.05],m.red,.043,marker)
+   k.arrow([1.745,0,.05],[1.745,.681,.05],m.teal,.032,marker)
+   k.label('向心加速度',[.695,0,.06],'#ff9a69',marker)
+   k.label('切向速度',[1.745,.678,.06],'#42dacc',marker)
+  }
+  k.bind(hull,1,rpm>=4?1:rpm+.5)
+  k.bind(hub,0,radius>=140?60:radius+10)
+  k.view([-.59,-.284,-.025,-.297][step],[.332,.168,.042,.221][step],[.903,.883,.863,.862][step])
+  if(step===2){panels.visible=false;shuttle.visible=false;buffer.visible=false}
+ }
+ let spread=0,mode='cut'
+ function split(value){
+  spread=value
+  hull.position.z=.168+value*.827
+  buffer.position.z=-.687-value*.56
+  panels.position.z=-1.426-value*1.26
+  shuttle.position.z=1.991+value*1.208
+  base.scale.setScalar(1-.142*value)
+ }
+ function setMode(name){
+  mode=name
+  panels.visible=name!=='flow'
+  shuttle.visible=name!=='flow'
+  buffer.visible=name!=='flow'
+ }
+ function advanceAt(t){
+  hull.rotation.z=t*ambient+.048
+  buffer.rotation.z=-t*.116+.29
+  if(preview)shuttle.position.z=1.991+spread*1.208+(mode==='shell'?.39*(1+.941*sin(t*.66)):0)
+ }
+ k.tick(t=>advanceAt(16*(step+t)))
+ return {center:base,low:hull,high:buffer,split,advanceAt,setMode,components:[hull,buffer,hub,panels,shuttle],actual}
+}
+export const orbitalModels={station:orbitalCampus}
+
+
+export const parts={
+ 旋转居住环:'居住区随外环转动，地板对人的支持力指向转轴。相同转速下，离轴越远，需要的向心加速度越大。',
+ 辅助舱环:'内侧舱环反向旋转。它与居住环有独立的转速，演示计算只针对外环。',
+ 中央轴舱:'连接旋转舱环与轴向的对接口。越靠近转轴，为维持同一角速度所需的向心加速度越小。',
+ 太阳翼:'由多块光伏面板组成，向舱内设备供电。桁架与中央轴舱相连。',
+ 接驳飞船:'飞船沿不随外环转动的轴向靠近对接口。这里只示意相对位置，不模拟对接控制。',
+
+}

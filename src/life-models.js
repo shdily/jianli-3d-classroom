@@ -1,0 +1,690 @@
+import * as T from 'three'
+import {scienceFx} from './science-models.js'
+import {rootParts,earParts,ionNames,isoNames,pressureAt,diversityIndex} from './life.js'
+import {round,equal} from './courses.js'
+
+const {batch,specks,luminous,shell,beacon}=scienceFx
+const {PI,cos,sin,sqrt}=Math,tau=2*PI
+const arc=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(n?i/n:0))
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
+const from=a=>new T.Vector3(...a)
+const mint='#05b892',gold='#ff9123',coral='#ed3e43',cyan='#037ccc',ink='#223d45',ivory='#fff0ce',lime='#93db22'
+function egg(k,pos,size,material,parent){
+ const o=k.ball(1,material,pos,parent)
+ o.scale.set(...size);return o
+}
+function hoop(k,pos,r,c=gold,parent=k.root){
+ const hoop=k.ring(r,.029,luminous(k,c,.22),pos,parent)
+ hoop.rotation.x=0
+ k.tick(t=>hoop.scale.setScalar(1+.047*sin(tau*2*t)))
+ return hoop
+}
+function pulse(k,path,color,r=.056){
+ const marker=beacon(k,path[0],color,k.root,r)
+ const curve=new T.CatmullRomCurve3(path.map(from))
+ k.tick(t=>curve.getPointAt(t,marker.position))
+ return marker
+}
+function outline(k,points,c,r=.023,parent=k.root){
+ const o=k.tube(points,r*1.45,ink,parent)
+ const line=k.tube(points.map(([x,y,z])=>[x,y,z+r*.62]),r,k.basic(c),parent)
+ return [o,line]
+}
+// Parametric, closed bean sections. At d=0 the two inner edges meet.
+function stomata(k,[d],s){
+ k.view([.16,-.14,.52,.05][s],[.34,.14,.43,.09][s],.99)
+ const gap=.178*d
+ // Fill the changing outline of both guard cells. There is only one pore,
+ // including when the two inner walls touch at the closed setting.
+ const cells=[],walls=[k.mat('#5dbb77',.79,.08,.39),k.mat('#69c489',.77,.08,.4)]
+ for(const side of [-1,1])for(let i=0;i<5;i++){
+  const line=(col,t)=>{
+   const u=2*(i+t)/5-1
+   const edge=(1.21+.081*d)*Math.max(0,1-u*u)**.58
+   const x=[edge+.019,2+.12*sin(9*u),2.862][col]
+   return new T.Vector2(side*x,1.53*u)
+  }
+  for(const col of [0,1]){
+   const points=[...arc(24,t=>line(col,t)),...arc(24,t=>line(col+1,1-t))]
+   const geo=new T.ExtrudeGeometry(new T.Shape(points),{depth:.482,bevelEnabled:false})
+   const tile=k.mesh(geo,walls[(i+col)%2],[0,0,-.497])
+   const border=points.map(p=>[p.x,p.y,-.007])
+   k.tube([...border,border[0]],.009,'#31825d')
+   const center=line(col,.5).lerp(line(col+1,.5),.5)
+   cells.push([[center.x,center.y,-.097],[.118,.096,.062]])
+  }
+ }
+ for(const y of [-1.716,1.716])for(let x=-3;x<=3;x++)k.soft([.802,.346,.485],walls[Math.abs(x)%2],[x*.816,y,-.252])
+ specks(k,cells,k.mat('#497849',.72))
+ const points=[]
+ for(const side of [-1,1]){
+  const pos=[],tri=[],n=42,m=26
+  for(let i=0;i<=n;i++)for(let j=0;j<=m;j++){
+   const u=2*i/n-1,a=tau*j/m,w=(1-u*u)**.58
+   const inner=gap*w,thickness=(1.21-.097*d)*w
+   pos.push(side*(inner+thickness*.5*(1+cos(a))),1.53*u,.45*w*sin(a))
+   if(i&&j){
+    const h=i*(m+1)+j
+    tri.push(h-m-2,h-m-1,h,h-m-2,h,h-1)
+   }
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  geo.setIndex(tri);geo.computeVertexNormals()
+  const mat=shell('#19c04d',.72,1.22);mat.side=T.DoubleSide
+  const guard=k.mesh(geo,mat)
+  guard.name='guard'
+  k.dragXY?.(guard,x=>({0:clamp(Math.round((Math.abs(x)-.605)/.1295),0,4)}))
+  for(let j=0;j<12;j++){
+   const u=(j-5.5)/7,w=(1-u*u)**.58
+   const x=side*w*(gap+(.605-.0485*d)*(1+.34*cos(j*3.4)))
+   points.push([[x,1.53*u,.18*sin(j)],[.107,.14,.114],[0,0,j*.6]])
+  }
+  const edge=arc(48,t=>[side*gap*(1-(t*2-1)**2)**.58,(t*2-1)*1.526,0])
+  if(d||side===1)k.tube(edge,.021,'#136b41')
+  const nucleus=egg(k,[side*(gap+.605-.0485*d),0,-.089],[.213,.28,.211],luminous(k,'#b1e737',.18))
+  k.dragXY?.(nucleus,x=>({0:clamp(Math.round((Math.abs(x)-.605)/.1295),0,4)}))
+  const slot=gap+.605-.0485*d
+  if(side===-1)k.label('保卫细胞',[side*slot,0,.364],lime)
+  k.tick(t=>mat.uniforms.power.value=1.16+.16*sin(tau*t))
+ }
+ specks(k,points,luminous(k,'#3ca432'))
+ k.label(d?'孔隙 · 第 '+d+' 档':'已闭合',[0,0,.034],gold)
+ if(d>0&&s>=2){
+  for(const [dir,c] of [[1,cyan],[-1,gold]]){
+   const a=[0,-dir*.57,-dir*1.18],b=[0,-dir*.57,dir*1.18]
+   k.arrow(a,b,c,.039);pulse(k,[a,[0,-dir*.57,0],b],c)
+   k.label(dir===1?'水蒸气逸出':'二氧化碳进入',b,c)
+  }
+ }
+}
+function root(k,[n],s){
+ k.view([.3,-.29,.22,.18][s],[.12,.22,.14,.21][s],1)
+ const colors=['#ffac35','#aa5dcb','#0ab79e','#5cba38']
+ const sections=[[-1.99,-1.41],[-1.41,-.7],[-.7,.42],[.42,1.98]]
+ const stem=k.group([-.13,0,0])
+ for(const [j,[bottom,top]] of sections.entries()){
+  const section=k.group([0,0,0],stem)
+  const m=luminous(k,colors[j],n===j+1?.39:.12,.11)
+  if(j===0){
+   const path=arc(18,t=>new T.Vector2(.595*sin(t*PI/2),bottom+(top-bottom)*t))
+   const cap=k.mesh(new T.LatheGeometry(path,48),m,[0,0,0],section)
+   cap.material.side=T.DoubleSide
+   const cells=[]
+   for(let i=1;i<5;i++){
+    const u=i/5,r=.588*sin(u*PI/2)
+    for(let w=0;w<12;w++)cells.push([[r*cos(w*tau/12),bottom+.58*u,r*sin(w*tau/12)],[.064,.045,.064]])
+   }
+   specks(k,cells,k.mat('#ffcc76'),section)
+  }else{
+   const rows=[0,5,2,3][j],cells=[]
+   for(let l=0;l<rows;l++)for(let i=0;i<14;i++){
+    const a=tau*i/14,h=(top-bottom)/rows
+    cells.push([[.535*sin(a),bottom+(l+.5)*h,.535*cos(a)],[.227,h-.016,.137],[0,a,0]])
+   }
+   batch(k,new T.BoxGeometry(),m,cells,section)
+   k.cyl(.486,.486,top-bottom,ink,[0,(top+bottom)/2,0],section)
+   k.ring(.586,.021,k.basic(ivory),[0,bottom,0],section)
+  }
+  if(j===3)for(let l=0;l<30;l++){
+   const a=l*2.4,y=.55+(l%9)*.158
+   const length=.8+.64*(sin(13*l)+1)/2
+   const hair=arc(8,t=>{
+    const r=.579+length*t
+    return [r*sin(a),y+.112*sin(t*PI*1.74+l)*t+.148*t,r*cos(a)]
+   })
+   k.tube(hair,.024,m,section)
+  }
+  k.bind?.(section,0,j+1)
+  k.label((j+1)+' '+rootParts[j],[j%2?.56:-.56,(bottom+top)/2,.33],n===j+1?gold:colors[j],stem)
+  if(j+1===n){
+   const ring=k.ring(.682,.038,luminous(k,'#ff7915',.27),[0,0,0],stem)
+   k.tick(t=>ring.position.y=bottom+.06+(top-bottom-.12)*(.5-.5*cos(t*tau)))
+  }
+ }
+}
+function ear(k,[n],s){
+ k.view([.16,-.14,.12,.015][s],[.26,.1,.17,.02][s],1.08)
+ const stations=[[-2.54,.14,0],[-1.51,.185,0],[-.51,.58,0],[1.34,-.13,0],[2.76,-.716,0]]
+ const tones=['#e8975a','#ee635b','#e2ac55','#02bba5','#e06624']
+ const nodes=stations.map((pos,j)=>{
+  const g=k.group()
+  k.bind?.(g,0,j+1)
+  return g
+ })
+ const wall=shell('#d06646',.427,1.14)
+ k.mesh(new T.CylinderGeometry(.451,.541,1.82,48,1,true),wall,[-2.44,.14,0],nodes[0]).rotation.z=-PI/2
+ k.ring(.536,.05,tones[0],[-3.343,.14,0],nodes[0]).rotation.set(0,PI/2,0)
+ const canal=k.mat('#b75035',.42,.01,.47)
+ for(let j=0;j<6;j++){
+  const a=j*tau/6
+  const line=arc(20,t=>{
+   const r=.536-.088*t
+   return [-3.342+1.773*t,.14+r*cos(a+.038*sin(7*t+j)),r*sin(a+.038*sin(7*t+j))]
+  })
+  k.tube(line,.008,canal,nodes[0])
+ }
+ const membrane=k.group(stations[1],nodes[1])
+ membrane.rotation.y=.49
+ k.cyl(.504,.504,.058,k.mat(tones[1],.79),[0,0,0],membrane).rotation.z=PI/2
+ k.ring(.492,.022,ivory,[0,0,0],membrane).rotation.set(0,PI/2,0)
+ const fibers=k.mat('#f4b573',1,.02,.51)
+ for(let i=0;i<16;i++)k.rod([-.039,-.029,0],[-.039,.477*cos(i*tau/16),.477*sin(i*tau/16)],.006,fibers,membrane)
+ const bones=k.group([0,0,0],nodes[2]),bone=k.mat('#eebf7b',1,.13,.26)
+ k.tube([[-1.46,.149,0],[-1.28,.53,0],[-1.17,.82,0]],.083,bone,bones)
+ k.ball(.162,bone,[-1.17,.82,0],bones)
+ k.tube([[-1.03,.79,0],[-.825,.74,0],[-.67,.4,0],[-.42,.34,0]],.107,bone,bones)
+ k.ball(.161,bone,[-.878,.71,0],bones)
+ egg(k,[-1.265,.564,0],[.108,.188,.119],bone,bones).rotation.z=-.295
+ egg(k,[-.692,.439,0],[.143,.117,.109],bone,bones).rotation.z=-.324
+ for(const v of [-1,1])k.tube([[-.44,.34,0],[-.25,.34+v*.132,0],[-.062,.34+v*.152,0]],.047,bone,bones)
+ k.rod([-.062,.14,0],[-.062,.54,0],.069,bone,bones)
+ const coil=arc(116,t=>{
+  const r=1.052-.92*t,a=PI*.88-5*PI*t
+  return [1.202+r*cos(a),-.048+r*sin(a),-.24+.72*t]
+ })
+ const cochlea=nodes[3]
+ k.tube([[-.052,.34,0],[.086,.34,-.076],coil[0]],.147,tones[3],cochlea)
+ k.tube(coil,.154,luminous(k,tones[3],.15,.18),cochlea)
+ k.tube(coil.map(([x,y,z])=>[x,y,z+.144]),.024,'#94edbf',cochlea)
+ const ridges=[]
+ for(let i=1;i<114;i+=2){
+  const [x,y,z]=coil[i]
+  const p=from(coil[i+1]).sub(from(coil[i-1])).normalize()
+  const v=new T.Vector3(-p.y,p.x,0).normalize()
+  ridges.push([[x+.088*v.x,y+.088*v.y,z+.122],[.014,.035,.026],[0,0,Math.atan2(v.y,v.x)-PI/2]])
+ }
+ specks(k,ridges,k.mat('#139579',1,.06,.323),cochlea)
+ for(let j=0;j<5;j++){
+  k.tube([[1.14,.06+j*.045,-.37],[1.97,.04-j*.055,-.52],[2.39,-.476+j*.062,-.19],[3.31,-.949+j*.075,0]],.035,luminous(k,tones[4]),nodes[4])
+ }
+ for(let i=0;i<3;i++){
+  const wave=k.ring(.27,.023,luminous(k,cyan),[-3,.14,0],nodes[0])
+  wave.rotation.set(0,PI/2,0)
+  k.tick(t=>wave.position.x=-3.32+1.765*((i+4*t)%3)/3)
+ }
+ k.tick(t=>{
+  const v=.045*sin(tau*6*t)
+  membrane.position.x=stations[1][0]+v
+  bones.position.x=.46*v
+ })
+ if(s>=2)pulse(k,coil,mint,.069)
+ if(s===3)pulse(k,[[1.14,.13,-.36],[1.93,-.046,-.53],[2.39,-.334,-.19],[3.31,-.813,0]],gold)
+ hoop(k,stations[n-1], [.63,.582,.555,1.276,.318][n-1])
+ const picks=[...new Set([n-1,s,Math.min(4,s+1)])]
+ if(picks.length===1)picks.push((s+1)%5)
+ for(const j of picks)k.label((j+1)+' '+earParts[j],stations[j],j===n-1?gold:tones[j])
+}
+function elbow(k,[deg],s){
+ const a=deg*PI/180,Y=-.73
+ k.view([.18,.06,-.17,0][s],[.13,.08,.13,.04][s],1.07)
+ const elbow=k.group([0,Y,0]),forearm=k.group([0,0,0],elbow)
+ forearm.rotation.z=a
+ forearm.name='forearm'
+ const bone=k.mat('#f0c68b',1,.08,.37),tendon=k.mat('#ffd49f',1,.13,.42)
+ k.rod([-2.58,0,0],[0,0,0],.161,bone,elbow)
+ egg(k,[-2.56,0,0],[.239,.297,.233],bone,elbow)
+ for(const z of [-.135,.135]){
+  k.rod([0,z*.54,z],[2.27,z*.54,z],.084,bone,forearm)
+  egg(k,[2.26,z*.54,z],[.145,.134,.109],bone,forearm)
+ }
+ const joint=k.ball(.246,ink,[0,0,0],elbow)
+ const wrist=k.ball(.191,luminous(k,mint),[2.38,0,0],forearm)
+ wrist.name='wrist'
+ const drag=(x,y)=>({0:clamp(Math.round(Math.atan2(Math.max(0,y-Y),x)*36/PI)*5,0,120)})
+ k.dragXY?.(wrist,drag);k.dragXY?.(forearm,drag)
+ function muscle(start,end,r,c,type){
+  const u=from(start),v=from(end)
+  const base=k.group(u.clone().lerp(v,.5),elbow)
+  base.quaternion.setFromUnitVectors(new T.Vector3(1,0,0),v.clone().sub(u).normalize())
+  const body=egg(k,[0,0,0],[u.distanceTo(v)*.449,r,r*.74],luminous(k,c,.19,.13),base)
+  for(let i=-2;i<=2;i++)k.tube(arc(12,t=>[(t-.5)*.86,i*.236*sin(t*PI),.689*sin(t*PI)*sqrt(1-(i*.24)**2)]),.014,k.basic('#ffddaf',.55),body)
+  k.tick(t=>body.material.emissiveIntensity=(s===type?.16+.32*sin(tau*t)**2:.075))
+  k.rod(start,end,.054,tendon,elbow)
+  return base
+ }
+ const attachment=[.49*cos(a)-.102*sin(a),.49*sin(a)+.102*cos(a),.135]
+ const end=[-.32-.25*sin(a/2),.45+.22*sin(a/2),.12]
+ const flexor=muscle([-2.55,.236,.111],end,.25+.122*sin(a/2),coral,1)
+ k.rod(end,attachment,.052,tendon,elbow)
+ const extensor=muscle([-2.55,-.247,-.097],[-.24,-.326,-.129],.31-.072*sin(a/2),cyan,2)
+ const curved=arc(18,t=>[.302*sin(a*t),-.302*cos(a*t),-.131])
+ if(a)k.tube([[-.24,-.326,-.129],...curved],.042,tendon,elbow)
+ else k.rod([-.24,-.326,-.129],curved[0],.042,tendon,elbow)
+ k.rod([0,-.296,-.131],[0,0,-.13],.069,bone,forearm)
+ if(a>0){
+  k.tube(arc(51,t=>[1.15*cos(a*t),1.15*sin(a*t),.23]),.019,luminous(k,gold),elbow)
+  for(let i=0;i<7;i++)k.rod([.196+i*.151,0,.216],[.277+i*.151,0,.216],.013,gold,elbow)
+ }
+ if(s===3)k.tube(arc(51,t=>[.79*cos(a+(PI-a)*t),.79*sin(a+(PI-a)*t),.41]),.022,luminous(k,mint),elbow)
+ k.label('肱二头肌',[0,.24,0],coral,flexor)
+ k.label('肱三头肌',[0,-.24,0],cyan,extensor)
+ k.label('腕部 · 可拖动',[0,0,0],mint,wrist)
+ k.label('屈肘 '+deg+'°',[0,0,.25],gold,joint)
+}
+
+// Molecule and mass representations use separate staging conventions.
+function mixture(k,[n],s){
+ k.view([.29,.08,-.17,.04][s],[.28,.095,.23,.08][s],1.08)
+ k.soft([6.63,3.11,.54],k.mat('#1c424a',1,.51,.21),[0,0,-.53],k.root,.174)
+ k.soft([6.54,3.02,.09],k.mat('#00595f',1,.37,.19),[0,0,-.231])
+ const trays=[]
+ for(let i=0;i<10;i++){
+  const x=(i%5-2)*1.246,y=i<5?.663:-.663
+  trays.push([[x,y,-.16],[1.194,1.246,.13]])
+  const g=k.group([x,y,.13])
+  g.name=i<n?'N₂':'O₂'
+  k.bind?.(g,0,i+1)
+  const body=k.mat(i<n?'#007bff':'#f22539',1,.24,.214)
+  for(const sign of [-1,1])k.ball(.277,body,[sign*.245,0,0],g)
+  const label=k.ring(.56,.016,k.basic(i<n?'#2ba6fe':'#ff8c78'),[x,y,-.045])
+  label.rotation.x=0
+  k.tick(t=>{
+   g.rotation.z=.753*cos(i*4.1)+.28*sin(t*tau+i)
+   g.rotation.y=.3*sin(i*.3+t*tau)
+   const f=Math.floor(t*11)===i
+   label.material.opacity=f?1:.57;label.material.transparent=true
+   body.emissive.set(i<n?'#1362bd':'#b31807').multiplyScalar(f?.68:.12)
+  })
+ }
+ batch(k,new T.BoxGeometry(),k.mat('#143340'),trays)
+ k.label('氮分子 '+n+' 个',[-2.91,1.36,-.06],cyan)
+ k.label('氧分子 '+(10-n)+' 个',[2.91,-1.36,-.06],coral)
+}
+function solute(k,[s,w],step){
+ k.view([-.27,.12,.14,.04][step],[.21,.18,.08,.13][step],1)
+ const x=-1.61,y=0,R=1.67
+ const group=k.group([x,y,0])
+ const sectors=[[s,gold],[w,mint]]
+ let start=PI/2
+ for(const [j,[m,c]] of sectors.entries()){
+  const A=tau*m/(s+w),shape=new T.Shape()
+  shape.absarc(0,0,R,start,start+A,false)
+  shape.absarc(0,0,.896,start+A,start,true)
+  shape.closePath()
+  const piece=k.mesh(new T.ExtrudeGeometry(shape,{depth:.296,curveSegments:76,bevelSegments:2,bevelSize:.012,bevelThickness:.023}),luminous(k,c,.12,.29),[0,0,-.148],group)
+  piece.name=j?'solvent':'solute'
+  piece.userData.massAngle=A
+  const phase=start+A/2
+  k.tick(t=>{
+   const pulse=.017+(step===2&&j===0?.084*sin(PI*t):0)
+   piece.position.set(pulse*cos(phase),pulse*sin(phase),-.148)
+  })
+  start+=A
+ }
+ const ticks=arc(100,t=>[[1.805*cos(t*tau),1.805*sin(t*tau),.048],[Math.round(t*100)%5?.049:.128,.021,.011],[0,0,t*tau]]).slice(0,-1)
+ batch(k,new T.BoxGeometry(),k.basic('#457a75'),ticks,group)
+ for(const [j,[mass,c]] of sectors.entries()){
+  const baseX=1.04+j*1.39,baseY=-1.49,qty=mass/5,H=.152
+  k.soft([1.16,.139,1],ink,[baseX,baseY-.07,0])
+  const blocks=arc(qty-1,t=>[[baseX,baseY+H*(t*(qty-1)+.5),0],[.966,H-.014,.86]])
+  batch(k,new T.BoxGeometry(),luminous(k,c,.11,.34),blocks)
+  const handle=k.soft([1.044,.111,.94],k.mat('#293b45',1,.58,.2),[baseX,baseY+qty*H+.063,0])
+  k.rod([baseX-.31,baseY+qty*H+.064,.473],[baseX+.31,baseY+qty*H+.064,.473],.018,k.basic(c))
+  const project=(_,y)=>({[j]:j?clamp(Math.round((y-baseY-.063)/H/2)*10,40,100):clamp(Math.round((y-baseY-.063)/H)*5,5,30)})
+  project.planeZ=.473
+  k.dragXY?.(handle,project)
+  k.label((j?'水 ':'蔗糖 ')+mass+' g',[baseX,baseY+qty*H+.108,0],c)
+ }
+ const percent=100*s/(s+w)
+ k.label('蔗糖 '+(equal(percent)==='='?'':'≈ ')+round(percent)+'%',[x-1.24*sin(PI*s/(s+w)),1.24*cos(PI*s/(s+w)),.22],gold)
+ k.label('共 '+(s+w)+' g',[x+.24,-1.21,.19],mint)
+}
+function isotopes(k,[n],step){
+ k.view([.21,-.14,.06,.33][step],[.23,.25,.06,.17][step],1.04)
+ const center=k.group([-1.81,.18,0]),N=n+8
+ for(let j=0;j<N;j++){
+  const h=2*(j+.5)/N-1,w=sqrt(1-h*h),a=j*2.399963
+  const proton=j%2===0&&j<16
+  const p=[1.035*w*cos(a),1.035*h,1.035*w*sin(a)]
+  const particle=k.ball(.413,luminous(k,proton?coral:cyan,.19),p,center)
+  particle.name=proton?'proton':'neutron'
+ }
+ const focus=k.ring(1.455,.019,k.basic(step===0?coral:cyan),[0,0,0],center)
+ focus.rotation.x=-.91
+ k.tick(t=>center.rotation.y=t*PI*.6)
+ const positions=[]
+ for(let j=0;j<10;j++){
+  const x=.637+j*.319
+  for(const line of [0,1]){
+   const y=line===0?.635:-.391
+   if(line===0&&j>=8)continue
+   positions.push([[x,y,-.149],[.29,.352,.27]])
+   const shown=line?j<n:true
+   const o=k.ball(.141,shown?luminous(k,line?cyan:coral,.28):k.mat('#698389',.25),[x,y,.109])
+   if(line&&j>=7)k.bind?.(o,0,j+1)
+  }
+ }
+ batch(k,new T.BoxGeometry(),k.mat(ink,1,.32,.39),positions)
+ for(let i=0;i<3;i++){
+  const x=.975+i*1.016,button=k.soft([.934,.43,.536],i===n-8?cyan:ink,[x,-1.41,0])
+  k.bind?.(button,0,i+8)
+  for(let j=0;j<=i;j++)k.ball(.063,k.basic(ivory),[x+(j-i/2)*.223,-1.41,.279])
+ }
+ k.label(isoNames[n-8],[-1.77,1.52,0],gold)
+ k.label('质子 8 个',[1.66,.645,.259],coral)
+ k.label('中子 '+n+' 个',[.637+(n-1)*.16,-.391,.259],cyan)
+}
+function ions(k,[z],s){
+ k.view([.21,0,-.15,.11][s],[.26,.15,.18,.24][s],1.037)
+ const positive=[],negative=[]
+ for(const [row,num,c] of [[0,z,coral],[1,10,cyan]]){
+  const y=row?-.275:.951
+  for(let i=0;i<num;i++){
+   const x=-3.03+.551*i
+   const tile=k.group([x,y,0])
+   tile.name=row?'electron':'proton'
+   k.ball(.244,luminous(k,c,.23),[0,0,0],tile)
+   k.rod([-.113,0,.25],[.113,0,.25],.033,k.basic(ivory),tile)
+   if(!row)k.rod([0,-.113,.25],[0,.113,.25],.033,k.basic(ivory),tile)
+   if(i<Math.min(z,10)){
+    if(!row)positive.push([[x,.339,-.084],[.082,1.04,.071]])
+   }else{
+    const r=k.ring(.287,.026,luminous(k,gold),[0,0,0],tile)
+    r.rotation.x=0
+    negative.push(r)
+   }
+  }
+ }
+ batch(k,new T.BoxGeometry(),k.mat('#3e9088',.76),positive)
+ for(let i=0;i<5;i++){
+  const x=(i-2)*1.037
+  const tab=k.soft([.944,.451,.449],i===z-8?luminous(k,ink):k.mat('#65958e',1,.3,.16),[x,-1.477,0])
+  k.bind?.(tab,0,i+8)
+  for(let j=0;j<=i;j++)k.ball(.047,k.basic(i===z-8?gold:ivory),[x+(j-i/2)*.161,-1.479,.256])
+ }
+ k.tick(t=>negative.forEach(o=>o.scale.setScalar(1+.084*sin(tau*t))))
+ if(!negative.length){
+  const light=beacon(k,[-3.03,.34,0],mint)
+  k.tick(t=>light.position.x=-3.03+4.96*t)
+ }
+ k.label('质子 × '+z,[-3.04,1.166,0],coral)
+ k.label('电子 × 10',[-3.04,-.537,0],cyan)
+ k.label(ionNames[z-8],[(z-10)*1.037,-1.45,.18],gold)
+}
+
+// Three equal-sized habitat platforms convey trophic order, not energy ratios.
+function ecosystem(k,[a,b],s){
+ k.view([.15,-.21,.19,.03][s],[.23,.19,.27,.13][s],1.055)
+ const colors=[lime,gold,mint],energy=[10000,100*a,a*b],levels=['生产者','初级消费者','次级消费者']
+ const platforms=[]
+ for(let j=0;j<3;j++){
+  const x=(j-1)*2.43,y=-1.306+.692*j,g=k.group([x,y,0])
+  platforms.push(g)
+  g.name='level-'+j
+  k.cyl(.943,.789,.269,k.mat('#305059',1,.58,.28),[0,-.158,0],g)
+  k.cyl(.932,.946,.088,k.mat('#745334',1,.1,.68),[0,.001,0],g)
+  k.ring(.945,.028,luminous(k,colors[j],.29),[0,-.039,0],g)
+  const gravel=arc(45,t=>{
+   const r=.28+.574*Math.abs(sin(t*126.65))
+   return [[r*cos(t*66),.054,r*sin(t*66)],[.062,.04,.061]]
+  })
+  specks(k,gravel,k.mat('#b69153'),g)
+  const moss=arc(33,t=>{
+   const r=.5+.288*(1+cos(t*78))*.5
+   return [[r*cos(t*47),.08,r*sin(t*47)],[.088,.129,.071],[0,t*4,.427*cos(t*33)]]
+  })
+  specks(k,moss,k.mat('#74ad24'),g)
+  k.label(levels[j]+' '+energy[j]+' kJ',[0,0,.91],colors[j],g)
+  if(j===0)continue
+  const rate=j===1?a:b,fromX=x-1.725
+  const start=[fromX,y-.135,.175],finish=[x-.772,y+.406,.175]
+  const color=s===3||s===0||s===j?'#f26922':'#497975'
+  k.arrow(start,finish,color,.053)
+  const flux=beacon(k,start,colors[j],k.root,.073)
+  const begin=from(start),end=from(finish)
+  k.tick(t=>{
+   const u=clamp(2*t-j+1,0,1)
+   flux.position.lerpVectors(begin,end,u)
+   flux.visible=u>0&&u<1
+  })
+  // Four discrete efficiencies per transfer. Choose a notch or slide the pointer.
+  const rail=k.group([x,y-.606,.478],k.root)
+  k.soft([1.75,.289,.253],ink,[0,0,0],rail)
+  for(let i=1;i<=4;i++){
+   const q=5*i,dx=.413*(i-2.5)
+   const notch=k.soft([.357,.21,.133],q===rate?colors[j]:'#4b7471',[dx,0,.151],rail)
+   k.bind?.(notch,j-1,q)
+   for(let n=0;n<i;n++)k.ball(.022,k.basic(q===rate?ink:ivory),[dx+.068*(n-(i-1)/2),0,.221],rail)
+  }
+  const pointer=k.cyl(.081,0,.152,luminous(k,colors[j],.15),[(rate/5-2.5)*.413,.222,.128],rail)
+  const project=u=>({[j-1]:5*clamp(Math.round((u-x)/.413+2.5),1,4)})
+  project.planeZ=rail.position.z+pointer.position.z
+  k.dragXY?.(pointer,project)
+  if(s===j)k.label('本段 '+rate+'%',[fromX+.49,y+.142,.175],gold)
+ }
+ // Broad leaves with raised midribs.
+ const stem=platforms[0],plant=k.group([0,.062,0],stem)
+ k.tube([[0,0,0],[.04,.713,0],[-.079,1.473,0]],.042,'#33823d',plant)
+ for(let i=0;i<7;i++){
+  const y=.234+.187*i,x=.024-.024*i,ang=i%2?.556:-.626
+  const stalk=k.group([x,y,0],plant)
+  stalk.rotation.set(0,.4*cos(i*2),ang*(1.89-.1*i))
+  const leaf=egg(k,[0,.407,0],[.249-i*.009,.438,.082],i%2?'#28af56':'#75c32d',stalk)
+  leaf.rotation.y=.184
+  k.tube([[0,0,0],[0,.424,.088],[0,.829,0]],.016,'#cef167',stalk)
+ }
+ k.tick(t=>plant.rotation.z=.045*sin(tau*t))
+ // A leaf-feeding larva, followed by an insect-eating bird.
+ const larva=platforms[1]
+ for(let j=0;j<7;j++){
+  const x=(j-3)*.187,y=.376+.193*cos((j-3)*1.08)
+  const seg=egg(k,[x,.384+(j===0?.147:y*.366),0],[.199,.221,.237],j===0?gold:j%2?'#77c42a':'#20ac60',larva)
+  const rest=seg.position.y
+  k.tick(t=>seg.position.y=rest+.058*sin(j*.868+tau*t))
+  if(j===0)for(const z of [-1,1]){
+   k.ball(.164,ink,[-.54,.237,z*.758],seg)
+   k.tube([[-.353,.631,.464*z],[-.498,1.01,.653*z],[-.763,1.42,.709*z]],.074,ink,seg)
+  }
+  if(j>0)for(const z of [-1,1])k.rod([x,.377,z*.096],[x-.033,.13,z*.23],.039,'#743f22',larva)
+ }
+ const bird=platforms[2],body=k.group([0,.757,0],bird)
+ for(const z of [-1,1]){
+  k.rod([0,.501,z*.155],[-.073,.138,z*.165],.035,'#d27d31',bird)
+  k.rod([-.291,.127,z*.165],[.026,.127,z*.165],.03,'#d27d31',bird)
+ }
+ const chest=egg(k,[0,0,0],[.528,.436,.366],gold,body)
+ chest.rotation.z=-.56
+ const head=k.group([-.312,.327,0],body)
+ k.ball(.336,'#007f8f',[0,0,0],head)
+ k.cyl(0,.134,.352,gold,[-.446,-.047,0],head).rotation.z=PI/2
+ for(const q of [-1,1]){
+  k.ball(.101,ivory,[-.134,.073,.276*q],head)
+  k.ball(.065,ink,[-.159,.069,.346*q],head)
+  k.ball(.017,k.basic(ivory),[-.18,.099,.399*q],head)
+  egg(k,[.112,.027,.285*q],[.457,.212,.103],'#007c98',body).rotation.z=-.234
+  for(let i=0;i<3;i++)egg(k,[.173+.078*i,.095-.045*i,.359*q],[.186,.033,.042],mint,body).rotation.z=-.32
+ }
+ for(let i=-1;i<=1;i++)egg(k,[.568,-.158,.087*i],[.421,.063,.081],i?'#166f7b':ink,body).rotation.z=.23+i*.103
+ k.tick(t=>head.rotation.z=.147*sin(tau*t))
+}
+
+// Traverse an alternating two-sublattice network. Only the first shell
+// around the central site is highlighted, even for a shifted second sheet.
+function carbon(k,[i],s){
+ const diamond=i===1
+ k.view(diamond?[.154,-.31,.16,-.097][s]:[.16,.53,-.25,.33][s],
+  diamond?[.117,.072,.08,.289][s]:[.41,.32,.55,.372][s],diamond?1.015:.94)
+ const motif=diamond?[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]]:[[1,0,0],[-.5,0,sqrt(3)/2],[-.5,0,-sqrt(3)/2]]
+ const length=diamond?1.326:.894
+ const vecs=motif.map(p=>from(p).setLength(length))
+ const net=k.group()
+ k.bind?.(net,0,3-i)
+ const light=luminous(k,'#00b78b',.17,.36),core=luminous(k,gold,.21,.29)
+ const atom=k.mat('#416271',1,.37,.27),metal=k.mat('#78969d',1,.57,.24)
+ for(let layer=0;layer<(diamond?1:2);layer++){
+  const points=[new T.Vector3(diamond?0:layer?-.447:.447,diamond?0:layer?-1.043:1.043,0)],depth=[0],links=[]
+  for(let h=0;h<points.length;h++){
+   if(depth[h]===(diamond?2:3))continue
+   for(const d of vecs){
+    const q=points[h].clone().addScaledVector(d,depth[h]%2?-1:1)
+    let end=points.findIndex(p=>p.distanceToSquared(q)<1e-9)
+    if(end===-1){
+     end=points.length
+     points.push(q);depth.push(depth[h]+1)
+    }
+    if(end>h)links.push([h,end])
+   }
+  }
+  for(let j=0;j<points.length;j++){
+   const selected=layer===0&&depth[j]<2
+   const m=selected?(j===0?core:light):atom
+   const ball=k.ball(diamond?selected?.286:.196:selected?.218:.191,m,points[j],net)
+   ball.name=selected?j?'near-carbon':'focus-carbon':'outer-carbon'
+   ball.userData.layer=layer
+  }
+  for(const [u,v] of links){
+   const on=!layer&&u===0
+   const bond=k.rod(points[u],points[v],on?.069:.048,on?core:metal,net)
+   bond.name=on?'focus-bond':'bond'
+   if(on&&s>0)pulse(k,[points[u],points[u].clone().lerp(points[v],.5),points[v]],gold,.051)
+  }
+  if(!layer){
+   k.label('中心碳',[...points[0].toArray()],gold)
+   k.label((diamond?'4 个邻居':'3 个层内邻居'),points[1],mint)
+  }else k.label('相邻碳层',points[2],'#84c3c5')
+ }
+ k.tick(t=>core.emissiveIntensity=.22+.244*sin(PI*t)**2)
+}
+
+function diversity(k,[a,b],s){
+ k.view([.14,-.11,.085,.02][s],[.137,.196,.085,.079][s],1.041)
+ const counts=[a,b,4],tones=['#fb7224','#008eb9','#cb3b69'],names=['甲','乙','丙']
+ const water=k.mat('#259fa6',.089,.1,.39),glass=k.mat('#2f9886',.46,.18,.23)
+ const rock=k.mat('#3d6664',1,.32,.26),eye=k.mat('#142830',1,.16,.18)
+ for(let j=0;j<3;j++){
+  const x=2.319*(j-1),N=counts[j],tone=tones[j]
+  const tank=k.group([x,0,0])
+  k.soft([2.121,2.836,.915],water,[0,.189,0],tank,.117)
+  for(const yy of [-1.228,1.613])k.soft([2.152,.113,.951],glass,[0,yy,0],tank)
+  for(const sign of [-1,1])k.rod([sign*1.026,-1.2,-.385],[sign*1.026,1.593,-.385],.036,glass,tank)
+  const bubbles=arc(15,t=>[[.83*sin(91*t),1.207*cos(27*t)+.18,-.33],.018+(.012*cos(64*t))])
+  const bubble=specks(k,bubbles,k.mat('#7ce4cf',.46),tank)
+  k.tick(t=>bubble.position.y=.065*sin(tau*t))
+  const gravel=arc(32,t=>[[1.007*sin(39*t),-1.131,.361*sin(81*t)],[.096,.08,.081]])
+  specks(k,gravel,rock,tank)
+  for(let i=0;i<3;i++){
+   const x0=.728-.087*i
+   k.tube(arc(9,t=>[x0-.162*t+.046*sin(9*t),-1.128+t*(.384-.054*i),-.246]),.046,'#58ad3c',tank)
+  }
+  const body=luminous(k,tone,.19,.18),trim=k.mat(j===1?'#2ad6bd':'#ffcb57',1,.13,.28)
+  for(let f=0;f<N;f++){
+   const left=f%2===0,odd=N%2===1&&f===N-1
+   const X=odd?0:left?-.476:.476,Y=.204+((Math.ceil(N/2)-1)/2-Math.floor(f/2))*.608
+   const fish=k.group([X,Y,left?.065:-.065],tank)
+   fish.name='fish-'+j
+   fish.rotation.y=left?PI:0
+   const h=[.167,.138,.221][j]
+   egg(k,[.038,0,0],[.288,h,.113],body,fish)
+   const tail=k.group([-.207,0,0],fish)
+   for(const sign of [-1,1]){
+    egg(k,[-.098,.061*sign,0],[.117,.062,.051],trim,tail).rotation.z=-.511*sign
+    k.ball(.06,ivory,[.186,.037,.092*sign],fish)
+    k.ball(.038,eye,[.206,.034,.134*sign],fish)
+    egg(k,[-.008,-.041,sign*.112],[.075,.032,.024],trim,fish).rotation.z=.309
+   }
+   if(j===0)for(const u of [-.103,.073])egg(k,[u,0,0],[.04,u<0?.16:.173,.12],ivory,fish)
+   if(j===1)egg(k,[-.056,.103,0],[.136,.062,.047],trim,fish).rotation.z=-.202
+   if(j===2)egg(k,[.018,.028,0],[.085,.122,.117],trim,fish)
+   k.tick(t=>{
+    const p=t*tau+f*1.978+j
+    fish.position.set(X+.046*sin(p),Y+.027*cos(p),.12*sin(p*.813))
+    tail.rotation.y=.53*sin(3*p)
+   })
+  }
+  k.label(names[j]+'种 '+N+' 尾',[0,1.606,.086],tone,tank)
+  if(j===2)continue
+  const base=k.soft([2.148,.361,.81],ink,[0,-1.475,0],tank)
+  const select=u=>({[j]:clamp(Math.round((u-x)/.284+4),1,7)})
+  k.dragXY?.(base,select)
+  for(let n=1;n<=7;n++){
+   const notch=k.soft([.245,.23,.154],n<=N?tone:'#4a6f71',[(n-4)*.284,-1.474,.415],tank)
+   k.bind?.(notch,j,n)
+  }
+  const cursor=k.cyl(0,.096,.174,luminous(k,tone),[(N-4)*.284,-1.748,.47],tank)
+  k.dragXY?.(cursor,Object.assign(u=>select(u),{planeZ:cursor.position.z}))
+ }
+ const D=diversityIndex(a,b)
+ k.label('1 / D '+equal(D)+' '+round(D),[2.329,-1.226,.471],gold)
+}
+
+function boyle(k,[v],s){
+ k.view([.28,.098,-.14,.04][s],[.247,.202,.134,.097][s],1.038)
+ const X=-1.779,base=-1.604,H=.477*v,R=1.076
+ const vessel=k.group([X,base,0])
+ const metal=k.mat('#35555c',1,.67,.22),brass=k.mat('#e89730',1,.62,.22)
+ const plate=k.cyl(1.159,1.227,.157,metal,[0,-.082,0],vessel)
+ plate.name='cylinder-base'
+ k.ring(1.14,.036,brass,[0,-.025,0],vessel)
+ k.mesh(new T.CylinderGeometry(R,R,3.045,64,1,true),shell('#17a3bb',.18,.94),[0,1.5225,0],vessel)
+ k.ring(R,.054,metal,[0,3.045,0],vessel)
+ for(const sign of [-1,1]){
+  k.rod([sign*R,0,0],[sign*R,3.045,0],.037,metal,vessel)
+ }
+ const setVolume=q=>({0:clamp(Math.round(q*2)*.5,1,6)})
+ const piston=k.group([0,H,0],vessel)
+ piston.name='piston'
+ k.cyl(R-.022,R-.022,.148,metal,[0,.074,0],piston)
+ k.ring(R-.032,.038,luminous(k,gold,.33),[0,.076,0],piston)
+ k.cyl(.176,.237,.271,brass,[0,.28,0],piston)
+ const grip=k.cyl(.572,.471,.133,luminous(k,gold,.111,.49),[0,.457,0],piston)
+ k.ring(.458,.029,metal,[0,.523,0],piston)
+ k.dragXY?.(piston,(_,y)=>setVolume((y-base-.074)/.477))
+ k.dragXY?.(grip,(_,y)=>setVolume((y-base-.457)/.477))
+ const ruler=arc(12,t=>[[-R-.12,.477*6*t,.054],[Math.round(12*t)%2?.124:.221,.022,.094]])
+ batch(k,new T.BoxGeometry(),metal,ruler,vessel)
+ // A fixed set of illustrative rays reflects inside the cylinder. Pattern speed
+ // stays independent of V. These are successive equilibrium states, not a
+ // simulation of compression or a molecular velocity distribution.
+ const particles=arc(47,t=>[[0,H*.5,0],.054])
+ const gas=batch(k,new T.SphereGeometry(1,12,9),luminous(k,'#00bcba',.36,.21),particles,vessel)
+ gas.name='gas'
+ const object=new T.Object3D();object.scale.setScalar(.054)
+ const reflect=(x,L)=>L-Math.abs(x%(2*L)-L)
+ gas.frustumCulled=false
+ k.tick(t=>{
+  for(let i=0;i<particles.length;i++){
+   const phi=i*2.4,u=(.5+.5*sin(i*33.14))*PI/2
+   const h=H-.12,diameter=2*(R-.063)
+   const r=reflect(i*5.758+6.132*t*cos(u),diameter)-diameter/2
+   const y=reflect(i*3.768+6.132*t*sin(u),h)
+   object.position.set(r*cos(phi),.06+y,r*sin(phi))
+   object.updateMatrix()
+   gas.setMatrixAt(i,object.matrix)
+  }
+  gas.instanceMatrix.needsUpdate=true
+ })
+ // The horizontal and vertical axes start at 0 L and 0 kPa respectively.
+ const chart=(volume,p=pressureAt(volume))=>[.082+volume*.49,-1.387+.00955*p,0]
+ const x0=.082,y0=-1.387
+ const grid=[]
+ for(let j=0;j<=6;j++){
+  grid.push([[x0+j*.49,.045,-.115],[.012,2.865,.019]])
+  grid.push([[1.552,y0+.4775*j,-.115],[2.94,.012,.019]])
+ }
+ batch(k,new T.BoxGeometry(),k.mat('#5a8887',.62),grid)
+ k.arrow([x0,y0,0],[3.42,y0,0],ink,.028)
+ k.arrow([x0,y0,0],[x0,1.836,0],ink,.028)
+ const curve=arc(96,t=>chart(1+5*t))
+ const project=x=>setVolume((x-x0)/.49)
+ for(const o of outline(k,curve,mint,.036))k.dragXY?.(o,project)
+ for(let j=1;j<=6;j++){
+  const marker=k.ball(.066,j===3?gold:'#07584a',chart(j))
+  k.bind?.(marker,0,j)
+ }
+ const [x,y]=chart(v)
+ const target=k.ball(.109,luminous(k,coral,.27),[x,y,.055])
+ target.name='plot'
+ k.dragXY?.(target,Object.assign(x=>project(x),{planeZ:target.position.z}))
+ hoop(k,[x,y,.051],.159,gold)
+ k.rod([x,y,0],[x,y0,0],.019,coral)
+ k.rod([x,y,0],[x0,y,0],.019,coral)
+ k.label('活塞 · '+v+' L',[0,.476,0],gold,piston)
+ k.label('p / kPa',[x0,1.832,0],mint)
+ k.label('V / L',[3.417,y0,0],mint)
+ const p=pressureAt(v)
+ k.label('p '+equal(p)+' '+round(p)+' kPa',[x,y,.115],coral)
+}
+
+export const lifeModels={stomata,root,ear,elbow,mixture,solute,isotopes,ions,ecosystem,carbon,diversity,boyle}
+

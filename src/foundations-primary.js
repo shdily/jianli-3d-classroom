@@ -1,0 +1,425 @@
+// Six small counting machines. Repeated parts share geometry and paint within
+// a lesson. Each tick is reversible and depends only on the scrub position.
+import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {cropShare,mixRatio} from './foundations.js'
+const {PI,sin,cos,min,max}=Math
+const ink='#183a47',slate='#325764',rim='#8fbec0',mint='#3bc7b0',aqua='#02aaaf',pine='#08737b'
+const orange='#f67334',papaya='#ffb435',ochre='#b7471d',cherry='#ed5655',lemon='#ffe568'
+const milk='#fff6d9',white='#fffdf3',cloud='#ddece9',dark='#18323c'
+const clamp=(a,l=0,h=1)=>min(h,max(l,a))
+const ease=a=>{const t=clamp(a);return t*t*(3-2*t)}
+const next=(x,low,high,d=1)=>x>=high?low:x+d
+const named=(o,name)=>{o.name=name;return o}
+const range=n=>Array.from({length:n},(_,i)=>i)
+const center=(i,n,d)=>(i-(n-1)/2)*d
+function toys(k){
+ const models=new Map(),paints=new Map()
+ const cached=(key,fn)=>{if(!models.has(key))models.set(key,fn());return models.get(key)}
+ const paint=c=>{
+  if(c.isMaterial)return c
+  if(!paints.has(c))paints.set(c,k.mat(c,1,.075,.314))
+  return paints.get(c)
+ }
+ const block=(x,y,z,b=.033)=>cached('b'+[x,y,z,b],()=>new RoundedBoxGeometry(x,y,z,1,min(b,.49*min(x,y,z))))
+ const disk=(r,h,upright=false)=>cached('d'+[r,h,upright],()=>{
+  const geom=new T.CylinderGeometry(r,r,h,32)
+  return upright?geom:geom.rotateX(PI/2)
+ })
+ const sphere=r=>cached('s'+r,()=>new T.SphereGeometry(r,20,14))
+ const tile=(size,c,v,p,b)=>k.mesh(block(...size,b),paint(c),v,p)
+ const puck=(r,h,c,v,p)=>k.mesh(disk(r,h),paint(c),v,p)
+ const bead=(r,c,v,p)=>k.mesh(sphere(r),paint(c),v,p)
+ const copies=(geo,c,positions,p)=>{
+  const o=new T.InstancedMesh(geo,paint(c),positions.length),mat=new T.Matrix4()
+  for(const [i,v] of positions.entries())o.setMatrixAt(i,mat.makeTranslation(...v))
+  p.add(o)
+  return o
+ }
+ return {paint,block,disk,sphere,tile,puck,bead,copies}
+}
+
+// Each amber lamp remains the same object as it moves to a new socket.
+function regroup(k,[a,b],step){
+ k.view([-.083,-.04,0,.076][step],.125,1.087)
+ const {tile,puck,bead,paint}=toys(k)
+ const gap=10-a,left=b-gap,Y=.843,x=i=>center(i,10,.644)+(i<5?-.052:.052)
+ const sockets=[],moving=[],lamps=[]
+ const stands=k.group()
+ for(const side of [-1,1]){
+  tile([.266,1.811,.25],slate,[side*2.672,0,-.342],stands,.081)
+  tile([.165,.63,.06],mint,[side*2.672,0,-.196],stands,.027)
+  tile([.86,.207,.907],ink,[side*2.672,-1.547,-.13],stands,.089)
+ }
+ for(const row of [0,1]){
+  const y=row?-Y:Y,c=row?orange:mint
+  tile([6.953,1.285,.44],ink,[0,y,-.165],stands,.207)
+  tile([6.793,1.151,.245],milk,[0,y,.074],stands,.118)
+  tile([.056,.703,.021],row?ochre:pine,[0,y,.213],stands)
+  for(const side of [-1,1]){
+   tile([1.37,.059,.069],c,[side*1.679,y+.522,.132],stands,.023)
+   tile([1.37,.059,.069],c,[side*1.679,y-.522,.132],stands,.023)
+  }
+  for(const i of range(10)){
+   const g=named(k.group([x(i),y,.207]),'port-'+row+'-'+i)
+   puck(.292,.054,slate,[0,0,0],g)
+   puck(.25,.039,dark,[0,0,.029],g)
+   const track=named(puck(.218,.023,rim,[0,0,.051],g),'socket')
+   if(!row&&i>=a){
+    const ring=k.ring(.202,.019,lemon,[0,0,.071],g);ring.rotation.x=0
+    sockets.push(ring)
+   }
+   if(i>=5&&!row||i>=4&&row)k.bind(g,row,clamp(i+1,row?5:6,9))
+   if(i>=(row?b:a))continue
+   const g2=named(k.group([x(i),y,.301]),'lamp-'+row+'-'+i)
+   g2.userData.row=row
+   const base=row?ochre:pine,light=paint(c)
+   puck(.24,.092,base,[0,0,.03],g2)
+   puck(.225,.037,row?papaya:mint,[0,0,.091],g2)
+   const dome=bead(.219,light,[0,0,.116],g2)
+   dome.scale.z=.872
+   bead(.045,k.basic(white),[-.076,.106,.273],g2).scale.set(1,.63,.51)
+   lamps.push(g2)
+   if(row&&i>=left)moving.push(g2)
+   k.bind(g2,row,row?next(b,5,9):next(a,6,9))
+  }
+ }
+ for(const c of [mint,orange]){
+  const light=paint(c)
+  light.emissive.set(c);light.emissiveIntensity=.25
+ }
+ k.label(step>=2?'上排凑成 10 盏':'青灯 '+a+' 盏',[x(2),Y+.256,.371],mint).pin=[-42,-41]
+ k.label(step===0?'橙灯 '+b+' 盏':'留下 '+left+' 盏',[x(0),-Y-.252,.366],papaya).pin=[22,45]
+ if(step<3)k.label(step===0?'还差 '+gap+' 盏':'移走 '+gap+' 盏',[0,.185,.152],lemon,step===0?sockets[gap-1]:moving[gap-1]).pin=step===0?[-14,-41]:[56,-15]
+ const animate=u=>{
+  const t=step<2?0:step===2?ease((u-.091)/.78):1
+  const lift=step===1?ease(u*1.3)*.291:step===2?(1-t)*.291+.337*sin(t*PI):0
+  for(const [j,l] of moving.entries()){
+   l.position.set(x(left+j)*(1-t)+x(a+j)*t,Y*(2*t-1),.301+lift)
+   // Keep the colour grouping visible while the selected lamps are held up.
+   if(step===1)l.position.y+=.185*ease(u*1.3)
+  }
+  if(step===2)for(const l of moving)l.position.y+=.185*(1-t)
+  for(const [i,o] of sockets.entries()){
+   const r=step===0?.769+.231*sin(PI*clamp(u*1.33-i*.08)):1
+   o.scale.set(r,r,1)
+  }
+  for(const [i,l] of lamps.entries())l.scale.setScalar(step===3?1+.087*sin(PI*clamp(u*2.211-i*.067)):1)
+ }
+ k.tick(animate);animate(0)
+}
+
+function share(k,[n,d],step){
+ k.view([-.201,-.123,-.053,.169][step],[.54,.666,.603,.59][step],1.033)
+ const {tile,block,disk,puck,copies}=toys(k),[q,r]=cropShare(n,d)
+ const cols=Math.ceil(Math.sqrt(q)),rows=Math.ceil(q/cols),pitch=.454,w=pitch*d+1.026,spacing=1.467
+ const scene=k.group([0,-.183,0]),vehicles=[],crates=[]
+ scene.scale.setScalar(min(7.13/(cols*w),5.001/(rows*spacing+1.01),1.576))
+ const crateShape=block(.407,.402,.455,.04)
+ const cargo=(p,i,x,loose=false)=>{
+  const group=named(k.group([x,.51,0],p),'cargo-'+i)
+  k.mesh(crateShape,loose?papaya:orange,[0,0,0],group)
+  tile([.083,.408,.462],loose?ochre:milk,[0,0,0],group,.014)
+  tile([.396,.036,.017],ochre,[0,.119,.232],group)
+  tile([.1,.078,.023],ink,[0,.09,.243],group)
+  crates.push(group)
+ }
+ for(let i=0;i<q;i++){
+  const row=Math.floor(i/cols),col=i%cols,items=min(cols,q-row*cols)
+  const x=center(col,items,w),z=center(row,rows,spacing)-.453
+  const truck=named(k.group([x,0,z],scene),'rover-'+i),deck=pitch*d,dx=.267
+  vehicles.push(truck)
+  k.bind(truck,1,next(d,2,5))
+  const left=-deck/2-.033
+  tile([deck+.607,.163,.706],ink,[0,.082,0],truck,.071)
+  tile([deck+.62,.174,.61],i===0?mint:aqua,[0,.202,0],truck,.061)
+  tile([deck+.04,.06,.519],milk,[dx,.279,0],truck,.019)
+  tile([.522,.524,.582],milk,[left,.417,0],truck,.122)
+  // A clear windshield and a pair of eyes distinguish the cab from the cargo.
+  tile([.337,.216,.061],ink,[left-.026,.473,.274],truck,.031)
+  for(const sign of [-1,1])puck(.038,.023,white,[left-.026+sign*.079,.482,.311],truck)
+  tile([.376,.081,.437],pine,[left,.671,0],truck)
+  tile([.114,.081,.092],cherry,[left-.07,.752,0],truck,.034)
+  const wheels=[]
+  for(const side of [-1,1])for(const end of [-1,1])wheels.push([end*(deck/2+.061),0,side*.323])
+  copies(disk(.176,.138),dark,wheels,truck)
+  copies(disk(.096,.148),cloud,wheels,truck)
+  copies(disk(.047,.16),pine,wheels,truck)
+  for(const j of range(d))cargo(truck,i*d+j,dx+center(j,d,pitch))
+ }
+ const drop=named(k.group([0,0,(rows-1)*spacing/2+.858],scene),'remaining')
+ k.bind(drop,0,next(n,8,24))
+ tile([d*pitch+.187,.164,.719],slate,[0,.148,0],drop,.073)
+ tile([d*pitch+.142,.091,.648],milk,[0,.244,0],drop,.04)
+ for(const j of range(d)){
+  const x=center(j,d,pitch)
+  tile([.407,.018,.455],j<r?papaya:rim,[x,.297,0],drop)
+  if(j<r)cargo(drop,q*d+j,x,true)
+ }
+ k.label(step===0?'每车 '+d+' 箱':'装满 '+q+' 辆',[-d*pitch*.5,.768,-.128],mint,vehicles[0]).pin=[-57,-36]
+ k.label(r?'剩 '+r+' 箱':'正好装完',[d*pitch*.461,.316,.225],papaya,drop).pin=[66,19]
+ const animate=u=>{
+  for(const [i,g] of crates.entries()){
+   const move=step===0?i<d:step===1?i>=d&&i<q*d:step===2?i>=q*d:false
+   const phase=step===0?i/d:step===2?(i-q*d)/max(r,1):i/n
+   const t=ease((u-phase*.53)*2.427)
+   g.position.y=.51+(move?.379*(1-t):0)
+  }
+  for(const [i,o] of vehicles.entries())o.position.y=step===3?.095*sin(PI*clamp(3*u-i*2/q)):0
+  drop.position.y=step===2?.096*sin(PI*u):0
+ }
+ k.tick(animate);animate(0)
+}
+
+
+// Real square metre cells. The rail centre-lines and corner posts lie on
+// their outside boundaries, so one circuit measures exactly 2(a+b) units.
+function fence(k,[a,b],step){
+ k.view([.206,.092,.067,.23][step],[.756,.806,1.056,.869][step],1.025)
+ const {tile,bead,puck}=toys(k),unit=min(6.1/a,4.185/b,1.32)
+ const lawn=named(k.group([0,-.26,0]),'garden'),cells=[],posts=[]
+ lawn.scale.setScalar(unit)
+ tile([a+.34,.337,b+.34],ink,[0,-.165,0],lawn,.154)
+ tile([a+.287,.18,b+.287],milk,[0,-.009,0],lawn,.089)
+ tile([a,.06,b],pine,[0,.083,0],lawn,.026)
+ for(const i of range(a*b)){
+  const row=Math.floor(i/a),col=i%a
+  const cell=named(tile([.979,.114,.979],(row+col)%2?'#5acf8b':'#98d96e',[center(col,a,1),.157,center(row,b,1)],lawn,.045),'lawn-'+i)
+  cells.push(cell)
+  if((2*row+col)%5===1){
+   const color=(i%2)?milk:lemon
+   for(let j=0;j<5;j++){
+    const theta=2*PI*j/5
+    bead(.045,color,[.217+.066*cos(theta),.059,.206+.066*sin(theta)],cell)
+   }
+   bead(.051,orange,[.217,.082,.206],cell)
+  }
+ }
+ const total=2*(a+b)
+ function trace(distance){
+  const s=distance%total
+  const x=s<a?s:s<a+b?a:s<2*a+b?2*a+b-s:0
+  const z=s<a?0:s<a+b?s-a:s<2*a+b?b:total-s
+  return [x-a/2,z-b/2]
+ }
+ const rails=[named(k.group([0,0,0],lawn),'horizontal'),named(k.group([0,0,0],lawn),'vertical')]
+ k.bind(rails[0],0,next(a,2,8));k.bind(rails[1],1,next(b,2,6))
+ for(const j of range(total)){
+  const [x,z]=trace(j),[x2,z2]=trace(j+1)
+  const along=Number(z!==z2),corner=!(j&&j!==a&&j!==a+b&&j!==2*a+b)
+  const level=corner?.683:.584,rail=rails[along]
+  const g=named(k.group([x,.108,z],rail),'post-'+j)
+  tile([.147,level,.147],milk,[0,level/2,0],g,.023)
+  tile([.183,.068,.183],corner?cherry:ink,[0,level,0],g,.025)
+  const segment=named(k.group([(x+x2)/2,0,(z+z2)/2],rail),'rail-'+j)
+  if(along)segment.rotation.y=PI/2
+  tile([1,.094,.065],along?pine:ochre,[0,.342,0],segment)
+  tile([1,.119,.088],along?aqua:papaya,[0,.552,0],segment)
+  posts.push(g)
+ }
+ const token=named(k.group([0,.837,0],lawn),'walker')
+ puck(.171,.084,ink,[0,0,0],token)
+ puck(.131,.095,lemon,[0,0,0],token)
+ bead(.064,cherry,[0,0,.036],token).scale.z=.4
+ token.visible=step<2
+ k.label('横边 '+a+' 米',[.096,.516,b/2],papaya,lawn).pin=[-34,32]
+ k.label('竖边 '+b+' 米',[-a/2,.534,-.091],mint,lawn)
+ if(step===1)k.label('一圈 '+total+' 米',[a/2,.622,-b/2],lemon,lawn)
+ if(step>=2)k.label(a*b+' 个方格',[a/2-.316,.218,-.348],mint,lawn).pin=[75,-20]
+ const animate=u=>{
+  const [x,z]=trace(total*u)
+  token.position.set(x,1.023+.043*sin(total*PI*u),z)
+  for(const [i,post] of posts.entries())post.scale.y=step===1?1+.114*sin(PI*clamp(total*u-i)):1
+  for(const [j,cell] of cells.entries()){
+   const row=Math.floor(j/a)
+   cell.position.y=.157+(step>=2?.115*sin(PI*clamp(u*(b+1)-row)):0)
+  }
+ }
+ k.tick(animate);animate(0)
+}
+
+// Build a single self-lit, seven-segment numeral from its lit strokes. No
+// texture or browser font is required for the decimal display.
+function digits(k,text,h,c,p){
+ const strokes={a:[0,1],b:[.5,.5],c:[.5,-.5],d:[0,-1],e:[-.5,-.5],f:[-.5,.5],g:[0,0]}
+ const map=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg']
+ const pts=[]
+ let x0=-[...text].reduce((s,t)=>s+(t==='.'?.54:1.491),0)*.5
+ const quad=(x,y,w,z)=>pts.push(x-w,y-z,0,x+w,y-z,0,x-w,y+z,0,x+w,y-z,0,x+w,y+z,0,x-w,y+z,0)
+ for(const t of text){
+  if(t==='.'){quad(x0+.268,-.932,.106,.106);x0+=.54;continue}
+  for(const key of map[+t]){
+   const [x,y]=strokes[key]
+   quad(x0+.745+x,y,x?.083:.479,x?.447:.083)
+  }
+  x0+=1.491
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(pts,3))
+ const o=k.mesh(g,k.basic(c),[0,0,0],p);o.scale.setScalar(h/2)
+ return o
+}
+function decimal(k,[a,b],step){
+ k.view([.069,0,-.03,.052][step],.097,1.014)
+ const {tile,puck,bead}=toys(k),count=10*a+b,d=.372
+ const face=named(k.group([-.896,0,0]),'hundred')
+ tile([4.326,4.287,.403],pine,[0,0,-.144],face,.193)
+ tile([4.181,4.153,.203],milk,[0,0,.098],face,.099)
+ tile([3.831,3.833,.099],slate,[0,0,.219],face,.041)
+ const panel=k.group([2.091,0,.001]),cells=[]
+ tile([1.872,3.514,.43],ink,[0,0,-.121],panel,.2)
+ tile([1.74,3.441,.287],mint,[0,0,.057],panel,.138)
+ tile([1.642,3.279,.183],milk,[0,0,.204],panel,.088)
+ tile([1.483,.891,.155],dark,[0,.957,.306],panel,.077)
+ const output=named(k.group([0,.957,.391],panel),'decimal-value')
+ output.userData.value=(count/100).toFixed(2)
+ digits(k,output.userData.value,.456,'#bbfff1',output)
+ for(const [row,value,c,bright] of [[0,a,pine,mint],[1,b,ochre,papaya]]){
+  const yy=.011-.943*row
+  const button=named(k.group([0,yy,.29],panel),'button-'+row)
+  k.bind(button,row,next(value,0,9))
+  tile([1.323,.763,.117],row?'#ffd5b0':'#abe2d6',[0,0,0],button,.051)
+  puck(.3,.107,c,[.259,0,.086],button)
+  puck(.254,.092,bright,[.259,0,.149],button)
+  tile([.262,.067,.017],dark,[.259,0,.202],button)
+  tile([.067,.262,.017],dark,[.259,0,.202],button)
+  digits(k,String(value),.403,ink,k.group([-.332,0,.072],button))
+ }
+ for(const i of range(100)){
+  const row=Math.floor(i/10),col=i%10
+  const state=row<a?'row':i<count?'unit':'blank'
+  const c=state==='row'?aqua:state==='unit'?orange:(row+col)%2?cloud:'#e8eeea'
+  const tileGroup=named(k.group([center(col,10,d),-center(row,10,d),.311],face),'cell-'+i)
+  tileGroup.userData.state=state
+  tile([.346,.346,.13],c,[0,0,0],tileGroup,.043)
+  if(state!=='blank')tile([.197,.027,.013],state==='row'?mint:papaya,[0,.092,.07],tileGroup)
+  // Tap a row to set its count. The partial row edits the units directly.
+  if(row===a)k.bind(tileGroup,1,col<9?(col+1===b?col:col+1):9)
+  else k.bind(tileGroup,0,row===a-1?row:min(row+1,9))
+  cells.push(tileGroup)
+ }
+ for(const i of [0,5,10]){
+  for(const side of [-1,1])bead(.036,pine,[side*1.997,(i-5)*d,.198],face)
+ }
+ k.label('每行 10 格',[-1.567,1.66,.39],mint,face)
+ k.label('整行 '+a,[.433,.032,.458],mint,panel)
+ k.label('再添 '+b+' 格',[.433,-.884,.458],papaya,panel)
+ const animate=u=>{
+  for(const [i,o] of cells.entries()){
+   const j=step===0?i%10:step===1?Math.floor(i/10):step===2?i%10:Math.floor(i/10)
+   const active=step===0?i<10:step===1?i<10*a:step===2?i>=10*a&&i<count:i<count
+   o.position.z=.311+(i<count?.052:0)+(active?.117*sin(PI*clamp(u*5-j*.434)):0)
+  }
+ }
+ k.tick(animate);animate(0)
+}
+
+
+// The rigid piece translates one base length. Both extrusions use the same
+// scene unit and exact polygon vertices, without a bevel changing the outline.
+function area(k,[a,h,d],step){
+ k.view([-.056,-.201,-.073,.057][step],[.049,.153,.092,.053][step],1.026)
+ const {tile,bead,puck}=toys(k)
+ const u=min(6.475/(a+3),3.266/h,.893),x0=-(a+3)*u/2,y0=-h*u/2
+ const x=i=>x0+i*u,y=i=>y0+i*u
+ function solid(points,name,c){
+  const shape=new T.Shape(points.map(([i,j])=>new T.Vector2(x(i),y(j))))
+  const geom=new T.ExtrudeGeometry(shape,{depth:.261,bevelEnabled:false})
+  const mesh=named(k.mesh(geom,[k.mat(c,1,.074,.42),k.mat(c===orange?ochre:pine,1,.143,.31)],[0,0,-.13]),name)
+  mesh.userData.vertices=points.map(([i,j])=>[x(i),y(j)])
+  return mesh
+ }
+ const body=solid([[d,0],[a,0],[a+d,h],[d,h]],'trapezoid',aqua)
+ const wedge=solid([[0,0],[d,0],[d,h]],'triangle',orange)
+ k.bind(body,1,next(h,2,5));k.bind(wedge,2,next(d,1,3))
+ // The horizontal gauge follows the choice of the original or transformed base.
+ const gauge=named(k.group(),'base-ruler'),vertical=named(k.group(),'height-ruler')
+ k.bind(gauge,0,next(a,4,8));k.bind(vertical,1,next(h,2,5))
+ tile([u*a+.12,.17,.12],ink,[x(a*.5),y0-.253,0],gauge,.049)
+ tile([.16,u*h+.13,.123],ink,[x(d)-.278,y(h*.5),.206],vertical,.043)
+ for(const i of range(a+1))tile([.029,i===0||i===a?.143:.081,.04],lemon,[x(i),y0-.211,.065],gauge)
+ for(const j of range(h+1))tile([j===0||j===h?.138:.075,.031,.041],milk,[x(d)-.242,y(j),.269],vertical)
+ const line=(a,b,c,r=.016,g)=>k.rod(a,b,r,c,g)
+ // The altitude and right-angle marker are anchored to the *true* foot.
+ line([x(d),y0,.166],[x(d),y(h),.166],ink,.022)
+ line([x(d),y0,.159],[x(a),y0,.159],pine,.021)
+ const side=.336*u
+ line([x(d),y0+side,.169],[x(d)+side,y0+side,.169],milk,.029)
+ line([x(d)+side,y0+side,.169],[x(d)+side,y0,.169],milk,.029)
+ for(const i of range(h*3))line([x(d),y(i/3),.181],[x(d),y((i+.64)/3),.181],lemon,.023)
+ // Faint dotted guides stay behind the moving triangle.
+ if(step===1||step===2){
+  for(const j of range(h*3))line([x(a+d),y(j/3),-.05],[x(a+d),y((j+.5)/3),-.05],slate,.019)
+  for(const j of range(d*3))line([x(a+j/3),y0,-.052],[x(a+(j+.5)/3),y0,-.052],slate,.019)
+ }
+ if(step===3){
+  for(let i=1;i<a;i++)line([x(d+i),y0,.147],[x(d+i),y(h),.147],milk,.009)
+  for(let i=1;i<h;i++)line([x(d),y(i),.147],[x(d+a),y(i),.147],milk,.009)
+ }
+ const grip=named(k.group([x(d),y(h),.216]),'offset-handle')
+ k.dragXY(grip,Object.assign(px=>({2:clamp(Math.round((px-x0)/u),1,3)}),{planeZ:grip.position.z}))
+ puck(.164,.104,ink,[0,0,0],grip);puck(.118,.064,lemon,[0,0,.061],grip)
+ for(const i of [-1,0,1])tile([.014,.084,.021],ink,[i*.04,0,.101],grip)
+ const marker=named(bead(.079,lemon,[x(d),y(h),.224]),'cut-marker')
+ marker.visible=step===1
+ k.label('底 '+a+' cm',[x(a*.56),y0-.253,.077],papaya,gauge).pin=[-37,37]
+ k.label('高 '+h+' cm',[x(d)-.278,.142,.21],mint)
+ if(step<2)k.label('错开 '+d+' cm',[0,0,.117],lemon,grip)
+ else k.label(step===2?'平移 '+a+' cm':a*h+' cm²',[x(d*.71),y(h*.293),.28],papaya,wedge)
+ const animate=t=>{
+  const s=step===3?1:step===2?ease((t-.07)/.803):0
+  wedge.position.x=s*a*u
+  wedge.position.z=-.13+(step===1?.373*ease(t):step===2?.373*(1-ease((t-.873)/.127))+.184*sin(s*PI):0)
+  gauge.position.x=s*d*u
+  marker.position.y=y(h*(1-ease(t)))
+ }
+ k.tick(animate);animate(0)
+}
+
+function ratio(k,[n,r],step){
+ k.view([.123,.051,-.02,.081][step],[.818,.991,.833,.902][step],1.068)
+ const {tile,disk,block,copies}=toys(k),[a,b]=mixRatio(n,r)
+ const cols=a%4===0?4:3,rows=a/cols,pitch=.432,w=cols*pitch+.333,depth=rows*pitch+.293
+ const packs=[],world=named(k.group([0,-.18,0]),'supply')
+ world.scale.setScalar(min(6.989/((r+1)*w+.64),4.21/(depth+.802),1.389))
+ for(let i=0;i<r+1;i++){
+  const side=i?1:-1,c=i?orange:aqua,light=i?papaya:mint,edge=i?ochre:pine
+  const g=named(k.group([0,0,0],world),'pack-'+i)
+  g.userData.team=side<0?'甲':'乙'
+  k.bind(g,i?1:0,i?next(r,2,3):next(n,24,60,12))
+  packs.push(g)
+  tile([w-.093,.283,depth],edge,[0,-.106,0],g,.123)
+  tile([w-.166,.151,depth-.076],milk,[0,.029,0],g,.069)
+  tile([w-.27,.094,depth-.181],slate,[0,.109,0],g,.044)
+  const pts=range(a).map(j=>[center(j%cols,cols,pitch),center(Math.floor(j/cols),rows,pitch)])
+  const at=y=>pts.map(([x,z])=>[x,y,z])
+  copies(disk(.186,.069,true),ink,at(.171),g)
+  const cells=named(copies(disk(.163,.464,true),c,at(.412),g),'batteries-'+i)
+  cells.userData.count=a
+  copies(disk(.165,.074,true),light,at(.598),g)
+  copies(disk(.146,.038,true),milk,at(.655),g)
+  copies(disk(.078,.052,true),edge,at(.697),g)
+  copies(block(.084,.009,.017,.004),white,at(.726),g)
+  copies(block(.017,.009,.084,.004),white,at(.726),g)
+  // The repeated equal trays are the "parts" of a ratio. Their contents are
+  // shown individually rather than replaced with a generic battery icon.
+  tile([.761,.19,.138],edge,[0,-.048,depth/2+.029],g)
+  const tally=k.group([0,-.012,depth/2+.153],g)
+  tally.rotation.x=-.416
+  digits(k,String(a),.166,white,tally)
+ }
+ k.label('甲队 · '+(step===3?a+' 节':'1 份'),[-.131,.731,-depth*.377],mint,packs[0]).pin=[-23,-42]
+ k.label('乙队 · '+(step===3?b+' 节':r+' 份'),[.131,.731,-depth*.377],papaya,packs[r]).pin=[21,-42]
+ if(step===2)k.label('每份 '+a+' 节',[0,.252,depth*.464],lemon,packs[1]).pin=[22,54]
+ const animate=t=>{
+  for(const [i,p] of packs.entries()){
+   const s=step===3?ease(t*1.4):0
+   p.position.x=center(i,r+1,w)+(i?1:-1)*(.159+.121*s)
+   p.position.y=step===2&&i===0?.243*ease(t*1.674):step===1?.173*sin(PI*clamp(t*(r+2)-i)):0
+   p.position.z=step===0?.042*sin(PI*clamp(t*(r+1)-i)):0
+  }
+ }
+ k.tick(animate);animate(0)
+}
+export const primaryModels={regroup,share,fence,decimal,area,ratio}
+

@@ -1,0 +1,378 @@
+import * as T from 'three'
+import {round,equal} from './courses.js'
+import {advancedCalc as calc} from './advanced.js'
+import {studyGeometry} from './college-models.js'
+
+const {ruling,enamel,lens,lights,ruler,slate,spark,sheet}=studyGeometry
+const {PI,sin,cos,max,min,abs}=Math,full=2*PI
+const orange='#ff9c23',cyan='#05c6b5',pink='#ff3e75',white='#feffed',blue='#3e6aff'
+const cLabel='#89fcff',oLabel='#ffd57d',pLabel='#ffa3bd'
+const O=[0,0,0],mul=(v,k)=>v.map(x=>x*k),plus=(a,b)=>a.map((x,i)=>x+b[i])
+const sample=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
+const cycle=(v,lo,hi,step=1)=>v+step>hi?lo:v+step
+const val=x=>(equal(x)==='≈'?'≈ ':'')+round(x)
+function frame(k,w,h,y,z=-.09){
+ k.soft([w,h,.095],k.mat('#20333b',.972,.36,.324),[0,y,z],undefined,.038)
+ const segs=[]
+ for(const d of [-1,1]){
+  const x=d*w/2,b=y+d*h/2
+  segs.push([[x,y-h/2,z+.07],[x,y+h/2,z+.07]],[[-w/2,b,z+.07],[w/2,b,z+.07]])
+  for(const s of [-1,1]){
+   k.rod([x,y+s*h/2,z+.07],[x-.22*d,y+s*h/2,z+.07],.013,k.basic(cyan))
+  }
+ }
+ ruling(k,segs,cyan)
+}
+
+function cosine(k,[a,theta],step){
+ const {x,y,c}=calc.cosine(a,theta)
+ const p=(x,y,z=0)=>[.57*x,.57*y-1.58,z],P=p(0,0),A=p(x,y),B=p(4,0),F=p(x,0)
+ k.view([.19,.05,-.18,.02][step],[.14,.03,.15,.04][step],1.03)
+ frame(k,6.67,3.98,.12)
+ const grid=[]
+ for(let j=-5;j<=5;j++)grid.push([p(j,-.4,-.025),p(j,6.3,-.025)])
+ for(let j=0;j<=6;j++)grid.push([p(-5.68,j,-.025),p(5.68,j,-.025)])
+ ruling(k,grid,'#4e8fff',.43)
+ for(const r of [1,2,3,4,5])k.tube(sample(52,t=>p(r*cos(PI*t),r*sin(PI*t),-.011)),.005,k.basic('#529dfb',.43))
+ const arc=sample(40,t=>p(.96*cos(theta*PI*t/180),.96*sin(theta*PI*t/180)))
+ sheet(k,[P,...arc],orange,.38);k.tube(arc,.015,k.basic(white))
+ sheet(k,[P,A,B],cyan,step>=2?.14:.08)
+ for(const [point,color] of [[A,cyan],[B,orange]]){
+  k.rod(P,point,.026,enamel(k,color))
+  const dot=spark(k,point,color,.092)
+  k.mesh(new T.TorusGeometry(.16,.014,8,48),k.basic(color),O,dot)
+  if(point===A)k.dragXY?.(dot,(u,v)=>({0:Math.hypot(u,v+1.58)/.57,1:Math.atan2(max(v+1.58,0),u)*180/PI}))
+ }
+ spark(k,P,white,.065)
+ k.rod(A,B,.024,enamel(k,pink,.62))
+ if(step>0){
+  if(abs(x)>1e-8)k.rod(P,F,.015,k.basic(cLabel))
+  k.rod(F,A,.013,k.basic(cLabel,.8))
+  k.rod(p(x,.19),p(x+.16,.19),.012,k.basic(white))
+  k.rod(p(x+.16,.19),p(x+.16,0),.012,k.basic(white))
+ }
+ const mover=spark(k,P,white,.05)
+ k.tick(t=>mover.position.set(...(step<2?p(t*x,t*y):p(x+(4-x)*t,y*(1-t)))))
+ k.label('a = '+a+' km',A,cLabel);k.label('4 km',B,oLabel);k.label(theta+'°',P,white)
+ if(step>=2)k.label('c '+val(c)+' km',mul(plus(A,B),.5),pLabel)
+}
+
+function incline(k,[degrees,m],step){
+ const {theta,along,normal,acc}=calc.incline(degrees,m),L=4.3
+ k.view([-.32,.04,.13,-.21][step],[.17,.04,.13,.2][step],1.02)
+ const ramp=k.group(),slide=k.group([0,.29,0],ramp)
+ ramp.rotation.z=-theta
+ const foot=[-L/2*cos(theta),-L/2*sin(theta),0],top=[foot[0],-foot[1],0],end=[-foot[0],foot[1],0]
+ for(const z of [-.53,.53]){
+  const pts=[foot,top,end].map(([x,y])=>[x,y,z])
+  sheet(k,pts,blue,.12)
+  k.rod(pts[0],pts[1],.025,blue);k.rod(pts[0],pts[2],.024,blue)
+ }
+ const arc=sample(36,t=>plus(end,[-.79*cos(theta*t),.79*sin(theta*t),.59]))
+ k.tube(arc,.018,k.basic(oLabel))
+ const base=k.soft([L,.13,1.36],k.mat('#14386d',.91,.37,.19),[0,-.066,0],ramp)
+ k.bind?.(base,0,cycle(degrees,15,60,5))
+ for(const z of [-.63,.63])k.rod([-L/2,0,z],[L/2,0,z],.018,k.basic(cyan),ramp)
+ ruling(k,sample(40,t=>[[L*(t-.5),0,-.58],[L*(t-.5),0,.58]]),blue,.7,ramp)
+ const block=k.soft([.78,.58,.82],enamel(k,'#fa821b',.19),O,slide,.084)
+ k.bind?.(block,1,cycle(m,1,4))
+ k.soft([.8,.11,.841],k.mat('#122854',1,.64,.25),O,slide)
+ for(const d of [-1,1])k.rod([-.32,d*.15,.413],[.32,d*.15,.413],.009,k.basic(oLabel),slide)
+ const start=[0,0,.47],length=1.49
+ const down=plus(start,[length*sin(theta),-length*cos(theta),0])
+ const normalEnd=plus(start,[0,length*cos(theta),0])
+ const alongEnd=plus(start,[length*sin(theta),0,0])
+ const perpendicularEnd=plus(start,[0,-length*cos(theta),0])
+ spark(k,start,white,.049,slide)
+ if(step===0||step===2){
+  k.arrow(start,normalEnd,enamel(k,cyan),.033,slide)
+  k.label('支持力 '+val(normal)+' N',normalEnd,cLabel,slide)
+ }
+ if(step<2){
+  k.arrow(start,down,enamel(k,pink),.03,slide)
+  k.label('重力 '+round(9.8*m)+' N',down,pLabel,slide)
+ }
+ if(step===1||step===2)k.arrow(start,perpendicularEnd,enamel(k,'#7376ff'),.026,slide)
+ if(step===1||step===3){
+  k.arrow(start,alongEnd,enamel(k,orange,.58),.027,slide)
+  if(step===1)ruling(k,[[perpendicularEnd,down],[alongEnd,down]],white,.85,slide)
+  k.label(step===1?'沿斜面 '+val(along)+' N':'加速度 '+val(acc)+' m/s²',alongEnd,oLabel,slide)
+ }
+ k.label(degrees+'°',arc[18],oLabel)
+ k.tick(t=>{if(step===3)slide.position.x=1.12*(2*t*t-1)})
+}
+
+function capacitor(k,[A,d],step){
+ const {side,pf}=calc.capacitor(A,d),size=side*.207,y=d*.29
+ k.view([.47,.31,.73,.44][step],[.34,.83,.16,.38][step],.99)
+ const arrows=[]
+ for(const s of [-1,1]){
+  const col=s>0?pink:cyan,board=k.group([0,s*(y+.058),0])
+  const slab=k.soft([size,.113,size],k.mat(s>0?'#ff3065':'#166ffd',s>0?.38:.72,.36,.21),O,board,.042)
+  k.bind?.(slab,s>0?0:1,s>0?cycle(A,100,400,50):cycle(d,1,4))
+  const segments=[]
+  for(let i=-2;i<=2;i++){
+   const u=i*size/5
+   segments.push([[-size/2,0,u],[size/2,0,u]],[[u,0,-size/2],[u,0,size/2]])
+  }
+  ruling(k,segments,col,.5,board)
+  for(const e of [-1,1]){
+   k.rod([size/2*e,0,-size/2],[size/2*e,0,size/2],.022,k.basic(col),board)
+   k.rod([-size/2,0,size/2*e],[size/2,0,size/2*e],.022,k.basic(col),board)
+   for(const t of [-1,1]){
+    const corner=[size*.39*e,.062,size*.39*t]
+    k.rod(plus(corner,[-.102,0,0]),plus(corner,[.102,0,0]),.021,k.basic(white),board)
+    if(s>0)k.rod(plus(corner,[0,0,-.102]),plus(corner,[0,0,.102]),.02,k.basic(white),board)
+    k.glow(corner,col,.69,board)
+   }
+  }
+  k.label(s>0?'正极板 +':'负极板 −',[s*size/2,0,0],s>0?pLabel:cLabel,board)
+ }
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+  const x=i*.255*size,z=j*.255*size
+  arrows.push(k.arrow([x,y-.028,z],[x,-y+.028,z],k.basic(oLabel),.021))
+ }
+ if(step===2){
+  const x=size*.5+.19,z=size*.5
+  k.rod([x,y,z],[x,-y,z],.014,white)
+  for(const s of [-1,1])k.rod([x-.14,y*s,z],[x+.14,y*s,z],.015,white)
+  k.label('d = '+d+' mm',[x,0,z],white)
+ }else k.label(step===3?'C ≈ '+round(pf)+' pF':'A = '+A+' cm²',[size*.13,y,size*.5],oLabel)
+ // Pulse the field symbols in place. The arrows do not represent moving charges.
+ k.tick(t=>arrows.forEach(g=>{g.children.forEach(o=>o.scale.x=o.scale.z=1+.17*sin(full*t))}))
+}
+
+function determinant(k,[b,d],step){
+ const {det,area}=calc.determinant(b,d)
+ const X=[0,2,b,2+b],left=min(...X),right=max(...X)
+ const s=min(4.55/(right-left),1.39),u=[2*s,0,-s],v=[b*s,0,-d*s],C=plus(u,v)
+ const g=k.group([-C[0]/2,.025,-C[2]/2])
+ slate(k,5.32,3.44,s/2,-.055)
+ k.view([.12,.19,.02,-.09][step],[1.05,.91,1.36,1.26][step],1.08)
+ const ua=[s,0,0],va=[0,0,-s],diag=plus(ua,va)
+ ruling(k,[[O,ua],[ua,diag],[diag,va],[va,O]],white,.87,g)
+ const col=det<0?pink:det>0?cyan:orange
+ if(area>0){
+  sheet(k,[O,u,C,v],col,.32,g)
+  const lines=[]
+  for(let j=1;j<6;j++){
+   const a=mul(u,j/6),b=mul(v,j/6)
+   lines.push([a,plus(a,v)],[b,plus(b,u)])
+  }
+  ruling(k,lines,col,.87,g)
+ }
+ k.rod(v,C,.018,k.basic(orange,.82),g);k.rod(u,C,.018,k.basic(cyan,.82),g)
+ k.arrow(O,u,enamel(k,orange),.039,g);k.arrow(O,v,enamel(k,cyan),.03,g)
+ const tip=spark(k,v,cLabel,.078,g)
+ k.bind?.(tip,1,-d)
+ k.label('u = (2, 1)',u,oLabel,g);k.label('v = ('+b+', '+d+')',v,cLabel,g)
+ if(step>0)k.label(step===1?'u + v':step===2?'det = '+det:'面积 '+area,C,det<0?pLabel:oLabel,g)
+ const pen=spark(k,O,white,.057,g)
+ k.tick(t=>{
+  const points=[O,u,C,v,O],i=min(3,Math.floor(t*4)),w=t*4-i
+  pen.position.set(...plus(mul(points[i],1-w),mul(points[i+1],w)))
+ })
+}
+
+
+function saddle(k,[x,y],step){
+ const {z}=calc.saddle(x,y)
+ const p=(u,v,w=u*u-v*v)=>[1.28*u,.625*w,-1.28*v]
+ k.view([.55,-.52,.59,.67][step],[.31,.36,.57,.27][step],1.01)
+ const count=48,geo=new T.PlaneGeometry(3,3,count,count)
+ const vert=geo.attributes.position,colors=[],cold=new T.Color('#4d28ff'),sea=new T.Color('#18dbfc'),hot=new T.Color('#fb2780')
+ for(let i=0;i<vert.count;i++){
+  const u=vert.getX(i),v=vert.getY(i),height=u*u-v*v
+  vert.setXYZ(i,...p(u,v))
+  colors.push(...sea.clone().lerp(height>0?hot:cold,abs(height)/2.25).toArray())
+ }
+ geo.computeVertexNormals()
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ const skin=k.mat('#ffffff',.67,.19,.31);skin.vertexColors=true;skin.forceSinglePass=true
+ k.mesh(geo,skin)
+ const grid=[]
+ for(let i=-6;i<=6;i++)for(let j=0;j<24;j++){
+  const a=i/4,b=-1.5+j/8
+  grid.push([p(a,b),p(a,b+.125)],[p(b,a),p(b+.125,a)])
+ }
+ ruling(k,grid,'#afffff',.48)
+ const u=t=>p(3*t-1.5,y),v=t=>p(x,3*t-1.5)
+ const color=k.basic(orange),xCurve=k.tube(sample(60,u),step===0?.044:.032,color)
+ const yCurve=k.tube(sample(60,v),step===1?.044:.032,k.basic(cLabel))
+ k.bind?.(xCurve,1,cycle(y,-1.5,1.5,.5));k.bind?.(yCurve,0,cycle(x,-1.5,1.5,.5))
+ if(step<2){
+  const plane=step===0?(u,w)=>p(u,y,w):(u,w)=>p(x,u,w)
+  sheet(k,[plane(-1.5,-2.46),plane(1.5,-2.46),plane(1.5,2.46),plane(-1.5,2.46)],step===0?orange:cyan,.13)
+ }
+ const point=p(x,y),label='('+x+', '+y+', '+z+')'
+ spark(k,point,white,.088)
+ if(step===3){
+  const A=t=>p(t*3-1.5,0),B=t=>p(0,t*3-1.5)
+  if(y!==0)k.tube(sample(60,A),.018,k.basic(white))
+  if(x!==0)k.tube(sample(60,B),.018,k.basic(white))
+  k.label('鞍点 O',O,white)
+  spark(k,O,white,.068)
+ }else{
+  k.label('y = '+y,u(.06),oLabel)
+  k.label('x = '+x,v(.91),cLabel)
+ }
+ k.label(label,point,white)
+ const cursor=spark(k,O,white,.047)
+ k.tick(t=>cursor.position.set(...(step===1?v(t):step===3?p(3*t-1.5,0):u(t))))
+}
+
+function torus(k,[R,r],step){
+ const {volume}=calc.torus(R,r)
+ const s=2.56/(R+r),a=R*s,b=r*s
+ k.view([.46,.77,.09,.29][step],[.56,.38,.99,.57][step],1.04)
+ // Rotating the local XY torus by −π/2 makes the world Y axis the rotation axis.
+ const skin=lens(k,new T.TorusGeometry(a,b,56,128),'#0ad8ff',.75,k.root,[28,14])
+ skin.rotation.x=-PI/2
+ k.bind?.(skin,0,cycle(R,3,5))
+ k.ring(a,.017,k.basic(orange))
+ k.arrow([0,-1.46,0],[0,1.78,0],enamel(k,'#b496ff'),.024)
+ const g=k.group(),D=[a,0,0],slice=k.mesh(new T.CircleGeometry(b,72),k.basic(orange,.57),D,g)
+ k.bind?.(slice,1,cycle(r,1,2,.5))
+ const edge=k.ring(b,.026,k.basic(oLabel),D,g);edge.rotation.x=0
+ k.rod(O,D,.025,enamel(k,orange),g)
+ k.rod(D,[a,b,0],.024,k.basic(white),g)
+ spark(k,D,oLabel,.089,g)
+ const ramp=new T.TorusGeometry(a,b*.994,40,152)
+ const shade=k.mat('#1485ff',step===3?.46:.28,.31,.25)
+ shade.forceSinglePass=true
+ const sweep=k.mesh(ramp,shade)
+ sweep.rotation.x=-PI/2
+ // TorusGeometry is indexed by cross-section first. Reorder whole quads
+ // so a draw range for a partial turn always reveals complete cross-sections.
+ const order=[]
+ for(let col=0;col<152;col++)for(let row=0;row<40;row++){
+  const i=(row*152+col)*6
+  for(let n=0;n<6;n++)order.push(ramp.index.array[i+n])
+ }
+ ramp.setIndex(order)
+ k.label('R = '+R+' cm',mul(D,.48),oLabel,g);k.label('r = '+r+' cm',[a,b,0],white,g)
+ if(step>1)k.label(step===2?'圆心走过 2πR':'V ≈ '+round(volume)+' cm³',[-a,0,0],cLabel)
+ k.tick(t=>{
+  g.rotation.y=full*t
+  ramp.setDrawRange(0,step===3?order.length:Math.floor(152*t)*40*6)
+ })
+}
+
+function spring(k,[m,stiffness],step){
+ const {A,period,x,omega}=calc.spring(m,stiffness)
+ k.view([.21,-.24,.09,.01][step],[.32,.38,.17,.08][step],1.05)
+ slate(k,6.33,1.79,.41,-.54)
+ k.soft([.256,1.28,1.37],k.mat('#1a4bb1',1,.6,.26),[-2.91,.073,0])
+ for(const d of [-1,1]){
+  k.rod([-2.9,-.4,.66*d],[-2.9,.69,.66*d],.015,k.basic(cyan))
+  k.rod([-2.81,-.48,.39*d],[3.08,-.48,.39*d],.051,k.mat('#83d3ff',1,.73,.27))
+ }
+ const center=.47,amplitude=1.36,left=-2.79
+ const coil=k.tube(sample(208,t=>[4*t,.22*sin(t*full*12),.22*cos(t*full*12)]),.049,enamel(k,'#02e6ed',.19,.58))
+ coil.position.x=left
+ k.bind?.(coil,1,cycle(stiffness,4,36,4))
+ const block=k.group(),shell=k.soft([.98,.85,1.06],enamel(k,'#f8761a',.16,.43),O,block,.081)
+ k.bind?.(shell,0,cycle(m,1,4))
+ k.soft([1.017,.175,1.082],k.mat('#0a2143',1,.58,.22),O,block)
+ for(const d of [-1,1]){
+  k.rod([-.36,.29,.529*d],[.36,.29,.529*d],.014,k.basic(oLabel),block)
+  k.rod([-.36,-.29,.529*d],[.36,-.29,.529*d],.014,k.basic(oLabel),block)
+  for(const e of [-1,1])k.ball(.04,white,[.37*d,0,.543*e],block)
+ }
+ const zero=[center,-.48,.73]
+ k.rod([center,-.5,-.79],[center,-.5,.79],.015,k.basic(pLabel))
+ ruling(k,sample(20,t=>[[center+amplitude*(2*t-1),-.5,.65],[center+amplitude*(2*t-1),-.5,.78]]),oLabel)
+ const arrow=k.arrow(O,[1.47,0,0],enamel(k,pink,.56),.038)
+ arrow.position.y=.78
+ k.label('平衡位置',zero,pLabel)
+ k.label('m = '+m+' kg',[0,.29,0],oLabel,block)
+ k.label(step===3?'T ≈ '+round(period)+' s':step===1?'ω '+val(omega)+' rad/s':'k = '+stiffness+' N/m',[-1.98,.22,0],cLabel)
+ k.tick(t=>{
+  const phase=x(t*period)/A
+  block.position.x=center+amplitude*phase
+  coil.scale.x=(block.position.x-.49-left)/4
+  arrow.position.x=block.position.x
+  arrow.visible=abs(phase)>1e-5;arrow.rotation.y=phase>0?PI:0
+  arrow.scale.x=abs(phase)
+ })
+}
+
+function crystal(k,[n],step){
+ const side=n===1?2.324:n===2?2.035:1.666,half=side/2,r=side*(step?.155:.119)
+ k.view([.636,.592,.72,.41][step],[.381,.465,.29,.39][step],1.008)
+ const amber=enamel(k,'#f8871a',.17,.34),teal=enamel(k,'#00ae97',.19,.29)
+ const face=k.mat('#087568',1,.22,.29),cap=k.mat('#bc5a10',1,.23,.27)
+ const wire=k.mat('#304650',1,.36,.32)
+ // One eighth of a ball, including the three perpendicular cut faces.
+ // SphereGeometry's first octant lies at (−x,+y,+z) before mirroring.
+ const octant=new T.SphereGeometry(r,23,14,0,PI/2,0,PI/2)
+ const quarter=(a,b)=>{
+  const arc=sample(24,t=>plus(mul(a,r*cos(t*PI/2)),mul(b,r*sin(t*PI/2))))
+  const geo=new T.BufferGeometry(),pts=[O,...arc]
+  geo.setAttribute('position',new T.Float32BufferAttribute(pts.flat(),3))
+  const tri=[];for(let i=1;i<pts.length-1;i++)tri.push(0,i,i+1)
+  geo.setIndex(tri);geo.computeVertexNormals()
+  return geo
+ }
+ const cut=step===1||step===3?[
+  quarter([-1,0,0],[0,1,0]),quarter([0,1,0],[0,0,1]),quarter([0,0,1],[-1,0,0])
+ ]:[]
+ cap.side=face.side=T.DoubleSide
+ const atom=new T.SphereGeometry(r,36,24)
+ const dome=new T.SphereGeometry(r,36,20,0,full,0,PI/2)
+ const flat=new T.CircleGeometry(r,36);flat.rotateX(-PI/2)
+ const signs=[-1,1],lit=[]
+ for(let i=0;i<n;i++){
+  const shift=i-(n-1)/2,g=k.group([side*shift,0,0])
+  k.bind(g,0,cycle(n,1,3))
+  for(const d of signs)for(const e of signs){
+   for(const axis of [0,1,2]){
+    const a=[-half,half*d,half*e]
+    if(axis===1)a.push(a.shift())
+    if(axis===2)a.unshift(a.pop())
+    const b=a.slice();b[(3-axis)%3]=half
+    k.rod(a,b,.012,wire,g)
+   }
+  }
+  const transparent=k.basic('#20b89d',.043)
+  const boundary=k.mesh(new T.BoxGeometry(side,side,side),transparent,O,g)
+  boundary.renderOrder=1
+  if(step!==2)for(const x of signs)for(const y of signs)for(const z of signs){
+   if(!step&&i>0&&x===-1)continue
+   const p=mul([x,y,z],half),dot=k.group(p,g)
+   if(!step)k.mesh(atom,amber,O,dot)
+   else{
+    dot.scale.set(x,-y,-z)
+    k.mesh(octant,amber,O,dot)
+    for(const piece of cut)k.mesh(piece,cap,O,dot)
+   }
+   if(!i&&x===-1&&y===1&&z===1)k.label(step?'顶点 · 1/8':'顶点',O,oLabel,dot)
+  }
+  if(step!==1)for(const axis of [0,1,2])for(const d of signs){
+   if(!step&&!axis&&d===-1&&i>0)continue
+   const v=[0,0,0];v[axis]=d
+   const dot=k.group(mul(v,half),g)
+   if(!step)k.mesh(atom,teal,O,dot)
+   else{
+    dot.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(...v).negate())
+    k.mesh(dome,teal,O,dot);k.mesh(flat,face,O,dot)
+   }
+   if(i===n-1&&axis===0&&d===1)k.label(step?'面心 · 1/2':'面心',O,cLabel,dot)
+  }
+  if(step===1&&i===0)k.label('顶点贡献 '+n+' 个',[half,-half,half],oLabel,g)
+  if(step===2&&i===0)k.label('面心贡献 '+3*n+' 个',[-half,0,0],cLabel,g)
+  if(step===3&&i===n-1)k.label('合计 '+4*n+' 个原子',[0,-half,half],white,g)
+  lit.push({g,shift,transparent})
+ }
+ k.tick(t=>{
+  const fraction=step?sin(PI*t)**2:0
+  for(const {g,shift,transparent} of lit){
+   g.position.x=shift*(side+.417*fraction)
+   transparent.opacity=.024+.061*sin(PI*t)**2
+  }
+ })
+ if(!step||step===2){octant.dispose();cap.dispose()}
+ if(!step||step===1){dome.dispose();flat.dispose();face.dispose()}
+ if(step)atom.dispose()
+}
+export const advancedModels={cosine,incline,capacitor,determinant,saddle,torus,spring,crystal}

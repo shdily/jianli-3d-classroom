@@ -1,0 +1,11 @@
+{
+  "kind": "jianli.assignment/1",
+  "course": "piston",
+  "version": "0.1.0",
+  "values": [
+    1800,
+    1
+  ],
+  "question": "跟踪 1 号缸。两次连续做功开始之间，曲轴、凸轮轴各转多少圈？哪些是角度信息，哪些需要用到转速？",
+  "key": "机械课01"
+}

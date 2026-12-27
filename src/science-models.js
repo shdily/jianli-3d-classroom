@@ -1,0 +1,867 @@
+import * as T from 'three'
+import {gold,mint,ivory,peach} from './primitives.js'
+import {round,equal} from './courses.js'
+import {phases,daylight,bend} from './science.js'
+
+const {PI,cos,sin,sqrt}=Math
+const tau=2*PI, rad=d=>d*PI/180
+const arc=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
+const shade='#0f3661',pale='#79fff5',yellow='#ffdf6e',slate='#121735'
+const reading=x=>(equal(x)==='≈'?'≈ ':'')+round(x)
+const xyz=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t)
+function dash(k,a,b,count=12,r=.01,c=ivory,parent){
+ const m=k.basic(c,.75)
+ for(let i=0;i<count;i++)k.rod(xyz(a,b,i/count),xyz(a,b,(i+.53)/count),r,m,parent)
+}
+function beacon(k,pos,color,parent,size=.085){
+ const g=k.group(pos,parent)
+ k.ball(size,k.basic(ivory),[0,0,0],g)
+ k.glow([0,0,0],color,size*8,g)
+ return g
+}
+function halo(k,subject,pos,color,rad=.42,parent=k.root){
+ const s=k.ring(rad,.014,k.basic(color,.9),pos,parent)
+ s.rotation.x=0
+ k.tick(t=>s.scale.setScalar(1+.095*sin(tau*2*t)))
+ k.label(subject,pos,color,parent)
+}
+// Repeated microstructures share a geometry and draw call. Disposing the
+// scene's geometry releases the instance matrix buffer too.
+function batch(k,geometry,material,placements,parent=k.root){
+ const o=new T.InstancedMesh(geometry,material,placements.length)
+ const item=new T.Object3D()
+ placements.forEach(([pos,size=1,rot=[0,0,0]],i)=>{
+  item.position.set(...pos)
+  if(typeof size==='number')item.scale.setScalar(size)
+  else item.scale.set(...size)
+  item.rotation.set(...rot);item.updateMatrix()
+  o.setMatrixAt(i,item.matrix)
+ })
+ geometry.addEventListener('dispose',()=>o.dispose())
+ parent.add(o)
+ return o
+}
+const specks=(k,placements,m,parent)=>batch(k,new T.SphereGeometry(1,8,6),m,placements,parent)
+const luminous=(k,color,amount=.3,metal=.36)=>{
+ const m=k.mat(color,1,metal,.23)
+ m.emissive.set(color);m.emissiveIntensity=amount
+ return m
+}
+// Fresnel falloff keeps the cells' interiors legible through several layers.
+// "alpha" controls the wall opacity, not density or cell composition.
+function shell(color,alpha,power=.86){
+ return new T.ShaderMaterial({
+  uniforms:{tint:{value:new T.Color(color)},alpha:{value:alpha},power:{value:power}},
+  vertexShader:`varying vec3 N,V;
+   void main(){vec4 p=modelViewMatrix*vec4(position,1.);N=normalMatrix*normal;V=-p.xyz;gl_Position=projectionMatrix*p;}`,
+  fragmentShader:`varying vec3 N,V;
+   uniform vec3 tint;uniform float alpha,power;
+   void main(){
+    vec3 n=normalize(N),v=normalize(V);
+    float edge=pow(1.-abs(dot(n,v)),1.8);
+    float spec=pow(max(0.,dot(n,normalize(v+vec3(-.54,.75,.22)))),65.);
+    float strip=pow(max(0.,dot(n,normalize(v+vec3(.74,.58,-.6)))),120.);
+    float shine=spec*.8+strip*.54;
+    vec3 rgb=mix(tint*(.41+power*edge),vec3(.93,1.,1.),min(1.,shine+.24*edge));
+    gl_FragColor=vec4(rgb,clamp(alpha*(.53+.33*power)+edge*power*.7+shine*.53,0.,1.));
+    #include <colorspace_fragment>
+   }`,transparent:true,depthWrite:false,side:T.FrontSide
+ })
+}
+const terrainNoise=`
+ float hash(vec3 v){v=fract(v*vec3(.1031,.11369,.13787));v+=dot(v,v.yzx+19.19);return fract((v.x+v.y)*v.z);}
+ float noise(vec3 p){
+  vec3 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
+  vec2 q=mix(vec2(hash(i),hash(i+vec3(0,0,1))),vec2(hash(i+vec3(1,0,0)),hash(i+vec3(1,0,1))),u.x);
+  vec2 r=mix(vec2(hash(i+vec3(0,1,0)),hash(i+vec3(0,1,1))),vec2(hash(i+vec3(1,1,0)),hash(i+vec3(1,1,1))),u.x);
+  vec2 a=mix(q,r,u.y);return mix(a.x,a.y,u.z);
+ }
+ float fbm(vec3 p){return .52*noise(p)+.28*noise(2.11*p)+.14*noise(4.06*p)+.06*noise(8.13*p);}
+ float lunar(vec3 n){
+  float grain=fbm(n*7.+6.)+.18*noise(n*54.);
+  float maria=smoothstep(.41,.59,grain);
+  float crater=.0;
+  for(int j=0;j<2;j++){
+   vec2 uv=n.xy*(j==0?5.:16.)+2.2;
+   vec2 f=fract(uv)-.5;
+   float h=hash(vec3(floor(uv),2.));
+   float d=length(f+.2*vec2(h-.5,fract(h*7.)-.5))-(.08+.23*h);
+   crater+=step(.59,h)*(.3*exp(-1000.*d*d)-.19*(1.-smoothstep(-.03,.0,d)));
+  }
+  return clamp(.34+.48*maria+.43*(grain-.46)+crater,.23,1.);
+ }
+`
+// Earth is a reference globe with a procedural cloud field, not a map.
+// Sunlight is evaluated against the model normal so the terminator stays
+// perpendicular to the arrows through every camera move.
+function sphere(k,r,pos,sun,day,night,grid=false){
+ const m=new T.ShaderMaterial({
+  uniforms:{lightDir:{value:new T.Vector3(...sun)},day:{value:new T.Color(day)},night:{value:new T.Color(night)}},
+  vertexShader:`varying vec3 localN,N,V;
+   void main(){vec4 mv=modelViewMatrix*vec4(position,1.);localN=normal;N=normalMatrix*normal;V=-mv.xyz;gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:terrainNoise+`
+   varying vec3 localN,N,V;
+   uniform vec3 day,night,lightDir;
+   void main(){
+    vec3 n=normalize(localN);
+    float sun=dot(n,lightDir),lit=smoothstep(-.007,.007,sun);
+    float rim=1.-max(0.,dot(normalize(N),normalize(V)));
+    vec3 rgb;
+    `+(grid?`
+     vec3 uv=n*vec3(4.,7.5,4.);
+     float flow=fbm(uv*.85);
+     float cloud=smoothstep(.48,.76,fbm(uv*2.+vec3(2.*flow,flow*2.5,flow)));
+     float glow=exp(-12.*abs(sun));
+     vec3 water=mix(vec3(.006,.057,.61),day,smoothstep(.38,.83,flow));
+     vec3 bright=mix(water,vec3(.79,.95,1.),cloud)*(.39+.61*max(sun,0.));
+     rgb=mix(night*(.63+cloud*1.58),bright,lit);
+     rgb+=glow*vec3(.25,.084,.052)+pow(rim,2.1)*vec3(.07,.42,.91);
+    `:`
+     rgb=mix(night,day*(.45+.55*max(sun,0.)),lit)*lunar(n)+vec3(.07,.09,.14)*rim*rim;
+    `)+`
+    gl_FragColor=vec4(rgb,1.);
+    #include <colorspace_fragment>
+   }`
+ })
+ const body=k.mesh(new T.SphereGeometry(r,64,48),m,pos)
+ if(grid){
+  const lines=k.basic('#73deff',.35)
+  for(let i=-2;i<=2;i++){
+   const a=i*PI/6
+   k.ring((r+.005)*cos(a),.005,i?lines:k.basic(pale,.8),[0,(r+.005)*sin(a),0],body)
+  }
+  for(let i=0;i<6;i++){
+   const line=k.ring(r+.006,.005,lines,[0,0,0],body)
+   line.rotation.set(0,i*PI/6,0)
+  }
+  k.ball(r*1.016,shell('#1d90ff',.016,.88),[0,0,0],body)
+ }
+ return body
+}
+function earth(k,[hour],step){
+ const center=[-.54,0,0],radius=1.58
+ // The graticule and procedural cloud texture rotate as a single body.
+ // The light and terminator belong to the stationary Sun frame. Transform
+ // illumination into body coordinates to keep the same geographic marker.
+ const y=hour/24*tau-PI
+ const globe=k.group(center)
+ const body=sphere(k,radius,center,[cos(y),0,sin(y)],'#35c6c8','#112043',true)
+ body.rotation.y=y
+ body.name='earth-surface'
+ k.bind?.(body,0,(hour+1)%24)
+ k.view([.32,.08,.0,.17][step],[.23,.18,1.09,.45][step],1.06)
+ const border=k.ring(1.6,step===1?.032:.013,k.basic(yellow),[0,0,0],globe)
+ border.rotation.set(0,PI/2,0)
+ border.name='earth-terminator'
+ k.rod([0,-1.86,0],[0,1.84,0],.024,gold,globe)
+ k.ball(.069,mint,[0,1.86,0],globe)
+ const trace=arc(35,t=>[1.78*cos(t*2.5-.8),0,-1.78*sin(t*2.5-.8)])
+ k.tube(trace,.018,k.basic(yellow),globe)
+ const turn=beacon(k,trace[0],gold,globe,.042)
+ k.tick(t=>{const a=2.2*t-.8;turn.position.set(1.78*cos(a),0,-1.78*sin(a))})
+ k.arrow(trace[31],trace[35],gold,.04,globe)
+ for(const j of [-1,0,1]){
+  const a=[3.32,j*.88,0],b=[1.23-.23*j*j,j*.88,0]
+  k.arrow(a,b,k.basic(yellow),.02)
+  const pulse=beacon(k,a,gold,k.root,.038)
+  k.tick(t=>pulse.position.x=a[0]+(b[0]-a[0])*(t*2%1))
+ }
+ const marker=[1.66*cos(y),0,-1.66*sin(y)]
+ const dot=k.ball(.103,k.basic('#ffb513'),[1.66,0,0],body)
+ dot.name='earth-marker'
+ k.glow([0,0,0],gold,.8,dot)
+ // Keep a hollow locator visible when the chosen meridian is on the far
+ // side. The solid dot still disappears behind the globe.
+ const locator=k.mesh(new T.CircleGeometry(.103,40),new T.ShaderMaterial({
+  vertexShader:`varying vec2 u;void main(){u=uv*2.-1.;vec4 origin=modelViewMatrix*vec4(0.,0.,0.,1.);gl_Position=projectionMatrix*(origin+vec4(position,0.));}`,
+  fragmentShader:`varying vec2 u;void main(){if(length(u)<.78) discard; gl_FragColor=vec4(1.,.8,.27,.85);}`,
+  depthTest:false,depthWrite:false,transparent:true
+ }),marker,globe)
+ locator.renderOrder=3
+ k.rod(marker,marker.map(x=>x*1.16),.013,gold,globe)
+ k.label(hour+' 时 · '+daylight(hour),marker.map(x=>x*1.16),yellow,globe)
+ if(step===0||step===3)k.label('阳光',[2.7,.88,0])
+ if(step===1)k.label('晨昏线',[0,1.08,1.18],yellow,globe)
+ if(step===2)k.label('自西向东',trace[25],pale,globe)
+ k.label('夜半球',[-1.27,.36,.86],pale,globe)
+ if(step===0||step===1)k.label('昼半球',[1.08,.47,.98],ivory,globe)
+}
+function moon(k,[i],step){
+ const a=(i-1)*tau/8,R=1.55,x=-1.28
+ k.view([.25,0,.03,0][step],[.84,1.04,1.47,1.38][step],1.09)
+ const pos=[x+R*cos(a),0,-R*sin(a)]
+ k.ring(R,.015,k.basic('#70d8ff',.84),[x,0,0])
+ const ticks=arc(64,t=>t*tau).slice(0,-1).map((a,n)=>[[x+(R+.106)*cos(a),0,-(R+.106)*sin(a)],[n%8?.047:.122,.012,.013],[0,a,0]])
+ batch(k,new T.BoxGeometry(),k.basic('#67a2ff',.76),ticks)
+ k.ring(.292,.012,k.basic(yellow),pos)
+ k.glow(pos,'#ffbb55',.81)
+ for(let n=0;n<8;n++){
+  const angle=n*tau/8
+  if(n!==i-1){
+   const station=k.ball(.064,ivory,[x+R*cos(angle),0,-R*sin(angle)])
+   k.bind?.(station,0,n+1)
+   // Expand the picking target without enlarging the orbit symbols.
+   const hit=k.ball(.165,k.basic(ivory,0),[0,0,0],station)
+   hit.material.visible=false
+  }
+ }
+ sphere(k,.51,[x,0,0],[1,0,0],'#3bced5','#0f2740',true)
+ const moonBody=sphere(k,.24,pos,[1,0,0],'#ffebb5','#483e44')
+ k.bind?.(moonBody,0,i%8+1)
+ k.label('地球',[x,0,0],pale)
+ k.label('月球',pos,ivory)
+ if(step===1||step===2){
+  const from=xyz([x,0,0],pos,.36),to=xyz([x,0,0],pos,.82)
+  k.arrow(from,to,k.basic(mint),.025)
+ }
+ for(const j of [-1,0,1]){
+  const f=[1.19,0,j*1.2],b=[.57,0,j*1.2]
+  k.arrow(f,b,gold,.019)
+  const p=beacon(k,f,gold,k.root,.03)
+  k.tick(t=>p.position.x=1.19-.62*(t*4%1))
+ }
+ k.label('阳光',[1,0,-1.2],yellow)
+ // Sun in the Earth observer's local tangent frame. Display as a circular
+ // orthographic inset, independent of the orbit camera perspective.
+ k.mesh(new T.CircleGeometry(.948,112),new T.ShaderMaterial({
+  uniforms:{sun:{value:new T.Vector3(sin(a),0,-cos(a))}},
+  vertexShader:`varying vec2 u;void main(){u=uv*2.-1.;vec4 origin=modelViewMatrix*vec4(0.,0.,0.,1.);gl_Position=projectionMatrix*(origin+vec4(position,0.));}`,
+  fragmentShader:terrainNoise+`varying vec2 u;uniform vec3 sun;void main(){
+   vec3 n=vec3(u,sqrt(max(0.,1.-dot(u,u))));
+   float s=dot(sun,n);
+   vec3 c=mix(vec3(.037,.052,.116),vec3(1.,.89,.72)*(.61+.39*max(s,0.)),smoothstep(-.005,.005,s))*lunar(n);
+   gl_FragColor=vec4(mix(c,vec3(1.,.71,.24),smoothstep(.953,.972,dot(u,u))),1.);
+   #include <colorspace_fragment>
+  }`
+ }),[2.37,0,0])
+ k.label('地球视角 · '+phases[i-1],[2.37,0,.76],yellow)
+}
+
+function speed(k,[v,seconds],step){
+ const {box,soft,rod,cyl,group,mat,label,view,tick}=k
+ const length=5.35,L=-length/2,s=.9
+ view([.43,.08,-.17,.31][step],[.35,.93,.27,.28][step],1.08)
+ soft([6.88,.26,1.74],mat('#0c1c45',1,.59,.23),[0,-.8,0])
+ soft([6.91,.05,1.77],luminous(k,'#1079f6'),[0,-.96,0])
+ const stripes=[]
+ for(const z of [-.78,.78]){
+  rod([-3.4,-.63,z],[3.4,-.63,z],.023,k.basic('#29edff'))
+  for(let x=-3.3;x<=3.3;x+=.274)stripes.push([[x,-.688,z*1.103],[.133,.053,.051],[0,0,0]])
+ }
+ batch(k,new T.BoxGeometry(),k.basic('#6eabff'),stripes)
+ for(let j=0;j<=seconds;j++){
+  const x=L+j*length/seconds
+  box([.028,.013,1.39],j===0||j===seconds?ivory:mint,[x,-.662,0])
+  k.ball(.043,j===seconds?gold:mint,[x,-.61,.76])
+ }
+ const car=group(),wheels=[]
+ soft([1.12,.32,.79],luminous(k,'#ff4249',.12,.46),[0,.25,0],car,.115)
+ soft([1.17,.078,.79],mat('#131e36',1,.62,.18),[0,.159,0],car)
+ soft([.17,.019,.73],k.basic(yellow),[.389,.395,0],car)
+ soft([.62,.29,.61],mat('#0477b1',1,.6,.15),[-.07,.49,0],car,.114)
+ soft([.56,.052,.6],luminous(k,'#ff4f24'),[-.07,.636,0],car)
+ for(const z of [-1,1]){
+  for(const x of [-.345,.345]){
+   const w=group([x,.16,z*.395],car)
+   cyl(.164,.164,.113,slate,[0,0,0],w).rotation.x=PI/2
+   cyl(.108,.108,.122,shade,[0,0,0],w).rotation.x=PI/2
+   k.ring(.104,.013,k.basic(pale),[0,0,z*.061],w).rotation.x=0
+   const spokes=arc(3,t=>[[0,0,z*.066],[.165,.014,.008],[0,0,t*PI]]).slice(0,-1)
+   batch(k,new T.BoxGeometry(),k.basic(ivory),spokes,w)
+   wheels.push(w)
+  }
+  box([.029,.22,.02],shade,[-.07,.495,z*.306],car)
+  beacon(k,[.53,.276,z*.242],pale,car,.065)
+  box([.029,.069,.17],k.basic('#ff0a50'),[-.558,.25,z*.22],car)
+ }
+ const trace=rod([0,0,0],[1,0,0],.032,k.basic(yellow))
+ const range=step===0?1/seconds:1
+ if(step===3){
+  const check=beacon(k,[L,.53,-s],ivory)
+  tick(t=>check.position.x=L+length*t)
+ }
+ tick(t=>{
+  const f=step===3?1:t*range
+  car.position.set(L+length*f,-.656,0)
+  for(const w of wheels)w.rotation.z=-length*f/.164
+  trace.position.set(L+length*f/2,-.6,.734);trace.scale.y=length*f
+ })
+ k.arrow([L,.53,-s],[L+length*range,.53,-s],gold,.032)
+ label(v+' m/s',[0,.68,0],yellow,car)
+ label('0 m',[L,-.61,.68],ivory)
+ label(step===0?v+' m':v*seconds+' m',[L+length*range,.53,-s],pale)
+}
+
+function optics(k,[angle],step,transmit=false){
+ const {view,rod,arrow,label,mat,basic}=k
+ const i=rad(angle),r=transmit?rad(bend(angle)):i
+ const y=transmit?0:-1.02,o=[0,y,0],height=transmit?1.81:2.55
+ const rayLength=Math.min(height/cos(i),2.98/sin(i))
+ const a=[-rayLength*sin(i),y+rayLength*cos(i),0]
+ const b=transmit?[1.78*Math.tan(r),y-1.78,0]:[-a[0],a[1],0]
+ view([-.25,.06,.08,0][step],[.28,.1,.14,.018][step],transmit?.95:1.08)
+ if(transmit){
+  k.box([6.05,1.91,1.74],shell('#008ffe',.32,.86),[0,-.955,0])
+  k.soft([6.17,.1,1.85],mat('#0a2351',1,.66,.18),[0,-1.956,0])
+  for(const z of [-.87,.87])rod([-3,-1.91,z],[3,-1.91,z],.019,basic('#0085ff'))
+  for(const z of [-.87,.87])rod([-3,0,z],[3,0,z],.017,mint)
+  for(const x of [-3,3])rod([x,0,-.87],[x,0,.87],.017,mint)
+  if(step===2){
+   const l=Math.min(1.78/cos(i),2.96/sin(i))
+   dash(k,o,[l*sin(i),-l*cos(i),0],12,.01,gold)
+  }
+ }else{
+  k.soft([6.18,.19,1.63],shade,[0,y-.165,0])
+  k.box([6.07,.074,1.55],mat('#c0eefa',1,.76,.14),[0,y-.037,0])
+  for(const z of [-.8,.8])rod([-3.08,y-.083,z],[3.08,y-.083,z],.027,gold)
+ }
+ dash(k,[0,transmit?-1.97:y,0],[0,1.93,0],transmit?19:14,.014,ivory)
+ // Thin luminous rays sit on a graduated scale in the plane of incidence.
+ const ticks=[]
+ for(const dir of transmit?[1,-1]:[1]){
+  const f=t=>[1.43*sin(t),y+dir*1.43*cos(t),-.033]
+  const limit=PI/2
+  k.tube(arc(64,t=>f((2*t-1)*limit)),.008,basic('#8cccff',.56))
+  for(let j=-17;j<=17;j++)ticks.push([f(rad(5*j)),[.009,j%3?.06:.138,.014],[0,0,-dir*rad(5*j)]])
+ }
+ batch(k,new T.BoxGeometry(),basic('#abe2ff',.95),ticks)
+ rod(a,o,.062,basic('#ffa11c',.164));rod(o,b,.062,basic('#11fff6',.133))
+ rod(a,o,.024,basic(yellow))
+ rod(o,b,.025,basic(pale,step<2?.68:1))
+ arrow(xyz(a,o,.33),xyz(a,o,.51),basic(yellow),.034)
+ arrow(xyz(o,b,.55),xyz(o,b,.76),basic(pale),.034)
+ if(step>=1)k.tube(arc(32,t=>[-.79*sin(t*i),y+.79*cos(t*i),0]),.023,gold)
+ if(step>=2)k.tube(arc(32,t=>[.79*sin(t*r),y+(transmit?-.79:.79)*cos(t*r),0]),.023,mint)
+ if(step===0)for(const [a,b] of [[[0,y+.22,0],[.22,y+.22,0]],[[.22,y+.22,0],[.22,y,0]]])rod(a,b,.012,ivory)
+ beacon(k,o,yellow,k.root,.066)
+ const pt=beacon(k,a,ivory)
+ k.tick(t=>{
+  const u=t*2%1,l=rayLength/(rayLength+Math.hypot(b[0],b[1]-y))
+  pt.position.set(...(u<l?xyz(a,o,u/l):xyz(o,b,(u-l)/(1-l))))
+ })
+ label(step===0?'入射光':angle+'°',xyz(a,o,.26),yellow)
+ label(step<2?transmit?'折射光':'反射光':transmit?'≈ '+round(bend(angle))+'°':angle+'°',xyz(o,b,.74),pale)
+ label('法线',[0,1.8,0],ivory)
+ if(step===0)label(transmit?'水面':'平面镜',[-2.24,y,.73],ivory)
+}
+
+function lever(k,[a,b],step){
+ const {soft,cyl,rod,ball,label,view}=k
+ view([.32,.13,-.13,0][step],[.24,.13,.17,.03][step],1.09)
+ soft([2.31,.18,1.3],k.mat('#1335a0',1,.63,.21),[0,-1.55,0])
+ soft([2.27,.035,1.32],k.basic('#00ceff'),[0,-1.545,0])
+ soft([2.12,.083,1.2],gold,[0,-1.42,0])
+ for(const z of [-.41,.41]){
+  for(const x of [-.75,.75])rod([x,-1.4,z],[0,.36,z],.069,shade)
+  rod([-.39,-.57,z],[.39,-.57,z],.034,gold)
+ }
+ soft([6.45,.29,.42],k.mat('#164ea9',1,.65,.19),[0,.36,0])
+ for(const z of [-.21,.21])rod([-3.13,.251,z],[3.13,.251,z],.011,k.basic('#00c6ff'))
+ k.ring(.205,.021,k.basic('#15d7ff'),[0,.36,.581]).rotation.x=0
+ rod([-3.17,.52,0],[3.17,.52,0],.028,gold)
+ rod([0,.36,-.57],[0,.36,.57],.126,gold)
+ rod([0,.36,.57],[0,.36,.602],.07,slate)
+ for(let j=-5;j<=5;j++){
+  const x=.58*j
+  if(j)rod([x,.215,.216],[x,.5,.216],.015,ivory)
+  if(j<5)for(let t=1;t<5;t++)rod([x+.116*t,.399,.215],[x+.116*t,.49,.215],.007,ivory)
+ }
+ for(const [x,force,color,l] of [[-.58*a,2,gold,a],[.58*b,2*a/b,mint,b]]){
+  const c=luminous(k,x<0?'#ff9914':'#00cecb',.28,.68)
+  k.ring(.275,.026,c,[x,.36,0]).rotation.z=PI/2
+  rod([x,.1,0],[x,-.48,0],.027,ivory)
+  cyl(.13,.22,.13,c,[x,-.476,0])
+  cyl(.286,.305,.44,c,[x,-.755,0])
+  for(const y of [-.56,-.93]){
+   cyl(.313,.313,.065,shade,[x,y,0])
+   k.ring(.315,.013,k.basic(x<0?yellow:pale),[x,y,0])
+  }
+  k.arrow([x,1.52,0],[x,.68,0],color,.047)
+  if(step!==3||x>0)label(l*10+' cm',[x/2,.56,0],x<0?yellow:pale)
+  label(x>0&&step<3?'F₂ = ?':(x>0?'F₂ '+reading(force):'F₁ = 2')+' N',[x,-.76,.32],x<0?yellow:pale)
+  if(step>0&&(step>1||x<0)){
+   const bead=beacon(k,[0,.578,0],color)
+   k.tick(t=>bead.position.x=x*(t*2%1))
+  }
+ }
+ if(step===3)label('支点',[0,.36,.61],ivory)
+ else{
+  const pivot=ball(.077,k.basic(yellow),[0,.36,.61])
+  k.tick(t=>pivot.scale.setScalar(1+.2*sin(tau*2*t)))
+ }
+}
+function buoyancy(k,[rho],step){
+ const {box,soft,rod,basic,mat,label,view}=k
+ const d=rho/1000,H=1.75,low=-d*H,high=low+H,center=(low+high)/2
+ view([.4,.035,.18,0][step],[.29,.02,.21,.014][step],.94)
+ soft([5.44,.15,2.6],shade,[0,-1.89,0])
+ box([5.28,1.81,2.49],shell('#0c89fa',.3,.7),[0,-.905,0])
+ soft([5.41,.034,2.61],basic('#1cd2ff'),[0,-1.876,0])
+ box([2.6,-low,1.6],luminous(k,'#09d7ca',.14,.51),[0,low/2,0])
+ box([2.6,high,1.6],luminous(k,'#ff9c0b',.19,.47),[0,high/2,0])
+ for(const x of [-2.65,2.65]){
+  for(const z of [-1.26,1.26]){
+   rod([x,-1.82,z],[x,.51,z],.029,luminous(k,'#008dff',.42))
+   for(const y of [-1.8,.49])soft([.125,.185,.125],mat('#84a8d5',1,.75,.16),[x,y,z])
+  }
+  rod([x,.51,-1.26],[x,.51,1.26],.017,ivory)
+ }
+ for(const z of [-1.26,1.26]){
+  rod([-2.65,.51,z],[2.65,.51,z],.016,ivory)
+  rod([-2.65,0,z],[2.65,0,z],.021,basic(pale,.88))
+ }
+ for(let i=1;i<20;i++){
+  const y=low+H*i/20
+  rod([-1.29,y,.804],[i%2?-1.2:-1.11,y,.804],.009,shade)
+ }
+ if(step===1||step===2){
+  // Uniform cross-section means center of buoyancy and gravity lie
+  // along a common vertical. Offset display arrows only in depth.
+  k.arrow([0,center,.86],[0,center-.97,.86],peach,.039)
+  k.arrow([0,low*.5,.92],[0,low*.5+.97,.92],mint,.039)
+  label('重力',[0,center-.97,.86],peach)
+  label('浮力',[0,low*.5+.97,.92],pale)
+ }else{
+  label('露出 '+(100-rho/10)+'%',[.62,high*.51,.8],yellow)
+  label('浸入 '+(rho/10)+'%',[-.8,low*.5,.8],pale)
+ }
+ label('水面',[2.29,0,1.26],ivory)
+ const ripple=k.ring(1.44,.015,basic(pale,.5),[0,.01,0])
+ ripple.scale.z=.658
+ k.tick(t=>{const f=t*2%1;ripple.scale.set(1.09+.16*f,(1.09+.16*f)*.67,1);ripple.material.opacity=.73*(1-f)})
+}
+// In external wires positive test charges go from the left (+) terminal to
+// the right (−) terminal. Deliberately do not depict individual electrons.
+function circuit(k,params,step,type){
+ const {soft,rod,ball,mat,basic,label,view}=k
+ const parallel=type==='parallel',series=type==='series'
+ const [a,b]=params,U=type==='ohm'?a:6,R=type==='ohm'?b:series?a+b:a*b/(a+b)
+ const top=parallel?1.31:1,bottom=-1.24,X=2.42
+ view([.35,-.14,.12,.02][step],[.22,.17,.09,.05][step],1.1)
+ const core=luminous(k,'#1579fd',.72,.22),insulator=shell('#3ccbff',.15,.73)
+ const metal=mat('#93bff2',1,.78,.2)
+ const wire=(start,end)=>{
+  rod(start,end,.041,core)
+  rod(start,end,.09,insulator)
+ }
+ const lugs=[]
+ const L=[-.89,bottom,0],Rterm=[.89,bottom,0]
+ const path=[L,[-X,bottom,0],[-X,top,0],[X,top,0],[X,bottom,0],Rterm]
+ for(let i=0;i<5;i++)wire(path[i],path[i+1])
+ if(parallel)wire([-X,.06,0],[X,.06,0])
+ const anchors=path.slice(1,-1)
+ if(parallel)anchors.push([-X,.06,0],[X,.06,0])
+ for(const [x,y] of anchors){
+  rod([x,y,-.186],[x,y,.153],.169,metal)
+  rod([x,y,.151],[x,y,.171],.133,shade)
+  k.ring(.106,.015,basic(y===.06?yellow:pale),[x,y,.179]).rotation.x=0
+  lugs.push([[x,y,.186],[.131,.025,.018],[0,0,x<0?.62:-.62]])
+ }
+ batch(k,new T.BoxGeometry(),metal,lugs)
+ // Stylised direct current source with explicit polarity.
+ soft([1.82,.83,.76],mat('#183869',1,.52,.22),[0,bottom,0])
+ soft([1.29,.58,.099],metal,[0,bottom,.38])
+ soft([1.225,.51,.089],mat('#02102a',1,.42,.18),[0,bottom,.401])
+ for(const y of [-.36,.36])rod([-.64,bottom+y,.373],[.64,bottom+y,.373],.011,basic('#38c6fc'))
+ for(const x of [-.86,.86]){
+  soft([.295,.78,.73],luminous(k,x<0?'#ff264b':'#006bcf',.33),[x,bottom,.056])
+  rod([x-.093,bottom,.432],[x+.093,bottom,.432],.024,basic(ivory))
+  if(x<0)rod([x,bottom-.093,.432],[x,bottom+.093,.432],.024,basic(ivory))
+ }
+ // Seven-segment readout is driven by the same voltage used for I = U/R.
+ const digits=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg']
+ const line={a:[0,1,1],b:[.6,.5,0],c:[.6,-.5,0],d:[0,-1,1],e:[-.6,-.5,0],f:[-.6,.5,0],g:[0,0,1]}
+ const display=[]
+ for(const [idx,char] of [...String(U)].entries())for(const key of digits[+char]){
+  const [x,y,across]=line[key]
+  const offset=(idx-(String(U).length-1)/2)*.307-.132
+  display.push([[offset+.15*x,bottom+.163*y,.454],across?[.172,.027,.012]:[.026,.143,.012]])
+ }
+ batch(k,new T.BoxGeometry(),basic(pale),display)
+ for(const sign of [-1,1])rod([.309+.084*sign,bottom+.092,.454],[.309,bottom-.1,.454],.017,basic(pale))
+ label(U+' V',[0,bottom,.458],yellow)
+ function resistor(x,y,value,index,hot){
+  const c=index===2?'#08d6bb':'#ff8315'
+  const body=luminous(k,c,hot?.62:.21,.56)
+  const n=series?.615:.825
+  rod([x-n,y,0],[x+n,y,0],.221,mat('#15365e',1,.32,.22))
+  rod([x-n+.062,y,0],[x+n-.062,y,0],.238,body)
+  for(const dir of [-1,1]){
+   rod([x+dir*(n-.05),y,0],[x+dir*(n+.085),y,0],.292,metal)
+   rod([x+dir*(n+.073),y,0],[x+dir*(n+.156),y,0],.202,shade)
+   rod([x+dir*(n+.152),y,0],[x+dir*(n+.212),y,0],.14,metal)
+   rod([x+dir*(n-.084),y,0],[x+dir*(n-.052),y,0],.265,basic(index===2?pale:yellow))
+  }
+  // Fins rather than decorative color-code bands.
+  const fins=arc(10,t=>[[x+(t-.5)*n*1.52,y,0],[.293,.031,.293],[0,0,PI/2]])
+  batch(k,new T.CylinderGeometry(1,1,1,24),body,fins)
+  k.tick(t=>body.emissiveIntensity=hot?.48+.19*sin(tau*t):.19)
+  label((index?index===1?'R₁  ':'R₂  ':'R  ')+value+' Ω',[x,y,.282],index===2?pale:yellow)
+ }
+ if(parallel){
+  resistor(0,top,a,1,step===1)
+  resistor(0,.06,b,2,step===2)
+ }else if(series){
+  resistor(-1.09,top,a,1,step===3)
+  resistor(1.09,top,b,2,step===1)
+ }else resistor(0,top,b,0,step>=1)
+ if(step>0){
+  let qty=reading(U/R)+' A'
+  if(series&&step===3)qty='U₁ '+reading(6*a/(a+b))+' V'
+  if(parallel&&step<3)qty=(step===1?'I₁ ':'I₂ ')+reading(6/(step===1?a:b))+' A'
+  label(qty,[X,parallel&&step===1?.93:-.51,0],ivory)
+ }
+ // Traverse each polyline by arclength so changes of direction are exact.
+ function pulses(points,n,focus){
+  let length=0
+  const segments=points.slice(1).map((p,i)=>{
+   const start=length
+   length+=Math.hypot(p[0]-points[i][0],p[1]-points[i][1])
+   return {a:points[i],b:p,start,end:length}
+  })
+  const spots=Array.from({length:n},(_,i)=>{
+   const dot=ball(.076,basic(focus?'#fff6ce':mint,focus?1:.83))
+   if(i%2===0)k.glow([0,0,0],focus?'#52eaff':'#1773ff',.465,dot)
+   return dot
+  })
+  k.tick(t=>spots.forEach((s,i)=>{
+   const dist=((2*t+i/n)%1)*length
+   const {a,b,start,end}=segments.find(p=>p.end>dist)||segments.at(-1)
+   const u=(dist-start)/(end-start)
+   s.position.set(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,0)
+  }))
+ }
+ if(parallel){
+  const left=[-X,.06,0],right=[X,.06,0]
+  pulses([L,path[1],left],3,true);pulses([right,path[4],Rterm],3,true)
+  pulses([left,path[2],path[3],right],8,step!==2)
+  pulses([left,right],5,step!==1)
+ }else pulses(path,14,true)
+ for(const x of [-X,X])k.arrow([x,x<0?-.84:-.29,.071],[x,x<0?-.29:-.84,.071],gold,.04)
+}
+
+
+function cell(k,[opacity],step,plant){
+ const {ball,mat,group,soft,view,tube}=k
+ const alpha=1-opacity/100
+ view(plant?[.39,-.28,.21,-.21][step]:[.26,-.31,.22,.05][step],[.34,.19,.28,.05][step],plant?1:1.1)
+ const egg=(pos,axes,m,parent)=>{
+  const e=ball(1,m,pos,parent);e.scale.set(...axes);return e
+ }
+ const membrane=shell(plant?'#2ef99e':'#0feafa',alpha)
+ const magenta=luminous(k,'#e060ff',.27,.16),golden=luminous(k,'#ffac35',.21,.24)
+ const sparks=[]
+ if(plant){
+  // Cell wall and inner membrane enclose a large, fluid-filled vacuole.
+  const wall=shell('#5eba26',alpha,1.07)
+  const edge=soft([5.36,3.16,2.58],wall,[0,0,0],k.root,.56)
+  k.bind?.(edge,0,opacity<95?95:50)
+  k.tick(t=>wall.uniforms.power.value=.93+(step===0?.34*sin(tau*t)**2:0))
+  soft([5.06,2.86,2.28],membrane,[0,0,0],k.root,.43)
+  soft([4.94,2.74,2.16],shell('#00b968',.05,.45),[0,0,0],k.root,.4)
+  // Short parallel fibrils emphasize the thickness of the plant wall.
+  const strands=[],wallGreen=k.mat('#509b36',.374,.081,.39)
+  for(const sign of [-1,1])for(let j=0;j<6;j++){
+   const t=(j-2.5)/6
+   strands.push([[.037*cos(j),sign*(1.507+.037*t),t*1.62],[4.12,.011,.016],[0,-.067*sin(j),0]])
+   strands.push([[sign*(2.587+.044*t),.03*sin(j),t*1.51],[.014,1.968,.015],[.14*cos(j),0,0]])
+  }
+  batch(k,new T.BoxGeometry(),wallGreen,strands)
+  const vacuole=shell('#199feb',.46,1.16)
+  soft([3.24,2.09,1.8],vacuole,[.27,0,0],k.root,.68)
+  k.tick(t=>vacuole.uniforms.power.value=.83+(step===1?.35*sin(tau*t)**2:0))
+  const grana=[],link=[]
+  const leaf=shell('#51c020',.291,1.24)
+  for(const [x,y,z,a] of [[-1.48,.96,.48,-.27],[.51,1.17,.26,.12],[1.8,.94,.53,-.59],[2.17,-.14,-.24,1.52],[-1.34,-1.02,.37,-.45],[1.54,-1.06,.39,.22],[.15,-1.19,-.03,.12]]){
+   const chloroplast=group([x,y,z])
+   chloroplast.rotation.z=a
+   egg([0,0,0],[.428,.2,.245],leaf,chloroplast)
+   // Stylised thylakoid stacks are tucked into the chloroplast, never
+   // scattered through the cytoplasm.
+   link.push([[x,y,z],[.614,.026,.036],[0,0,a]])
+   for(let i=-1;i<=1;i++)for(let j=-2;j<=2;j++){
+    const tx=i*.198,ty=j*.043
+    grana.push([[x+tx*cos(a)-ty*sin(a),y+tx*sin(a)+ty*cos(a),z],[.085,.021,.129],[0,0,a]])
+   }
+  }
+  batch(k,new T.CylinderGeometry(1,1,1,12),luminous(k,'#06a622',.13,.12),grana)
+  batch(k,new T.BoxGeometry(),luminous(k,'#80f729',.22),link)
+  k.tick(t=>leaf.uniforms.power.value=1.08+(step===2?.4*sin(tau*t)**2:0))
+  if(step===0){
+   k.label('细胞壁',[-2.65,.71,.42],yellow)
+   k.label('细胞膜',[2.51,-.45,.34],pale)
+  }else if(step===1)halo(k,'中央大液泡',[.32,.1,.94],pale,.82)
+  else if(step===2)halo(k,'叶绿体',[1.8,.94,.8],pale,.49)
+  if(step!==0&&step!==1)k.label('液泡',[.21,-.24,.93],pale)
+ }else{
+  const e=egg([0,0,0],[2.44,1.68,1.53],membrane)
+  k.bind?.(e,0,opacity>50?50:95)
+  const film=egg([0,0,0],[2.37,1.61,1.46],shell('#7357ef',.145,.75))
+  // Folds around the nucleus and a curved stack of flattened Golgi sacs.
+  const rough=[]
+  for(const j of [-1,1])for(let i=0;i<4;i++){
+   const y=j*(.67+.123*i)
+   const strand=arc(18,t=>[-1.04+t*1.42,y+j*.18*sin(t*PI),-.19+.29*sin(t*PI+.28*i)])
+   tube(strand,.054,magenta).scale.z=1.48
+   for(let t=1;t<18;t+=2)rough.push([[strand[t][0],strand[t][1],strand[t][2]*1.48+.055],.024])
+  }
+  specks(k,rough,k.basic('#ffc3fa'))
+  for(let j=0;j<4;j++){
+   const strand=arc(12,t=>[1.15+.25*sin(t*PI)+j*.105,-.48+t*.9,-.14+.31*t])
+   tube(strand,.066,golden).scale.z=1.62
+   for(const v of [strand[0],strand[12]])sparks.push([[v[0],v[1]*1.3,v[2]*1.62],.045+.01*j])
+  }
+  k.tick(t=>{
+   e.material.uniforms.power.value=1.01+(step===0?.3*sin(tau*t)**2:0)
+   film.material.uniforms.alpha.value=.14+.036*sin(tau*t)
+  })
+  if(step===0)k.label('细胞膜',[2.41,0,.22],pale)
+  if(step!==2)k.label('细胞质',[.48,-.62,1],ivory)
+ }
+ const mito=shell('#ff6323',.572,1.16)
+ const cristae=luminous(k,'#ffe352',.28,.08)
+ k.tick(t=>mito.uniforms.power.value=1.2+(!plant&&step===2?.52*sin(tau*t)**2:0))
+ const mPlaces=plant?[[-2,-.8,.12,.76],[2,.62,-.37,.31]]:[[.95,.79,.47,-.43],[-1.58,-.45,.4,.77],[1.04,-.84,.27,.41],[-1.26,.88,-.45,.36]]
+ mPlaces.forEach(([x,y,z,a],i)=>{
+  const g=group([x,y,z]);g.rotation.z=a
+  if(plant)g.scale.setScalar(.72)
+  egg([0,0,0],[.455,.229,.215],mito,g)
+  tube(arc(50,u=>[-.337+.674*u,.125*sin(u*PI*8),.115-.034*cos(u*tau)]),.022,cristae,g)
+  if(!plant&&i===0&&step===2)halo(k,'线粒体',[0,0,.27],yellow,.52,g)
+ })
+ if(!plant&&step!==2)k.label('线粒体',[.95,.79,.72],yellow)
+ const np=plant?[-1.83,.06,.26]:[-.56,.03,.36],rn=plant?.462:.705
+ const envelope=shell('#7e37ed',.473,1.13)
+ ball(rn,envelope,np)
+ k.tick(t=>envelope.uniforms.power.value=1.1+(step===3?.42*sin(tau*t)**2:0))
+ const inside=group(np)
+ ball(.351*rn,luminous(k,'#ff58c6',.32,.11),[rn*.12,.066,.31*rn],inside)
+ const pores=[]
+ for(let i=0;i<48;i++){
+  const height=(i+.5)/24-1,q=sqrt(1-height*height),a=2.4*i
+  pores.push([[q*cos(a)*rn,height*rn,q*sin(a)*rn],.029*rn])
+ }
+ specks(k,pores,k.basic('#ffdefb'),inside)
+ for(let j=0;j<5;j++){
+  const angle=j*.62
+  tube(arc(38,t=>[rn*.61*cos(t*tau+angle),rn*((j-2)*.202+.16*sin(12*t+angle)),rn*.36*sin(t*tau+angle)]),.021,magenta,inside)
+ }
+ if(step===3)halo(k,'细胞核',[0,0,rn],'#fde5ff',rn+.083,inside)
+ else if(!plant||step>0)k.label('细胞核',[0,0,rn],'#fde5ff',inside)
+ // The small spheres depict the textured appearance of the cytoplasm,
+ // not a count of any particular organelles.
+ const fleck=luminous(k,plant?'#b1ff47':'#63eafe',.23,.08)
+ for(let j=0;j<166;j++){
+  const a=j*2.39996,b=sin(j*7.93),d=cos(j*4.131)
+  const pos=plant?[(2.26+.076*b)*Math.sign(cos(a))*Math.sqrt(Math.abs(cos(a))),(1.23+.07*d)*Math.sign(sin(a))*Math.sqrt(Math.abs(sin(a))),.79*d]:[(1.91+.16*d)*cos(a),(1.24+.108*b)*sin(a),.7*d]
+  sparks.push([pos,.012+.023*(j%11)/11])
+ }
+ const particles=specks(k,sparks,fleck)
+ k.tick(t=>particles.position.z=.015*sin(4*PI*t))
+}
+function lungs(k,[p],step){
+ const {view,ball,mat,rod,label,tube,basic}=k
+ view([-.24,.113,-.096,.025][step],[.163,.138,.062,.088][step],1.09)
+ // Cutaway of one alveolus and its closely apposed capillary.
+ const pink=shell('#f87983',.254,.85),lining=shell('#ffb778',.164,.63)
+ const center=[-.326,0,0]
+ ball(1.36,pink,center)
+ ball(1.29,lining,center)
+ const micro=[]
+ for(let i=0;i<146;i++){
+  const a=i*2.39996,h=(i+.5)/73-1,r=sqrt(1-h*h)
+  micro.push([[center[0]+1.31*r*cos(a),1.31*h,1.31*r*sin(a)],.013+.018*(i%7)/7])
+ }
+ specks(k,micro,k.basic('#ef8873',.63))
+ const pocket=shell('#ea8072',.261,.791)
+ for(const a of [1.267,2.217,2.881,3.554,4.222,4.989]){
+  const r=.429+.099*Math.abs(cos(a*2))
+  ball(r,pocket,[center[0]+1.208*cos(a),1.128*sin(a),-.754])
+ }
+ const duct=[[-2.973,1.697,-.382],[-2.256,1.239,-.332],[-1.566,.756,-.131],[-1.328,.658,0]]
+ tube(duct,.306,pink);tube(duct,.242,lining)
+ const cap=t=>[center[0]+sqrt(1.814**2-(1.602*t)**2),1.602*t,0]
+ const vein=arc(48,u=>cap(2*u-1))
+ tube(vein,.451,shell('#db2354',.35,1.03))
+ tube(vein,.398,shell('#ff817a',.125,.55))
+ for(const t of [-1,1]){
+  const q=cap(t),angle=-Math.asin(q[1]/1.814)
+  k.ring(.437,.019,mat('#dc3957',.81),q).rotation.set(-PI/2,0,-angle,'ZXY')
+ }
+ // Posterior branches of the capillary plexus follow the outer surface.
+ const capillary=mat('#c43149',.278,.11,.351)
+ const cords=[]
+ for(let i=0;i<8;i++){
+  const a=(i-3.5)*.391
+  const path=arc(36,t=>{
+   const u=.091+t*2.651
+   const b=a+.041*sin(t*tau*3+i)
+   return [center[0]+1.393*cos(b)*cos(u),1.393*sin(b),-1.393*cos(b)*sin(u)]
+  })
+  cords.push(path);tube(path,.027,capillary)
+ }
+ for(let j=1;j<36;j+=4)tube(cords.map((row,i)=>row[j+i%2]),.018,capillary)
+ const red=luminous(k,'#f22143',.31,.08)
+ for(let i=0;i<7;i++){
+  const g=k.group(cap(i/3-1))
+  const profile=[[.001,.044],[.064,.052],[.145,.079],[.192,.091],[.237,.074],[.266,.031],[.27,0]]
+  const shape=[...profile,...profile.slice(0,-1).reverse().map(([x,y])=>[x,-y])].reverse()
+  k.mesh(new T.LatheGeometry(shape.map(([x,y])=>new T.Vector2(x,y)),28),red,[0,0,0],g)
+  k.tick(t=>{
+   const u=2*((i+t)%7)/7-1
+   g.position.set(...cap(u));g.rotation.z=Math.asin(1.602*u/1.814)
+   g.rotation.x=.59*cos(i*3.3)
+  })
+ }
+ const paths=[
+  {from:[-.23,.319,.298],to:[1.513,.319,.298],color:'#008e8c',key:'氧气'},
+  {from:[1.513,-.319,.298],to:[-.23,-.319,.298],color:'#e47a09',key:'二氧化碳'}
+ ]
+ for(const [i,{from,to,color,key}] of paths.entries()){
+  const focus=step===i+1
+  const arrow=k.arrow(from,to,basic(color,step===0||focus||step===3?.96:.561),focus?.048:.037)
+  const marker=beacon(k,xyz(from,to,p/100),color,k.root,focus?.117:.083)
+  const knob=k.ring(.141,.022,luminous(k,color,.165),[0,0,0],marker)
+  knob.rotation.x=0
+  const project=x=>({0:Math.min(100,Math.max(0,5*Math.round(20*(x-from[0])/(to[0]-from[0]))))})
+  project.planeZ=from[2]
+  k.dragXY?.(arrow,project);k.dragXY?.(marker,project)
+  k.tick(t=>marker.scale.setScalar(1+.146*sin(tau*3*t)))
+  if(step>0)label(key,from,i?yellow:pale)
+ }
+ if(step===0)label('气体交换处',[1.033,0,0],ivory)
+ label('肺泡',[-1.318,-.12,.852],'#ffcdb3')
+ label('毛细血管',[1.18,1.131,.32],'#ffbeb3')
+}
+const oxygen='#f04638',hydrogen='#fff7dd',carbon='#293440'
+function molecule(k,parent,kind,step){
+ const O=[0,0,0],a=rad(104.5/2)
+ const atom=(point,color,size)=>{
+  const tint=color===oxygen?'#ff163d':color===carbon?'#172441':'#def7ff'
+  const edge=color===oxygen?'#ff664e':color===carbon?'#87baff':'#6bdcff'
+  const m=new T.ShaderMaterial({
+   uniforms:{tint:{value:new T.Color(tint)},edge:{value:new T.Color(edge)},emphasis:{value:0}},
+   vertexShader:`varying vec3 N,V;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);N=normalMatrix*normal;V=-mv.xyz;gl_Position=projectionMatrix*mv;}`,
+   fragmentShader:`varying vec3 N,V;
+    uniform vec3 tint,edge;uniform float emphasis;
+    void main(){
+     vec3 n=normalize(N),v=normalize(V),R=reflect(-v,n);
+     float rim=pow(max(0.,1.-dot(n,v)),2.);
+     float key=max(0.,dot(n,normalize(vec3(-.42,.66,.61))));
+     float soft=pow(max(0.,dot(R,normalize(vec3(-.47,.71,.19)))),11.);
+     float spark=pow(max(0.,dot(R,normalize(vec3(-.47,.71,.19)))),122.);
+     float strip=smoothstep(.955,.993,1.-abs(R.y-.16*R.x-.53))*smoothstep(.48,.81,R.x);
+     float floorLight=smoothstep(.35,.93,-R.y)*.16;
+     vec3 c=tint*(.21+.78*key)+edge*(rim*(.85+emphasis)+floorLight)+vec3(.25*soft+.86*spark+.55*strip);
+     c+=vec3(.42,.72,1.)*pow(max(0.,dot(n,normalize(vec3(.44,.84,-.45)))),5.);
+     gl_FragColor=vec4(c,1.);
+     #include <colorspace_fragment>
+    }`
+  })
+  // Keep element identity available to the structural regression tests.
+  m.color=new T.Color(color)
+  const sphere=k.mesh(new T.SphereGeometry(size,40,28),m,point,parent)
+  const index=point[0]<0?0:point[0]>0?2:1
+  k.tick(t=>{m.uniforms.emphasis.value=step===2||step===0?.65*Math.max(0,cos(t*tau-index*tau/3))**6:.15})
+  return sphere
+ }
+ const bond=(from,to,dual=false)=>{
+  for(const y of dual?[-.108,.108]:[0]){
+   const point=([x,v,z])=>[x,v+y,z]
+   const a=point(from),b=point(to),r=dual?.059:.079
+   k.rod(a,b,r,k.mat('#afcdec',1,.76,.18),parent)
+   k.rod(xyz(a,b,.455),xyz(a,b,.545),r*1.11,k.basic('#5ffffa'),parent)
+   for(const t of [.42,.58])k.rod(xyz(a,b,t-.014),xyz(a,b,t+.014),r*1.13,k.mat('#0e4167',1,.54,.18),parent)
+  }
+ }
+ function measure(angle,r){
+  const path=t=>[r*sin(angle*(2*t-1)),r*cos(angle*(2*t-1)),0]
+  k.tube(arc(56,path),.013,k.basic(gold),parent)
+  const ticks=arc(16,t=>[path(t),[.009,t*4%1?.024:.059,.015],[0,0,-angle*(2*t-1)]])
+  batch(k,new T.BoxGeometry(),k.basic(yellow),ticks,parent)
+  const pointer=beacon(k,path(0),gold,parent,.03)
+  k.tick(t=>pointer.position.set(...path(t)))
+ }
+ if(kind==='water'){
+  atom(O,oxygen,.5)
+  for(const sign of [-1,1]){
+   const q=[sign*1.23*sin(a),1.23*cos(a),0]
+   bond(O,q);atom(q,hydrogen,.317)
+  }
+  if(step===1)measure(a,.84)
+ }else if(kind==='co2'){
+  atom(O,carbon,.472)
+  for(const x of [-1.21,1.21]){
+   const q=[x,0,0]
+   bond(O,q,true);atom(q,oxygen,.417)
+  }
+  if(step===1)measure(PI/2,.697)
+ }else{
+  const h=kind==='h2',u=h?.413:.54
+  bond([-u,0,0],[u,0,0],!h)
+  for(const x of [-u,u])atom([x,0,0],h?hydrogen:oxygen,h?.318:.414)
+ }
+}
+function molecules(k,[n],step,isWater){
+ const {group,label,tick,view}=k
+ const scale=(isWater?1.86:1.71)*(n>1?.48:1)
+ view([.31,0,-.14,.19][step],[.24,.018,.26,.16][step],1.07)
+ for(let j=0;j<n;j++){
+  const x=n===1?0:(n===3&&j===2?0:j%2===0?-1.7:1.7)
+  const y=(n>2?(j<2?.92:-.92):0)-(isWater?.284*scale:0)
+  const g=group([x,y,0]);g.scale.setScalar(scale)
+  molecule(k,g,isWater?'water':'co2',step)
+  tick(t=>{
+   g.rotation.y=step===1?0:sin(t*tau)*(step===3?1.36:.48)
+   g.rotation.x=step===1?0:.19*sin(t*tau+j*.31)
+  })
+  if(j===0){
+   const a=rad(104.5/2)
+   label(isWater?'氧 O':'碳 C',[0,0,.47],isWater?'#ffa79c':ivory,g)
+   label(isWater?'氢 H':'氧 O',isWater?[-1.23*sin(a),1.23*cos(a),.23]:[-1.21,0,.38],isWater?ivory:'#ffa79c',g)
+   if(step===1)label(isWater?'约 104.5°':'180°',[0,isWater?.84:.69,0],yellow,g)
+  }
+  if(j===n-1&&step>=2)label(n+' 个 '+(isWater?'H₂O':'CO₂'),[0,-.42,0],pale,g)
+ }
+}
+function conserve(k,[n],step){
+ const {view,label,group}=k
+ const scale=Math.min(1,1/n*1.05)
+ view([.18,.17,0,.03][step],[.18,.16,.05,.13][step],1.1)
+ for(let j=0;j<n;j++){
+  const x=(j-(n-1)/2)*6.38/n
+  if(j)dash(k,[x-3.19/n,-1.5,0],[x-3.19/n,1.5,0],12,.008,ivory)
+  for(const a of [-1.52,1.52]){
+   const g=group([x+a*scale,.92-.22*scale,0])
+   g.scale.setScalar(.89*scale)
+   molecule(k,g,'water',0)
+   k.tick(t=>g.rotation.y=.4*sin(t*tau)*(step===0||step===2?1:.28))
+  }
+  const arrows=group([x,.06,0])
+  k.arrow([0,.255,0],[0,-.39,0],mint,.039,arrows)
+  const p=beacon(k,[0,.23,0],pale,arrows,.048)
+  k.tick(t=>p.position.y=.23-.54*(t*2%1))
+  for(const a of [-1.95,0,1.95]){
+   const g=group([x+a*scale,-1.03,0])
+   g.scale.setScalar(scale)
+   molecule(k,g,a===0?'o2':'h2',0)
+   k.tick(t=>g.rotation.y=.46*sin(t*tau)*(step===1||step===2?1:.28))
+  }
+ }
+ label('反应前 · '+2*n+' H₂O',[-1.58,.89,0],ivory)
+ label('反应后 · '+2*n+' H₂ + '+n+' O₂',[1.94,-1.05,0],pale)
+ if(step===0||step===2)label('红色是氧原子',[(1-n)*3.19/n,-1.05,0],'#ffafa1')
+ if(step===1||step===3)label('通电',[n===2?1.595:0,.05,0],yellow)
+}
+export const scienceModels={
+ earth,moon,speed,reflection:optics,refraction:(k,v,s)=>optics(k,v,s,true),lever,buoyancy,
+ ohm:(k,v,s)=>circuit(k,v,s,'ohm'),
+ series:(k,v,s)=>circuit(k,v,s,'series'),
+ parallel:(k,v,s)=>circuit(k,v,s,'parallel'),
+ plant:(k,v,s)=>cell(k,v,s,true),animal:(k,v,s)=>cell(k,v,s,false),lungs,
+ water:(k,v,s)=>molecules(k,v,s,true),co2:(k,v,s)=>molecules(k,v,s,false),conserve
+}
+
+
+// Shared procedural materials for the optional extension courses.
+export const scienceFx={batch,specks,luminous,shell,sphere,beacon,terrainNoise}

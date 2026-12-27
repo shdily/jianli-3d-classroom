@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="ivory">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#ffffff">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Ccircle cx='18' cy='18' r='16' fill='%23252723'/%3E%3C/svg%3E">
+<title>见理 3D · 互动课堂</title>
+<!--STYLES-->
+<!--HOST-->
+</head>
+<body>
+<div id="app">
+ <header>
+  <button id="brand" aria-label="返回首页" title="返回首页">
+   <svg class="logoCube" width="44" height="44" viewBox="0 0 48 48" aria-hidden="true">
+    <defs><linearGradient id="markpaint" x2="0" y2="1"><stop stop-color="#119efa"/><stop offset="1" stop-color="#1544de"/></linearGradient></defs>
+    <path fill="#658aff" d="m24 2 20 10.8L24 24 4 12.8z"/><path fill="url(#markpaint)" d="M4 17.5 22 27.6V46L4 35.8z"/><path fill="#193bcf" d="M44 17.5 26 27.6V46l18-10.2z"/>
+    <path fill="#143cd4" d="m24 2 9.8 5.3-20 11L4 12.8z"/><path fill="#1edfcf" d="m24 2 9.8 5.3-9.9 5.5L14 7.4z"/>
+   </svg>
+   <span id="brandName">见理</span><i>3D</i>
+  </button>
+  <button id="paths" class="primary"><i data-icon="Orbit"></i>探索路线</button>
+  <button id="catalog" class="menu" aria-label="课程目录"><i data-icon="LibraryBig"></i>课程目录<i data-icon="ChevronRight"></i></button>
+  <button id="history" class="menu" aria-label="学习记录" title="学习记录"><i data-icon="History"></i><span>学习记录</span></button>
+  <div class="route"><div class="kicker">讲解步骤 <span id="stepCount"></span></div><div id="chapters"></div></div>
+  <div class="spacer"></div>
+  <button class="menu" id="suggest" title="选题与反馈" aria-label="选题与反馈"><i data-icon="Lightbulb"></i><span>选题与反馈</span></button>
+  <button class="menu" id="classroom" aria-label="互动课堂" title="互动课堂"><i data-icon="GraduationCap"></i><span>互动课堂</span></button>
+  <button id="source" aria-label="知识档案" class="menu" title="知识档案"><i data-icon="BookOpenCheck"></i><span>知识档案</span></button>
+  <button id="settings" class="menu" title="课堂定制" aria-label="课堂定制"><i data-icon="Settings2"></i><span>课堂定制</span></button>
+ </header>
+ <main>
+  <div class="question">
+   <div class="title"><h1></h1><span id="subject"></span><a id="lessonLab" hidden><i data-icon="Layers3"></i>拆件台<i data-icon="ArrowUpRight"></i></a><button id="assignment" hidden></button></div>
+   <nav aria-label="课堂活动">
+    <button data-tab="0"><i data-icon="ListOrdered"></i>分步讲解</button>
+    <button id="guide"><i data-icon="BookOpenText"></i>原理图鉴</button>
+    <button data-tab="3"><i data-icon="Orbit"></i>动手挑战</button>
+    <button data-tab="1"><i data-icon="CircleCheckBig"></i>随堂练习</button>
+    <button data-tab="2"><i data-icon="NotebookPen"></i>笔记</button>
+   </nav>
+   <p id="question"></p><button id="trail" hidden></button>
+  </div>
+  <section class="stage">
+   <div id="viewport"><div class="labels"></div></div>
+   <div class="toptools">
+    <div class="stageInfo"><div class="status"><span class="dot"></span><span id="live"></span></div><div id="operation"></div></div>
+    <div class="viewtools">
+     <button id="snap" title="拍快照或对比实验"><i data-icon="Camera"></i><span>拍快照</span></button>
+     <button id="tags" aria-pressed="true" title="显示或隐藏标注" aria-label="显示或隐藏标注"><i data-icon="Tags"></i></button>
+     <button id="theme" title="切换展台底色" aria-label="切换展台底色"><i data-icon="Palette"></i></button>
+     <button id="cam" title="切换视角" aria-label="切换视角"><i data-icon="Box"></i></button>
+     <button id="reset" title="复位视角" aria-label="复位视角"><i data-icon="RotateCcw"></i></button>
+    </div>
+   </div>
+   <div class="gizmo" role="group" aria-label="点选方向切换视角"></div>
+   <div class="aim" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+   <div class="zooming"><button id="in" aria-label="放大" title="放大"><i data-icon="Plus"></i></button><button id="scale" title="恢复默认倍率">100%</button><button id="out" aria-label="缩小" title="缩小"><i data-icon="Minus"></i></button></div>
+   <div class="dock">
+    <div class="caption" hidden></div>
+    <div class="params"></div>
+    <div class="transport">
+     <button id="play" class="round primary" title="播放或暂停讲解" aria-label="播放或暂停讲解"><i data-icon="Play"></i></button>
+     <div class="progress">
+      <div class="progTitle"><span id="segment"></span><small id="time"></small></div>
+      <div class="scrub"><input id="timeline" aria-label="讲解进度" type="range" value="0" min="0" max="4000"><span></span><span></span><span></span></div>
+     </div>
+     <button id="rate" title="讲解速度">1×</button>
+     <button id="voice" aria-label="语音朗读" title="语音朗读"><i data-icon="VolumeX"></i></button>
+     <button id="cc" title="字幕" aria-label="字幕"><i data-icon="Captions"></i></button>
+     <button id="full" title="大屏观察" aria-label="大屏观察"><i data-icon="Maximize"></i></button>
+    </div>
+   </div>
+   <div id="stageLoading" hidden role="status">正在组装三维模型…</div><div id="fallback" hidden>当前浏览器无法启动 WebGL 2。可使用分步讲解和练习，或换用开启硬件加速的浏览器。</div>
+  </section>
+  <aside>
+   <div class="board"></div>
+   <footer><button class="back"><i data-icon="ChevronLeft"></i>上一步</button><button class="primary next"></button></footer>
+  </aside>
+ </main>
+</div>
+<dialog><div class="pophead"><h2></h2><button class="square" title="关闭" id="close" aria-label="关闭"><i data-icon="X"></i></button></div><div class="popbody"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<!--SCRIPTS-->
+</body></html>

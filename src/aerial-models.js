@@ -1,0 +1,487 @@
+import * as T from 'three'
+import {turn,v,Y,clamp,arc,front,rear,up,down,part,weld,pattern,fasteners,studio} from './abyss-kit.js'
+import {assemblies,inclination,verticalBalance,yawMoment} from './aerial.js'
+
+export const parts={
+ '旋翼与桨毂':'每个角有一套旋翼。三片桨叶和桨毂一起转动，空气对叶片产生力。两种颜色的桨尖区分相反的旋向。',
+ '电机与支座':'固定部分与机臂相连，电机的转动部分带动桨毂。模型省略内部磁路、轴承与电气连接。',
+ '防护环':'外环经支条连到固定的支座，不随桨转动。它只提供部分隔离，不能消除旋转部件的风险。',
+ '机臂与机身':'四条伸出的机臂把各处受到的力和力矩传给中央机身。白色上盖围护内部设备。',
+ '能源与电子模块':'机身内的蓝绿色模块代表能源，板上元件代表信息处理部件。内部连接以概念方式呈现。',
+ '科考相机':'下方悬挂的镜头用于记录自然景物的光学信息。关节式支架允许改变观测方向。',
+ '着陆架':'机身下方的两根滑橇和斜支柱形成支架，落地时支承机身并为相机留出空间。'
+}
+const {sin,cos,PI}=Math
+const xAxis=v([1,0,0]),d=PI/180
+const polar=(a,r,y)=>[r*cos(a),y,-r*sin(a)]
+const cool='#009cbe',warm='#ef5d16',jade='#03ab90',blue='#266eca',rose='#e43345'
+const finishes=k=>{
+ const white=k.mat('#e9f5ff',1,.226,.249),graphite=k.mat('#173246',1,.495,.252)
+ const blueSteel=k.mat('#477185',1,.647,.248),teal=k.mat('#00afbd',1,.233,.197)
+ const copper=k.mat('#cc662e',1,.693,.212),saffron=k.mat('#ff5714',1,.237,.234)
+ const cobalt=k.mat('#0073b4',1,.304,.232),lens=k.mat('#003585',1,.365,.087)
+ const accent=k.basic('#5ffffb'),tip=k.mat('#ffa511',1,.174,.197)
+ return {white,graphite,blueSteel,teal,copper,saffron,cobalt,lens,accent,tip}
+}
+function yScrews(c,g,points,height,r,l,label){
+ const group=c.k.group([0,height,0],g)
+ group.rotation.x=-PI/2
+ fasteners(c,group,points.map(([x,z])=>[x,-z]),0,r,l,label)
+ return group
+}
+function solid(positions,index){
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ geo.setIndex(index);geo.computeVertexNormals()
+ return geo
+}
+function fairing(upper){
+ // Transverse rounded sections. The top of the hull can lift independently.
+ const lines=[[-1.35,.041,.136,.054,.043],[-1.288,.328,.145,.169,.145],[-1.147,.567,.139,.264,.211],[-.796,.736,.139,.338,.341],[-.381,.817,.136,.385,.396],[.27,.817,.133,.389,.411],[.708,.743,.127,.366,.376],[.996,.623,.107,.317,.311],[1.217,.456,.101,.222,.201],[1.305,.241,.102,.128,.122],[1.329,.045,.103,.029,.031]]
+ const N=48,rows=54,positions=[],index=[]
+ const curve=new T.CatmullRomCurve3(lines.map(p=>v(p.slice(0,3))))
+ const heights=new T.CatmullRomCurve3(lines.map(p=>v([p[0],p[3],p[4]])))
+ const soften=u=>Math.sign(u)*Math.abs(u)**.683
+ for(let i=0;i<=rows;i++){
+  const {x:z,y:w,z:y}=curve.getPoint(i/rows)
+  const h=heights.getPoint(i/rows)
+  for(let j=0;j<=N;j++){
+   const q=PI*j/N
+   positions.push(w*soften(cos(q)),y+(upper?h.y:-h.z)*soften(sin(q)),z)
+   if(i*j){
+    const b=i*(N+1)+j,t=b-N-1
+    if(upper)index.push(t-1,t,b,t-1,b,b-1)
+    else index.push(t-1,b,t,t-1,b-1,b)
+   }
+  }
+ }
+ return solid(positions,index)
+}
+function pod(c){
+ const {k,mount,mesh,box,orb,rod,axle,band,cable,white,graphite,teal,saffron,blueSteel,cobalt,accent,tip,copper,silver,night,rubber}=c
+ const keel=mount(4,[0,0,0],[0,-.095,0]),upper=mount(4,[0,0,0],[0,.932,-.556])
+ upper.name='整流上盖'
+ const bodyMat=graphite.clone();bodyMat.side=T.DoubleSide
+ const skin=white.clone();skin.side=T.DoubleSide
+ part(mesh(keel,fairing(false),bodyMat,[0,0,0]),'机身下壳',down,'下壳围护内部设备，并为着陆架和相机支架提供连接区域。')
+ const cover=part(k.group([0,0,0],upper),'整流上盖',up,'覆盖机身内的能源与电子模块。轮廓和开启距离仅用于展示。')
+ mesh(cover,fairing(true),skin,[0,0,0])
+ for(const s of [-1,1]){
+  const rim=[[0,.135,-1.35],[.354*s,.143,-1.28],[.625*s,.142,-1.08],[.787*s,.137,-.63],[.823*s,.132,.135],[.763*s,.129,.67],[.613*s,.108,1.015],[.409*s,.102,1.24],[0,.103,1.33]]
+  cable(keel,rim,.038,blueSteel,42)
+  cable(cover,rim.map(([x,y,z])=>[x*.998,y+.038,z]),.022,saffron,42)
+  const inset=k.group([s*.451,.504,-.048],cover);inset.rotation.z=-s*.164
+  box(inset,[0,-.015,0],[.186,.055,.68],graphite,.021)
+  for(let j=0;j<8;j++)box(inset,[0,.018,-.275+.078*j],[.148,.024,.031],silver,.009).rotation.y=-s*.208
+  const trim=part(k.group([0,0,0],cover),'机背识别饰条',up,'与壳体一起移动的色带，便于观察机头朝向，不代表受力。')
+  cable(trim,[[.093*s,.319,-1.21],[.193*s,.448,-.872],[.212*s,.536,-.106],[.207*s,.522,.441],[.194*s,.418,.97],[.113*s,.307,1.192]],.032,saffron,36)
+  box(keel,[s*.709,.055,0],[.223,.162,.863],saffron,.055)
+  box(keel,[s*.796,.057,0],[.063,.103,.549],night,.03)
+  for(let i=0;i<5;i++)box(keel,[s*.831,.057,-.157+.079*i],[.016,.041,.039],i<4?accent:blueSteel,.006)
+  const sideLight=part(k.group([s*.416,.224,1.179],cover),'机头识别灯',[s,.2,1],'紧靠机头两侧的光带用于辨认方向，颜色是本模型的观察标识。')
+  sideLight.rotation.y=s*.471;sideLight.rotation.x=-.151
+  box(sideLight,[0,0,0],[.331,.114,.081],night,.036)
+  box(sideLight,[0,.007,.038],[.266,.044,.021],accent,.009)
+ }
+ const crest=part(k.group([0,0,0],cover),'上盖中央饰板',up,'与机头方向平行，帮助从俯视图判断机身的纵向。')
+ orb(crest,[0,.493,-.327],[.195,.093,.725],saffron,34)
+ orb(crest,[0,.544,-.303],[.133,.063,.393],graphite,34)
+ for(let i=0;i<4;i++)box(crest,[0,.604,-.472+.081*i],[.164,.013,.025],i===0?tip:accent,.005)
+ for(const s of [-1,1])for(const z of [-.662,.598]){
+  axle(cover,[s*.548,.411,z],.049,.063,blueSteel,20,Y)
+ }
+ yScrews(c,cover,[[-.548,-.662],[.548,-.662],[-.548,.598],[.548,.598]],.443,.024,.098,'上盖')
+ box(keel,[0,.014,1.227],[.519,.163,.171],night,.047)
+ box(keel,[0,.018,1.312],[.344,.038,.017],teal,.006)
+ box(keel,[0,.062,-1.184],[.825,.198,.188],blueSteel,.042)
+ for(let i=-4;i<=4;i++)box(keel,[i*.079,.068,-1.275],[.038,.095,.035],night,.012)
+ const tray=part(k.group([0,0,0],keel),'内部支承托架',up,'在机身内部承托能源和电子模块。')
+ box(tray,[0,-.147,0],[1.282,.092,1.756],night,.047)
+ const battery=mount(5,[0,0,0],[0,.117,.125])
+ for(const s of [-1,1]){
+  const pack=part(k.group([s*.288,.051,0],battery),'能源模块',[s*.21,1,0],'蓝绿色壳体代表为机上设备提供能量的单元，内部构造和接口省略。')
+  box(pack,[0,0,0],[.55,.291,1.642],teal,.061)
+  for(const z of [-.642,.641]){
+   box(pack,[0,.003,z],[.557,.304,.098],graphite,.029)
+   box(pack,[0,.158,z],[.267,.017,.074],silver,.008)
+  }
+  for(let i=0;i<6;i++)box(pack,[.136*s,.149,.241-.089*i],[.091,.027,.053],cobalt,.012)
+  cable(battery,[[.54*s,.042,.006],[.632*s,.219,-.036],[.528*s,.292,-.203],[.331*s,.303,-.22]],.024,s>0?saffron:rubber)
+ }
+ const board=mount(5,[0,.267,0],[0,.397,.016])
+ const pcb=part(k.group([0,0,0],board),'电子模块基板',up,'承载信息处理元件。此处省略电子线路，只显示模块分层关系。')
+ box(pcb,[0,0,0],[.737,.055,1.112],cobalt,.024)
+ box(pcb,[0,.033,0],[.689,.025,1.058],teal,.011)
+ for(const v of [-1,1])for(const j of [-1,1])axle(pcb,[v*.314,-.051,j*.491],.037,.133,copper,14,Y)
+ const chip=part(k.group([0,.081,-.071],board),'信息处理单元',up,'代表对机上信息进行处理的器件，外观不代表某种电子方案。')
+ box(chip,[0,0,0],[.302,.071,.364],night,.018)
+ box(chip,[0,.034,0],[.203,.031,.248],blueSteel,.011)
+ for(const v of [-1,1])for(let i=0;i<11;i++){
+  box(pcb,[v*.165,.061,-.22+.031*i],[.066,.022,.014],silver,0)
+  box(pcb,[v*.254,.069,-.374+.042*i],[.067,.049,.031],i%2?graphite:copper,.005)
+ }
+ for(let i=0;i<3;i++)box(pcb,[-.201+.201*i,.074,.285],[.157,.055,.239],graphite,.012)
+ for(let i=0;i<6;i++)box(pcb,[-.192+.074*i,.065,.468],[.049,.043,.048],i%2?accent:tip,.009)
+ yScrews(c,board,[[-.314,.491],[.314,.491],[-.314,-.491],[.314,-.491]],.047,.026,.094,'基板')
+ return upper
+}
+
+function station(c){
+ const {k,mount,box,orb,rod,axle,band,cable,white,graphite,saffron,blueSteel,teal,lens,accent,night,silver,rubber,glass,outer}=c
+ const g=mount(6,[0,-.317,.691],[0,-.378,.335])
+ const base=part(k.group([0,0,0],g),'相机吊座',up,'位于机腹下方，连接机身和观测载荷。')
+ axle(base,[0,.001,0],.279,.193,night,40,Y)
+ axle(base,[0,-.072,0],.296,.059,blueSteel,40,Y)
+ band(base,[0,-.076,0],.291,.018,teal,48,Y)
+ const cradle=part(k.group([0,0,0],g),'镜头支架',down,'两侧支臂夹持相机，横向轴代表可改变取景方向的转动自由度。')
+ box(cradle,[0,-.133,0],[.835,.086,.226],graphite,.037)
+ for(const s of [-1,1]){
+  box(cradle,[.383*s,-.298,0],[.091,.424,.234],graphite,.041)
+  part(axle(g,[.393*s,-.483,0],.143,.129,saffron,36,xAxis),'相机支架枢轴',[s,0,0],'支承悬挂的相机，左右两端共用一条转动轴线。')
+  axle(cradle,[.464*s,-.483,0],.109,.03,blueSteel,32,xAxis)
+  band(cradle,[.487*s,-.483,0],.072,.014,silver,30,xAxis)
+ }
+ const eye=k.group([0,-.483,0],g)
+ const head=part(k.group([0,0,0],eye),'成像单元外壳',rear,'容纳相机的成像与记录部件，前方有独立镜筒。')
+ orb(head,[0,0,0],[.356,.329,.346],white,36)
+ band(head,[0,0,.007],.335,.026,saffron,60)
+ const tube=part(k.group([0,0,0],eye),'镜筒',front,'黑色镜筒与几层环形结构示意镜组的支承和遮光。')
+ axle(tube,[0,0,.247],.271,.217,graphite,54)
+ for(let j=0;j<4;j++)band(tube,[0,0,.176+.032*j],.277,.014,blueSteel,56)
+ band(tube,[0,0,.319],.267,.021,saffron,60)
+ band(tube,[0,0,.35],.239,.027,night,60)
+ band(tube,[0,0,.359],.211,.01,teal,60)
+ const optic=part(k.group([0,0,.344],eye),'镜头光学件',front,'展示镜头的入光面。彩色反光用于帮助辨认镜头，不是光路计算。')
+ orb(optic,[0,0,0],[.208,.208,.059],lens,36)
+ orb(optic,[0,0,.022],[.167,.167,.063],glass,34)
+ orb(optic,[0,0,.052],[.126,.126,.042],outer,30)
+ orb(optic,[-.067,.077,.081],[.043,.019,.009],accent,18).rotation.z=.477
+ orb(optic,[.054,-.048,.087],[.016,.014,.007],white,16)
+ const skis=mount(7,[0,-.232,-.098],[0,-.386,-.069])
+ for(const s of [-1,1]){
+  const shoe=part(k.group([s*.811,-1.036,0],skis),'着陆滑橇',[s,-1,0],'滑橇底部接触地面，抬起的端部便于辨认前后。')
+  cable(shoe,[[0,.147,-1.147],[0,.026,-1.027],[0,0,-.72],[0,0,.704],[0,.042,1.056],[0,.169,1.214]],.048,graphite,38)
+  for(const z of [-.704,.704]){
+   const leg=part(k.group([0,0,0],skis),'着陆支柱',[s,-1,0],'斜支柱连接机腹与滑橇，机体落地时传递支承力。')
+   rod(leg,[s*.451,.107,z*.701],[s*.811,-1.02,z],.052,blueSteel)
+   rod(leg,[s*.459,.103,z*.701],[s*.573,-.298,z*.817],.079,graphite)
+   rod(leg,[s*.556,-.265,z*.807],[s*.578,-.348,z*.827],.083,saffron)
+   box(leg,[s*.811,-1.012,z],[.143,.133,.192],saffron,.037)
+   box(shoe,[0,-.061,z],[.151,.066,.282],rubber,.026)
+  }
+ }
+ return eye
+}
+
+
+// Mirrored, tapered blades. The visual sweep and twist are not aerodynamic data.
+function bladeGeometry(hand,from,to){
+ const rows=Math.ceil(22*(to-from)),N=14,positions=[],index=[]
+ for(let i=0;i<=rows;i++){
+  const u=from+i*(to-from)/rows
+  const radius=.105+.822*u
+  const chord=(.127+.118*sin(PI*(u*.924+.076)))*(1-.32*u)
+  for(let j=0;j<N;j++){
+   const q=turn*j/N,a=.5*chord*cos(q),b=.019*sin(q)*(1-.53*u)
+   const theta=-.224*u*u+a/radius
+   positions.push(...polar(hand*theta,radius,.013*u+b+(.345-.184*u)*a))
+   if(i>0){
+    const m=i*N+j,n=i*N+(j+1)%N
+    index.push(m-N,m,n,m-N,n,n-N)
+   }
+  }
+ }
+ for(const i of [0,rows])for(let j=1;j<N-1;j++)index.push(N*i,N*i+j,N*i+j+1)
+ return solid(positions,index)
+}
+function bladeSet(c,group,hand,ink){
+ const {graphite,white}=c
+ for(const [a,b,m] of [[0,.753,graphite],[.753,.819,white],[.819,1,ink]]){
+  const material=m.clone();material.side=T.DoubleSide
+  const shape=bladeGeometry(hand,a,b)
+  const set=new T.InstancedMesh(shape,material,3)
+  for(let j=0;j<3;j++)set.setMatrixAt(j,new T.Matrix4().makeRotationY(turn*j/3))
+  group.add(set)
+  if(a===0)group.userData.bladeCount=3
+ }
+}
+function downwash(c,hub){
+ const {k,mesh}=c,flow=k.group([0,0,0],hub)
+ const points=[]
+ for(let i=0;i<6;i++){
+  const a=turn*(i+.033)/6
+  const curve=new T.CatmullRomCurve3(arc(12,q=>v(polar(a,.581+.17*(1-q)**5-.096*q,.624-1.783*q))))
+  points.push(curve)
+  mesh(flow,new T.TubeGeometry(curve,18,.008,6),k.basic('#008dc6',.52),[0,0,0])
+ }
+ const dots=new T.InstancedMesh(new T.SphereGeometry(.028,9,6),k.basic('#02bfdd'),24),obj=new T.Object3D()
+ dots.frustumCulled=false;flow.add(dots)
+ flow.name='下洗气流'
+ flow.traverse(o=>{o.raycast=()=>{};o.userData.helper=true})
+ obj.scale.y=2.28
+ return {flow,update:t=>{
+  if(!flow.visible)return
+  for(let i=0;i<24;i++){
+   points[i%6].getPoint((t*.567+i/24)%1,obj.position);obj.updateMatrix()
+   dots.setMatrixAt(i,obj.matrix)
+  }
+  dots.instanceMatrix.needsUpdate=true
+ }}
+}
+function corner(c,s,r){
+ const {k,mount,box,orb,rod,axle,band,cable,mesh,profile,white,graphite,night,saffron,tip,teal,blueSteel,accent,copper,silver}=c
+ const x=s*2.185,z=r*1.295,y=.264
+ const sense=s*r,ink=sense>0?saffron:teal
+ const arm=mount(4,[0,0,0],[.116*s,0,.063*r])
+ const bridge=part(k.group([0,0,0],arm),'机臂',[s,0,r],'连接机身与旋翼支座的承力构件。护环的支条与它分开。')
+ const along=(t,u=0,h=0)=>[t*x-u*r,.01+t*.059+h,t*z+u*s*1.681]
+ rod(bridge,along(.266),along(1),.099,graphite,24)
+ for(const u of [-1,1])rod(bridge,along(.276,.056*u),along(.991,.037*u),.042,blueSteel)
+ rod(bridge,along(.303),along(.581),.147,white,20)
+ rod(bridge,along(.529),along(.617),.154,saffron,20)
+ rod(bridge,along(.827),along(.985),.12,graphite,20)
+ cable(bridge,[along(.333,0,.113),along(.671,0,.136),along(.867,.063,.133),along(.984,.031,.067)],.016,teal)
+ const hub=mount(2,[x,y,z],[.211*s,.03,.099*r])
+ const foot=part(k.group([0,0,0],hub),'电机支座',down,'连接机臂、固定电机和护环支条。转轴相对支座运动。')
+ axle(foot,[0,-.127,0],.244,.183,graphite,36,Y)
+ axle(foot,[0,-.203,0],.225,.076,white,36,Y,.244)
+ axle(foot,[0,-.253,0],.121,.066,blueSteel,30,Y)
+ band(foot,[0,-.059,0],.232,.023,ink,42,Y)
+ const stator=part(k.group([0,0,0],hub),'电机固定部分',down,'电机中相对机臂保持固定的部分，铜色线圈仅表示电磁元件。')
+ axle(stator,[0,.013,0],.159,.144,night,32,Y)
+ for(let j=0;j<12;j++){
+  const a=turn*j/12
+  box(stator,polar(a,.173,.003),[.071,.103,.067],copper,.018).rotation.y=a
+ }
+ const rotor=mount(1,[x,y+.251,z],[.226*s,.565,.129*r])
+ rotor.name='旋翼'
+ const spin=k.group([0,0,0],rotor)
+ spin.name='桨轴';spin.userData.sense=sense
+ const runner=part(k.group([0,0,0],spin),'电机转动部分',down,'随桨毂转动的轴端和转动部件。在拆分图中转动部分与桨一起上移。')
+ axle(runner,[0,-.155,0],.226,.088,blueSteel,36,Y,.188)
+ axle(runner,[0,-.094,0],.121,.098,silver,30,Y)
+ band(runner,[0,-.137,0],.199,.025,ink,42,Y)
+ const blades=part(k.group([0,0,0],spin),'三叶旋翼',up,'三片桨叶固接于同一桨毂。两种旋向的桨叶互为镜像，转动方向相反。')
+ bladeSet(c,blades,-sense,ink)
+ axle(blades,[0,0,0],.151,.129,graphite,32,Y)
+ band(blades,[0,.051,0],.142,.012,silver,42,Y)
+ const nose=part(k.group([0,.066,0],spin),'桨毂端盖',up,'覆盖桨毂中心并与其一起转动，周向螺钉显示端盖的保持关系。')
+ axle(nose,[0,.003,0],.147,.048,ink,36,Y,.14)
+ orb(nose,[0,.018,0],[.079,.048,.079],white,24)
+ yScrews(c,spin,pattern(.107,3),.093,.019,.102,'桨毂端盖')
+ const guard=mount(3,[x,y,z],[.289*s,-.265,.138*r])
+ const circle=part(k.group([0,0,0],guard),'旋翼防护外环',[s,0,r],'外环环绕叶片运动区域，固定于支条上并留有桨尖间隙。')
+ const shell=profile(circle,[0,0,0],[[.989,.159],[.986,.305],[.996,.321],[1.032,.321],[1.051,.301],[1.051,.164],[1.029,.131],[1.007,.131],[.989,.159]],graphite,76,Y)
+ shell.material.side=T.DoubleSide
+ band(circle,[0,.319,0],1.016,.019,blueSteel,82,Y)
+ band(circle,[0,.143,0],1.034,.017,ink,82,Y)
+ for(let i=0;i<4;i++){
+  const a=turn*i/4+.618
+  const strut=part(k.group([0,0,0],guard),'防护环支条',down,'从固定支座向外支承防护环，位于旋转桨叶下方。')
+  rod(strut,polar(a,.204,-.093),polar(a+.182,1.016,.158),.026,blueSteel)
+  box(strut,polar(a+.182,1.022,.161),[.087,.093,.141],graphite,.022).rotation.y=a+.182
+ }
+ for(let i=0;i<4;i++){
+  const a=turn*i/4-.123,span=i%2?.468:.711
+  cable(circle,arc(10,u=>polar(a+span*(u-.5),1.047,.257)),.027,i%2?ink:white,17)
+  cable(circle,arc(10,u=>polar(a+span*(u-.5),1.014,.319)),.022,i%2?ink:white,17)
+ }
+ const mark=part(k.group(polar(r>0?-PI/2:PI/2,1.048,.222),guard),'外环识别灯',[0,0,r],'固定于外环的标识灯帮助观察环和叶片的相对运动。')
+ box(mark,[0,0,0],[.289,.131,.075],graphite,.023)
+ box(mark,[0,.002,r*.039],[.219,.048,.027],r>0?accent:tip,.011)
+ const wake=downwash(c,hub)
+ return {x,y,z,sense,spin,rotor,guard,hub,flow:wake.flow,update:t=>{
+  spin.rotation.y=-sense*(t*1.937+.163)+(r>0?.378:-.268)
+  wake.update(t)
+ }}
+}
+
+function aircraft(k,bind=null){
+ const root=k.group()
+ root.name='科考四旋翼'
+ const entries=[],modules=Array.from({length:7},()=>[])
+ const mount=(id,p,shift)=>{
+  const group=k.group(p,root)
+  group.name=group.userData.concept=assemblies[id-1]
+  group.userData.assemblyIndex=id
+  entries.push({group,home:v(p),move:v(shift)})
+  modules[id-1].push(group)
+  if(bind)bind(group,id)
+  return group
+ }
+ const c={...studio(k),...finishes(k),mount}
+ const upper=pod(c),eye=station(c),corners=[]
+ for(const r of [1,-1])for(const s of [-1,1])corners.push(corner(c,s,r))
+ weld(root)
+ upper.traverse(o=>{
+  if(!o.isMesh)return
+  const cast=o.raycast
+  o.raycast=function(ray,hits){if(upper.visible)cast.call(this,ray,hits)}
+ })
+ let mode='shell',gap=0
+ const refresh=()=>{
+  upper.visible=mode!=='cut'||gap>.12
+  corners.forEach(q=>q.flow.visible=mode==='flow')
+ }
+ const split=value=>{
+  gap=clamp(value)
+  for(const {group,home,move} of entries)group.position.copy(home).addScaledVector(move,gap)
+  refresh()
+ }
+ const setMode=next=>{mode=next;refresh()}
+ const advanceAt=seconds=>{
+  for(const q of corners)q.update(seconds)
+  eye.rotation.x=-.093+.117*sin(.917*seconds)
+ }
+ setMode('shell');advanceAt(.47)
+ return {root,corners,modules,split,setMode,advanceAt}
+}
+
+export function buildDrone(k,[selected=1,spread=0]=[],step=0,preview=false){
+ const bind=preview?null:(o,id)=>id===selected?k.bind?.(o,1,spread?0:100):k.bind?.(o,0,id)
+ const display=aircraft(k,bind)
+ const {advanceAt,split,setMode}=display
+ split(spread/100)
+ if(!preview){
+  k.view([-.365,.164,-.017,-.456][step],[.485,.864,1.378,.313][step],[.949,.926,.855,.957][step])
+  setMode(selected===5?'cut':step===1?'flow':'shell')
+  const anchor=display.modules[selected-1][0]
+  k.label(assemblies[selected-1],[[0,.156,0],[0,.057,0],[0,.249,1.05],[-.403,.041,.756],[0,.127,-.538],[0,-.492,.371],[-.817,-1,.146]][selected-1],cool,anchor)
+  if(step===0)k.label('4 套旋翼',[0,.093,0],warm,display.corners[1].rotor)
+  if(step===1)k.label('同一桨毂 · 3 片',[0,.096,0],warm,display.corners[1].rotor)
+  if(step===2)k.label('对角同向',[0,.105,0],warm,display.corners[3].rotor)
+  if(step===3)k.label('已拆分 '+spread+'%',[.586,.192,-.619],warm)
+  k.tick(t=>advanceAt(t*5.8))
+ }
+ return {advanceAt,split,setMode}
+}
+
+
+// Directional overlays are attached after batching the machine. They do not
+// move the fuselage or imply that the illustrated forces are motor settings.
+function vector(k,a,b,color,r=.032,parent=k.root){
+ const arrow=k.arrow(a,b,k.basic(color),r,parent)
+ Object.assign(arrow.userData,{helper:true,start:a,end:b})
+ return arrow
+}
+function field(k,[mass,T]=[2,4],step=0){
+ const craft=aircraft(k)
+ const {weight,lift,net}=verticalBalance(mass,T)
+ const scale=.041,edge=3.591
+ const axis=(x,force,color,key)=>{
+  const y=force*scale,g=k.group()
+  g.name=key;g.userData.force=force
+  k.rod([x-.132,0,0],[x+.132,0,0],.013,k.basic('#607686'),g)
+  k.ball(.048,k.basic(color),[x,0,0],g)
+  if(force!==0)vector(k,[x,0,0],[x,y,0],color,.042,g)
+  else k.ring(.103,.026,k.basic(jade),[x,0,0],g).rotation.x=0
+  return g
+ }
+ const gravity=axis(-edge,-weight,rose,'重力')
+ const thrust=axis(edge,lift,jade,'向上总力')
+ k.dragXY?.(gravity,(x,y)=>({0:Math.max(1,Math.min(4,Math.round(-y/(10*scale))))}))
+ k.dragXY?.(thrust,(x,y)=>({1:Math.max(1,Math.min(12,Math.round(y/(4*scale))))}))
+ k.label('重力 '+weight+' N',[-edge,-weight*scale,0],rose)
+ k.label('向上总力 '+lift+' N',[edge,lift*scale,0],jade)
+ if(step===1){
+  for(const {x,y,z} of craft.corners){
+   const arrow=vector(k,[x,y+.403,z],[x,y+.403+T*scale,z],cool,.021)
+   arrow.name='单套旋翼的力';arrow.userData.force=T
+  }
+  k.label('每套 '+T+' N',[-2.185,.667+T*scale,1.295],cool)
+ }
+ if(step>=2){
+  const total=axis(0,net,net===0?jade:blue,'合力')
+  total.position.z=1.688
+  k.label('合力 '+(net>0?'+':'')+net+' N',[0,net*scale,0],net===0?jade:blue,total)
+ }else if(step===0)k.label('质量 '+mass+' kg',[.467,.42,.627],warm)
+ k.view([-.148,.164,-.029,.095][step],[.222,.348,.131,.193][step],.991)
+ k.tick(t=>craft.advanceAt(t*5.8))
+ return craft
+}
+
+function orientation(k,[pitch,roll]=[15,10],step=0){
+ const craft=aircraft(k)
+ // Intrinsic pitch (raise +Z) followed by roll around the new +Z.
+ // Column vectors: R = Rx(-pitch) Rz(roll), so the upward projection
+ // of the local +Y normal is cos(pitch) cos(roll).
+ craft.root.rotation.set(-pitch*d,0,roll*d,'XYZ')
+ const {angle}=inclination(pitch,roll)
+ const reference=k.group()
+ reference.name='世界竖直'
+ const fixed=k.basic('#74849c')
+ k.rod([0,-1.41,0],[0,2.209,0],.017,fixed,reference)
+ k.ball(.049,fixed,[0,2.209,0],reference)
+ k.ring(1.627,.012,k.basic('#6093ac',.557),[0,0,0],reference)
+ for(let j=0;j<24;j++)k.rod(polar(turn*j/24,1.58,0),polar(turn*j/24,j%3?1.662:1.716,0),.01,fixed,reference)
+ const nose=vector(k,[0,0,0],[0,0,2.457],cool,.041,craft.root)
+ const span=vector(k,[0,0,0],[2.814,0,0],warm,.041,craft.root)
+ const normal=vector(k,[0,0,0],[0,2.01,0],jade,.031,craft.root)
+ nose.name='机头 +Z';span.name='横轴 +X';normal.name='机身法线'
+ k.bind?.(nose,0,pitch!==0?0:20)
+ k.bind?.(span,1,roll!==0?0:-15)
+ k.label('机头 · 俯仰 '+pitch+'°',[0,0,2.457],cool,craft.root)
+ k.label('+X 端 · 横滚 '+roll+'°',[2.814,0,0],warm,craft.root)
+ if(step===0)k.label('世界竖直',[0,2.209,0],'#68819a')
+ if(step===3){
+  const tip=Y.clone().applyQuaternion(craft.root.quaternion)
+  const axis=Y.clone().cross(tip)
+  if(axis.lengthSq()>1e-12){
+   axis.normalize()
+   const path=arc(24,t=>Y.clone().applyAxisAngle(axis,t*angle*d).multiplyScalar(1.693).toArray())
+   const gauge=k.tube(path,.021,k.basic(blue));gauge.name='总倾角'
+  }
+  k.label('法线 · 倾角 '+(+angle.toFixed(2))+'°',[0,2.01,0],jade,craft.root)
+ }
+ k.view([-.383,-.737,-.201,-.493][step],[.264,.136,.133,.246][step],.784)
+ k.tick(t=>craft.advanceAt(t*5.8))
+ return craft
+}
+
+function momentArrow(k,center,radius,sign,magnitude,color,start=0){
+ const group=k.group(center)
+ group.userData.moment=sign*magnitude
+ group.userData.helper=true
+ if(magnitude===0){
+  k.ring(radius,.023,k.basic(jade,.658),[0,0,0],group)
+  return group
+ }
+ const span=.592+.494*magnitude,stop=start+sign*span
+ const path=arc(48,t=>polar(start+sign*t*span,radius,0))
+ k.tube(path,.034,k.basic(color),group)
+ const length=.19
+ const dir=v([-sin(stop)*sign,0,-cos(stop)*sign])
+ const head=k.mesh(new T.ConeGeometry(.092,length,24),k.basic(color),v(path.at(-1)).addScaledVector(dir,length*.445),group)
+ head.quaternion.setFromUnitVectors(Y,dir)
+ return group
+}
+function yaw(k,[a,b]=[3,3],step=0){
+ const craft=aircraft(k)
+ for(const {x,z,sense} of craft.corners){
+  const first=sense>0,magnitude=first?a:b
+  const ring=momentArrow(k,[x,.754,z],.697,sense,magnitude/2,first?warm:cool,z>0?.177:PI+.177)
+  ring.name=first?'A 组方向':'B 组方向'
+  k.bind?.(ring,first?0:1,magnitude===8?1:magnitude+1)
+ }
+ k.label('A 组 +'+a+' 格',[2.185,.754,1.295],warm)
+ k.label('B 组 −'+b+' 格',[-2.185,.754,1.295],cool)
+ if(step>=2){
+  const moment=yawMoment(a,b)
+  const result=momentArrow(k,[0,.887,0],1.019,Math.sign(moment),Math.abs(moment),blue,.172)
+  result.name='合力矩'
+  k.label('合力矩 '+(moment>0?'+':'')+moment+' 格',[0,.919,-.94],moment===0?jade:blue)
+ }else if(step===1){
+  for(const s of [-1,1]){
+   const color=k.basic(s>0?warm:cool,.582)
+   for(let j=0;j<14;j++){
+    const f=-1+(j+.051)/7,g=f+.072
+    k.rod([s*f*2.185,.697,f*1.295],[s*g*2.185,.697,g*1.295],.019,color)
+   }
+  }
+ }
+ k.view([-.211,.041,-.151,.153][step],[1.08,1.408,1.233,1.375][step],.827)
+ k.tick(t=>craft.advanceAt(t*5.8))
+ return craft
+}
+export const aerialModels={drone:buildDrone,hover:field,attitude:orientation,yaw}
+

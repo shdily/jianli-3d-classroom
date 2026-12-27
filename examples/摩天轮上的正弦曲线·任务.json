@@ -1,0 +1,11 @@
+{
+  "kind": "jianli.assignment/1",
+  "course": "sine",
+  "version": "0.1.0",
+  "values": [
+    6,
+    40
+  ],
+  "question": "让观测舱转完一周。记录最高与最低位置，在图线上找出对应点。",
+  "key": "函数课01"
+}

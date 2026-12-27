@@ -1,0 +1,714 @@
+import * as T from 'three'
+import {scienceFx} from './science-models.js'
+import {round} from './courses.js'
+import {butterflyStages,beanParts,leafParts,masses,molecules,relativeMass,greenParts,geometries,pentanes,membraneParts,torsionState,bccRadius,ligandAngles} from './biosphere.js'
+
+const {batch,specks,luminous,shell,beacon}=scienceFx
+const {PI,sqrt,sin,cos}=Math,tau=2*PI
+const ink='#214450',slate='#426978',mint='#00b895',gold='#ff9820',coral='#ef3844',cyan='#007abe',lime='#8ad129',ivory='#ffefcc'
+const arc=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
+const vec=p=>new T.Vector3(...p)
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+const sphere=(k,r,m,p,g)=>k.mesh(new T.SphereGeometry(r,22,15),m,p,g)
+function oval(k,p,size,m,g){
+ const o=sphere(k,1,m,p,g)
+ o.scale.set(...size)
+ return o
+}
+function activate(k,g,index,value){
+ g.name='part-'+index
+ k.bind(g,0,index)
+ if(index===value){
+  // Emphasize the selected object without changing scaled quantities.
+  const lights=new Map()
+  g.traverse(o=>{
+   if(o.material?.emissive&&o.material.opacity>.45){
+    if(!lights.has(o.material)){
+     const m=o.material.clone()
+     lights.set(o.material,m)
+     m.emissive.copy(m.color)
+     m.emissiveIntensity=.22
+     k.tick(t=>m.emissiveIntensity=.162+.156*sin(PI*t)**2)
+    }
+    o.material=lights.get(o.material)
+   }
+  })
+ }
+ return g
+}
+function badge(k,p,r,g){
+ const ring=k.ring(r,.029,luminous(k,gold),p,g)
+ ring.rotation.x=0
+ k.tick(t=>ring.scale.setScalar(1+.046*sin(tau*t)))
+ return ring
+}
+function panel(k,values,selected,y=-1.755,items=values){
+ const spacing=Math.min(1.214,5.88/values.length)
+ for(const [i,n] of values.entries()){
+  const tab=k.group([(i-(values.length-1)/2)*spacing,y,.216])
+  tab.name='tab-'+n
+  k.soft([spacing-.089,.363,.49],n===selected?ink:slate,[0,0,0],tab)
+  const width=.777*spacing,step=Math.min(.161,width/items[i])
+  for(let j=0;j<items[i];j++)sphere(k,.046,k.basic(n===selected?gold:ivory),[(j-(items[i]-1)/2)*step,0,.246],tab)
+  if(n===selected)k.rod([-width/2,-.18,.23],[width/2,-.18,.23],.025,luminous(k,gold),tab)
+  k.bind(tab,0,n)
+ }
+}
+function wing(k,g,side,hind){
+ const shape=new T.Shape()
+ if(hind){
+  shape.moveTo(0,.082)
+  shape.bezierCurveTo(.497,.372,1.108,.319,1.118,-.091)
+  shape.bezierCurveTo(1.095,-.453,.685,-.891,.412,-.796)
+  shape.bezierCurveTo(.191,-.732,.045,-.388,0,.082)
+ }else{
+  shape.moveTo(0,.083)
+  shape.bezierCurveTo(.198,.65,.985,1.332,1.272,1.154)
+  shape.bezierCurveTo(1.415,1.106,1.423,.413,1.166,.118)
+  shape.bezierCurveTo(.897,-.091,.326,-.064,0,.083)
+ }
+ const w=k.group([0,0,hind?0:.08],g)
+ w.scale.x=side
+ const edge=k.mat('#202327',1,.06,.53)
+ const surface=k.mesh(new T.ExtrudeGeometry(shape,{depth:.043,curveSegments:26,bevelEnabled:false}),edge,[0,0,0],w)
+ surface.material.side=T.DoubleSide
+ for(const z of [-.004,.047]){
+  const geo=new T.ShapeGeometry(shape,26),points=geo.attributes.position
+  const colors=[]
+  for(let j=0;j<points.count;j++){
+   const c=new T.Color(hind?'#ed540e':'#d5420a')
+   const f=clamp(.307*points.getX(j)+Math.abs(points.getY(j))*.627,0,1)
+   c.lerp(new T.Color(hind?'#fc9914':'#ffc038'),f)
+   colors.push(c.r,c.g,c.b)
+  }
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  const o=k.mesh(geo,k.mat('#ffffff',1,.067,.425),[.031,hind?0:.01,z],w)
+  o.material.vertexColors=true
+  o.material.side=T.DoubleSide
+  o.scale.set(.849,.898,1)
+ }
+ const rays=hind?[[.421,-.743],[.698,-.677],[.96,-.431],[1.118,-.079]]:[[.746,.985],[1.048,1.13],[1.316,.976],[1.346,.683],[1.231,.303],[1.077,.075]]
+ for(const [x,y] of rays){
+  k.tube([[0,.107,.05],[.543*x,.463*y+.085,.052],[x,y,.051]],.016,edge,w)
+  sphere(k,.031,k.basic(ivory),[x*.968,y*.959,.056],w)
+ }
+ const flecks=[]
+ const path=shape.getSpacedPoints(92)
+ for(let j=0;j<path.length;j++){
+  const p=path[j]
+  if(p.x<.464||hind&&p.y>-.138||!hind&&p.y<.203)continue
+  flecks.push([[.97*p.x,.96*p.y,.047],j%3===1?.019:.014])
+  if(j%3===1)flecks.push([[.926*p.x,.919*p.y,.048],.016])
+ }
+ specks(k,flecks,k.mat('#fff3bd'),w)
+ const veins=hind?[[.16,.012,.071],[.489,-.232,.067],[.683,-.158,.063],[.849,.031,.064]]:[[.117,.164,.063],[.499,.571,.063],[.732,.474,.063],[.687,.222,.063],[.12,.102,.063]]
+ k.tube(veins,.013,edge,w)
+ k.tick(t=>w.rotation.y=side*(.244+.407*sin(tau*3*t)))
+}
+function butterfly(k,[n],s){
+ k.view([.12,-.19,.088,.04][s],[.238,.161,.112,.097][s],1.038)
+ const loc=[[-2.964,-.52,0],[-1.37,-.236,0],[.142,.095,0],[2.32,.141,0]]
+ const stages=loc.map((p,j)=>{
+  const g=k.group(p)
+  g.name='stage-'+(j+1);k.bind(g,0,j+1)
+  const r=[.537,.714,.681,1.444][j]
+  if(n===j+1)badge(k,[0,.081,-.338],r,g)
+  k.label((j+1)+' '+butterflyStages[j],[0,[-.272,-.382,-.517,-.812][j],0],n===j+1?gold:mint,g)
+  if(j<3){
+   const x=p[0]+[.494,.582,.321][j],dx=[.467,.439,.59][j]
+   k.arrow([x,p[1]-.203,.263],[x+dx,p[1]-.028,.263],slate,.032)
+  }
+  return g
+ })
+ const [egg,larva,pupa,adult]=stages
+ oval(k,[0,-.243,0],[.56,.092,.384],'#3fa639',egg).rotation.z=.163
+ const shell=k.mat('#ebc773',1,.05,.296)
+ oval(k,[0,.111,.023],[.212,.295,.212],shell,egg)
+ for(let i=0;i<14;i++)k.tube(arc(16,t=>{
+  const u=.041*PI+.92*PI*t
+  return [.209*cos(i*tau/14)*sin(u),.111+.296*cos(u),.023+.209*sin(i*tau/14)*sin(u)]
+ }),.01,ivory,egg)
+ oval(k,[0,-.308,0],[.672,.077,.299],'#0ea965',larva)
+ for(let i=0;i<8;i++){
+  const x=(i-3.5)*.131,rest=.053+.097*cos(1.17*i)
+  const seg=sphere(k,.159,i===7?ink:i%2?gold:lime,[x,rest,0],larva)
+  if(i<7){
+   k.ring(.154,.021,ink,[0,0,0],seg).rotation.z=PI/2
+   k.rod([0,-.11,0],[.018,-rest-.212,.042],.025,'#6d5223',seg)
+  }else for(const v of [-1,1]){
+   sphere(k,.033,ivory,[.104,.039,.112*v],seg)
+   k.tube([[0,.135,.08*v],[.023,.257,.112*v],[.1,.297,.117*v]],.015,ink,seg)
+  }
+  k.tick(t=>seg.position.y=rest+.045*sin(tau*t-i*.59))
+ }
+ k.tube([[-.451,.753,0],[0,.691,0],[.481,.749,0]],.052,'#7b4b27',pupa)
+ const cocoon=k.group([0,.677,0],pupa)
+ const outline=[[0,-1.213],[.211,-1.111],[.298,-.798],[.229,-.576],[.168,-.24],[.028,-.067],[0,0]]
+ const curve=new T.SplineCurve(outline.map(p=>new T.Vector2(...p)))
+ k.mesh(new T.LatheGeometry(curve.getPoints(28),40),luminous(k,'#3aba70',.146),[0,0,0],cocoon)
+ for(let i=0;i<4;i++)k.ring(.184+i*.018,.014,i===2?gold:'#127553',[0,-.349-.082*i,0],cocoon)
+ for(const sign of [-1,1])k.tube([[.117*sign,-.603,.216],[.211*sign,-.852,.197],[.069*sign,-1.106,.196]],.014,'#127553',cocoon)
+ k.tick(t=>cocoon.rotation.z=.046*sin(t*tau))
+ oval(k,[0,-.214,.142],[.085,.525,.096],ink,adult)
+ for(let j=0;j<6;j++){
+  const y=-.116-j*.093
+  k.ring(.089*sqrt(1-((y+.214)/.525)**2),.008,'#6b4e34',[0,y,.142],adult)
+ }
+ oval(k,[0,.211,.134],[.144,.206,.164],ink,adult)
+ sphere(k,.124,ink,[0,.424,.158],adult)
+ for(const side of [-1,1]){
+  wing(k,adult,side,true);wing(k,adult,side,false)
+  oval(k,[.084*side,.442,.231],[.052,.064,.053],'#0d303a',adult)
+  k.tube([[0,.429,.152],[.104*side,.67,.168],[.292*side,.841,.178]],.013,ink,adult)
+  sphere(k,.032,ink,[.292*side,.841,.178],adult)
+  for(let j=0;j<3;j++)k.tube([[0,.26-.093*j,.154],[.137*side,.19-j*.125,.242],[.187*side,.124-.137*j,.312]],.012,ink,adult)
+ }
+}
+
+function bean(k,[n],s){
+ k.view([.245,-.218,.096,.038][s],[.093,.163,.078,.137][s],1.021)
+ const shape=new T.Shape()
+ shape.moveTo(.332,0)
+ shape.bezierCurveTo(.382,.542,1.091,1.214,.409,1.422)
+ shape.bezierCurveTo(-.435,1.766,-1.023,.889,-1.024,.057)
+ shape.bezierCurveTo(-1.118,-.967,-.427,-1.631,.319,-1.331)
+ shape.bezierCurveTo(.965,-1.068,.342,-.697,.332,0)
+ const skin=k.group([-2.412,0,-.197]),seeds=k.group()
+ const coat=k.mesh(new T.ExtrudeGeometry(shape,{depth:.16,bevelSize:.073,bevelThickness:.078,bevelSegments:4}),k.mat('#a73e20',1,.146,.232),[0,0,0],skin)
+ coat.scale.x=.836
+ oval(k,[.242,-.081,.237],[.077,.287,.036],ivory,skin)
+ for(let i=0;i<12;i++)oval(k,[-.171+.261*cos(4*i),1.017*sin(2.343*i),.227],[.051,.078,.019],'#e8a262',skin)
+ for(const side of [-1,1]){
+  const g=k.group([.703+side*1.004,0,0],seeds)
+  const o=k.mesh(new T.ExtrudeGeometry(shape,{depth:.289,bevelSize:.157,bevelThickness:.223,bevelSegments:5}),k.mat('#ffd983',1,.127,.424),[0,0,-.141],g)
+  o.scale.x=-side*.971
+  g.rotation.y=-side*.273
+  k.tick(t=>g.position.x=.703+side*(1.004+.129*sin(PI*t)**2))
+ }
+ const bud=k.group([.703,.231,.21]),axis=k.group([.703,0,.21]),root=k.group([.703,-.273,.21])
+ k.rod([0,0,0],[0,.583,0],.072,'#8bae34',bud)
+ for(let i=0;i<3;i++){
+  const sign=i===0?0:i===1?-1:1
+  oval(k,[sign*.147,.39+.119*(i===0),0],[.123,.334,.071],i?'#59ad36':'#8bd84f',bud).rotation.z=-.478*sign
+  k.rod([0,.172,.068],[.226*sign,.637+.041*(i===0),.068],.012,'#dbf48d',bud)
+ }
+ k.tube([[0,-.322,0],[.013,-.086,0],[0,.294,0]],.109,'#e9a32b',axis)
+ const radicle=arc(28,t=>new T.Vector2(.13*(1-t)**.459,-.814*t))
+ const pole=k.mesh(new T.LatheGeometry(radicle,32),k.mat('#df7f23',1,.091,.38),[0,0,0],root)
+ pole.material.side=T.DoubleSide
+ const parts=[skin,seeds,bud,axis,root],pins=[[-2.601,1.266,.126],[2.37,1.296,0],[.703,.813,.331],[.703,0,.341],[.703,-.886,.282]]
+ parts.forEach((g,i)=>activate(k,g,i+1,n))
+ for(const i of new Set([n-1,s===0?0:1,s===1?0:2,s===3?3:4]))k.label(beanParts[i],pins[i],i===n-1?gold:mint)
+ badge(k,pins[n-1],n<3?.311:.182)
+}
+
+function leaf(k,[n],s){
+ k.view([-.26,.26,-.204,.136][s],[.293,.163,.201,.258][s],1.047)
+ const colors=['#59b98b','#34b552','#98c839','#4caf82']
+ const levels=[1.304,.578,-.58,-1.317]
+ for(const [j,y] of levels.entries()){
+  const g=k.group([0,y,0])
+  const m=k.mat(colors[j],1,.1,.314)
+  if(j===0||j===3){
+   for(let row=0;row<3;row++)for(let col=-4;col<=4;col++){
+    if(j===3&&row===2&&col===0)continue
+    k.soft([.636,.319,.653],m,[.654*col,0,(row-1)*.68],g,.074)
+   }
+   if(j===0)k.soft([5.9,.076,2.021],k.mat('#52a98a',.712),[0,.183,0],g,.031)
+   if(j===3)for(const sign of [-1,1])oval(k,[.168*sign,0,.681],[.114,.16,.346],'#168c48',g)
+  }else{
+   const bodies=[],dots=[]
+   for(let row=0;row<3;row++)for(let col=-5;col<=5;col++){
+    const x=col*.527,z=.675*(row-1),q=col*1.751+row*.248
+    if(j===1){
+     bodies.push([[x,0,z],[.251,.559,.303]])
+     for(let r=0;r<5;r++)dots.push([[x+.108*sin(q+r*2),.173*(r-2),z+.268-.078*Math.abs(r-2)],[.044,.049,.07]])
+    }else if(col%3!==0||row<2){
+     const cy=.277*sin(q*2.478)
+     bodies.push([[x,cy,z],[.319,.218,.274],[.134,0,.481*cos(q)]])
+     for(let r=-1;r<2;r++)dots.push([[x+.114*r,cy+.072*cos(q+r),z+.229],.046])
+    }
+   }
+   batch(k,new T.SphereGeometry(1,16,10),m,bodies,g)
+   specks(k,dots,k.mat('#16833f'),g)
+  }
+  activate(k,g,j+1,n)
+  const pin=[j%2?1.99:-2.051,0,.946]
+  k.label((j+1)+' '+leafParts[j],pin,n===j+1?gold:mint,g)
+  const gap=j===0?.263:j===3?-.263:j===1?.092:-.092
+  k.tick(t=>g.position.y=y+gap*(.36+.64*sin(PI*t)**2))
+  if(n===j+1)k.rod([-2.851,0,1.09],[2.851,0,1.09],.019,luminous(k,gold),g)
+ }
+}
+
+
+// Molecular coordinates use normalized directions. Display radii distinguish
+// elements only and do not encode atomic mass.
+const tetra=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(p=>vec(p).normalize())
+const axes=[[1,0,0],[0,0,1],[-1,0,0],[0,0,-1],[0,-1,0],[0,1,0]].map(vec)
+function moleculeDirections(i){
+ if(i===1){
+  const beta=104.5*PI/360
+  return [-1,1].map(q=>new T.Vector3(q*sin(beta),-cos(beta),0))
+ }
+ if(i===2)return arc(2,t=>{
+  const h=sqrt((1+2*cos(107*PI/180))/3),r=sqrt(1-h*h)
+  return new T.Vector3(r*cos(t*tau*2/3),-h,r*sin(t*tau*2/3))
+ })
+ if(i===3)return tetra
+ return [axes[0],axes[2]]
+}
+function molarmass(k,[i],s){
+ k.view([.239,-.157,.079,.024][s],[.216,.281,.126,.051][s],1.056)
+ const [formula,,counts]=molecules[i-1],central=['O','N','C','C'][i-1],outer=i===4?'O':'H'
+ const colors={H:'#d59714',C:slate,N:cyan,O:coral}
+ const g=k.group([-1.686,.333+(i<3?.322:0),.013])
+ g.rotation.y=i===2?-.41:i===3?.078:0
+ const elem=(e,p,r)=>{
+  const o=k.ball(r,luminous(k,colors[e],.12,.21),p,g)
+  o.name='atom-'+e
+  return o
+ }
+ elem(central,[0,0,0],.442)
+ for(const u of moleculeDirections(i)){
+  const p=u.clone().multiplyScalar(i===4?1.278:1.407)
+  elem(outer,p,outer==='H'?.263:.367)
+  for(const dy of i===4?[-.091,.091]:[0]){
+   const start=new T.Vector3(0,dy,0)
+   k.rod(start,p.clone().add(start),.062,'#487678',g)
+  }
+ }
+ k.bind(g,0,i%4+1)
+ const unit=.081,base=.167
+ for(const [j,[e,q]] of Object.entries(counts).entries()){
+  const y=.927-j*1.024
+  k.soft([2.938,.082,.792],ink,[1.551,y-.263,0])
+  const sep=.009
+  for(let r=0;r<q;r++){
+   const bar=k.soft([unit*masses[e]-sep,.464,.661],luminous(k,colors[e],.15),[base+unit*masses[e]*(r+.5),y,0],k.root,.025)
+   bar.name='bar-'+e
+  }
+  k.label(e+'　'+q+' × '+masses[e]+' = '+q*masses[e],[base+unit*masses[e]*q*.5,y+.073,.341],colors[e])
+ }
+ k.label(formula,[0,.463,.125],mint,g)
+ k.label('Mᵣ = '+relativeMass(i),[1.387,-.761,0],gold)
+ const trace=k.rod([.121,-.731,0],[.121+relativeMass(i)*.073,-.731,0],.042,luminous(k,gold))
+ k.tick(t=>trace.material.emissiveIntensity=.183+.192*sin(t*PI)**2)
+ panel(k,[1,2,3,4],i,-1.599)
+}
+
+function chloroplast(k,[n],s){
+ k.view([-.188,.232,-.13,.159][s],[.216,.245,.081,.19][s],1.036)
+ const envelope=k.group(),thylakoid=k.group(),grana=k.group(),stroma=k.group()
+ for(let j=0;j<2;j++){
+  const sheet=k.mesh(new T.SphereGeometry(1,60,32,PI,PI),k.mat(j?'#89c334':'#158e53',1,.08,.39),[0,0,0],envelope)
+  sheet.scale.set(3.137-.159*j,1.74-.139*j,1.281-.14*j)
+  sheet.material.side=T.DoubleSide
+  const edge=k.ring(1,.021,j?'#72b929':'#168853',[0,0,.006],envelope)
+  edge.rotation.x=0;edge.scale.set(sheet.scale.x,sheet.scale.y,1)
+ }
+ const fluid=oval(k,[0,0,-.121],[2.87,1.521,1.041],shell('#7fcf57',n===4?.302:.114,.74),stroma)
+ const dots=arc(142,t=>{
+  const r=sqrt(t)*.959
+  return [[r*2.754*sin(t*340.8),r*1.413*cos(t*340.8),-.331+.137*sin(923*t)],.021+.011*sin(54*t)]
+ })
+ specks(k,dots,k.mat('#669131',.64),stroma)
+ const stacks=[[-1.846,-.361,0],[-.689,.162,.216],[.632,-.21,-.041],[1.85,.242,.011],[-1.788,.571,-.331],[1.727,-.732,-.223]]
+ for(const [j,[x,y,z]] of stacks.entries()){
+  const group=k.group([x,y,z],grana)
+  group.name='granum'
+  const discs=j>3?3:j===0||j===3?5:7
+  for(let i=0;i<discs;i++){
+   const top=j===1&&i===discs-1,d=top?thylakoid:group
+   const h=(i-(discs-1)/2)*.149,pos=top?[x,y+h,z]:[0,h,0]
+   const plate=k.cyl(.477,.477,.108,top?'#aacc2e':i%2?'#108941':'#147e44',pos,d)
+   plate.name='thylakoid'
+   k.ring(.466,.029,top?gold:'#63c637',pos,d)
+   if(i===discs-1&&!top){
+    const speck=arc(45,t=>[[.421*sqrt(t)*sin(110.4*t),h+.059,.421*sqrt(t)*cos(110.4*t)],[.037,.017,.037]])
+    specks(k,speck,k.mat('#53ae31'),d)
+   }
+   if(top){
+    const pigments=arc(24,t=>[[x+.386*cos(t*tau),y+h+.083,z+.386*sin(t*tau)],[.027,.044,.026]])
+    specks(k,pigments,k.mat('#1b7433'),d)
+   }
+  }
+  if(j>0){
+   const [a,b,c]=stacks[j===4?1:j===5?2:j-1]
+   for(const dy of [-.121,.121]){
+    const dv=.133*Math.sign(y-b)
+    const arc=[[a,b+dy+dv,c],[.416*x+.584*a,(b+y)*.5+dy,c*.52+z*.48],[x,y+dy-dv,z]]
+    const ribbon=k.tube(arc,.05,'#439f37',grana)
+    ribbon.scale.z=1.42
+   }
+  }
+ }
+ const parts=[envelope,thylakoid,grana,stroma]
+ const pins=[[-2.45,.996,.138],[-.689,.693,.487],[1.844,.202,.468],[.304,1.187,.078]]
+ for(let j=0;j<4;j++){
+  activate(k,parts[j],j+1,n)
+  k.label(greenParts[j],pins[j],j+1===n?gold:mint)
+ }
+ // The transparent volume must not intercept clicks on the other parts.
+ fluid.raycast=()=>{}
+ const catchment=k.mesh(new T.CircleGeometry(.394,36),k.mat(mint,.019),[.319,1.042,.042],stroma)
+ catchment.scale.x=1.439
+ badge(k,pins[n-1],[.261,.262,.556,.327][n-1])
+ k.tick(t=>thylakoid.position.y=(s===1||n===2?.223:.046)*sin(t*PI)**2)
+}
+
+function sarcomere(k,[l],s){
+ k.view([.183,-.176,.087,0][s],[.189,.228,.097,.034][s],1.031)
+ const unit=.00231,L=l*unit,A=1600*unit,F=1000*unit,H=L-2*F
+ const layers=[-.666,.666],heads=[],filaments=[]
+ for(const x of [-L/2,L/2]){
+  const side=Math.sign(x),g=k.group([x,0,0])
+  g.name='Z-disc'
+  k.soft([.139,2.298,1.611],k.mat('#105e67',1,.38,.247),[0,0,0],g)
+  for(const q of [-1,1])k.rod([0,-1.098,q*.822],[0,1.098,q*.822],.051,mint,g)
+  const project=x=>({0:clamp(Math.round(Math.abs(x)*2/unit/100)*100,2000,2800)})
+  k.dragXY(g,project)
+  for(const y of [...layers,0])for(const z of [-.414,.414]){
+   const end=-side*F
+   const thread=k.rod([0,y,z],[end,y,z],.039,mint,g)
+   thread.name='thin'
+   for(let i=0;i<23;i++)filaments.push([[x+end*i/22,y+.042*sin(i*2.131),z+.042*cos(i*2.131)],.069])
+  }
+ }
+ specks(k,filaments,luminous(k,'#10b495',.106,.164))
+ for(const y of [-.333,.333])for(const z of [-.414,.414]){
+  const thread=k.rod([-A/2,y,z],[A/2,y,z],.085,luminous(k,coral,.13,.267))
+  thread.name='thick'
+  for(const sign of [-1,1])for(let i=0;i<7;i++){
+   const x=sign*(A/2-.146-i*.183)
+   for(const dy of [-1,1])heads.push([[x,y+dy*.159,z],[.047,.108,.064],[0,0,-dy*sign*.4]])
+  }
+ }
+ specks(k,heads,k.mat('#ef6733'))
+ k.soft([.058,1.789,1.213],k.mat('#9b8379',.52),[0,0,0])
+ for(const [len,y,c] of [[L,1.447,cyan],[A,-1.407,coral],[H,-1.763,gold]]){
+  if(len>0)k.rod([-len/2,y,0],[len/2,y,0],.022,c)
+  for(const q of [-1,1])k.rod([q*len/2,y-.096,0],[q*len/2,y+.096,0],.024,c)
+ }
+ if(H>.001)k.soft([H,1.919,1.414],k.mat(gold,s===3?.127:.047),[0,0,0])
+ k.label('Z 盘 · 可拖动',[-L/2,.898,.517],mint)
+ k.label('肌节 '+l+' nm',[0,1.447,0],cyan)
+ k.label('A 带 1600 nm',[.362*A,-1.407,0],coral)
+ k.label('H 带 '+(l-2000)+' nm',[-H/2,-1.763,0],gold)
+ const dot=beacon(k,[-L/2,1.447,0],gold,k.root,.061)
+ k.tick(t=>dot.position.x=(t-.5)*L)
+}
+
+
+// Equal electron domains use exact ideal vectors. The outer cage is drawn
+// in thin lines to distinguish it from the spokes at the center.
+const equator=Array.from({length:3},(_,i)=>new T.Vector3(cos(i*tau/3),sin(i*tau/3),0))
+function vsepr(k,[n],s){
+ const tri=[axes[5],axes[4],...equator.map(q=>new T.Vector3(q.x,0,q.y))]
+ const sites=[[axes[0],axes[2]],equator,tetra,tri,axes][n-2]
+ const length=n<4?1.537:1.359
+ const g=k.group([0,.114,0])
+ k.view(n<4?.07:[.309,-.253,.482,.228][s],n<4?.135:[.241,.115,.289,.134][s],1.035)
+ const center=k.ball(.291,luminous(k,ink,.084),[0,0,0],g)
+ center.name='domain-center'
+ const dirs=sites.map(u=>u.clone().multiplyScalar(length))
+ for(let i=0;i<n;i++){
+  const col=n===5&&i<2?gold:mint
+  const o=k.ball(.235,luminous(k,col,.143),dirs[i],g)
+  o.name='domain'
+  k.rod([0,0,0],dirs[i],.054,'#157187',g)
+  for(let j=0;j<i;j++){
+   if(n>2&&sites[i].dot(sites[j])>-.99)k.rod(dirs[i],dirs[j],.013,'#6b9f9e',g)
+  }
+ }
+ if(n>2){
+  const pair=n===5?[0,2]:[0,1],first=sites[pair[0]],last=sites[pair[1]]
+  const angle=first.angleTo(last)
+  const normal=first.clone().cross(last).normalize()
+  const path=arc(28,u=>first.clone().applyAxisAngle(normal,u*angle).multiplyScalar(.682))
+  k.tube(path,.024,gold,g)
+  const marker=beacon(k,path[0],gold,g,.06)
+  k.tick(t=>marker.position.copy(first).applyAxisAngle(normal,t*angle).multiplyScalar(.682))
+ }else{
+  const marker=beacon(k,[-1.206,.186,0],gold,g,.063)
+  k.tick(t=>marker.position.x=2.412*t-1.206)
+ }
+ k.label(geometries[n-2][0],[0,.241,0],mint,g)
+ k.label(geometries[n-2][1],dirs[n===5?2:0],gold,g)
+ panel(k,[2,3,4,5,6],n,-1.782)
+}
+
+function isomers(k,[i],s){
+ k.view(i===3?[.386,.171,-.287,.077][s]:[.21,-.12,.068,.224][s],i===3?.193:.121,1.009)
+ const g=k.group([0,.221,0])
+ const paths=[
+  [[0,0],[1,1],[2,0],[3,1]],
+  [[0,0],[1,1],[2,0],[1,2]],
+  [[0,0],[0,1],[0,2],[0,3]]
+ ]
+ const atoms=[new T.Vector3()],sign=[1],links=[[]],bonds=[]
+ for(const [u,dir] of paths[i-1]){
+  const v=atoms.length
+  atoms.push(atoms[u].clone().addScaledVector(tetra[dir],sign[u]*1.303))
+  sign.push(-sign[u])
+  links[u].push(dir);links.push([dir])
+  bonds.push([u,v])
+ }
+ const center=new T.Box3().setFromPoints(atoms).getCenter(new T.Vector3())
+ const rotate=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,1).normalize(),axes[0])
+ const frame=p=>i===3?p:p.applyQuaternion(rotate).applyAxisAngle(axes[0],-.733)
+ const coords=atoms.map(p=>frame(p.clone().sub(center)))
+ const hydrogen=k.mat('#e3b559',s===1||s===2?.411:1,.2,.234)
+ const hLink=k.mat('#c69752',s===1||s===2?.263:1,.36,.239)
+ const longest=i===1?[0,1,2,3,4]:i===2?[0,1,2,3]:[1,0,2]
+ for(let j=0;j<atoms.length;j++){
+  const pos=coords[j],highlight=s===1?links[j].length===pentanes[i-1][2]:s===2?longest.includes(j):false
+  const c=sphere(k,.253,highlight?mint:ink,pos,g)
+  c.name='pentane-C';c.userData.degree=links[j].length
+  for(let h=0;h<4;h++)if(!links[j].includes(h)){
+   const end=pos.clone().addScaledVector(frame(tetra[h].clone()),.864*sign[j])
+   const o=sphere(k,.157,hydrogen,end,g)
+   o.name='pentane-H';o.userData.parent=j
+   k.rod(pos,end,.04,hLink,g)
+  }
+ }
+ for(const [u,v] of bonds){
+  const o=k.rod(coords[u],coords[v],.074,luminous(k,'#118980',.103),g)
+  o.name='pentane-link';o.userData.vertices=[u,v]
+ }
+ const marker=beacon(k,coords[longest[0]],gold,g,.084)
+ k.tick(t=>{
+  const v=t*(longest.length-1),pair=Math.min(Math.floor(v),longest.length-2)
+  marker.position.lerpVectors(coords[longest[pair]],coords[longest[pair+1]],v-pair)
+  marker.position.z+=.087
+ })
+ k.label(pentanes[i-1][0],coords[longest[0]],mint,g)
+ k.label('最长碳链 '+longest.length+' 个碳',coords[longest.at(-1)],gold,g)
+ panel(k,[1,2,3],i,-1.75)
+}
+
+function sticks(k,lines,m,g,r=.035,N=10){
+ const shapes=[]
+ for(const [p,q] of lines){
+  const a=vec(p),b=vec(q),length=a.distanceTo(b)
+  const mid=a.clone().lerp(b,.5)
+  const rot=new T.Quaternion().setFromUnitVectors(axes[5],b.sub(a).normalize())
+  const {x,y,z}=new T.Euler().setFromQuaternion(rot)
+  shapes.push([mid.toArray(),[r,length,r],[x,y,z]])
+ }
+ return batch(k,new T.CylinderGeometry(1,1,1,N,1,true),m,shapes,g)
+}
+function lacquer(color,rough=.267,clear=.37){
+ return new T.MeshPhysicalMaterial({color,roughness:rough,clearcoat:clear,clearcoatRoughness:.187,metalness:.081})
+}
+
+// A cutaway patch of phospholipid bilayer. Each rounded head and pair of
+// hydrocarbon tails is a schematic motif, not an atom count. All repeated
+// details use instancing. A small water symbol carries the true H–O–H angle.
+function membrane(k,[n],s){
+ k.view([-.326,.193,-.227,.048][s],[.253,.333,.074,.117][s],1.056)
+ const water=k.group(),heads=k.group(),tails=k.group()
+ const core=Array.from({length:2},()=>({chains:[],beads:[]}))
+ const caps=[],necks=[],bridges=[],links=[],oxygen=[],hydrogen=[],Hbond=[]
+ const countX=12,countZ=5,dx=.506,dz=.473
+ for(const sign of [-1,1])for(let col=0;col<countX;col++)for(let row=0;row<countZ;row++){
+  const x=(col-5.5)*dx+.047*sin(row*2.871)+.032*sign,z=(row-2)*dz
+  const bend=.09*sin(1.364*x)+.061*cos(2.276*z-.69*x),jitter=.035*sin(row*46.313+col*7.375+sign)
+  const height=1.103+jitter
+  const head=[x,bend+sign*height,z]
+  caps.push([head,[.241,.217,.222]])
+  const neck=[x,bend+sign*(height-.185),z]
+  necks.push([neck,[.147,.108,.163]])
+  links.push([[x-.111,bend+sign*(height-.25),z],[x+.111,bend+sign*(height-.25),z]])
+  for(let j=0;j<2;j++){
+   const strand=core[j]
+   let last
+   for(let m=0;m<9;m++){
+    const u=m/8
+    const side=j?1:-1
+    const kink=j?.09*Math.max(0,2*u-1):0
+    const p=[x+.106*side+.032*(m%2?1:-1)+kink*.235,
+     bend+sign*((1-u)*(height-.248)+u*.079),
+     z+.028*sin(m*2.374+col)+kink+.023*u*cos(3*row)]
+    strand.beads.push([p,m===8?.063:.0575])
+    if(last)strand.chains.push([last,p])
+    else bridges.push([neck,p])
+    last=p
+   }
+  }
+ }
+ const glossy=new T.SphereGeometry(1,21,14)
+ const layer=batch(k,glossy,lacquer('#00a69a',.209,.46),caps,heads)
+ layer.name='polar-heads'
+ batch(k,new T.SphereGeometry(1,10,7),lacquer('#206c7c'),necks,heads)
+ sticks(k,bridges,k.mat('#997338',1,.28,.252),heads,.043)
+ sticks(k,links,k.mat('#bb7643',1,.23,.251),heads,.059)
+ for(const [j,d] of core.entries()){
+  const c=j?'#ffaf23':'#ef6737'
+  const chain=sticks(k,d.chains,lacquer(c),tails,.046,7)
+  chain.name='tail-links-'+j
+  const beads=batch(k,new T.SphereGeometry(1,7,5),k.mat(c,1,.092,.286),d.beads,tails)
+  beads.name='tail-beads-'+j
+ }
+ // Individual water symbols are dispersed only on the two aqueous surfaces.
+ for(const sign of [-1,1])for(let i=0;i<15;i++){
+  const p=new T.Vector3(-2.947+i*.421+.077*sin(i*27.31),sign*(1.626+.196*cos(i*8.7+sign)),1.107*sin(i*4.534+sign))
+  oxygen.push([p.toArray(),.092])
+  const q=new T.Quaternion().setFromEuler(new T.Euler(i*.845+sign*.143,.559*cos(i*3.717),i*.921))
+  for(const a of [-1,1]){
+   const d=new T.Vector3(a*sin(104.5*PI/360),cos(104.5*PI/360),0).applyQuaternion(q)
+   const h=p.clone().addScaledVector(d,.12)
+   hydrogen.push([h.toArray(),.056])
+   Hbond.push([p.toArray(),h.toArray()])
+  }
+ }
+ batch(k,new T.SphereGeometry(1,18,12),lacquer('#eb4244'),oxygen,water).name='water-O'
+ batch(k,new T.SphereGeometry(1,15,10),lacquer('#bedfeb'),hydrogen,water).name='water-H'
+ sticks(k,Hbond,k.mat('#9abbd4'),water,.027)
+ const parts=[water,heads,tails]
+ const pins=[[1.627,1.571,.377],[-1.286,1.112,1.063],[1.332,0,1.087]]
+ parts.forEach((g,j)=>{
+  activate(k,g,j+1,n)
+  k.label(membraneParts[j],pins[j],j+1===n?gold:mint)
+ })
+ k.label('膜另一侧的水',[-1.837,-1.613,.474],cyan)
+ badge(k,pins[n-1],n===3?.405:.311)
+ k.tick(t=>water.position.set(.067*sin(t*tau),.048*cos(2*t*tau),.059*sin(t*tau)))
+}
+
+
+// Both the tilted ball-and-stick model and the axial Newman projection
+// derive from the same three front and three rear C–H directions.
+function ethane(k,[a],s){
+ k.view(0,0,1.03)
+ const scene=k.group([-1.82,.031,0]),chart=k.group([1.839,.031,0])
+ scene.rotation.set(...[[-.3,-.58,.18],[-.4,-.53,.02],[.2,-.68,.34],[.3,-.58,.74]][s])
+ const centerZ=.649,polar=tau/12,rad=a*PI/180
+ const cobalt=lacquer('#057f93'),amber=lacquer('#fa8c19'),metal=lacquer('#456071')
+ k.rod([0,0,-centerZ],[0,0,centerZ],.112,metal,scene)
+ // Thin track extends beyond all front and rear spokes. Read the marked end
+ // to distinguish torsion 0° from a full equivalent 120° turn.
+ const track=arc(64,t=>[1.67*cos(polar+tau/3*t),1.67*sin(polar+tau/3*t),.111])
+ const rail=k.tube(track,.024,slate,chart)
+ const setAngle=(x,y)=>{
+  const u=Math.atan2(y-.031,x-1.839)
+  return {0:clamp(Math.round((u-polar)*18/PI)*10,0,120)}
+ }
+ k.dragXY(rail,Object.assign((x,y)=>setAngle(x,y),{planeZ:track[0][2]}))
+ // Mark only the swept part of the scale. The two gold rings identify
+ // which pair of otherwise equivalent bonds defines the displayed angle.
+ if(a>0){
+  const sweep=arc(Math.ceil(a/2),t=>[1.585*cos(polar+rad*t),1.585*sin(polar+rad*t),.071])
+  k.tube(sweep,.023,luminous(k,gold),chart)
+ }
+ for(let j=0;j<=12;j++){
+  const angle=polar+j*PI/18
+  const m=k.rod([1.63*cos(angle),1.63*sin(angle),.111],[(j%3?1.711:1.78)*cos(angle),(j%3?1.711:1.78)*sin(angle),.111],j%3?.013:.021,slate,chart)
+  k.bind(m,0,j*10)
+ }
+ const circle=k.ring(.501,.044,slate,[0,0,0],chart)
+ circle.rotation.x=0
+ k.ball(.126,metal,[0,0,.102],chart)
+ for(const side of [1,-1]){
+  const front=side===1,Z=side*centerZ,tone=front?cobalt:amber
+  const C=k.ball(.321,metal,[0,0,Z],scene)
+  C.name='carbon'
+  const projection=k.group([0,0,front?.116:-.061],chart)
+  for(let i=0;i<3;i++){
+   const u=i*tau/3+polar+(front?0:rad),x=cos(u),y=sin(u)
+   const ux=1.008*x*sqrt(8/9),uy=1.008*y*sqrt(8/9),uz=Z+side*1.008/3
+   const H=k.ball(.194,tone,[ux,uy,uz],scene)
+   H.name=front?'front-H':'rear-H'
+   H.userData.index=i
+   k.rod([0,0,Z],[ux,uy,uz],.064,tone,scene)
+   const L=front?1.083:i===0?1.467:1.361
+   const bond=k.rod([front?0:x*.491,front?0:y*.491,0],[x*L,y*L,0],.054,tone,projection)
+   const o=k.ball(!front&&i===0?.13:.104,tone,[x*L,y*L,0],projection)
+   o.name=front?'front-end':'rear-end'
+   o.userData.index=i
+   if(!front&&i===0){
+    k.label('后端 H · 橙色',[ux,uy,uz],gold,scene)
+    setAngle.planeZ=projection.position.z
+    k.dragXY(o,setAngle);k.dragXY(bond,setAngle)
+    badge(k,[x*L,y*L,.011],.179,projection)
+    k.label(a+'° · '+torsionState(a),[x*L,y*L,.1],gold,chart)
+   }
+   if(front&&i===0){
+    k.label('前端 H · 青色',[ux,uy,uz],mint,scene)
+    badge(k,[x*L,y*L,.011],.15,projection)
+   }
+  }
+ }
+ k.label('轴向投影',[0,-.533,.082],mint,chart)
+}
+
+function bcc(k,[a],s){
+ k.view([.45,.704,.324,-.469][s],[.362,.292,.421,.243][s],1.017)
+ const unit=.00685,edge=a*unit,h=edge/2,r=bccRadius(a)*unit
+ const center=k.ball(r,k.mat('#00ab99',s===0?.91:.561,.12,.246))
+ center.name='center'
+ const points=[],octant=new T.SphereGeometry(r,32,18,0,PI/2,0,PI/2)
+ const skin=lacquer('#ff941e'),slice=k.mat('#ffbb57',1,.173,.377)
+ slice.side=T.DoubleSide
+ const section=new T.CircleGeometry(r,36,0,PI/2)
+ for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){
+  const p=[h*x,h*y,h*z]
+  points.push(p)
+  const part=k.group(p)
+  part.scale.set(x,-y,-z)
+  part.name='corner'
+  k.mesh(octant,skin,[0,0,0],part)
+  k.mesh(section,slice,[0,0,0],part).scale.x=-1
+  const face=k.mesh(section,slice,[0,0,0],part)
+  face.rotation.x=PI/2;face.scale.x=-1
+  k.mesh(section,slice,[0,0,0],part).rotation.y=-PI/2
+ }
+ for(let i=0;i<8;i++)for(let j=i+1;j<8;j++){
+  if(Math.abs(vec(points[i]).distanceTo(vec(points[j]))-edge)<1e-7)k.rod(points[i],points[j],.022,ink)
+ }
+ const p=vec(points[1]),q=vec(points[6])
+ k.rod(p,q,.029,slate)
+ const contact=p.clone().multiplyScalar(.5)
+ for(const u of [1,-1])k.ball(.056,luminous(k,coral),contact.clone().multiplyScalar(u))
+ const marker=beacon(k,p,coral,k.root,.068)
+ k.tick(t=>marker.position.lerpVectors(p,q,t))
+ const x0=-2.042,y=-1.899,span=4.084
+ k.rod([x0,y,0],[x0+span,y,0],.039,slate)
+ for(let i=0;i<7;i++){
+  const pt=[x0+span*i/6,y,0],value=250+i*25
+  const o=k.ball(a===value?.126:.067,a===value?gold:ink,pt)
+  if(a===value)k.dragXY(o,x=>({0:250+25*clamp(Math.round((x-x0)*6/span),0,6)}))
+  else k.bind(o,0,value)
+ }
+ k.label('棱长 '+a+' pm',[0,h,h],mint)
+ k.label('顶点的 1/8 球',points[1],gold)
+ k.label('体心球',[0,0,0],mint)
+ k.label('相切点',contact,coral)
+}
+
+function octa(k,[i],s){
+ k.view([.496,.626,.316,.377][s],[.334,.243,.122,.269][s],1.157)
+ const R=1.652,sites=axes.map(q=>q.clone().multiplyScalar(R))
+ const center=k.ball(.334,lacquer('#505469'),[0,0,0])
+ center.name='metal'
+ const A=lacquer('#00ac99'),B=lacquer('#f78417')
+ for(const [j,p] of sites.entries()){
+  const isB=j===5||j===i-1
+  const o=k.ball(.258,isB?B:A,p)
+  o.name=isB?'ligand-B':'ligand-A'
+  const stalk=k.rod([0,0,0],p,.063,isB?'#b1793e':'#43797e')
+  if(j<5){k.bind(o,0,j+1);k.bind(stalk,0,j+1)}
+  for(let l=0;l<j;l++)if(Math.abs(axes[j].dot(axes[l]))<1e-6)k.rod(p,sites[l],.016,'#639290')
+ }
+ const normal=i===5?axes[0]:axes[i-1],theta=ligandAngles[i-1]*PI/180
+ const path=arc(40,t=>[.733*normal.x*sin(t*theta),.733*cos(t*theta),.733*normal.z*sin(t*theta)])
+ k.tube(path,.024,luminous(k,coral,.09))
+ const bead=beacon(k,path[0],coral,k.root,.062)
+ k.tick(t=>bead.position.set(.733*normal.x*sin(t*theta),.733*cos(t*theta),.733*normal.z*sin(t*theta)))
+ k.label('固定的 B',sites[5],gold)
+ k.label('B · '+(i===5?'反式':'顺式'),sites[i-1],gold)
+ k.label('M · '+ligandAngles[i-1]+'°',[0,0,0],coral)
+ k.label('A · 可点选',sites[i===1?2:0],mint)
+}
+export const biosphereModels={butterfly,bean,leaf,molarmass,chloroplast,sarcomere,vsepr,isomers,membrane,ethane,bcc,octa}
+

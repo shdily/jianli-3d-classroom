@@ -1,0 +1,26 @@
+{
+  "name": "jianli-3d-classroom",
+  "version": "0.1.0",
+  "description": "见理 3D · 交互式三维课堂",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check.mjs",
+    "art": "node scripts/illustrations.mjs && node scripts/covers.mjs --all-steps",
+    "audit:write": "node scripts/check.mjs --write && node scripts/parts.mjs --write",
+    "test": "node scripts/test-all.mjs",
+    "test:all": "node scripts/test-all.mjs --full",
+    "pack:local": "node scripts/pack.mjs"
+  },
+  "dependencies": {
+    "lucide": "0.511.0",
+    "three": "0.177.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.5",
+    "playwright-core": "1.55.0",
+    "webpack": "5.114.4"
+  }
+}

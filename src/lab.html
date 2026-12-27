@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="ivory">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#ffffff">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="从小学到大学，可以拆开、转动、改变条件的三维互动课堂。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%232d61f0'/%3E%3Cpath stroke='white' stroke-width='3' d='M10 11l8-4 8 4v13l-8 4-8-4zm0 0 8 5 8-5m-8 5v11' fill='none'/%3E%3C/svg%3E">
+<title>见理 3D · 工程拆件台</title>
+<!--STYLES-->
+<!--HOST-->
+</head>
+<body class="lab">
+<div class="labShell">
+ <div class="labNav">
+  <a class="backLab" href="./index.html#labs"><i data-icon="ChevronLeft"></i>工程实验室</a>
+  <div class="labTitle"><select aria-label="切换展品" id="machine"></select><i data-icon="ChevronDown"></i></div>
+  <div class="spacer"></div>
+  <button id="evidence"><i data-icon="BookOpenCheck"></i>装配原理</button>
+  <button id="suggest" title="选题与反馈" aria-label="选题与反馈"><i data-icon="MessageSquarePlus"></i><span>选题与反馈</span></button>
+  <a class="lecture" href="./lesson.html#piston"><i data-icon="GraduationCap"></i>互动讲解</a>
+ </div>
+ <div class="labBody">
+  <section id="workbench" aria-label="交互式三维拆件台">
+   <div class="labField" id="modelField">
+    <div id="labVisual" tabindex="0" aria-label="三维拆件画布，按方向键旋转、加减键缩放、0 键复位、空格键播放"><canvas></canvas></div>
+    <div id="callouts"></div>
+    <div class="benchTop">
+     <div id="modes" role="group" aria-label="结构视图"></div>
+     <button id="labelToggle" aria-label="部件标注" title="部件标注" aria-pressed="true"><i data-icon="Tags"></i></button>
+     <button id="fullField" aria-label="切换大画幅" title="切换大画幅"><i data-icon="Maximize"></i></button>
+    </div>
+    <div id="atPoint" hidden><i></i><span></span></div>
+    <div id="pieceSummary" hidden><b></b><small></small><button id="backAssembly"><i data-icon="ChevronLeft"></i>回到整机</button></div>
+    <div class="lens" role="group" aria-label="视角控制"><button id="near" title="放大" aria-label="放大"><i data-icon="Plus"></i></button><button id="fit" title="适配画面"></button><button id="far" aria-label="缩小" title="缩小"><i data-icon="Minus"></i></button><button id="resetView" aria-label="复位视角" title="复位视角"><i data-icon="RotateCcw"></i></button></div>
+    <div class="benchHint"><i data-icon="MousePointer2"></i><span>点选部件 · 拖动旋转 · 滚轮或双指缩放</span></div>
+    <div class="benchStatus" hidden role="status"></div>
+   </div>
+   <div class="labDeck">
+    <div class="focuses" id="focuses" role="group" aria-label="分系统观察"></div>
+    <div class="engineMotion" hidden>
+      <label for="crank">曲轴转角</label><input type="range" min="0" max="720" step="1" id="crank" value="0"><output id="degree" for="crank">0°</output>
+      <div class="states" aria-label="分缸冲程"></div>
+    </div>
+    <div class="labControls">
+     <button id="demo" aria-label="播放运动" title="播放运动"><i data-icon="Play"></i></button>
+     <button id="speed" title="演示速度">1×</button>
+     <button id="explode"><i data-icon="Layers3"></i>展开</button>
+     <input aria-label="展开程度" type="range" min="0" max="100" value="0" id="spread"><output id="percent" for="spread">0%</output>
+     <button id="restore"><i data-icon="RefreshCcw"></i>全部装回</button>
+    </div>
+   </div>
+  </section>
+  <div class="inventory">
+   <div id="readPart" aria-live="polite"></div>
+   <div class="tools">
+    <div class="partsTitle"><h2>零件目录</h2><span id="numbers"></span><button id="partsCSV" class="textLink" aria-label="导出零件清单" title="导出零件清单"><i data-icon="Download"></i>清单</button></div>
+    <label class="partSearch"><i data-icon="Search"></i><input type="search" autocomplete="off" id="searchPart" aria-label="查找零件" placeholder="搜索零件名或编号"></label>
+    <div class="partFilters">
+     <select id="system" aria-label="筛选系统"></select>
+     <button id="onlyHardware" aria-pressed="false">紧固件</button>
+     <button id="removed" aria-pressed="false">已移出 <span>0</span></button>
+    </div>
+   </div>
+   <div id="partsList" tabindex="0" role="region" aria-label="可选择的零件"></div>
+   <div class="scopeLine">计数含独立件与总成。拆分方向仅供教学观察。</div>
+  </div>
+ </div>
+</div>
+<dialog><div class="pophead"><h2></h2><button class="square" title="关闭" id="close" aria-label="关闭"><i data-icon="X"></i></button></div><div class="popbody"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<!--SCRIPTS-->
+</body></html>

@@ -1,0 +1,12 @@
+node_modules/
+.DS_Store
+.cache/
+*.log
+test-results/
+dist/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12

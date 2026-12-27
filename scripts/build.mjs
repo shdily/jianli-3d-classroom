@@ -1,0 +1,90 @@
+// Independent page entries, lazy lesson families, one shared 3D runtime.
+// Classic chunks use script tags so a complete copy of dist works on file://.
+import fs from 'node:fs'
+import path from 'node:path'
+import webpack from 'webpack'
+import {fileURLToPath} from 'node:url'
+import {transform} from 'esbuild'
+import {catalog,stageOf,gradeOf} from '../src/library.js'
+import {models} from '../src/models.js'
+import {missions} from '../src/missions.js'
+import {groupCatalog} from '../src/subjects.js'
+import {exhibits} from '../src/showcase.js'
+process.chdir(fileURLToPath(new URL('../',import.meta.url)))
+const read=f=>fs.readFileSync(f,'utf8'),write=(f,x)=>fs.writeFileSync(f,x)
+const version=JSON.parse(read('package.json')).version
+const guides={}
+for(const file of fs.readdirSync('src/guides').filter(s=>s.endsWith('.js'))){
+ const module=await import('../src/guides/'+file)
+ for(const id of Object.keys(module.guides)){
+  if(guides[id])throw Error('图鉴重复 '+id)
+  guides[id]=file.slice(0,-3)
+ }
+}
+const packs={}
+for(const [,name] of read('src/models.js').matchAll(/import\s*\{\s*(\w+)Models\s*\}/g)){
+ const module=await import('../src/'+name+'-models.js')
+ for(const id of Object.keys(module[name+'Models'])){
+  if(packs[id])throw new Error('模型编号重复 '+id)
+  packs[id]=name
+ }
+}
+if(new Set(groupCatalog(catalog).flatMap(d=>d.lessons)).size!==catalog.length)throw new Error('存在未分类课程')
+for(const c of catalog)if(!models[c.id]||!packs[c.id]||!missions[c.id])throw new Error('注册不完整 '+c.id)
+const slim=catalog.map(({id,title,subject,grade})=>({id,title,subject,grade,stage:stageOf(grade)})).sort((a,b)=>b.grade-a.grade)
+const compact=catalog.map(c=>({...slim.find(x=>x.id===c.id),gradeLabel:gradeOf(c.grade),question:c.build().question}))
+const dir=path.resolve('dist'),assets=dir+'/assets',temp=path.resolve('.cache/assets-'+process.pid)
+fs.mkdirSync(assets,{recursive:true})
+fs.mkdirSync(temp,{recursive:true})
+const compiler=webpack({
+ context:process.cwd(),mode:'production',devtool:false,target:['web','es2020'],
+ entry:{home:'./src/home.js',lesson:'./src/app.js',lab:'./src/lab.js'},
+ output:{path:temp,filename:'[name].[contenthash:10].js',chunkFilename:'[name].[contenthash:10].js',publicPath:'assets/',chunkLoading:'jsonp',chunkLoadTimeout:15000,uniqueName:'jianli3d'},
+ plugins:[new webpack.DefinePlugin({__MODEL_PACKS__:JSON.stringify(packs),__GUIDE_FILES__:JSON.stringify(guides),__CATALOG__:JSON.stringify(compact),__VERSION__:JSON.stringify(version)})],
+ optimization:{moduleIds:'deterministic',chunkIds:'deterministic',minimize:false,splitChunks:{chunks:'all',minSize:8500,cacheGroups:{
+   three:{name:'webgl',test:/[\\/]node_modules[\\/]three[\\/]/,priority:50,enforce:true,reuseExistingChunk:true},
+   icons:{name:'icons',test:/[\\/]node_modules[\\/]lucide[\\/]/,priority:48,enforce:true,reuseExistingChunk:true},
+   defaultVendors:false
+ }}},performance:{hints:false},stats:'errors-warnings'
+})
+try{
+ const stats=await new Promise((resolve,reject)=>compiler.run((err,stats)=>err?reject(err):resolve(stats)))
+ if(stats.hasErrors()||stats.hasWarnings())console.log(stats.toString({all:false,warnings:true,errors:true}))
+ if(stats.hasErrors())throw Error('打包失败')
+ const active=new Set()
+ for(const filename of fs.readdirSync(temp)){
+  if(!filename.endsWith('.js'))continue
+  const src=read(temp+'/'+filename)
+  const {code}=await transform(src,{loader:'js',minify:true,target:'es2020',charset:'utf8',legalComments:'none'})
+  write(assets+'/'+filename,code)
+  active.add(filename)
+ }
+ const notices=['three/LICENSE','lucide/LICENSE','webpack/LICENSE'].map(f=>f+'\n'+read('node_modules/'+f)).join('\n\n')
+ write('dist/THIRD-PARTY.txt',(fs.existsSync('LICENSE')?read('LICENSE')+'\n\n':'')+notices)
+ fs.mkdirSync('dist/art',{recursive:true})
+ // Only the public catalogue and the two sets of subject art are deliverable.
+ const images=new Set([...catalog.map(c=>c.id),...exhibits.map(e=>'show-'+e.id),
+  ...groupCatalog(catalog).flatMap(d=>['subject-'+d.id,'subject-'+d.id+'-alt'])])
+ for(const slug of images){
+  const f=slug+'.webp',src='art/'+f
+  if(!/^[a-zA-Z0-9_-]+\.webp$/.test(f)||!fs.lstatSync(src).isFile())throw Error('无效的课程封面 '+f)
+  fs.copyFileSync(src,'dist/art/'+f)
+ }
+ write('dist/catalog.json',JSON.stringify(slim,null,2))
+ for(const [name,file] of [['home','index'],['lesson','lesson'],['lab','lab']]){
+  const cssFiles=name==='lab'?['app','instrument','experience','lab']:name==='home'?['app','instrument','experience','home']:['app','themes','instrument','experience','study','field-guide']
+  const css=cssFiles.map(x=>read('src/'+x+'.css')).join('\n')
+  const styled=(await transform(css,{loader:'css',minify:true,target:['chrome100','safari16']})).code
+  const style=name+'.css';write(assets+'/'+style,styled);active.add(style)
+  const scripts=stats.compilation.entrypoints.get(name).getFiles().filter(f=>f.endsWith('.js'))
+  const page=read('src/'+file+'.html').replace('<!--STYLES-->','<link href="./assets/'+style+'" rel="stylesheet">')
+    .replace('<!--SCRIPTS-->',scripts.map(f=>'<script defer src="./assets/'+f+'"></script>').join('\n'))
+  write('dist/'+file+'.html',page)
+  console.log(file+'.html',Math.round(Buffer.byteLength(page)/1024*10)/10+' KiB','| 入口脚本',scripts.join(', '))
+ }
+ for(const f of fs.readdirSync(assets))if(!active.has(f)&&/^[\w-]+\.[a-f0-9]{10}\.js$/.test(f))fs.unlinkSync(assets+'/'+f)
+ console.log(catalog.length+' 课 · '+new Set(Object.values(packs)).size+' 组模型 · v'+version)
+}finally{
+ await new Promise(resolve=>compiler.close(resolve))
+ fs.rmSync(temp,{recursive:true,force:true})
+}

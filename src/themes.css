@@ -1,0 +1,57 @@
+:root{
+ --studio:radial-gradient(ellipse 71% 91% at 8% 30%,#bb7840 0%,#8d4f25 18%,#5b3018 45%,#2a170e 80%,transparent 100%),radial-gradient(ellipse 104% 100% at 50% 99%,#864322 0,#351e12 52%,#170d09 100%);
+ --overlay:#211b16c9;--edge:#f9ddaf35
+}
+:root[data-theme=amber],:root[data-theme=charcoal]{
+ color-scheme:dark;--ink:#fbf6ec;--sub:#b7afa3;--line:#ffffff17;--blue:#f1c584;--soft:#f4c88613;background:#171614
+}
+:root[data-theme=charcoal]{--studio:radial-gradient(ellipse at 42% 13%,#5b5a56,#303131 54%,#181918 98%);--overlay:#1a1b1bd1;--edge:#ffffff30;--blue:#dcdedb;background:#181918}
+:root[data-theme=ivory]{--studio:radial-gradient(ellipse at 29% 15%,#faf9f4,#e7e5dc 64%,#d9d5cc);--overlay:#24221fdb;--edge:#46362318;--blue:#975021}
+:root[data-theme=ivory] .stage:after{background:none;box-shadow:none}
+:root[data-theme=amber] .stage:after{background:linear-gradient(0deg,#160a036b,transparent 29%),radial-gradient(ellipse 97% 91% at 42% 49%,transparent 59%,#13090468);box-shadow:inset 0 0 80px #2410001f}
+:root[data-theme=amber] .stage:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(128deg,transparent 0%,#ffe2b411 23%,transparent 42%);mix-blend-mode:screen}
+:root:not([data-theme=ivory]) header,:root:not([data-theme=ivory]) aside,:root:not([data-theme=ivory]) dialog{background:#1f1e1b}
+:root[data-theme=charcoal] header,:root[data-theme=charcoal] aside,:root[data-theme=charcoal] dialog{background:#212220}
+:root:not([data-theme=ivory]) #brand svg g,:root:not([data-theme=ivory]) #brand svg ellipse{stroke:var(--blue)}
+:root:not([data-theme=ivory]) #brand svg circle:first-of-type{fill:var(--blue)}
+:root:not([data-theme=ivory]) #brand svg circle:last-child{stroke:#24221f;fill:#f58f53}
+:root:not([data-theme=ivory]) .menu,:root:not([data-theme=ivory]) .step,:root:not([data-theme=ivory]) #question,:root:not([data-theme=ivory]) .talk p,:root:not([data-theme=ivory]) .explain p,:root:not([data-theme=ivory]) .explain small{color:#cec7bd}
+:root:not([data-theme=ivory]) .menu:hover,:root:not([data-theme=ivory]) .step:hover,:root:not([data-theme=ivory]) .recent button:hover{background:#ffffff0b;color:var(--ink)}
+:root:not([data-theme=ivory]) .kicker,:root:not([data-theme=ivory]) .menu .icon:last-child:not(:first-child),:root:not([data-theme=ivory]) .details span{color:#a9a297}
+:root:not([data-theme=ivory]) #paths,:root:not([data-theme=ivory]) button.primary:not(.round){color:#2b2114;background:var(--blue);box-shadow:inset 0 1px #fff4,0 3px 12px #0001}
+:root[data-theme=amber] #paths,:root[data-theme=amber] button.primary:not(.round){background:linear-gradient(110deg,#ffdfa9,#eab774)}
+:root:not([data-theme=ivory]) button.primary:not(.round):not(:disabled):hover{filter:brightness(1.1)}
+:root:not([data-theme=ivory]) #chapters:before{border-color:#ffffff30}
+:root:not([data-theme=ivory]) .num{color:var(--sub);background:#242320;border-color:#ffffff29}
+:root:not([data-theme=ivory]) .step.active,:root:not([data-theme=ivory]) #subject,:root:not([data-theme=ivory]) .talk strong span,:root:not([data-theme=ivory]) .formula,:root:not([data-theme=ivory]) .chips button.active{background:var(--soft);color:var(--blue);border-color:#ffda951a}
+:root:not([data-theme=ivory]) .step.active .num{background:var(--blue);color:#281e10}
+:root:not([data-theme=ivory]) .step.done .num{border-color:#ffdfa047;color:var(--blue)}
+:root:not([data-theme=ivory]) nav{background:#ffffff05;border-color:var(--line)}
+:root:not([data-theme=ivory]) nav .active{background:#ffffff12;box-shadow:none}
+:root:not([data-theme=ivory]) button.bordered,:root:not([data-theme=ivory]) button.square,:root:not([data-theme=ivory]) .back,:root:not([data-theme=ivory]) .chips button,:root:not([data-theme=ivory]) input:not([type=range],[type=file],[type=checkbox]),:root:not([data-theme=ivory]) textarea,:root:not([data-theme=ivory]) .search,:root:not([data-theme=ivory]) select,:root:not([data-theme=ivory]) .checklist label,:root:not([data-theme=ivory]) .recent button,:root:not([data-theme=ivory]) .summary{color:#ddd8cf;border-color:var(--line);background:#ffffff06}
+:root:not([data-theme=ivory]) input::placeholder,:root:not([data-theme=ivory]) textarea::placeholder{color:#9f998e}
+:root:not([data-theme=ivory]) .search input[type=search]{background:none;border:none}
+:root:not([data-theme=ivory]) .explain,:root:not([data-theme=ivory]) .bordered:hover,:root:not([data-theme=ivory]) .chips button:hover,:root:not([data-theme=ivory]) .back:not(:disabled):hover{color:var(--blue)}
+:root:not([data-theme=ivory]) .chips button.active{color:var(--blue);border-color:#e1b97766;background:var(--soft)}
+:root:not([data-theme=ivory]) button.choice.correct{background:#14554766;color:#9aebca;border-color:#20745e}
+:root:not([data-theme=ivory]) button.choice.retry{background:#8d382b42;color:#ffc2aa;border-color:#a84c3b}
+:root:not([data-theme=ivory]) dialog::backdrop{background:#09080487}
+:root:not([data-theme=ivory]) .tag b{background:#1d1815ed}
+:root[data-theme=ivory] .tag b{background:#202321f7;box-shadow:0 2px 6px #30221121}
+:root[data-theme=ivory] .tag:before,:root[data-theme=ivory] .tag:after{color:#383932}
+:root[data-theme=amber] .dot{background:#ffc577;box-shadow:0 0 11px #ffcb88a1}
+:root[data-theme=amber] .stage .round{background:#ffd99e}
+:root[data-theme=amber] .stage .round:hover{background:#ffecc6}
+:root:not([data-theme=ivory]) .card:hover{border-color:#d0af76;background:#ffffff04}
+:root:not([data-theme=ivory]) #toast{box-shadow:0 8px 32px #0005;border:1px solid var(--line)}
+:root[data-theme=amber] header{background:linear-gradient(155deg,#28231d,#1d1b19 55%)}
+:root[data-theme=amber] .formula{border:1px solid #f0cc9224}
+:root[data-theme=amber] #brand{font-weight:620}
+:root[data-theme=amber] .talk strong{font-weight:600}
+#theme{position:relative}
+#theme:before{content:'';display:block;position:absolute;width:6px;height:6px;background:#ffbe73;border:1px solid #201917;border-radius:50%;bottom:5px;right:6px}
+:root[data-theme=charcoal] #theme:before{background:#73767d}
+:root[data-theme=ivory] #theme:before{background:#fff}
+#viewport canvas.moving{cursor:grabbing!important}
+@media(max-width:390px){.viewtools{gap:0}.viewtools button{min-width:27px}}
+

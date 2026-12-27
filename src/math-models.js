@@ -1,0 +1,613 @@
+import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {wheel as sine} from './wheel.js'
+
+const {PI,sin,cos,sqrt,atan2,abs,min,max,hypot,floor,round}=Math,tau=2*PI
+const O=[0,0,0]
+const orange='#ff9118',honey='#ffbd2d',jade='#02bfa5',teal='#048374',red='#fd5544'
+const ink='#23383f',slate='#47616b',silver='#b2c9c9',cream='#fff4d6'
+const arc=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n,i))
+const next=(x,lo,hi,d=1)=>x+d>hi?lo:x+d
+const clamp=(x,a,b)=>min(b,max(a,x))
+const ease=x=>{const t=clamp(x,0,1);return t*t*(3-2*t)}
+const plus=(p,q)=>p.map((a,j)=>a+q[j])
+const lerp=(p,q,f)=>p.map((a,j)=>a+(q[j]-a)*f)
+const scale=(p,s)=>p.map(x=>x*s)
+function enamel(k,color,shine=.095,metal=.22){
+ const m=k.mat(color,1,metal,.25)
+ m.emissive.set(color);m.emissiveIntensity=shine
+ return m
+}
+function batch(k,lines,color,opacity=.87,parent=k.root){
+ if(!lines.length)return
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(lines.flat(2),3))
+ const node=new T.LineSegments(geo,new T.LineBasicMaterial({color,opacity,transparent:opacity<1,depthWrite:opacity===1}))
+ parent.add(node)
+ return node
+}
+function panel(k,points,color,alpha=1,parent){
+ const geo=new T.BufferGeometry(),indices=[]
+ for(let i=2;i<points.length;i++)indices.push(0,i-1,i)
+ geo.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3))
+ geo.setIndex(indices);geo.computeVertexNormals()
+ return k.mesh(geo,k.basic(color,alpha),O,parent)
+}
+function button(k,pos,col,r=.094,parent){
+ const g=k.group(pos,parent)
+ k.ball(r,enamel(k,col,.22),O,g)
+ k.ring(r*1.08,r*.09,k.basic(ink),O,g).rotation.x=0
+ return g
+}
+function rail(k,p,q,tint,g=k.root){
+ const line=k.rod(p,q,.017,k.basic(tint),g)
+ const n=abs(q[1]-p[1])>abs(q[0]-p[0])?[.072,0,0]:[0,.072,0]
+ for(const r of [p,q])k.rod(plus(r,n),plus(r,scale(n,-1)),.015,tint,g)
+ return line
+}
+// One batch of geometry for the engraved numerals. No external font or bitmap.
+const digits={
+ '0':'abcdef','1':'bc','2':'abdeg','3':'abcdg','4':'bcfg','5':'acdfg',
+ '6':'acdefg','7':'abc','8':'abcdefg','9':'abcdfg','-':'g','x':'hi','y':'jkl'
+}
+const strokes={
+ a:[-.28,.5,.28,.5],b:[.28,.5,.28,0],c:[.28,0,.28,-.5],d:[-.28,-.5,.28,-.5],
+ e:[-.28,0,-.28,-.5],f:[-.28,.5,-.28,0],g:[-.28,0,.28,0],
+ h:[-.32,.37,.32,-.43],i:[-.32,-.43,.32,.37],j:[-.32,.44,0,0],k:[.32,.44,0,0],l:[0,0,-.23,-.52]
+}
+function marks(k,items,color,parent){
+ const coords=[]
+ for(const [text,x,y,z,h] of items){
+  const words=String(text)
+  for(let j=0;j<words.length;j++)for(const seg of digits[words[j]]||''){
+   const [x1,y1,x2,y2]=strokes[seg],cx=x+h*.82*(j-(words.length-1)/2)
+   const size=.062*h/hypot(y2-y1,x2-x1),dx=size*(y2-y1),dy=size*(x1-x2)
+   const start=[cx+x1*h,y+y1*h,z],end=[cx+x2*h,y+y2*h,z]
+   const corner=(v,s)=>[v[0]+dx*s,v[1]+dy*s,z]
+   coords.push(...corner(start,1),...corner(end,1),...corner(end,-1),...corner(start,1),...corner(end,-1),...corner(start,-1))
+  }
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(coords,3))
+ return k.mesh(geo,k.basic(color),O,parent)
+}
+
+// Cylinder and cone use a single length scale. Gaps are for inspection only.
+function solid(k,[r,h],step,cone=false){
+ const pitch=cone?[.323,.41,.333,.201][step]:[.351,1.032,.168,.346][step]
+ const s=min(1.763/r,3.197/h,3.36/(h*cos(pitch)+2*r*sin(pitch)))
+ const R=r*s,H=h*s,half=H/2
+ const brass=enamel(k,orange,.128,.43),line=enamel(k,teal,.07,.33)
+ k.view([.337,.139,.311,.273][step],pitch,cone?1.126:1.035)
+ const top=k.group([0,half,0]),base=k.group([0,-half,0])
+ top.name='top-plane';base.name='base-plane'
+ const lid=cone?base:top
+ k.cyl(R,R,.016,k.mat(honey,step===1?.81:.612,.14,.26),O,lid)
+ k.ring(R,.029,brass,O,lid)
+ k.rod(O,[-R,0,0],.029,brass,lid)
+ button(k,[-R,0,0],orange,.067,lid)
+ k.ball(.047,ink,O,lid)
+ k.bind(lid,0,next(r,1,8))
+ const ticks=[]
+ for(let i=1;i<r;i++)ticks.push([[-i*s,.021,-.05],[-i*s,.021,.05]])
+ batch(k,ticks,ink,.97,lid)
+ k.label('r = '+r+' cm',[-R*.704,.044,0],orange,lid)
+ if(cone){
+  // Open cutaway avoids intercepting a click on the interior of the base.
+  const geo=new T.CylinderGeometry(0,R,H,104,1,true,PI*.258,PI*1.596)
+  const side=k.mesh(geo,k.mat(jade,.54,.23,.2))
+  k.mesh(new T.CylinderGeometry(0,R,H,34,1,true,PI*1.854,PI*.404),k.mat(jade,.214,.22,.25))
+  k.bind(side,1,next(h,1,12))
+  k.rod([0,-half,0],[0,half,0],.023,k.basic('#c94530'))
+  k.ball(.062,red,O,top)
+  k.bind(top,1,next(h,1,12))
+  const length=min(.178,H*.258,R*.41)
+  k.rod([0,-half+length,0],[length,-half+length,0],.012,ink)
+  k.rod([length,-half,0],[length,-half+length,0],.012,ink)
+  for(const angle of [PI*.258,PI*1.854])k.rod([0,half,0],[R*sin(angle),-half,R*cos(angle)],.013,line)
+  if(step>0){
+   k.ring(R,.019,k.basic(slate,.89),O,top)
+   const dashed=[]
+   for(let j=0;j<8;j++)for(let i=0;i<12;i++){
+    const p=t=>[R*cos(j*tau/8),H*(t-.5),R*sin(j*tau/8)]
+    dashed.push([p(i/12),p((i+.55)/12)])
+   }
+   batch(k,dashed,slate,.911)
+   k.label('同底等高',[R,0,0],jade,top)
+  }
+  const slice=k.ring(R,.017,enamel(k,red,.15))
+  k.tick(t=>{
+   const u=.51-.393*cos(tau*t)
+   slice.position.y=H*(u-.5);slice.scale.setScalar(1-u)
+  })
+  k.label('h = '+h+' cm',[0,H*.174,0],red)
+ }else{
+  const parts=[]
+  const sliceGeo=new T.CylinderGeometry(R,R,s,96)
+  const layers=[k.mat('#00b39f',.727,.19,.27),k.mat('#28cabb',.652,.16,.25)]
+  const seam=k.basic('#006f63',.813)
+  for(let i=0;i<h;i++){
+   const part=k.group()
+   part.name='centimetre-layer'
+   const disk=k.mesh(sliceGeo,layers[i%2],O,part)
+   disk.userData.lengthPerUnit=s
+   k.ring(R,.011,seam,[0,-s/2,0],part)
+   if(i<h-1&&step>=2)k.ring(R,.009,k.basic('#02796d',.65),[0,s/2,0],part)
+   k.bind(part,1,next(h,1,12));parts.push(part)
+  }
+  k.ring(R,.026,line,O,base)
+  const x=R+.245,ruler=k.group()
+  rail(k,[x,-half,0],[x,half,0],ink,ruler)
+  const divisions=[]
+  for(let i=1;i<h;i++)divisions.push([[x-.066,-half+i*s,0],[x+.066,-half+i*s,0]])
+  batch(k,divisions,ink,.95,ruler)
+  k.bind(ruler,1,next(h,1,12))
+  if(step===1)k.label('S = '+r*r+'π cm²',[.416*R,.05,.377*R],teal,top)
+  else k.label((step===2?'合拢高 ':'h = ')+h+' cm',[x,0,0],teal)
+  if(step===2)k.label(h+' 层 · 每层 1 cm',[0,s*.46,R],orange,parts.at(-1))
+  const spread=min(.735,.208*(h-1))
+  k.tick(t=>{
+   const gap=spread*(step===2?.382+.618*sin(PI*t):step===3?.382*(1-ease(t)):0)
+   for(let i=0;i<h;i++)parts[i].position.y=s*(i+.5-h/2)+gap*(i/(h-1||1)-.5)
+   top.position.y=half+gap/2;base.position.y=-half-gap/2
+  })
+ }
+}
+
+// Closed sectors with vertical cut faces preserve one radius during rearrangement.
+function sliceMesh(r,n,h){
+ const d=PI/n,shape=new T.Shape()
+ shape.moveTo(0,0);shape.lineTo(r*sin(-d),-r*cos(d))
+ shape.absarc(0,0,r,-PI/2-d,-PI/2+d,false);shape.lineTo(0,0)
+ const geo=new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:max(5,Math.ceil(108/n))})
+ geo.translate(0,0,-h/2);geo.rotateX(-PI/2)
+ return geo
+}
+function sliceEdge(k,R,n,d,y,parent){
+ const lines=[],curve=arc(max(6,Math.ceil(108/n)),t=>[R*sin((2*t-1)*d),y,R*cos((2*t-1)*d)])
+ for(let i=1;i<curve.length;i++)lines.push([curve[i-1],curve[i]])
+ lines.push([[0,y,0],curve[0]],[[0,y,0],curve.at(-1)])
+ batch(k,lines,ink,.711,parent)
+}
+function fraction(k,[n,count],step){
+ const R=1.758,d=PI/n,h=.316
+ k.view([.033,.021,.125,.053][step],[.939,1.183,.827,1.069][step],.984)
+ const rim=k.ring(2.103,.079,enamel(k,ink,.02,.46),[0,-.245,0])
+ k.bind(rim,0,next(n,2,12))
+ const tray=k.cyl(2.097,2.104,.105,k.mat(slate,1,.441,.314),[0,-.308,0])
+ k.bind(tray,0,next(n,2,12))
+ const geo=sliceMesh(R,n,h),selected=enamel(k,orange,.112),other=enamel(k,jade,.059)
+ const slices=[]
+ for(let i=0;i<n;i++){
+  const g=k.group(),theta=PI-(2*i+1)*d
+  g.name='fraction-piece'
+  g.rotation.y=theta
+  k.mesh(geo,i<count?selected:other,O,g)
+  sliceEdge(k,R,n,d,h/2+.006,g)
+  k.cyl(.049,.053,.018,i<count?cream:ink,[0,h/2+.01,1.392],g)
+  k.bind(g,1,i+1);slices.push({g,theta,i})
+ }
+ // Fixed index at the top separates the first and last sectors.
+ k.mesh(new T.ConeGeometry(.101,.211,3),orange,[0,-.135,-2.006]).rotation.x=PI/2
+ k.label('取 '+count+' 份',[0,.18,1.103],orange,slices[count-1].g)
+ k.label('共 '+n+' 份',[0,-.151,2.148],jade)
+ k.tick(t=>{
+  const opened=step===1?.199*sin(t*PI):0
+  for(const {g,theta,i} of slices){
+   const lift=i<count?(step===2?.354+.118*sin(t*PI):step===3?.354*(1-ease(t)):0):0
+   g.position.set(sin(theta)*opened,lift,cos(theta)*opened)
+  }
+ })
+}
+function circle(k,[r,n],step){
+ const R=1.562,d=PI/n,h=.207,m=n/2,half=R*cos(d)/2,s=R*sin(d)
+ const geo=sliceMesh(R,n,h)
+ const materials=[enamel(k,jade,.097),enamel(k,orange,.145)]
+ const parts=[]
+ k.view([.047,.073,.036,.054][step],[1.019,1.064,1.261,1.15][step],1.105)
+ for(let row=0;row<2;row++)for(let j=0;j<m;j++){
+  const g=k.group(),phi=PI*((j+.5)/m-.5),side=row?-1:1
+  g.name='rearranged-sector'
+  k.mesh(geo,materials[row],O,g)
+  sliceEdge(k,R,n,d,h/2+.006,g)
+  k.bind(g,1,next(n,8,64,8));parts.push({g,phi,j,side})
+ }
+ const endPiece=parts[0].g,radius=[-s,.154,R*cos(d)]
+ k.rod([0,.154,0],radius,.023,enamel(k,honey,.261),endPiece)
+ const handle=button(k,radius,honey,.092,endPiece)
+ k.bind(handle,0,next(r,1,8))
+ k.label('r = '+r+' cm',scale(radius,.602),orange,endPiece)
+ const mid=parts[m+floor(m/2)].g
+ k.label(step===0?n+' 等份':'每排 '+m+' 份',[0,.118,R*.921],jade,mid)
+ if(step>=2)k.label('一排弧长 '+r+'π cm',[0,.138,R],orange,parts[floor(m/2)].g)
+ k.tick(t=>{
+  // Each semicircle unrolls into a row before the rows interleave.
+  const u=step===0?0:step===1?ease(t/.725):1
+  const v=step===0?0:step===1?ease((t-.725)/.275):1
+  for(const {g,j,side,phi} of parts){
+   const x=(2*j-m+1)*R*sin(d*u)-side*s*u/2
+   g.position.set(x,0,side*(.091*u*(1-v)-half*v))
+   g.rotation.y=(side===1?0:PI)+side*phi*(1-u)
+  }
+ })
+}
+
+
+// The rack shows one compartment for each ten and a separate units track.
+// Empty slots remain visible even for zero units, so a carry can be replayed.
+function place(k,[n],step){
+ const tens=floor(n/10),ones=n%10,pitch=.532,stride=.693
+ const high=(tens+1)*stride,y0=high/2-stride/2
+ k.view([.205,.046,.162,.063][step],[.253,.198,.125,.089][step],1.074)
+ const frame=k.soft([6.308,high+.387,.234],k.mat(ink,1,.36,.334),[0,0,-.389],undefined,.101)
+ k.bind(frame,0,next(n,10,49))
+ const blocks=[],colorA=enamel(k,jade,.112),colorB=enamel(k,orange,.166)
+ const shape=new RoundedBoxGeometry(.488,.499,.497,2,.059)
+ const rack=k.mat('#37535a',1,.279,.366),buttonColor=enamel(k,silver,.023,.33)
+ const addTen=next(tens,1,4)*10+ones
+ for(let i=0;i<=tens;i++){
+  const last=i===tens,count=last?ones:10,g=k.group([0,y0-stride*i,0])
+  const tint=last?orange:jade
+  k.bind(g,0,last?next(n,10,49):addTen)
+  k.soft([5.622,.617,.072],rack,[.191,0,-.236],g,.03)
+  k.soft([5.513,.048,.601],slate,[.197,-.283,.013],g,.023)
+  k.rod([-2.486,-.279,.321],[2.904,-.279,.321],.018,tint,g)
+  k.soft([.517,.524,.286],enamel(k,tint,.082),[-2.79,0,-.121],g,.067)
+  marks(k,[[last?ones:10,-2.79,0,.031,.222]],ink,g)
+  for(let j=0;j<10;j++){
+   const x=.193+(j-4.5)*pitch
+   if(j<count){
+    const piece=k.mesh(shape,last?colorB:colorA,[x,0,.057],g)
+    piece.name='unit-block'
+    blocks.push(piece)
+   }else k.cyl(.048,.048,.064,buttonColor,[x,0,-.182],g).rotation.x=PI/2
+  }
+ }
+ const abscissa=.198
+ k.label(tens+' 个十',[abscissa,y0,.32],jade)
+ k.label(ones+' 个一',[abscissa,y0-stride*tens,.32],orange)
+ if(step===3)k.label(n+' 块',[-2.815,0,.025],teal)
+ k.tick(t=>{
+  const progress=t*blocks.length
+  for(let i=0;i<blocks.length;i++){
+   const z=step===0?max(0,1-abs(i-progress)):step===1&&i<10*tens?max(0,1-abs(floor(i/10)-t*tens)):0
+   blocks[i].position.z=.057+z*.177
+  }
+ })
+}
+
+function array(k,[a,b],step){
+ const d=min(.925,5.376/b,3.856/a),columns=step===3
+ const width=b*d,height=a*d,pitch=[.921,1.051,1.09,1.239][step]
+ k.view([.169,.058,.038,.014][step],pitch,.932)
+ const plate=k.soft([width+.614,.171,height+.366],k.mat(ink,1,.393,.348),[-.158,-d*.451-.105,0],undefined,.073)
+ k.bind(plate,0,next(a,2,7))
+ const x=i=>(i-(b-1)/2)*d,z=i=>(i-(a-1)/2)*d
+ const positions=[],geo=new T.SphereGeometry(.385*d,34,22)
+ const amber=enamel(k,orange,.11,.237),green=enamel(k,jade,.115,.247),pale=enamel(k,'#afcfcb',.019)
+ const rowControls=k.group(),balls=k.group()
+ k.bind(rowControls,0,next(a,2,7));k.bind(balls,1,next(b,2,8))
+ const shaft=k.mat(silver,1,.558,.214)
+ for(let j=0;j<a;j++){
+  const end=k.cyl(.16*d,.16*d,.118,enamel(k,red,.113),[-width/2-.255,-.147*d,z(j)],rowControls)
+  end.rotation.z=PI/2
+  k.rod([-width/2-.257,-.44*d,z(j)],[-width/2-.257,-.164*d,z(j)],.047,shaft,rowControls)
+  if(!columns)k.rod([-width/2-.099,0,z(j)],[width/2+.078,0,z(j)],.036*d,shaft)
+  for(let i=0;i<b;i++){
+   if(!j&&columns)k.rod([x(i),0,-height/2-.078],[x(i),0,height/2+.078],.036*d,shaft)
+   const tint=step===0&&j?pale:(columns?i:j)%2?green:amber
+   const bead=k.mesh(geo,tint,[x(i),0,z(j)],balls)
+   bead.name='counting-bead'
+   positions.push({bead,i,j})
+  }
+ }
+ const ruler=[]
+ for(let j=0;j<(columns?b:a);j++){
+  const s=d*.457
+  if(columns)ruler.push([[x(j)-s,-.433*d,-height/2],[x(j)-s,-.433*d,height/2]])
+  else ruler.push([[-width/2,-.433*d,z(j)-s],[width/2,-.433*d,z(j)-s]])
+ }
+ batch(k,ruler,silver,.551)
+ k.label(a+' 排',[-width/2-.25,0,0],red)
+ k.label(columns?b+' 列':'每排 '+b+' 颗',[0,0,columns?height/2:-height/2],orange)
+ if(step>1)k.label('共 '+a*b+' 颗',[width/2,0,0],jade)
+ // Highlight by colour and scale while keeping the bead centres on their wires.
+ k.tick(t=>{
+  for(const {bead,i,j} of positions){
+   const rank=step===0?i:columns?i:j
+   const focus=step===0&&j>0?0:max(0,1-abs(rank-t*(step===0||columns?b:a)))
+   bead.scale.setScalar(1+.142*focus)
+  }
+ })
+}
+
+// Keep a separate draw call per layer, independent of the number of cubes.
+// Rounded edges are a visual seam. The lattice pitch equals the cube side on
+// every axis, and only the designated inspection step adds vertical offsets.
+function box(k,[a,b,c],step){
+ const yaw=[.537,.34,.526,.559][step],pitch=[.419,.673,.387,.443][step]
+ const width=a*cos(yaw)+b*sin(yaw),depth=a*sin(yaw)+b*cos(yaw)
+ const vertical=c*cos(pitch)+depth*sin(pitch)
+ const d=min(1.802,5.408/width,3.258/vertical,3.49/c,4.21/b)
+ k.view(yaw,pitch,1.008)
+ const geo=new RoundedBoxGeometry(d,d,d,1,d*.047),matrix=new T.Matrix4()
+ const basic=k.mat('#ffffff',1,.184,.287)
+ const colors=[jade,'#08887f',orange,'#fbbd4d','#7da299','#9abbb3'].map(c=>new T.Color(c))
+ const layers=[],X=a*d/2,Y=c*d/2,Z=b*d/2
+ for(let j=0;j<c;j++){
+  const group=new T.InstancedMesh(geo,basic,a*b)
+  group.name='voxel-layer';group.userData.pitch=d;group.frustumCulled=false
+  k.root.add(group)
+  k.bind(group,2,next(c,1,7))
+  let id=0
+  for(let z=0;z<b;z++)for(let x=0;x<a;x++){
+   matrix.makeTranslation(-X+d*(x+.5),0,-Z+d*(z+.5))
+   group.setMatrixAt(id,matrix)
+   const isFirst=x===0&&z===b-1&&j===c-1
+   const parity=(x+z)%2
+   const tint=step===0?(isFirst?2:parity):step===1?(j?4+parity:2+parity):(j%2)*2+parity
+   group.setColorAt(id++,colors[tint])
+  }
+  layers.push(group)
+ }
+ const edges=[
+  [[-X,-Y-.139,Z+.108],[X,-Y-.139,Z+.108],orange,'长 '+a+' cm',next(a,1,9)],
+  [[X+.176,-Y-.062,-Z],[X+.176,-Y-.062,Z],teal,'宽 '+b+' cm',next(b,1,7)],
+  [[X+.188,-Y,Z+.102],[X+.188,Y,Z+.102],red,'高 '+c+' cm',next(c,1,7)]
+ ]
+ for(let i=0;i<edges.length;i++){
+  const [p,q,tint,label,value]=edges[i],g=k.group()
+  rail(k,p,q,tint,g)
+  button(k,lerp(p,q,.5),tint,.089,g)
+  k.label(label,lerp(p,q,.5),tint,g);k.bind(g,i,value)
+ }
+ if(step===0)k.label('1 cm³',[-X+.5*d,.5*d,Z-.5*d],orange,layers.at(-1))
+ const spread=c===1?0:min(.433,d*.243*(c-1))
+ k.tick(t=>{
+  const total=step===2?spread*(.37+.63*sin(t*PI)):0
+  for(let j=0;j<c;j++)layers[j].position.y=-Y+d*(j+.5)+total*(j/(c-1||1)-.5)
+ })
+}
+
+
+// Four edge hinges share the bottom square. The sixth square inherits the
+// rotation of the back panel and turns about its own outer edge, never the centre.
+function net(k,[a,degrees],step){
+ const s=step>=2?1.209+.741*ease((degrees-47)/43):1.217,r=s/2,body=k.group(),joints=[],faces=[]
+ const colors=[jade,orange,'#008c89',red]
+ const zoom=step<2?[1.036,.967][step]:.943
+ k.view([.086,.375,.457,.51][step],[.849,.703,.576,.653][step],zoom)
+ const makeFace=(parent,p,color,base=false)=>{
+  const tile=k.group(p,parent)
+  const face=k.soft([s-.015,.038,s-.015],enamel(k,color,.084,.173),O,tile,.017)
+  face.name='cube-face';faces.push(face)
+  k.bind(tile,base?0:1,base?next(a,1,8):next(degrees,0,90,5))
+  const grid=[]
+  for(const d of [-1,1]){
+   const y=d*.021
+   for(let j=1;j<a;j++){
+    const u=s*(j/a-.5)
+    grid.push([[-r+.012,y,u],[r-.012,y,u]],[[u,y,-r+.012],[u,y,r-.012]])
+   }
+   for(const side of [-1,1]){
+    const x=(r-.039)*side
+    grid.push([[x,y,-r+.044],[x,y,r-.044]],[[-r+.044,y,x],[r-.044,y,x]])
+   }
+  }
+  batch(k,grid,ink,.426,tile)
+  return tile
+ }
+ const hinge=(p,parent)=>{
+  const g=k.group(p,parent);joints.push(g)
+  for(let i=0;i<3;i++){
+   const x=(i-1)*s*.296
+   k.rod([x-.126,0,0],[x+.126,0,0],.028,i%2?silver:ink,g)
+  }
+  return g
+ }
+ const bottom=makeFace(body,O,colors[0],true)
+ let cap
+ for(let i=0;i<4;i++){
+  const direction=k.group(O,body);direction.rotation.y=i*PI/2
+  const wall=hinge([0,0,r],direction)
+  makeFace(wall,[0,0,r],colors[1+i%2])
+  if(i===2){
+   const lid=hinge([0,0,s],wall)
+   cap=makeFace(lid,[0,0,r],colors[3])
+  }
+ }
+ k.label('棱长 '+a+' cm',[r,0,r],jade,bottom)
+ const angle=k.label('0°',[0,0,0],red,cap)
+ if(step===2)k.label('一个面 '+a*a+' cm²',O,orange,bottom)
+ k.tick(t=>{
+  const deg=degrees*(step===0?0:step===1?ease(t):1),phi=deg*PI/180
+  angle.text=step===0?'第六面':step===3?'总面积 '+6*a*a+' cm²':'折角 '+round(deg*10)/10+'°'
+  for(const q of joints)q.rotation.x=-phi
+  const tip=s*sin(phi)+s*sin(2*phi)
+  const front=r+s*cos(phi),back=-front-s*max(0,cos(2*phi))
+  body.position.set(0,-tip/2,-(front+back)/2)
+  for(let j=0;j<faces.length;j++){
+   const active=step===0?max(0,1-abs(5*t-j)):step===2&&j===0?sin(PI*t):0
+   faces[j].material.emissiveIntensity=.081+.277*active
+  }
+ })
+}
+
+function angle(k,[a],step){
+ const radius=2.526,y0=-1.137,base=k.group([0,y0,0]),v=a*PI/180
+ const at=(phi,r,z=0)=>[r*cos(phi),r*sin(phi),z]
+ const line=k.basic(ink)
+ k.view([.178,.035,.007,.03][step],[.178,.045,.009,.022][step],1.202)
+ const rim=new T.Shape()
+ rim.moveTo(-radius,0);rim.absarc(0,0,radius,PI,0,true);rim.closePath()
+ const geo=new T.ExtrudeGeometry(rim,{depth:.114,bevelThickness:.018,bevelSize:.018,bevelSegments:3,curveSegments:94})
+ k.mesh(geo,k.mat('#b3ded6',.357,.211,.238),[0,0,-.191],base)
+ const bezel=k.mesh(new T.RingGeometry(radius-.537,radius,148,1,0,PI),k.basic(ink),[0,0,-.061],base)
+ k.bind(bezel,0,next(a,5,180,5))
+ k.tube(arc(100,t=>at(t*PI,radius,.004)),.037,slate,base)
+ const ticks=[],numbers=[]
+ for(let j=0;j<=180;j++){
+  const phi=PI*j/180,length=j%5?.055:j%10?.094:.16
+  ticks.push([at(phi,radius-.037,.001),at(phi,radius-.037-length,.001)])
+  if(j%15===0){
+   const [x,y]=at(phi,radius-.355)
+   numbers.push([j,x,max(.124,y),.004,.123])
+  }
+ }
+ batch(k,ticks,cream,.976,base);marks(k,numbers,cream,base)
+ const start=k.arrow([0,0,.033],[2.875,0,.033],enamel(k,orange),.033,base)
+ k.bind(start,0,90)
+ const ray=k.group(O,base);ray.name='moving-ray'
+ k.arrow([0,0,.074],[2.875,0,.074],enamel(k,jade),.034,ray)
+ const handle=button(k,[2.568,0,.076],jade,.104,ray)
+ const readAngle=(x,y)=>({0:atan2(max(0,y-y0),x)*180/PI})
+ readAngle.planeZ=handle.position.z
+ k.dragXY(ray,readAngle)
+ k.cyl(.144,.144,.138,ink,[0,0,.093],base).rotation.x=PI/2
+ k.cyl(.094,.094,.021,enamel(k,honey,.174,.53),[0,0,.168],base).rotation.x=PI/2
+ const sectorGeo=new T.CircleGeometry(1.711,96,0,v)
+ const sector=k.mesh(sectorGeo,k.basic(jade,.391),[0,0,.004],base)
+ sector.name='angle-sector'
+ const p=sectorGeo.attributes.position,mark=k.group(O,base)
+ const marker=button(k,[1.709,0,.035],honey,.058,mark)
+ const value=k.label(a+'°',[1.53,0,0],orange,mark)
+ k.label('0° 起点',[2.85,0,0],orange,base)
+ if(step===3){
+  k.rod([0,0,.007],[0,1.933,.007],.011,line,base)
+  k.rod([.267,0,.019],[.267,.267,.019],.011,line,base)
+  k.rod([.267,.267,.019],[0,.267,.019],.011,line,base)
+  k.label('90°',[0,2.33,0],red,base)
+ }
+ k.tick(t=>{
+  const f=step===1?ease(t):1,phi=f*v
+  ray.rotation.z=phi;mark.rotation.z=phi/2
+  value.text=round(a*f*10)/10+'°'
+  for(let i=1;i<p.count;i++){
+   const q=phi*(i-1)/(p.count-2)
+   p.setXY(i,1.711*cos(q),1.711*sin(q))
+  }
+  p.needsUpdate=true
+  marker.visible=phi>0
+ })
+}
+
+function pythagoras(k,[a,b],step){
+ const s=min(6.035/(a+2*b),4.061/(2*a+b)),p=(x,y,z=0)=>[s*(x-a/2),s*(y-b/2),z]
+ // Third square is the segment AB translated by (b,a), perpendicular to AB.
+ // The actual bounding rectangle is (a+2b) by (2a+b), not (a+b)².
+ const A=p(a,0),B=p(0,b),C=p(b,b+a),D=p(a+b,a),P=p(0,0)
+ const f=a*a/(a*a+b*b)
+ k.view([.217,.087,-.085,.017][step],[.16,.113,.068,.01][step],1.034)
+ const polygons=[
+  [P,p(0,-a),p(a,-a),A],[P,B,p(-b,b),p(-b,0)],[A,B,C,D]
+ ]
+ const colours=[orange,jade,'#f7614b']
+ const make=(pts,c,depth)=>{
+  const shape=new T.Shape(pts.map(([x,y])=>new T.Vector2(x,y)))
+  const geo=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false})
+  return k.mesh(geo,enamel(k,c,.099,.169))
+ }
+ make([P,A,B],cream,.177)
+ const tops=polygons.map((pts,i)=>{
+  const plate=make(pts,colours[i],.133)
+  plate.name='outward-square';plate.userData.area=[a*a,b*b,a*a+b*b][i]
+  if(i!==2)k.bind(plate,i,next(i?b:a,1,8))
+  const lines=[],on=(u,v,z=.139)=>plus(lerp(lerp(pts[0],pts[1],u),lerp(pts[3],pts[2],u),v),[0,0,z])
+  if(i<2)for(let j=1;j<(i?b:a);j++){
+   const t=j/(i?b:a)
+   lines.push([on(t,0),on(t,1)],[on(0,t),on(1,t)])
+  }
+  batch(k,lines,ink,.469,plate)
+  for(let j=0;j<4;j++)k.rod(plus(pts[j],[0,0,.146]),plus(pts[(j+1)%4],[0,0,.146]),.012,ink,plate)
+  const mid=on(.5,.5,.175)
+  k.label(['a²','b²','c²'][i]+' = '+[a*a,b*b,a*a+b*b][i]+' cm²',mid,colours[i],plate)
+  return plate
+ })
+ if(step>=2){
+  const foot=lerp(A,B,f),other=lerp(D,C,f),plane=u=>plus(u,[0,0,.141])
+  const one=panel(k,[A,foot,other,D].map(plane),orange,.82,tops[2])
+  const two=panel(k,[foot,B,C,other].map(plane),jade,.82,tops[2])
+  one.name='a-projection';two.name='b-projection'
+  k.rod(plane(foot),plane(other),.014,ink,tops[2])
+  k.rod(plus(P,[0,0,.191]),plus(foot,[0,0,.191]),.013,slate)
+ }
+ const d=min(a,b)*.226,h=.195
+ k.rod(p(d,0,h),p(d,d,h),.014,ink);k.rod(p(0,d,h),p(d,d,h),.014,ink)
+ k.tick(t=>{
+  for(let j=0;j<3;j++){
+   const w=step?step===1?(j<2?1:0):j===2?1:0:0
+   tops[j].material.emissiveIntensity=.072+.227*w*sin(t*PI)
+  }
+ })
+}
+
+function graph(k,[a,b],step,quad){
+ const d=.306,f=x=>quad?(x-a)**2+b:a*x+b
+ const xy=(x,y,z=.037)=>[x*d,y*d,z],point=x=>xy(x,f(x))
+ k.view([.116,.038,.012,.008][step],[.133,.075,.021,.008][step],1.041)
+ k.soft([6.378,4.2,.147],k.mat(ink,1,.326,.38),[0,0,-.102],undefined,.071)
+ const grid=[],ticks=[],numbers=[]
+ for(let i=-9;i<=9;i++){
+  grid.push([xy(i,-6,-.011),xy(i,6,-.011)])
+  ticks.push([xy(i,-.146,0),xy(i,.146,0)])
+  if(i%2===0)numbers.push([i,d*i-(i?0:.124),-.142,.017,.137])
+ }
+ for(let j=-6;j<=6;j++){
+  grid.push([xy(-9,j,-.011),xy(9,j,-.011)])
+  ticks.push([xy(-.149,j,0),xy(.149,j,0)])
+  if(j!==0&&j%2===0)numbers.push([j,-.169,d*j,.017,.137])
+ }
+ batch(k,grid,silver,.327);batch(k,ticks,cream,.91)
+ marks(k,numbers,cream)
+ marks(k,[['x',3.004,-.16,.019,.223],['y',.156,1.923,.019,.214]],jade)
+ k.arrow([-2.929,0,0],[3.015,0,0],k.basic(cream),.011)
+ k.arrow([0,-1.963,0],[0,2.016,0],k.basic(cream),.011)
+ const lo=quad?a-sqrt(6-b):max(-9,min((6-b)/a,(-6-b)/a))
+ const hi=quad?a+sqrt(6-b):min(9,max((6-b)/a,(-6-b)/a))
+ const curve=k.tube(arc(134,t=>point(lo+(hi-lo)*t)),.026,enamel(k,honey,.253,.177))
+ curve.name=quad?'parabola':'straight-line'
+ const pts=[]
+ const makeHandle=(x,col,project,name)=>{
+  const handle=button(k,point(x),col,.102)
+  handle.name=name;pts.push([x,f(x)])
+  project.planeZ=point(x)[2]
+  k.dragXY(handle,project)
+  return handle
+ }
+ if(quad){
+  const vertex=makeHandle(a,jade,(x,y)=>({0:x/d,1:y/d}),'vertex')
+  k.label('顶点 ('+a+', '+b+')',O,jade,vertex)
+  const axis=arc(24,t=>[xy(a,-6+t*12),xy(a,min(6,-6+t*12+.262))])
+  batch(k,axis,'#77fbce',.96)
+  k.label('x = '+a,xy(a,5.172),jade)
+  if(step===3){
+   const left=point(a-1),right=point(a+1)
+   k.rod(left,right,.013,k.basic('#ff7254'))
+   for(const x of [a-1,a+1]){
+    button(k,point(x),red,.071)
+    k.label('(' +x+', '+f(x)+')',point(x),red)
+   }
+  }
+ }else{
+  const A=makeHandle(0,jade,(x,y)=>({1:y/d}),'intercept')
+  const B=makeHandle(1,red,(x,y)=>({0:round(y/d-b)===0?(a<0?-1:1):y/d-b}),'slope')
+  k.label('A (0, '+b+')',O,jade,A);k.label('B (1, '+(a+b)+')',O,red,B)
+  if(step===1||step===3){
+   const corner=xy(1,b)
+   k.rod(point(0),corner,.014,k.basic(jade));k.rod(corner,point(1),.014,k.basic(red))
+   panel(k,[point(0),corner,point(1)],jade,.188)
+  }
+ }
+ const cursor=k.ball(.058,k.basic('#fff5a0'))
+ k.tick(t=>{
+  const x=lo+t*(hi-lo)
+  cursor.position.set(...point(x))
+  cursor.visible=pts.every(([u,v])=>hypot(x-u,f(x)-v)>.572)
+ })
+}
+
+export const mathModels={
+ sine,cylinder:solid,cone:(k,v,s)=>solid(k,v,s,true),circle,fraction,
+ place,array,box,net,angle,pythagoras,
+ line:(k,v,s)=>graph(k,v,s,false),parabola:(k,v,s)=>graph(k,v,s,true)
+}

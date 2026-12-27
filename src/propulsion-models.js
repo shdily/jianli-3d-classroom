@@ -1,0 +1,275 @@
+import * as T from 'three'
+import {fastenerKit,markPiece as piece} from './fasteners.js'
+import {massBalance} from './propulsion.js'
+const {PI,sin,cos}=Math,TAU=PI*2
+const at=(x,r,a)=>[x,r*cos(a),r*sin(a)]
+// A blade is a twisted, cambered foil lofted along span. The two skins meet
+// at the leading/trailing edges. Every blade row is one instanced draw call.
+function airfoil(r1,r2,width,hand=1,sweep=.11,fan=false){
+ const points=[],index=[],us=fan?14:6,vs=fan?18:6
+ for(let j=0;j<=vs;j++){
+  const t=j/vs
+  for(let i=0;i<2*us;i++){
+   const u=(i<=us?i:2*us-i)/us
+   const thick=(i<=us?1:-1)*Math.sqrt(u)*(1-u)*.108
+   const r=r1+(r2-r1)*t
+   const twist=hand*(.36+t*.71),chord=width*(.59+.41*Math.pow(t,.55))
+   const camber=hand*.116*sin(u*PI)+thick
+   const x=chord*((u-.5)*cos(twist)-camber*sin(twist))+(fan?.094:.025)*(t*t-.4)
+   const z=chord*((u-.5)*sin(twist)+camber*cos(twist))+hand*sweep*(t*t-.24*t)
+   points.push(x,Math.sqrt(Math.max(.0001,r*r-z*z)),z)
+   if(j<vs){
+    const a=j*2*us+i,b=j*2*us+(i+1)%(2*us)
+    index.push(a,b,a+2*us,b,b+2*us,a+2*us)
+   }
+  }
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(index);g.computeVertexNormals()
+ return g
+}
+function hardware(k){
+ const metal=(color,metalness=.6,roughness=.28)=>{
+  const m=k.mat(color,1,metalness,roughness);m.side=T.DoubleSide
+  return m
+ }
+ const pearl=metal('#f5fbff',.28,.23),silver=metal('#b3c4d7',.72,.27),steel=metal('#577590',.69,.29),dark=metal('#162c48',.64,.24)
+ const blue=metal('#105ded',.34,.22),deep=metal('#103890',.48,.22),titanium=metal('#80b5d5',.69,.24)
+ const teal=metal('#0ebaaf',.48,.22),copper=metal('#ff992c',.58,.23),hot=metal('#e5470c',.48,.25)
+ const glow=k.basic('#3ff9fd'),amber=k.basic('#ff9d2b')
+ hot.emissive.set('#9c1900')
+ const axis=(geo,m,pos,parent)=>{geo.rotateZ(PI/2);return k.mesh(geo,m,pos,parent)}
+ const cyl=(p,x1,x2,r,m)=>axis(new T.CylinderGeometry(r,r,x2-x1,64),m,[(x1+x2)/2,0,0],p)
+ const lathe=(p,m,outline,a=0,d=TAU,segments=96)=>{
+  const pts=outline.map(([x,r])=>new T.Vector2(r,x))
+  const geo=new T.LatheGeometry(pts,segments,a-PI/2,d)
+  geo.rotateZ(-PI/2)
+  return k.mesh(geo,m,[0,0,0],p)
+ }
+ const band=(p,m,x,r,w,dr=.008,a=0,d=TAU)=>lathe(p,m,[[x-w/2,r],[x-w/2+.004,r+dr],[x+w/2-.004,r+dr],[x+w/2,r]],a,d)
+ const row=(p,x,r,geo,m,n,a=0,d=TAU)=>{
+  const mesh=new T.InstancedMesh(geo,m,n)
+  for(let j=0;j<n;j++){
+   const angle=a+j*d/n
+   mesh.setMatrixAt(j,new T.Matrix4().makeRotationX(angle).setPosition(...at(x,r,angle)))
+  }
+  p.add(mesh);return mesh
+ }
+ const screw=fastenerKit(k,silver,steel)
+ const bolts=(p,x,r,n,m,a=0,d=TAU)=>{
+  const pair=new T.Group()
+  screw(pair,[0,r,0],.024,[0,1,0],r>1?'外涵机匣':'涡轮机匣',m)
+  for(const mesh of pair.children){
+   mesh.updateMatrix()
+   const hw=new T.InstancedMesh(mesh.geometry,mesh.material,n)
+   for(let j=0;j<n;j++){
+    const angle=a+(j+.5)*d/n
+    hw.setMatrixAt(j,new T.Matrix4().makeRotationX(angle).setPosition(x,0,0).multiply(mesh.matrix))
+   }
+   p.add(hw)
+   Object.assign(hw.userData,mesh.userData,{outward:[0,0,1]})
+  }
+ }
+ const shell=(p,m,coords,a,d,edge=silver)=>{
+  lathe(p,m,[...coords,coords[0]],a,d)
+  if(d<TAU-.0001){
+   for(const angle of [a,a+d]){
+    const poly=new T.Shape(coords.map(([x,r])=>new T.Vector2(x,r)))
+    const f=k.mesh(new T.ShapeGeometry(poly),edge,[0,0,0],p);f.rotation.x=angle
+   }
+  }
+ }
+ return {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,axis,cyl,lathe,band,row,bolts,shell}
+}
+function tracer(k,parent,samples,count,shade,speed,size){
+ const material=k.basic(shade,.91)
+ const object=new T.InstancedMesh(new T.SphereGeometry(size,8,5),material,count)
+ const matrix=new T.Matrix4()
+ object.frustumCulled=false;parent.add(object)
+ const path=new T.CatmullRomCurve3(samples.map(p=>new T.Vector3(...p)))
+ const point=new T.Vector3()
+ const fn=t=>{
+  for(let i=0;i<count;i++){
+   const u=(t*speed+i/count)%1
+   path.getPointAt(u,point)
+   matrix.makeScale(2.45,1,1).setPosition(point)
+   object.setMatrixAt(i,matrix)
+  }
+  object.instanceMatrix.needsUpdate=true
+ }
+ fn(0);return fn
+}
+
+export function buildEngine(k,[core,bypass,angle],step,preview=false){
+ const {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,cyl,lathe,band,row,bolts,shell}=hardware(k)
+ const {group,rod,tube,ball,label,view}=k
+ const center=group([.08,0,0])
+ const intake=group(undefined,center),coldShell=group(undefined,center),front=group(undefined,center)
+ const compressor=group(undefined,center),burn=group(undefined,center),turbine=group(undefined,center),duct=group(undefined,center)
+ const low=group(undefined,front),lowComp=group(undefined,compressor),high=group(undefined,compressor)
+ const highTurbine=group(undefined,turbine),lowTurbine=group(undefined,turbine),hotShell=group(undefined,center)
+ const d=TAU-angle*PI/180,a=1.12+angle*PI/360
+ const findPart=(node,name)=>{
+  node.userData.concept=name
+  const dir={'进气唇口':[-1,0,0],'风扇':[-1,0,0],'外涵道':[0,1,0],'轴流压气机':[-1,0,0],'环形燃烧室':[0,-1,0],'双转子涡轮':[1,0,0],'尾喷管':[1,0,0]}
+  piece(node,name,dir[name],parts[name])
+ }
+ findPart(intake,'进气唇口');findPart(front,'风扇');findPart(coldShell,'外涵道');findPart(compressor,'轴流压气机')
+ findPart(burn,'环形燃烧室');findPart(turbine,'双转子涡轮');findPart(duct,'尾喷管')
+ hotShell.userData.concept='核心机机匣'
+ piece(hotShell,'核心机机匣',[0,1,0],'机匣围绕压气机、燃烧室与涡轮的外侧。剖视时切去一段扇区，便于辨认核心流路。')
+ // Smooth inlet lip and layered fan case with a replaceable wear liner.
+ shell(intake,silver,[[-2.53,1.76],[-2.69,1.75],[-2.79,1.72],[-2.85,1.67],[-2.86,1.615],[-2.82,1.56],[-2.71,1.534],[-2.52,1.524]],0,TAU)
+ band(intake,pearl,-2.835,1.679,.016,.004)
+ band(intake,steel,-2.62,1.753,.012)
+ lathe(intake,dark,[[-2.54,1.526],[-2.375,1.52],[-1.89,1.514]])
+ band(intake,teal,-2.492,1.51,.029,.004)
+ band(intake,blue,-2.423,1.511,.026,.003)
+ row(intake,-2.39,1.513,new T.BoxGeometry(.102,.007,.009),steel,166)
+ shell(intake,deep,[[-2.54,1.519],[-2.54,1.76],[-2.48,1.77],[-2.07,1.753],[-1.98,1.724],[-1.98,1.517]],0,TAU)
+ band(intake,blue,-2.367,1.768,.168,.012)
+ band(intake,teal,-2.504,1.771,.024,.008)
+ band(intake,silver,-2.205,1.763,.031)
+ row(intake,-2.13,1.76,new T.BoxGeometry(.053,.011,.014),titanium,90)
+ shell(coldShell,pearl,[[-1.99,1.727],[-1.76,1.737],[-1.22,1.692],[-.6,1.61],[.14,1.52],[.72,1.397],[.76,1.358],[.25,1.404],[-1.13,1.482],[-1.99,1.51]],a,d,blue)
+ for(const [x,r,m,w] of [[-1.94,1.731,dark,.029],[-1.87,1.734,blue,.066],[-1.405,1.719,silver,.034],[-.77,1.64,deep,.019],[-.61,1.617,blue,.074],[.38,1.477,dark,.015],[.58,1.434,teal,.043]]){
+  band(coldShell,m,x,r,w,.009,a,d)
+ }
+ bolts(coldShell,-1.51,1.717,Math.ceil(54*d/TAU),steel,a,d)
+ row(coldShell,-.23,1.571,new T.BoxGeometry(.21,.014,.035),steel,Math.ceil(42*d/TAU),a,d)
+ for(const t of [a,a+d])if(angle>0){
+  tube([at(-1.99,1.62,t),at(-1.33,1.61,t),at(-.68,1.539,t),at(.732,1.378,t)],.016,teal,coldShell)
+  for(let i=0;i<12;i++)ball(.022,titanium,at(-1.88+i*.21,1.677-i*.016,t),coldShell)
+ }
+ // Independent rotor and outlet guide vanes. The latter do not rotate.
+ const fanRow=row(low,-2.08,0,airfoil(.348,1.504,.515,1,.39,true),titanium,22)
+ for(let j=0;j<22;j++)fanRow.setColorAt(j,new T.Color(j%2?'#c8dafb':'#f3ffff'))
+ piece(fanRow,'大风扇叶片',[0,1,0],'弦长、扭转和掠角沿叶高变化。叶片在轮毂带动下旋转，使通过风扇的空气获得能量。')
+ lathe(low,dark,[[-2.755,.013],[-2.73,.108],[-2.62,.226],[-2.43,.319],[-2.25,.373],[-1.86,.399],[-1.54,.345]])
+ band(low,silver,-2.303,.371,.037)
+ band(low,teal,-2.255,.376,.021)
+ const spiral=[]
+ for(let j=0;j<=70;j++){
+  const t=j/70,r=.03+.256*t
+  spiral.push(at(-2.772+.25*t*t,r,t*TAU*1.37))
+ }
+ tube(spiral,.019,pearl,low)
+ lathe(intake,steel,[[-1.94,1.516],[-1.61,1.51],[-1.6,1.473]],a,d)
+ piece(row(intake,-1.683,0,airfoil(.86,1.494,.273,-1,.068),steel,Math.ceil(31*d/TAU),a,d),'风扇出口导向叶片',[0,1,0],'固定在机匣内，调整风扇后方气流的方向。观察它与前方风扇转动状态的差别。')
+ // The inner lip splits the bypass flow from the high-pressure core.
+ shell(hotShell,blue,[[-1.71,.859],[-1.64,.903],[-1.46,.911],[-.84,.882],[-.13,.894],[.19,.92],[.46,.923],[.49,.833],[-1.34,.753],[-1.63,.782]],a,d,copper)
+ for(let j=0;j<8;j++)band(hotShell,j%3?dark:silver,-1.53+j*.246,.904,.04,.014,a,d)
+ lathe(compressor,silver,[[-1.76,.33],[-1.48,.39],[-1.26,.37],[-.65,.418],[.22,.487]])
+ const lp=piece(cyl(center,-2.14,2.26,.139,teal), '低压轴',[-1,0,0],'内侧较长的轴把低压涡轮连接到风扇和低压压气机。两根同心轴能以不同转速旋转。')
+ const hp=piece(lathe(center,copper,[[-.92,.15],[-.92,.196],[1.46,.196],[1.46,.15],[-.92,.15]]),'高压空心轴',[1,0,0],'高压轴套在低压轴外，把高压涡轮连接到高压压气机，中间留出径向间隙。')
+ lp.userData.concept='双转子涡轮';hp.userData.concept='双转子涡轮'
+ for(let i=0;i<8;i++){
+  const x=-1.433+i*.228,inner=.374+i*.014,outer=.758-i*.009
+  const rotor=i<2?lowComp:high
+  cyl(rotor,x-.067,x+.066,inner+.031,i<2?deep:steel)
+  const stage=(i<2?'低压':'高压')+'压气机第 '+(i<2?i+1:i-1)+' 级'
+  piece(row(rotor,x,0,airfoil(inner,outer,.14,1,.036),i%3===1?deep:titanium,23+i*2),stage+'动叶',[0,1,0],'动叶随转子旋转，对气流做功。相邻静叶不随转子旋转。级数和翼型为示意。')
+  band(rotor,i<2?teal:copper,x,inner+.013,.039,.02)
+  piece(row(compressor,x+.114,0,airfoil(inner+.043,outer,.101,-1,.015),i%2?silver:steel,Math.ceil((25+i*2)*d/TAU),a,d),stage+'静叶',[0,1,0],'静叶对气流进行导向和扩压，为气流进入后一级调整方向。')
+  band(compressor,blue,x+.114,outer,.035,.019,a,d)
+ }
+
+ // Annular combustion liner, injector bosses and low/high spool turbine rows.
+ shell(hotShell,silver,[[.255,.918],[.374,.965],[.933,.977],[1.152,.88],[1.147,.793],[.4,.85]],a,d,copper)
+ shell(burn,copper,[[.256,.641],[.335,.743],[.492,.805],[.992,.795],[1.13,.71],[1.063,.67],[.551,.683],[.396,.58]],a,d,hot)
+ lathe(burn,hot,[[.257,.474],[.355,.431],[.637,.464],[.93,.471],[1.198,.417]])
+ for(let j=0;j<6;j++){
+  const x=.35+j*.137
+  band(hotShell,j%2?steel:dark,x,.98,.031,.024,a,d)
+  band(burn,j%2?amber:copper,x,.474,.068,.02)
+ }
+ piece(row(burn,.508,.592,new T.CapsuleGeometry(.066,.189,5,9).rotateZ(PI/2),hot,18),'环形燃烧室喷嘴示意件',[0,1,0],'沿圆周布置的喷嘴向进入燃烧室的空气供入燃料。此处只标出位置，省略内部流道和喷雾细节。')
+ row(burn,.428,.588,new T.CylinderGeometry(.077,.077,.079,10).rotateZ(PI/2),copper,18)
+ for(let i=0;i<10;i++){
+  const t=a+.045+d*i/10
+  tube([at(.3,.938,t),at(.45,1.027,t),at(.828,1.037,t+.06),at(.97,.961,t+.13)],.02,i%2?copper:steel,hotShell)
+ }
+ shell(hotShell,steel,[[1.067,.877],[1.332,.923],[1.977,.956],[2.432,.914],[2.432,.82],[1.251,.757]],a,d,copper)
+ for(let i=0;i<5;i++){
+  const x=1.226+i*.246,outer=.755+i*.018,inner=.413-i*.014
+  const rotor=i<1?highTurbine:lowTurbine
+  cyl(rotor,x-.133,x+.133,inner+.04,steel)
+  const stage=i===0?'高压涡轮':'低压涡轮第 '+i+' 级'
+  piece(row(rotor,x,0,airfoil(inner,outer,.157,-1,.035),i===0?copper:i%2?steel:silver,34-i*2),stage+'动叶',[0,1,0],'高温气流在涡轮动叶上做功，驱动同一根轴上的对应转子。')
+  piece(row(turbine,x-.115,0,airfoil(inner+.044,outer,.109,1,.018),titanium,Math.ceil(31*d/TAU),a,d),stage+'导向叶片',[0,1,0],'在动叶前引导并加速燃气。这一排叶片与机匣固定，不随轴旋转。')
+  band(turbine,i<1?hot:steel,x-.116,outer,.036,.029,a,d)
+  band(hotShell,i===0?copper:deep,x,.937,.052,.013,a,d)
+  bolts(hotShell,x+.061,.955,Math.ceil(35*d/TAU),silver,a,d)
+ }
+ shell(duct,dark,[[2.386,.914],[2.42,.948],[2.588,.913],[3.081,.803],[3.088,.767],[2.491,.829],[2.383,.834]],a,d,steel)
+ band(duct,silver,2.447,.947,.064,.024,a,d)
+ band(duct,teal,2.54,.93,.027,.009,a,d)
+ for(let i=0;i<Math.ceil(33*d/TAU);i++){
+  const t=a+.016+TAU*i/33
+  rod(at(2.568,.922,t),at(3.074,.806,t),.011,steel,duct)
+ }
+ lathe(duct,titanium,[[2.262,.414],[2.531,.427],[2.73,.399],[3.197,.216],[3.45,.065],[3.466,0]])
+ band(duct,steel,2.596,.423,.044)
+ band(duct,copper,2.65,.413,.02)
+ const flow=group(undefined,center),advance=[]
+ const path=(points,count,shade,velocity,width=.022)=>{
+  tube(points,.012,k.basic(shade,.36),flow)
+  advance.push(tracer(k,flow,points,count,shade,velocity,width))
+ }
+ for(const t of [.27,1.14,2.07,3.02]){
+  const exterior=[[-3.594,1.23],[-2.12,1.208],[-1.337,1.146],[.607,1.153],[1.32,1.196],[2.81,1.216],[3.568,1.18]]
+  path(exterior.map(([x,r])=>at(x,r,t)),6+bypass,'#028cd3',.21,.032)
+ }
+ for(const t of [.6,1.35,2.22]){
+  path([[-3.559,.72],[-2.136,.597],[-1.446,.573],[.1,.579],[.35,.562]].map(([x,r])=>at(x,r,t)),6,'#0bcec6',.238)
+  path([[.38,.567],[1.111,.591],[1.84,.614],[2.66,.595],[3.602,.552]].map(([x,r])=>at(x,r,t)),7,'#ff7123',.375,.03)
+ }
+ let animatedFlow=!preview&&angle>0&&step!==1,spread=0
+ const setFlow=enabled=>{flow.visible=animatedFlow=enabled&&spread===0}
+ const split=value=>{
+  spread=value
+  intake.position.x=-.71*value;front.position.x=-.44*value
+  coldShell.position.x=-.31*value;compressor.position.x=-.128*value
+  burn.position.x=.145*value;turbine.position.x=.461*value;duct.position.x=1.043*value
+  hotShell.position.y=value*.692
+  center.scale.setScalar(1-.157*value)
+  flow.visible=spread===0&&animatedFlow
+ }
+ const advanceAt=seconds=>{
+  low.rotation.x=lowComp.rotation.x=lowTurbine.rotation.x=-seconds*1.07
+  high.rotation.x=highTurbine.rotation.x=-seconds*1.642
+  lp.rotation.x=low.rotation.x;hp.rotation.x=high.rotation.x
+  if(flow.visible)advance.forEach(fn=>fn(seconds))
+ }
+ setFlow(animatedFlow)
+ if(!preview){
+  const {outer,total}=massBalance(core,bypass)
+  label(step===3?'总计 '+total+' kg/s':'风扇',[-2.395,1.14,.737],'#8cddff',front).pin=[-58,-33]
+  if(angle===0){
+   label('点选外壳查看内部',[-.693,.819,1.286],'#79c6ff',coldShell)
+  }else if(step===1){
+   label('轴流压气机',[-.735,.304,.613],'#78edff',compressor)
+   label('燃烧室',[.655,.325,.522],'#ffcb8a',burn)
+   label('涡轮',[1.657,.546,.412],'#90dcfd',turbine)
+  }else{
+   label('外涵 · '+outer+' kg/s',[.202,1.077,.535],'#93d9ff',coldShell)
+   label('内涵 · '+core+' kg/s',[1.522,.041,.623],'#ffa67d',turbine)
+  }
+  k.bind(coldShell,2,angle?0:180);k.bind(hotShell,2,angle?0:180)
+  view([-.7,-.175,-.27,-.57][step],[.22,.167,.218,.163][step],.977)
+ }
+ k.tick(u=>advanceAt((step+u)*8))
+ return {center,split,setFlow,advanceAt,components:[intake,front,coldShell,compressor,burn,turbine,duct],low,high,lowComp,highTurbine,lowTurbine}
+}
+export const propulsionModels={turbofan:buildEngine}
+
+
+export const parts={
+ 进气唇口:'圆滑的进气口把来流引向风扇，外缘围住内部叶片。',
+ 风扇:'大直径风扇使空气加速。通过风扇后，一部分空气进入核心机，其余进入外涵道。',
+ 外涵道:'风扇后方、核心机外部的环形路径。外涵气流绕过燃烧室。',
+ 轴流压气机:'转子对空气做功，静子调整气流方向并减速增压，多级配合提高总压。',
+ 环形燃烧室:'压缩空气与燃料混合燃烧，燃气温度升高，流向后方涡轮。',
+ 双转子涡轮:'高、低压涡轮分别向两套转子提供轴功，转子的角速度可以不同。',
+ 尾喷管:'燃气在喷管中膨胀加速，向后排出。图中显示的是分排气方案。'
+}

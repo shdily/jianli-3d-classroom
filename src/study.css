@@ -1,0 +1,16 @@
+/* The course workspace shares one WebGL canvas across chapters. */
+#stageLoading{position:absolute;inset:0;display:grid;place-items:center;z-index:4;background:var(--overlay);color:var(--read)}
+:root[data-theme=ivory]{--blue:#215ae1;--soft:#eff4ff;--ink:#11223b;--line:#e1e9f4;--aqua:#0a827c;--brass:#a5bae0}
+:root[data-theme=ivory] :is(#paths,.next,.stage .round){background:#215ae7;color:#fff}
+:root[data-theme=ivory] .stage .round:hover,:root[data-theme=ivory] :is(#paths,.next):hover{background:#104bcc}
+:root[data-theme=ivory] :is(.step.active,.formula,.talk strong span,#subject){background:#edf4ff;color:#154ab7}
+:root[data-theme=ivory] .step.active .num{background:#215ae7}
+:root[data-theme=ivory] :is(.stage,aside){box-shadow:0 2px 15px #142d5508}
+:root[data-theme=ivory] .formula{border:1px solid #d7e6ff}
+:root[data-theme=ivory] :is(.step.active,.next,#paths){clip-path:none;border-radius:10px}
+:root[data-theme=ivory] .stageInfo .status{font:550 14px var(--font)}
+:root[data-theme=ivory] .stage .param output{background:#eef4fb;color:#144b97}
+@media(max-width:940px){#suggest span{display:none}}
+@media(max-width:530px){#catalog{font-size:0;gap:0}#brand{margin-right:2px}}
+@media(max-width:379px){#brandName{display:none}#paths{font-size:11px}#paths svg{display:none}}
+

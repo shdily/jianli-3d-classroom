@@ -1,0 +1,7 @@
+* text=auto eol=lf
+
+# The classroom audit scripts compare the exported CSV bytes, including CRLF.
+*.csv -text
+*.jpg -text
+*.webp -text
+*.zip -text

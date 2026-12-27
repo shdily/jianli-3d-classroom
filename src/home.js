@@ -1,0 +1,209 @@
+import {nextModel} from './rotation.js'
+import {availableExhibits,sceneUrl} from './showcase.js'
+import {subjectArt} from './subject-design.js'
+import {$,$$,drawIcons,icon,esc,read,save,num} from './ui.js'
+import {groupCatalog} from './subjects.js'
+import {launchFeedback} from './feedback.js'
+
+const catalog=__CATALOG__.sort((a,b)=>b.grade-a.grade)
+const domains=groupCatalog(catalog)
+const items=availableExhibits(catalog)
+import {levels,preferredLevel,chooseLevel} from './levels.js'
+const dialog=$('dialog'),body=$('.popbody'),shelf=$('.shelf')
+const stats=read('history',{})
+const brand=read('prefs',{})?.brand
+if(typeof brand==='string'&&brand){$('.markTitle').textContent=brand.slice(0,12);document.title=brand+' 3D · 互动课堂'}
+const oldLink=location.hash.slice(1)
+if(catalog.some(c=>c.id===oldLink))location.replace('./lesson.html#'+oldLink)
+drawIcons()
+const compact=matchMedia('(max-width:740px)')
+function layoutCoverControls(){
+ const row=compact.matches?$('.mobileCovers'):$('.slide')
+ row.append($('#selectScene'),$('#shuffleScene'))
+}
+compact.addEventListener('change',layoutCoverControls);layoutCoverControls()
+function close(){
+ if(dialog.open)dialog.close()
+ body.replaceChildren()
+}
+function show(title,html,wide=false){
+ close();$('h2',dialog).textContent=title;body.innerHTML=html
+ dialog.classList.toggle('wide',wide);dialog.showModal();body.scrollTop=0;document.dispatchEvent(new CustomEvent('jianli-overlay',{detail:true}))
+}
+dialog.addEventListener('close',()=>{if(!dialog.open)document.dispatchEvent(new CustomEvent('jianli-overlay',{detail:false}))})
+$('#close').onclick=close
+dialog.addEventListener('click',e=>{
+ if(e.target===dialog){
+  const b=dialog.getBoundingClientRect()
+  if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)close()
+ }
+})
+const art=id=>'./art/'+id+'.webp'
+const tile=c=>`<a class="lessonTile" href="./lesson.html#${c.id}" data-lesson="${c.id}"><div class="tileArt"><img alt="" loading="lazy" decoding="async" src="${art(c.id)}"><span>${icon('Box')}3D</span></div>
+ <div class="tileTitle"><span>${c.gradeLabel} · ${c.subject}${stats[c.id]?.mission?'　✓ 挑战通过':''}</span><strong>${esc(c.title)}</strong>
+ <p>${esc(c.question)}</p></div></a>`
+const filters=(items,active)=>items.map(x=>`<button data-level="${x}" aria-pressed="${x===active}">${x}</button>`).join('')
+const titles={大学:['turbofan','kepler','membrane','torus'],高中:['polarizer','twoslit','coaster','sine','chloroplast','vsepr'],初中:['heart','gears','lens','plant'],小学:['planets','butterfly','displacement','net']}
+function ranked(list,stage){
+ const first=titles[stage]||[]
+ const score=c=>first.includes(c.id)?first.indexOf(c.id):5000
+ return list.slice().sort((a,b)=>b.grade-a.grade||score(a)-score(b))
+}
+let level=preferredLevel('大学')
+function spotlight(l){
+ level=l;$('#levelBar').innerHTML=filters([...levels,'全部'],level)
+ const list=catalog.filter(c=>l==='全部'||c.stage===l),chosen=(titles[l]||titles.大学).map(id=>list.find(c=>c.id===id)).filter(Boolean)
+ $('#gradeLessons').innerHTML=[...new Set([...chosen,...list])].slice(0,4).map(tile).join('')
+ $('.moreCourses').innerHTML='查看'+(l==='全部'?'所有学段':l+'全部')+' '+list.length+' 课'+icon('ChevronRight')
+}
+$('.moreCourses').onclick=()=>location.hash=level==='全部'?'grade/all':'grade/'+levels.indexOf(level)
+$('#levelBar').onclick=e=>{const el=e.target.closest('[data-level]');if(el)spotlight(chooseLevel(el.dataset.level))}
+$('#counts').textContent=domains.length+' 个学科方向　/　'+catalog.length+' 节互动课'
+let alt=read('artEdition',Math.random()>.5)
+if(!location.hash||oldLink==='home'){
+ alt=!alt;save('artEdition',alt)
+}
+function paintDomains(){
+ $('.fieldCards').dataset.art=alt?'b':'a'
+ $('.fieldCards').innerHTML=domains.map(d=>`<a class="fieldCard ${d.id}" style="--accent:${d.color}" href="#subject/${d.id}">
+ ${subjectArt(d,alt)}
+ <div class="fName"><strong>${d.name}</strong><span>${d.topics.length} 个专题 · ${d.lessons.length} 课</span></div>
+ <span class="openField">${icon('ArrowUpRight')}</span></a>`).join('')
+}
+paintDomains()
+$('#newArt').onclick=()=>{
+ alt=!alt;save('artEdition',alt);paintDomains()
+}
+function feedback(initial,subject=''){launchFeedback({catalog,show,subject,initial})}
+$('#feedback').onclick=()=>feedback('vote')
+$('#footerIdea').onclick=()=>feedback('request')
+$('.mastMenu').onclick=()=>show('课堂导航',`<div class="mobileLinks">${$('.mainLinks').innerHTML}<a href="lesson.html#settings">课堂定制</a></div>`)
+const alias={正弦:'sine',三角函数:'sine cosine',发动机:'piston turbofan crank firing valves',四缸:'piston crank valves firing',无人机:'drone hover attitude yaw',涡轮:'turbofan',涡扇:'turbofan',引力:'orbit kepler',动能:'coaster',行星:'kepler planets',电路:'ohm circuit series parallel',光学:'lens reflection refraction twoslit grating',平衡:'lever equation',等分:'fraction decimal',函数:'sine inverse line parabola'}
+function search(){
+ show('搜索课程',`<label class="search">${icon('Search')}<input id="query" type="search" placeholder="输入课名、学科、年级或知识点" aria-label="输入搜索词"></label><div class="suggestions"></div><div class="searchResult"></div>`,true)
+ const input=$('#query')
+ const terms=['函数','电路','细胞','分子','宇宙','算法']
+ $('.suggestions').innerHTML=terms.map(t=>'<button>'+t+'</button>').join('')
+ const filtered=()=>{
+  const q=input.value.trim().toLowerCase()
+  const found=catalog.filter(c=>[c.title,c.subject,c.gradeLabel,c.stage,c.question,c.id].join(' ').toLowerCase().includes(q)||(Object.hasOwn(alias,q)&&alias[q].split(' ').includes(c.id)))
+  $('.searchResult').innerHTML=(found.length?
+    '<p class="desc">'+found.length+' 节课</p><div class="tilegrid">'+found.map(tile).join('')+'</div>':
+    '<div class="emptyResult"><p>还没有找到相关课程</p><button class="bordered" id="missing">提交新选题 '+icon('ArrowRight')+'</button></div>')
+  if($('#missing'))$('#missing').onclick=()=>{feedback('request');$('#ideaTitle').value=q.slice(0,80)}
+ }
+ $$('.suggestions button').forEach(b=>b.onclick=()=>{input.value=b.textContent;filtered()})
+ input.oninput=filtered;input.focus();filtered()
+}
+$('.findCourse').onclick=search
+document.addEventListener('keydown',e=>{
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search()}
+})
+function browse(field,topic,grade){
+ const set=field?.lessons||catalog
+ const lessons=topic?.lessons||set
+ const preferred=preferredLevel()
+ const active=grade||(lessons.some(c=>c.stage===preferred)?preferred:'全部')
+ shelf.innerHTML=`<div class="bread"><a href="#home">${icon('ChevronLeft')}返回首页</a>${field?'<i>/</i><a href="#subject/'+field.id+'">'+field.name+'</a>':''}${topic?'<i>/</i>'+topic.name:''}</div>
+  <div class="shelfTitle ${field?'subjectIntro '+field.id:''}" style="--accent:${field?.color||'#2863ec'}">${field?subjectArt(field,alt):''}<div class="subjectName"><h1>${topic?.name||field?.name||(grade+'课程')}</h1><p>${field?.caption||'全部学科'} · ${lessons.filter(c=>!grade||grade==='全部'||c.stage===grade).length} 节互动课</p></div>
+  <button class="ideaLink">${icon('Lightbulb')}希望新增内容</button></div>
+  ${field?`<div class="topics">${field.topics.map(t=>`<a class="topicTile" href="#subject/${field.id}/${t.id}" aria-current="${t===topic?'page':'false'}">
+    <img alt="" src="${art(t.lessons[0].id)}"><span>${t.name}<small>${t.lessons.length} 节课</small></span>${icon('ChevronRight')}</a>`).join('')}</div>`:''}
+  <div class="headingRow"><h2 id="filteredCount">课程</h2>
+  <div class="filters" id="subjectFilter">${filters(field?['全部',...levels.filter(l=>lessons.some(c=>c.stage===l))]:[...levels,'全部'],active)}</div></div><div id="allLessons" class="tilegrid"></div>`
+ $('.ideaLink').onclick=()=>feedback('request',field?.lessons[0]?.subject)
+ function display(l){
+  const list=ranked(lessons.filter(c=>l==='全部'||c.stage===l),l)
+  $('#filteredCount').textContent=(topic?.name||'全部课程')+' · '+list.length
+  $$('#subjectFilter button').forEach(b=>b.setAttribute('aria-pressed',l===b.dataset.level))
+  $('#allLessons').innerHTML=list.map(tile).join('')
+ }
+ $('#subjectFilter').onclick=e=>{
+  const b=e.target.closest('[data-level]')
+  if(b){
+   level=chooseLevel(b.dataset.level)
+   if(field)display(level)
+   else location.hash='grade/'+(level==='全部'?'all':levels.indexOf(level))
+  }
+ }
+ display(active)
+}
+function allScenes(selected,change){
+ show('选择首页模型',`<p class="desc">每次打开首页随机展示一个模型，一轮内不重复。也可以点选任意模型立即预览。</p><div class="exhibitChoice">${items.map((model,i)=>`<button data-pick="${i}" aria-pressed="${selected===i}">
+ <img alt="" src="${sceneUrl(model.id)}"><strong>${model.name}${icon(selected===i?'Check':'ArrowUpRight')}</strong>
+ <small>${model.subject}</small></button>`).join('')}</div>`,true)
+ $$('.exhibitChoice button').forEach(b=>b.onclick=()=>{close();change(+b.dataset.pick)})
+}
+function laboratories(){
+ shelf.innerHTML=`<div class="bread"><a href="#home">${icon('ChevronLeft')}返回首页</a></div><div class="shelfTitle"><div><h1>工程实验室</h1><p>拆看结构，验证机理。所有旋转、零件和实验都由代码实时驱动。</p></div><button class="ideaLink">${icon('Lightbulb')}提议新实验室</button></div>
+ <div class="labList">${items.map(m=>`<article><a class="labVisual" href="./lab.html#${m.id}"><img src="${sceneUrl(m.id)}" alt="${esc(m.name)}"></a>
+ <div class="labSummary"><small>${m.subject}</small><h2>${m.id==='drone'?'无人机实验室':m.name}</h2><p>${m.prompt}</p>
+ <a class="openLab" href="./lab.html#${m.id}">${icon('Layers3')}进入拆件台${icon('ArrowRight')}</a>
+ ${(m.courses||[m.id]).map(id=>'<a class="experimentLink" href="./lesson.html#'+id+'">'+icon('BookOpen')+esc(catalog.find(c=>c.id===id)?.title||'进入讲解')+'</a>').join('')}</div></article>`).join('')}</div>`
+ $('.ideaLink').onclick=()=>feedback('request','工程')
+}
+let mounted=false
+let rotation=read('coverRoll',null)
+function chooseIndex(last){
+ rotation=nextModel(items.map(x=>x.id),rotation,last)
+ save('coverRoll',rotation)
+ return Math.max(0,items.findIndex(x=>x.id===rotation.id))
+}
+function coverCopy(i){
+ const config=items[i]
+ $('.intro h1').textContent=config.name
+ $('.feature b').textContent=catalog.find(c=>c.id===config.id).stage+' · '+config.subject
+ $('.intro p').textContent=config.prompt
+ $('.launch').href='./lesson.html#'+config.id
+ $('.partsLink').href='./lab.html#'+config.id
+ $('.slideCount').textContent=num(i+1)+' / '+num(items.length)
+ $$('.modeSwitch button').forEach((b,j)=>b.textContent=config.modes[j])
+ $('#heroViewport').setAttribute('aria-label',config.name+'，可拖动或用方向键旋转模型')
+ $('#exhibit').dataset.scene=config.id
+}
+function still(i){
+ const img=$('.heroFallback')
+ img.src=sceneUrl(items[i].id);img.alt=items[i].name;img.hidden=false
+ coverCopy(i)
+}
+function staticCovers(initial){
+ let i=initial
+ const change=index=>{i=(index+items.length)%items.length;still(i)}
+ $('#selectScene').onclick=()=>allScenes(i,change)
+ $('#shuffleScene').onclick=()=>change(chooseIndex(items[i].id))
+ $$('.slide [data-delta]').forEach(b=>b.onclick=()=>change(i+Number(b.dataset.delta)))
+ change(initial)
+}
+function render(){
+ close()
+ const [page,key,id]=location.hash.slice(1).split('/')
+ if(catalog.some(c=>c.id===page)){location.replace('./lesson.html#'+page);return}
+ const domain=page==='subject'&&domains.find(d=>d.id===key)
+ const grade=page==='grade'&&(key==='all'?'全部':levels[Number(key)])
+ const home=!domain&&!grade&&page!=='labs'
+ $$('.mainLinks a').forEach(b=>b.classList.toggle('current',b.hash===(page==='labs'?'#labs':'#home')))
+ $('.homePanel').hidden=!home;shelf.hidden=home
+ if(home){
+  spotlight(preferredLevel(level))
+  if(!mounted){
+   mounted=true
+   const initial=chooseIndex()
+   still(initial)
+   import(/* webpackChunkName: "exhibit" */ './exhibit.js').then(m=>m.mountExhibit({items,choose:allScenes,initial,chooseIndex,coverCopy})).catch(()=>{
+    staticCovers(initial)
+    $('.dragIndicator').textContent='当前浏览器使用静态预览'
+    $('.exhibitTools').hidden=true;$('.separate').hidden=true
+   })
+  }
+ }else if(page==='labs')laboratories()
+ else browse(domain,domain&&domain.topics.find(t=>t.id===id),grade)
+ window.scrollTo({top:0,behavior:'instant'})
+}
+window.addEventListener('hashchange',render)
+window.addEventListener('pageshow',e=>{if(e.persisted)render()})
+window.addEventListener('storage',e=>{if(e.key==='jl3.level'&&!dialog.open)render()})
+if(!catalog.some(c=>c.id===oldLink)){
+ render()
+ window.dispatchEvent(new CustomEvent('jianli',{detail:{action:'home'}}))
+}
+

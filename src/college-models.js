@@ -1,0 +1,781 @@
+import * as T from 'three'
+import {gold,mint,ivory,peach} from './primitives.js'
+import {round} from './courses.js'
+import {calculations as calc} from './college.js'
+
+const {PI,sin,cos,sqrt,min,max}=Math,tau=PI*2
+const O=[0,0,0],up=new T.Vector3(0,1,0)
+const sample=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
+const amber='#ffda85',ice='#92fff0',deep='#1c5264',red='#ffa495'
+const plus=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,k)=>a.map(x=>x*k)
+const sweep=t=>t*t*(3-2*t)
+const cycle=(x,lo,hi,step=1)=>x+step>hi+1e-8?lo:+(x+step).toFixed(6)
+const choose=(k,node,index,value)=>{k.bind(node,index,value);return node}
+function sheet(k,points,color,opacity,parent){
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3))
+ const faces=[]
+ for(let i=2;i<points.length;i++)faces.push(0,i-1,i)
+ geo.setIndex(faces);geo.computeVertexNormals()
+ return k.mesh(geo,k.basic(color,opacity),O,parent)
+}
+function segment(k,r,m,parent){
+ const line=k.rod(O,[0,1,0],r,m,parent)
+ const a=new T.Vector3(),d=new T.Vector3()
+ return (start,end)=>{
+  a.fromArray(start);d.fromArray(end).sub(a)
+  const len=d.length()
+  line.visible=len>1e-6
+  line.position.copy(a).addScaledVector(d,.5);line.scale.y=len
+  if(line.visible)line.quaternion.setFromUnitVectors(up,d.normalize())
+ }
+}
+function spark(k,point,color,r=.075,parent){
+ const g=k.group(point,parent)
+ k.ball(r,k.basic(color),O,g);k.glow(O,color,8*r,g)
+ return g
+}
+function rim(k,r,x,color,thick=.018,parent){
+ const o=k.mesh(new T.TorusGeometry(r,thick,8,80),color,[x,0,0],parent)
+ o.rotation.y=PI/2
+ return o
+}
+
+// A single line batch handles the fine graduations. No per-frame geometry allocation.
+function ruling(k,segments,color,opacity=.72,parent=k.root){
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(segments.flat(2),3))
+ const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false}))
+ parent.add(lines)
+ return lines
+}
+function enamel(k,color,glow=.32,metal=.36){
+ const m=k.mat(color,1,metal,.21)
+ m.emissive.set(color);m.emissiveIntensity=glow
+ return m
+}
+function lens(k,geometry,color,alpha=.7,parent=k.root,meshDensity=[0,0]){
+ const mat=new T.ShaderMaterial({
+  uniforms:{tone:{value:new T.Color(color)},strength:{value:alpha},density:{value:new T.Vector2(...meshDensity)}},
+  vertexShader:`varying vec3 n;varying vec3 eye;varying vec2 st;
+  void main(){
+   vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);eye=-p.xyz;st=uv;
+   gl_Position=projectionMatrix*p;
+  }`,
+  fragmentShader:`varying vec3 n;varying vec3 eye;varying vec2 st;
+  uniform vec3 tone;uniform float strength;uniform vec2 density;
+  void main(){
+   vec3 normal=normalize(n);
+   float edge=pow(1.-clamp(abs(dot(normal,normalize(eye))),0.,1.),2.1);
+   vec2 a=st*density;
+   vec2 marks=abs(fract(a-.5)-.5)/max(fwidth(a),vec2(.0001));
+   vec2 grid=(1.-smoothstep(vec2(.03),vec2(.9),marks))*step(vec2(1.),density);
+   float light=pow(max(0.,dot(normal,normalize(vec3(-.48,.68,.59)))),52.);
+   float glint=pow(max(0.,dot(normal,normalize(vec3(.7,-.28,.5)))),128.);
+   vec3 hue=mix(tone,vec3(.76,.96,1.),min(.84,.42*edge+.6*light+.7*glint));
+   gl_FragColor=vec4(hue,strength*min(1.,.07+.93*edge+.32*light+.37*glint+.22*max(grid.x,grid.y)));
+   #include <colorspace_fragment>
+  }`,
+  side:T.DoubleSide,transparent:true,depthWrite:false
+ })
+ mat.forceSinglePass=true
+ return k.mesh(geometry,mat,O,parent)
+}
+// A single draw call for all drifting tracers in a medium. Colour and point
+// size are attributes so the glow can follow physically meaningful paths.
+function lights(k,entries,parent=k.root){
+ const geom=new T.BufferGeometry()
+ const pts=new T.Float32BufferAttribute(entries.flatMap(e=>e[0]),3)
+ geom.setAttribute('position',pts)
+ geom.setAttribute('hue',new T.Float32BufferAttribute(entries.flatMap(e=>new T.Color(e[1]).toArray()),3))
+ geom.setAttribute('diameter',new T.Float32BufferAttribute(entries.map(e=>e[2]),1))
+ const mat=new T.ShaderMaterial({
+  vertexShader:`attribute vec3 hue;attribute float diameter;varying vec3 vColor;
+  void main(){
+   vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;
+   gl_PointSize=clamp(diameter*14.7/(-p.z),1.,50.);vColor=hue;
+  }`,
+  fragmentShader:`varying vec3 vColor;void main(){
+   float r=length(gl_PointCoord-.5)*2.;
+   if(r>=1.)discard;
+   float core=1.-smoothstep(.2,.39,r);
+   gl_FragColor=vec4(mix(vColor,vec3(1.),.45*core),core+.42*pow(1.-r,2.));
+   #include <colorspace_fragment>
+  }`,transparent:true,blending:T.AdditiveBlending,depthWrite:false
+ })
+ const dots=new T.Points(geom,mat)
+ dots.frustumCulled=false;parent.add(dots)
+ return pts
+}
+function ruler(k,x,r,color,parent=k.root,count=48){
+ const ticks=[]
+ for(let i=0;i<count;i++){
+  const a=tau*i/count,p=d=>[x,d*sin(a),d*cos(a)]
+  ticks.push([p(r),p(r+(i%4?.047:.118))])
+ }
+ ruling(k,ticks,color,.85,parent)
+}
+function slate(k,width,depth,stride,height){
+ const g=k.group([0,height,0]),edge=k.basic('#0cb99d',.92),ticks=[],grid=[]
+ k.soft([width,.083,depth],k.mat('#1d323b',.98,.41,.36),[0,-.055,0],g,.035)
+ for(const d of [-1,1]){
+  k.rod([-width/2+.045,0,d*(depth/2-.045)],[width/2-.045,0,d*(depth/2-.045)],.01,edge,g)
+  k.rod([d*(width/2-.045),0,-depth/2+.045],[d*(width/2-.045),0,depth/2-.045],.01,edge,g)
+  for(let i=0;i*stride<depth/2-.08;i++)grid.push([[-width/2+.06,0,d*i*stride],[width/2-.06,0,d*i*stride]])
+  for(let i=0;i*stride<width/2-.08;i++)grid.push([[d*i*stride,0,-depth/2+.06],[d*i*stride,0,depth/2-.06]])
+  for(let i=-40;i<=40;i++){
+   const x=i*(width-.22)/80
+   ticks.push([[x,0,d*(depth/2-.05)],[x,0,d*(depth/2-(i%5?.088:.14))]])
+  }
+  for(const e of [-1,1]){
+   const x=d*(width/2-.055),z=e*(depth/2-.055)
+   k.rod([x-d*.24,0,z],[x,0,z],.016,k.basic(ice),g)
+   k.rod([x,0,z-e*.24],[x,0,z],.016,k.basic(ice),g)
+   k.glow([x,0,z],mint,.52,g)
+  }
+ }
+ ruling(k,ticks,ice,.65,g);ruling(k,grid,'#72acae',.54,g)
+}
+function ellipse(k,[a,c],step){
+ const {b,d}=calc.ellipse(a,c),scale=2.13/a
+ slate(k,5.16,2*b*scale+.47,scale,-.035)
+ const f1=[-c*scale,0,0],f2=[c*scale,0,0],top=[0,0,-b*scale]
+ const point=t=>[a*cos(t)*scale,0,-b*sin(t)*scale]
+ k.view([.25,.1,.03,0][step],[.81,1,1.22,1.4][step],1.1)
+ const steel=k.mat('#7ebeff',1,.65,.18),brass=enamel(k,'#ff9726',.62,.41)
+ const grid=k.basic(ivory,.54)
+ k.rod([-2.5,0,0],[2.5,0,0],.012,grid)
+ k.rod([0,0,b*scale+.19],[0,0,-b*scale-.19],.012,grid)
+ for(let i=-a;i<=a;i++)k.rod([scale*i,0,-.05],[scale*i,0,.05],.009,grid)
+ choose(k,k.tube(sample(120,t=>point(t*tau)),.033,brass),0,cycle(a,5,7))
+ for(const [n,f] of [[1,f1],[2,f2]]){
+  const pin=choose(k,k.group(f),1,cycle(c,1,4))
+  k.cyl(.047,.06,.42,steel,[0,.046,0],pin)
+  k.ball(.11,enamel(k,'#ff3972'),[0,.255,0],pin);k.glow([0,.255,0],'#ff2775',.79,pin)
+  k.ring(.11,.014,brass,O,pin)
+  k.label('F'+(n===1?'₁':'₂'),[0,.15,0],red,pin)
+ }
+ const pen=choose(k,k.group(),0,cycle(a,5,7)),left=segment(k,.023,k.basic(ice)),right=segment(k,.023,k.basic(amber))
+ k.cyl(.069,.012,.2,brass,[0,.1,0],pen)
+ k.cyl(.076,.076,.54,steel,[0,.47,0],pen)
+ for(let j=0;j<4;j++)k.ring(.075,.012,k.basic(ice),[0,.24+.045*j,0],pen)
+ k.cyl(.075,.075,.06,gold,[0,.735,0],pen)
+ spark(k,O,ivory,.07,pen)
+ k.label(step>1?'P · 短轴顶点':step===1?'两段和 = '+d:'P',O,ice,pen)
+ if(step>=2){
+  sheet(k,[O,f2,top],mint,.17)
+  k.rod(O,top,.028,mint)
+  k.rod(O,f2,.022,gold)
+  k.rod([0,0,-.13],[.13,0,-.13],.011,ivory)
+  k.rod([.13,0,-.13],[.13,0,0],.011,ivory)
+  k.label(step===3?'b '+(Number.isInteger(b)?'= ':'≈ ')+round(b):'b',mul(top,.5),ice)
+ }
+ k.tick(t=>{
+  const p=point(step>=2?PI/2:.91+tau*t)
+  pen.position.set(...p);left(f1,p);right(f2,p);if(step>=2)pen.position.y=.013+.055*sin(PI*t)**2
+ })
+}
+
+function projectile(k,[v,a],step){
+ const {vx,vy,peak,flight,range}=calc.projectile(v,a)
+ const s=min(5.7/range,3/peak),R=range*s,H=peak*s,y=-max(.77,H/2)
+ const path=u=>[R*(u-.5),y+H*4*u*(1-u),0]
+ k.view([-.23,.16,-.25,.03][step],[.28,.15,.34,.13][step],1.08)
+ const pitch=choose(k,k.group([0,y-.14,0]),0,cycle(v,12,28,2)),line=k.basic(ice,.81),marks=[]
+ k.soft([R+.84,.139,1.83],k.mat('#1c3535',.99,.39,.33),[0,-.07,0],pitch)
+ for(const z of [-.858,.858])k.rod([-R/2-.34,0,z],[R/2+.34,0,z],.018,k.basic('#00f4ed'),pitch)
+ for(let i=0;i<=16;i++){
+  const x=R*(i/16-.5)
+  marks.push([[x,.006,-.793],[x,.006,.793]])
+ }
+ for(let i=0;i<=80;i++){
+  const x=R*(i/80-.5)
+  marks.push([[x,.006,.793],[x,.006,i%5?.74:.675]])
+ }
+ ruling(k,marks,ice,.48,pitch)
+ for(const x of [-R/2,R/2]){
+  const col=x>0?'#fc518c':'#02e5f3'
+  k.ring(.224,.016,k.basic(col),[x,.015,0],pitch)
+  k.ring(.32,.009,k.basic(col),[x,.015,0],pitch)
+  k.cyl(.21,.21,.017,k.basic(col,.36),[x,.01,0],pitch)
+  k.glow([x,0,0],col,.93,pitch)
+  for(const z of [-.859,.859])k.rod([x,-.058,z],[x,.105,z],.021,k.basic(col),pitch)
+ }
+ k.ring(.495,.012,line,O,pitch)
+ k.tube(sample(88,path),.016,k.basic('#ffcc70',.86))
+ const track=k.tube(sample(88,path),.033,enamel(k,'#ffae16',.54,.2))
+ const beads=[]
+ for(let i=0;i<=16;i++){
+  const p=path(i/16)
+  beads.push([p,i%2?amber:ivory,i%2?10:15])
+  if(i%4===0)k.ball(.032,k.basic(ivory),p)
+ }
+ lights(k,beads)
+ const ball=choose(k,k.group(),1,cycle(a,20,70,5))
+ k.mesh(new T.SphereGeometry(.141,44,32),enamel(k,'#ff9830',.25,.15),O,ball)
+ for(let j=0;j<3;j++){
+  const hoop=k.ring(.139,.009,deep,O,ball);hoop.rotation.set(0,j*PI/3,0)
+ }
+ k.ring(.14,.01,deep,O,ball);k.glow(O,gold,1.03,ball)
+ const guide=k.group(O,pitch)
+ k.rod([0,.018,-.831],[0,.018,.831],.018,k.basic(ice),guide)
+ k.ring(.18,.015,k.basic(amber),[0,.022,0],guide)
+ const vertical=segment(k,.01,k.basic('#00977e',.95))
+ k.label(step===2?'滞空 ≈ '+round(flight)+' s':'最高点 ≈ '+round(peak)+' m',path(.5),ice)
+ k.label('水平射程 ≈ '+round(range)+' m',path(1))
+ k.rod([0,y,0],path(.5),.012,k.basic(ice,.55))
+ if(step===0){
+  const origin=path(0),dx=vx/v*1.36,dy=vy/v*1.36
+  k.arrow(origin,plus(origin,[dx,dy,0]),ivory,.025)
+  k.arrow(origin,plus(origin,[dx,0,0]),mint,.021)
+  k.arrow(origin,plus(origin,[0,dy,0]),peach,.021)
+  const p=t=>plus(origin,[.55*cos(t*a*PI/180),.55*sin(t*a*PI/180),0])
+  k.tube(sample(24,p),.014,k.basic(gold))
+  sheet(k,[origin,...sample(24,p)],gold,.33)
+  k.label('仰角 '+a+'°',origin,red)
+ }else if(step===1)k.arrow(path(.5),plus(path(.5),[1,0,0]),mint,.026)
+ else if(step===3)k.arrow(path(0),path(1),mint,.02)
+ k.tick(t=>{
+  const p=path(t)
+  ball.position.set(...p);guide.position.x=p[0]
+  vertical([p[0],y-.118,0],p)
+  track.geometry.setDrawRange(0,Math.floor(t*track.geometry.index.count/3)*3)
+ })
+}
+function derivative(k,[a,h],step){
+ const {py,slope}=calc.derivative(a,h)
+ k.view([.24,.08,.18,0][step],[.18,.08,.13,.02][step],1.04)
+ const at=(x,y,z=0)=>[x,y-1.36,z],point=x=>at(x,x*x)
+ const grid=k.basic('#5895ff',.37),axis=k.basic(ice,.72)
+ k.soft([5.314,3.86,.075],k.mat('#192c34',1,.36,.36),[0,.01,-.091])
+ const ticks=[]
+ for(let j=-25;j<=25;j++)ticks.push([at(j/10,0),at(j/10,j%5?.033:.083)])
+ ruling(k,ticks,ice,.87)
+ for(let i=-5;i<=5;i++)k.rod(at(i/2,-.5,-.03),at(i/2,3.24,-.03),.004,grid)
+ for(let i=-1;i<=6;i++)k.rod(at(-2.5,i/2,-.03),at(2.5,i/2,-.03),.004,grid)
+ k.arrow(at(-2.6,0),at(2.64,0),axis,.016)
+ k.arrow(at(0,-.52),at(0,3.36),axis,.016)
+ k.tube(sample(100,t=>point(3.6*t-1.8)),.045,enamel(k,'#01e9ff',.47))
+ k.tube(sample(100,t=>point(3.6*t-1.8)),.09,k.basic('#248cff',.119))
+ const P=point(a),Q=spark(k,point(a+h),ice,.073),line=segment(k,.025,k.basic(amber))
+ const hold=spark(k,P,ivory,.111)
+ k.dragXY(hold,x=>({0:x}))
+ k.dragXY(Q,x=>({1:x-a}))
+ const run=segment(k,.014,ivory),rise=segment(k,.014,peach)
+ k.label('P('+a+', '+py+') · 拖动',P)
+ k.label('y = x²',point(-1.72),ice)
+ if(step<3)k.label('Q',O,ice,Q)
+ else k.label('切线斜率 '+slope,at(a+(a>0?-.6:.6),py+(a>0?-.6:.6)*slope),amber)
+ k.tick(t=>{
+  const dh=step===3?0:step===2?h*(1-.99*sweep(t)):h
+  const m=slope+dh
+  const end=sign=>{
+   const span=m*sign>0?(3.18-py)/(sign*m):m*sign<0?(-.49-py)/(sign*m):10
+   const dx=sign*min(span,2.52-sign*a)
+   return at(a+dx,py+m*dx,.012)
+  }
+  line(end(-1),end(1))
+  const q=point(a+dh),right=at(a+dh,py)
+  Q.visible=step!==3;Q.position.set(...q)
+  if(step===1||step===2){run(P,right);rise(right,q)}else{run(O,O);rise(O,O)}
+ })
+}
+
+function disks(k,[L,n],step){
+ const {sum,exact}=calc.disks(L,n),W=.92*L,R=W/2,left=-R
+ k.view([.38,.68,.43,.25][step],[.34,.28,.24,.21][step],L===2?1.4:L===3?1.19:1.04)
+ const sweepGroup=k.group(),edge=k.basic(amber),axis=k.basic(ivory,.83)
+ const A=[left,0,0],B=[R,0,0],C=[R,R,0]
+ k.arrow([left-.43,0,0],[R+.7,0,0],axis,.016)
+ lens(k,new T.CylinderGeometry(R,0,W,96,1,true),'#01caff',step===3?.96:.7,k.root,[18,step===0?10:0]).rotation.z=-PI/2
+ choose(k,rim(k,R,R,k.basic('#009477'),.029),0,cycle(L,2,4))
+ ruler(k,R,R+.006,'#036a6c')
+ choose(k,sweepGroup,0,cycle(L,2,4))
+ spark(k,A,amber,.078)
+ if(step===0){
+  sheet(k,[A,B,C],'#ff9b0c',.64,sweepGroup)
+  k.rod(A,C,.036,enamel(k,'#ff8e10'),sweepGroup);k.rod(B,C,.024,ivory,sweepGroup)
+  const lines=[]
+  for(let j=1;j<12;j++)lines.push([[left+W*j/12,0,0],[left+W*j/12,R*j/12,0]])
+  ruling(k,lines,amber,.56,sweepGroup)
+  spark(k,C,amber,.061,sweepGroup)
+  k.label('y = x/2',C,amber,sweepGroup)
+  k.label('旋转轴 x',[R+.67,0,0],ice)
+  k.tick(t=>sweepGroup.rotation.x=tau*t)
+ }else{
+  k.rod(A,C,.02,edge)
+  const count=step===1?1:n,markers=[]
+  for(let j=0;j<count;j++){
+   const i=step===1?Math.ceil(n*.63):j+1,x=left+W*i/n,r=R*i/n
+   const color=step===1?'#fb672f':new T.Color().setHSL(.74-.32*i/n,.98,.51)
+   const disk=k.cyl(r,r,W/n,k.mat(color,step===1?.67:step===2?.33:.115,.1,.3),[x-W/(2*n),0,0])
+   disk.rotation.z=-PI/2
+   choose(k,disk,1,cycle(n,4,30,2))
+   rim(k,r,x,k.basic(step===1?amber:color,step===3?.64:.93),min(.018,W/n*.12))
+   markers.push([[x,r,0],amber,12])
+   if(step===1){
+    k.rod([x,0,0],[x,r,0],.024,edge)
+    k.label('截面半径 x/2',[x,r,0])
+   }
+  }
+  lights(k,markers)
+  k.label(step===1?'Δx = '+L+'/'+n:step===2?'上估计 ≈ '+round(sum):'体积 ≈ '+round(exact),[R,-.22,R],ice)
+  k.label('L = '+L,[R+.37,0,0])
+  if(step>1){
+   const g=k.group()
+   const disk=k.cyl(1,1,.013,k.basic(amber,.32),O,g);disk.rotation.z=-PI/2
+   rim(k,1,0,k.basic('#ffdb61'),.018,g)
+   k.tick(t=>{const u=.2+.8*t;g.scale.set(1,u*R,u*R);g.position.x=left+W*u})
+  }
+ }
+}
+function cross(k,[degrees,b],step){
+ const {x,y,angle,area}=calc.cross(degrees,b)
+ // Right-handed frame: mathematical (x,y,z) is displayed as (x,z,-y).
+ const A=[2,0,0],B=[x,0,-y],C=plus(A,B),Z=[0,area*.66,0]
+ const g=k.group([-C[0]/2,step<2?-.04:-area*.33,y/2])
+ slate(k,4.55,2.86,.5,g.position.y-.055)
+ k.view([.28,.07,.39,-.32][step],[.8,1.08,.51,.49][step],1.22)
+ choose(k,k.arrow(O,A,enamel(k,'#ff9824',.55),.047,g),0,cycle(degrees,30,150,5))
+ choose(k,k.arrow(O,B,enamel(k,'#23e8ff',.51),.047,g),1,cycle(b,1,2,.25))
+ k.glow(A,gold,.54,g);k.glow(B,mint,.56,g)
+ sheet(k,[O,...sample(24,t=>[.48*cos(angle*t),0,-.48*sin(angle*t)])],'#ff9e24',.45,g)
+ k.tube(sample(32,t=>[.48*cos(angle*t),0,-.48*sin(angle*t)]),.014,ivory,g)
+ k.ball(.064,ivory,O,g)
+ k.label('a',A,amber,g);k.label('b',B,ice,g)
+ k.label(degrees+'°',[.51*cos(angle/2),0,-.51*sin(angle/2)],ivory,g)
+ if(step>0){
+  k.rod(A,C,.019,mint,g);k.rod(B,C,.019,gold,g)
+  sheet(k,[O,A,C,B],'#04e9ff',.34,g)
+  const net=[]
+  for(let j=1;j<8;j++)net.push([mul(A,j/8),plus(mul(A,j/8),B)],[mul(B,j/8),plus(mul(B,j/8),A)])
+  ruling(k,net,ice,.45,g)
+  const foot=[x,0,0]
+  if(x<0)k.rod(foot,O,.012,k.basic(amber,.62),g)
+  k.rod(foot,B,.018,k.basic(red),g)
+  k.rod(plus(foot,[0,0,-.12]),plus(foot,[.12,0,-.12]),.011,ivory,g)
+  k.rod(plus(foot,[.12,0,-.12]),plus(foot,[.12,0,0]),.011,ivory,g)
+  if(step===1)k.label('高 ≈ '+round(y),plus(foot,[0,0,-y*.58]),red,g)
+ }
+ if(step>=2){
+  k.arrow(O,Z,enamel(k,'#fa296a',.54),.05,g);k.glow(Z,red,.85,g)
+  k.label(step===2?'a × b  ·  +z':'面积 ≈ '+round(area),Z,red,g)
+ }
+ const bead=spark(k,O,amber,.045,g)
+ k.tick(t=>bead.position.set(.48*cos(angle*t),0,-.48*sin(angle*t)))
+}
+
+
+function wave(k,[lambda,f],step){
+ const {v,period,phase}=calc.wave(lambda,f)
+ // Bend a reusable cylinder. Material points stay at fixed x.
+ const L=13.5,W=6.15,A=1.05,X=x=>W*(x/L-.5)
+ k.view([.2,.02,-.19,.05][step],[.18,.07,.19,.06][step],1)
+ const data=new T.CylinderGeometry(.036,.036,W,10,175,true)
+ data.rotateZ(-PI/2)
+ const pos=data.attributes.position,normal=data.attributes.normal
+ const rest=pos.array.slice(),original=normal.array.slice()
+ const rope=k.mesh(data,enamel(k,'#00bea2',.21,.3));rope.frustumCulled=false
+ choose(k,rope,0,cycle(lambda,2,4,.5))
+ const ribbon=new T.PlaneGeometry(W,1,176,1),locations=ribbon.attributes.position
+ const shade=new T.MeshBasicMaterial({color:'#05aa92',side:T.DoubleSide,opacity:.18,transparent:true,depthWrite:false})
+ const strip=k.mesh(ribbon,shade);strip.frustumCulled=false
+ const nodes=lights(k,sample(54,t=>[[X(t*L),0,0],ice,9]))
+ const axis=k.basic('#3a565c',.792)
+ k.arrow([X(0)-.14,0,0],[X(L)+.26,0,0],axis,.016)
+ for(let i=0;i<=13;i++)k.rod([X(i),-.054,0],[X(i),.054,0],.009,axis)
+ const px=6.6
+ k.rod([X(px),-1.35,0],[X(px),1.35,0],.01,k.basic('#cc6110',.91))
+ const bead=choose(k,spark(k,O,'#ff7113',.112),1,cycle(f,1,4,.5))
+ k.label('质点 x = '+px+' m',O,amber,bead)
+ const peaks=choose(k,k.group(),0,cycle(lambda,2,4,.5)),gap=X(lambda)-X(0)
+ if(step){
+  for(const i of [0,1]){
+   spark(k,[i*gap,A,0],'#008c77',.073,peaks)
+   k.rod([i*gap,A,0],[i*gap,A+.32,0],.014,'#047e76',peaks)
+  }
+  k.rod([0,A+.27,0],[gap,A+.27,0],.019,'#047e76',peaks)
+  k.label(step===2?'T ≈ '+round(period)+' s':'λ = '+lambda+' m',[gap/2,A+.27,0],ice,peaks)
+ }
+ const end=[X(L),-1.34,0]
+ k.arrow([X(L)-1.31,-1.34,0],end,'#08786b',.025)
+ const baseline=k.soft([W+.368,.112,.81],k.mat('#24353a',1,.42,.33),[0,-1.611,0])
+ choose(k,baseline,1,cycle(f,1,4,.5))
+ const ticks=[]
+ for(let i=0;i<=54;i++)ticks.push([[X(i/4),-1.548,.321],[X(i/4),-1.548,i%4?.226:-.255]])
+ ruling(k,ticks,ivory,.81)
+ k.label(step===3?'波速 '+v+' m/s':'传播方向',end,ice)
+ k.tick(t=>{
+  const time=2*period*t
+  for(let i=0;i<pos.count;i++){
+   const phi=phase((rest[3*i]/W+.5)*L,time),dy=A*tau*L*cos(phi)/(lambda*W)
+   pos.setY(i,rest[3*i+1]+A*sin(phi))
+   // Apply the inverse transpose of the local shear to the radial normal.
+   const ny=original[3*i+1],nz=original[3*i+2],nx=-dy*ny,l=Math.hypot(nx,ny,nz)
+   normal.setXYZ(i,nx/l,ny/l,nz/l)
+  }
+  for(let i=0;i<=176;i++){
+   locations.setY(i,A*sin(phase(i*L/176,time)));locations.setY(177+i,0)
+  }
+  for(let i=0;i<=54;i++)nodes.setY(i,A*sin(phase(i*L/54,time)))
+  pos.needsUpdate=normal.needsUpdate=locations.needsUpdate=nodes.needsUpdate=true
+  bead.position.set(X(px),A*sin(phase(px,time)),.06)
+  peaks.position.x=X(lambda*(.25+f*time))
+ })
+}
+
+
+// Stylized, borderless coastlines. Generate the mask once with a scanline
+// rasterizer. It is for visual orientation, never a geographical data layer.
+let globeMask
+function oceanMap(){
+ const w=768,h=384
+ if(!globeMask){
+  const land=[
+   [[-168,66],[-160,71],[-148,70],[-140,69],[-129,70],[-119,69],[-113,66],[-102,69],[-93,66],[-83,69],[-77,63],[-91,61],[-94,55],[-85,51],[-77,55],[-77,61],[-64,59],[-55,52],[-59,47],[-66,47],[-74,41],[-81,30],[-80,25],[-86,30],[-94,29],[-98,23],[-92,18],[-87,21],[-89,16],[-83,15],[-83,10],[-77,9],[-79,7],[-85,10],[-92,14],[-104,18],[-109,25],[-113,32],[-116,32],[-123,40],[-125,49],[-131,56],[-141,59],[-152,59],[-159,55],[-164,59]],
+   [[-81,8],[-73,12],[-61,10],[-52,4],[-49,0],[-35,-6],[-39,-18],[-42,-22],[-52,-28],[-55,-35],[-62,-39],[-65,-49],[-67,-55],[-75,-51],[-73,-40],[-71,-25],[-76,-13],[-81,-5]],
+   [[-74,78],[-65,82],[-40,84],[-18,81],[-19,73],[-24,68],[-44,59],[-52,64],[-57,75]],
+   [[-17,15],[-15,24],[-6,35],[10,37],[13,32],[24,32],[33,31],[42,12],[51,11],[44,2],[41,-10],[40,-16],[35,-23],[32,-29],[26,-34],[18,-35],[12,-18],[14,-12],[8,3],[-4,5],[-11,5]],
+   [[-9,36],[-10,43],[1,44],[-5,49],[7,54],[13,54],[6,59],[8,64],[24,71],[31,70],[42,65],[65,69],[84,74],[110,76],[124,72],[145,72],[164,69],[179,67],[179,63],[162,59],[157,52],[153,57],[139,54],[137,47],[129,42],[129,35],[125,36],[123,40],[118,39],[122,31],[119,25],[111,21],[107,20],[108,11],[104,10],[100,15],[103,2],[100,4],[97,14],[93,21],[88,22],[82,17],[77,8],[73,16],[69,23],[56,26],[59,21],[52,16],[44,12],[36,28],[32,32],[33,36],[25,36],[22,39],[16,45],[17,39],[11,44],[7,44],[-1,43],[-5,37]],
+   [[-8,50],[-6,58],[0,54],[1,51]], [[-24,63],[-21,67],[-14,66],[-15,63]],
+   [[130,31],[138,35],[143,44],[145,44],[141,35],[133,32]],
+   [[48,-12],[50,-16],[46,-25],[43,-24],[44,-17]],
+   [[95,5],[105,-6],[114,-8],[114,-9],[103,-7],[97,-1]],
+   [[109,1],[118,6],[119,0],[115,-5],[109,-2]],
+   [[130,-1],[143,-4],[150,-9],[144,-9],[136,-4]],
+   [[113,-22],[117,-18],[128,-15],[132,-11],[138,-17],[143,-11],[150,-20],[153,-27],[146,-38],[138,-34],[131,-32],[116,-35]],
+   [[166,-46],[176,-36],[178,-39],[169,-47]],[[-180,-72],[-93,-76],[-65,-67],[-53,-76],[7,-69],[73,-72],[138,-66],[180,-74],[180,-90],[-180,-90]]
+  ]
+  globeMask=new Uint8Array(w*h)
+  for(const p of land){
+   for(let y=0;y<h;y++){
+    const a=y*180/h-90,crossings=[]
+    for(let j=0;j<p.length;j++){
+     const [x0,y0]=p[j],[x1,y1]=p[(j+1)%p.length]
+     if((y0>a)!==(y1>a))crossings.push(Math.round((x0+(x1-x0)*(a-y0)/(y1-y0)+180)*w/360))
+    }
+    crossings.sort((a,b)=>a-b)
+    for(let i=0;i<crossings.length-1;i+=2)globeMask.fill(255,y*w+crossings[i],y*w+crossings[i+1])
+   }
+  }
+ }
+ const texture=new T.DataTexture(globeMask,w,h,T.RedFormat)
+ texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearFilter;texture.needsUpdate=true
+ return texture
+}
+function digitalEarth(k,r){
+ const map=oceanMap()
+ const material=new T.ShaderMaterial({
+  uniforms:{mask:{value:map}},
+  vertexShader:`varying vec3 n,eye;varying vec2 st;
+   void main(){
+    st=uv;n=normalize(normalMatrix*normal);
+    vec4 p=modelViewMatrix*vec4(position,1.);eye=-p.xyz;gl_Position=projectionMatrix*p;
+   }`,
+  fragmentShader:`varying vec3 n,eye;varying vec2 st; uniform sampler2D mask;
+   void main(){
+    vec3 N=normalize(n);
+    float edge=pow(1.-max(0.,dot(N,normalize(eye))),2.1);
+    float light=.48+.52*dot(N,normalize(vec3(-.5,.55,.74)));
+    float land=texture2D(mask,st).r;
+    vec2 grid=st*vec2(24.,12.);
+    vec2 dd=abs(fract(grid+.5)-.5)/max(fwidth(grid),vec2(.0001));
+    float line=1.-smoothstep(.0,.8,min(dd.x,dd.y));
+    vec2 cell=(fract(grid*8.)-.5);
+    float dots=1.-smoothstep(.19,.37,length(cell));
+    vec3 ink=mix(vec3(.003,.022,.16),vec3(.018,.14,.8),light*light);
+    vec3 terrain=mix(vec3(.02,.24,.56),vec3(.035,.89,.73),light);
+    vec3 hue=mix(ink,terrain*(.68+.32*dots),land);
+    hue+=vec3(.24,.72,1.)*(.27*line+.55*edge+.25*land*(1.-land));
+    gl_FragColor=vec4(hue,1.);
+    #include <colorspace_fragment>
+   }`
+ })
+ // Expose the texture for the shared scene disposer.
+ material.map=map
+ const planet=k.mesh(new T.SphereGeometry(r,112,72),material)
+ planet.rotation.order='YXZ';planet.rotation.y=2.3
+ lens(k,new T.SphereGeometry(1.035*r,80,56),'#17afff',.94)
+ k.glow(O,'#227bff',r*3.3)
+}
+function orbit(k,[r],step){
+ const {speed,period}=calc.orbit(r),R=2.32,earth=R*6371/r
+ k.view([.45,-.25,.14,.36][step],[1.04,1.12,1.02,1.12][step],.92)
+ digitalEarth(k,earth)
+ const ticks=[],markers=[]
+ for(let j=0;j<120;j++){
+  const a=tau*j/120,u=[cos(a),0,sin(a)]
+  ticks.push([mul(u,R+.048),mul(u,R+(j%5?.096:.156))])
+  if(j%5===0)markers.push([mul(u,R),j%30?amber:ivory,j%30?8:17])
+ }
+ ruling(k,ticks,'#26798d',.91);lights(k,markers)
+ choose(k,k.ring(R,.019,k.basic('#ad580c')),0,cycle(r,8000,16000,1000))
+ const radial=k.group(),sat=choose(k,k.group([R,0,0],radial),0,cycle(r,8000,16000,1000))
+ const panel=k.mat('#183ab5',1,.49,.24),silver=enamel(k,'#b5d7ff',.16,.63)
+ const foil=enamel(k,'#ff8f21',.2,.61),rails=[]
+ k.soft([.352,.31,.365],silver,O,sat,.042)
+ k.soft([.39,.182,.389],foil,O,sat,.026)
+ k.cyl(.15,.15,.082,deep,[0,.183,0],sat)
+ k.cyl(.065,.124,.043,silver,[0,.243,0],sat)
+ const dish=k.mesh(new T.SphereGeometry(.163,28,10,0,tau,PI*.58,PI*.42),foil,[0,.422,0],sat)
+ dish.material.side=T.DoubleSide
+ k.rod([0,.28,0],[0,.469,0],.014,silver,sat)
+ spark(k,[0,.482,0],amber,.029,sat)
+ for(const d of [-1,1]){
+  k.rod([0,0,.15*d],[0,0,.64*d],.034,foil,sat)
+  k.soft([.418,.035,.51],silver,[0,0,.556*d],sat,.015)
+  k.box([.391,.041,.484],panel,[0,0,.556*d],sat)
+  for(let i=0;i<=8;i++){
+   const z=d*(.314+i*.0605)
+   rails.push([[-.194,.022,z],[.194,.022,z]])
+  }
+  for(let i=-2;i<=2;i++)rails.push([[.097*i,.022,d*.314],[.097*i,.022,d*.798]])
+  k.rod([.205,.024,.315*d],[.205,.024,.795*d],.008,foil,sat)
+  k.ball(.025,k.basic(ice),[0,.021,.82*d],sat)
+ }
+ ruling(k,rails,'#77deff',.88,sat)
+ // The track is the arc actually covered since t=0, not a second orbit.
+ const trail=k.tube(sample(160,u=>[R*cos(u*tau),0,-R*sin(u*tau)]),.025,k.basic('#ff891e'))
+ const radius=k.rod(O,[R,0,0],.012,k.basic(ivory,.82),radial)
+ if(step===0){
+  // View the radius through the shaded sphere as a dashed construction.
+  const dashed=[]
+  for(let i=0;i<18;i++)dashed.push([[earth*i/18,0,0],[earth*(i+.52)/18,0,0]])
+  const helper=ruling(k,dashed,ivory,.84,radial);helper.material.depthTest=false;helper.renderOrder=3
+  const pin=k.ball(.05,k.basic(amber),O,radial)
+  pin.material.depthTest=false;pin.renderOrder=4
+ }else{
+  radius.material.opacity=.35
+  k.arrow([R,.04,0],[R,.04,-1.3],enamel(k,'#20ffc2'),.036,radial)
+  k.arrow([R,0,0],[R-min(.98,R-earth-.025),0,0],enamel(k,'#ff477a'),.038,radial)
+ }
+ k.label(step===0?'地心':'地球',O,ice)
+ k.label(step===0?'r = '+r+' km':step===3?'周期 ≈ '+round(period/60)+' min':'卫星',O,amber,sat)
+ if(step===1)k.label('引力指向地心',[R-min(.98,R-earth-.025),0,0],red,radial)
+ if(step===2)k.label('v ≈ '+round(speed)+' km/s',[R,.04,-1.3],ice,radial)
+ k.tick(t=>{
+  radial.rotation.y=tau*t
+  trail.geometry.setDrawRange(0,Math.floor(t*trail.geometry.index.count/3)*3)
+ })
+}
+function field(k,[q,r],step){
+ const {sign,magnitude}=calc.field(q,r),R=r*.426,color=sign>0?'#ff407a':'#00d4ff',lead=sign>0?'#ff9b43':'#39ffca'
+ k.view([.18,.39,-.21,.29][step],[.31,.38,.24,.18][step],1.073)
+ choose(k,k.ball(.274,enamel(k,color,.38,.58)),0,-q)
+ k.glow(O,color,2.03)
+ // The sign faces the observer even when the student orbits behind the charge.
+ const badge=k.mesh(new T.PlaneGeometry(.42,.42),new T.ShaderMaterial({
+  uniforms:{positive:{value:sign}},
+  vertexShader:`varying vec2 p;
+   void main(){p=uv-.5;vec4 v=modelViewMatrix*vec4(0.,0.,0.,1.);v.xyz+=vec3(position.xy,.283);gl_Position=projectionMatrix*v;}`,
+  fragmentShader:`varying vec2 p;uniform float positive;
+   void main(){if(abs(p.y)>.063&&(positive<0.||abs(p.x)>.063))discard;gl_FragColor=vec4(1.);}`
+ }))
+ badge.renderOrder=2
+ k.label((q>0?'+':'')+q+' nC',O,sign>0?red:ice)
+ lens(k,new T.SphereGeometry(R,72,44),'#5889ff',step===1?.84:.41,k.root,[20,10])
+ for(const angles of [[-PI/2,0,0],[0,PI/2,0],[0,0,0]]){
+  k.ring(R,.011,k.basic('#8edcff',.81)).rotation.set(...angles)
+ }
+ const probes=[],arrowMat=enamel(k,lead,.61,.24)
+ for(const [latitude,count] of [[0,10],[.78,6],[-.78,6],[PI/2,1],[-PI/2,1]]){
+  for(let j=0;j<count;j++){
+   const angle=tau*(j+.5)/count
+   const u=[cos(latitude)*cos(angle),sin(latitude),cos(latitude)*sin(angle)]
+   const start=mul(u,.304),end=mul(u,1.96)
+   const a=mul(u,sign>0?1.66:.638),b=mul(u,sign>0?1.96:.338)
+   k.rod(start,end,.014,k.basic(color,.83))
+   k.arrow(a,b,arrowMat,.025)
+   probes.push(u)
+  }
+ }
+ const P=[R,0,0]
+ k.rod(O,P,.022,gold)
+ choose(k,spark(k,P,'#fe7007',.099),1,cycle(r,1,4))
+ k.label(step<2?'r = '+r+' m':'E ≈ '+round(magnitude)+' N/C',P,amber)
+ if(step===1){
+  const other=[0,0,-R]
+  k.rod(O,other,.018,gold);spark(k,other,amber,.063)
+  k.label('距中心同为 '+r+' m',other,ice)
+ }else k.label(sign>0?'径向向外':'径向向内',[0,sign>0?1.9:1.26,0],ivory)
+ const pulse=lights(k,probes.flatMap(()=>[[O,lead,21],[O,lead,10],[O,color,7]]))
+ k.tick(t=>{
+  const distance=step===1?R:.33+1.54*(sign>0?t:1-t)
+  for(let i=0;i<probes.length;i++){
+   const [x,y,z]=probes[i]
+   for(let j=0;j<3;j++){
+    const d=step===1?R:max(.303,min(1.94,distance-sign*j*.073))
+    pulse.setXYZ(i*3+j,d*x,d*y,d*z)
+   }
+  }
+  pulse.needsUpdate=true
+ })
+}
+
+function flow(k,[ratio,m],step){
+ const {volumeRate,velocity}=calc.flow(ratio,m)
+ const R=ratio*.614,W=4.95
+ k.view([-.46,.18,.68,-.32][step],[.32,.18,.23,.25][step],1.052)
+ const tube=lens(k,new T.CylinderGeometry(R,R,W,88,1,true),'#168a95',.77,k.root,[16,15])
+ tube.rotation.z=PI/2;choose(k,tube,0,cycle(ratio,.5,2,.25))
+ const pedestal=k.soft([5.478,.139,1.586],k.mat('#27333d',1,.56,.34),[0,-1.477,0])
+ choose(k,pedestal,1,cycle(m,1,3))
+ for(const d of [-1,1]){
+  const x=2.313*d
+  k.cyl(.163,.243,1.418-R,'#536471',[x,-(1.418+R)/2,0])
+  k.cyl(.258,.28,.066,'#829694',[x,-1.383,0])
+  k.rod([d*2.556,-1.448,.796],[d*1.749,-1.448,.796],.018,d===1?'#08c2aa':'#ff7623')
+ }
+ // A local pressure-difference gauge is calibrated in multiples of Δp₀.
+ const dial=k.group([0,-1.37,.853])
+ k.cyl(.341,.341,.11,'#20333a',O,dial).rotation.x=PI/2
+ k.ring(.342,.032,'#a6bdb6',[0,0,.068],dial).rotation.x=0
+ const tickPoint=(v,d)=>[d*cos((1.196-v*.348)*PI),d*sin((1.196-v*.348)*PI),.074]
+ const graduations=[]
+ for(let j=0;j<=20;j++)graduations.push([tickPoint(1+j*.1,j%5?.251:.206),tickPoint(1+j*.1,.291)])
+ ruling(k,graduations,ivory,.96,dial)
+ k.rod([0,0,.068],tickPoint(m,.246),.019,'#fa7417',dial);k.ball(.038,peach,[0,0,.068],dial)
+ choose(k,dial,1,cycle(m,1,3))
+ for(const d of [-1,1])k.tube([[d*2.291,-R*.74,R*.67],[d*2.291,-1.269,.798],[d*1.481,-1.37,.831],[d*.323,-1.37,.831]],.019,'#74868b')
+ const chrome=k.mat('#8cb8e8',1,.73,.19),shell=k.mat('#11335e',1,.52,.27)
+ for(const side of [-1,1]){
+  const x=side*W/2,color=side===-1?'#f1702d':'#00b099'
+  const collar=k.mesh(new T.CylinderGeometry(R+.078,R+.078,.24,84,1,true),shell,[x-side*.075,0,0])
+  collar.rotation.z=PI/2;choose(k,collar,0,cycle(ratio,.5,2,.25))
+  rim(k,R+.042,x+side*.036,chrome,.052)
+  rim(k,R+.078,x-side*.06,k.basic(color),.023)
+  rim(k,R+.055,x-side*.199,chrome,.031)
+  rim(k,R*.99,x-side*.294,k.basic(color,.85),.012)
+  ruler(k,x+.041*side,R+.045,color)
+  const screws=[]
+  for(let j=0;j<16;j++){
+   const angle=j*PI/8
+   screws.push([[x+.09*side,(R+.045)*cos(angle),(R+.045)*sin(angle)],color,8])
+  }
+  lights(k,screws)
+ }
+ const runners=[],rails=[],tracers=[]
+ for(const [r,n,c] of [[0,1,'#ffb432'],[.45,6,'#ffe06e'],[.71,9,'#28ffdb'],[.9,12,'#5a9aff']]){
+  for(let i=0;i<n;i++){
+   const y=R*r*cos(i*tau/n),z=R*r*sin(i*tau/n)
+   rails.push([[-W/2,y,z],[W/2,y,z]])
+   for(let j=0;j<3;j++){
+    runners.push({y,z,speed:1-r*r,offset:(i*.112+j/3)%1})
+    for(let f=0;f<4;f++)tracers.push([O,c,(r?15:23)*(1-f*.199)])
+   }
+  }
+ }
+ ruling(k,rails,'#22888a',.36)
+ const dots=lights(k,tracers)
+ const grains=new T.InstancedMesh(new T.SphereGeometry(.034,9,6),enamel(k,'#00736c',.067,.24),runners.length)
+ grains.frustumCulled=false;k.root.add(grains)
+ const grainMatrix=new T.Matrix4()
+ if(step===1||step===3){
+  const profile=u=>[.28+1.39*(1-u*u),u*R,0]
+  const curve=sample(42,t=>new T.Vector2(R*t,.28+1.39*(1-t*t)))
+  lens(k,new T.LatheGeometry(curve,48),'#ff455a',.64,k.root,[12,5]).rotation.z=-PI/2
+  k.tube(sample(50,t=>profile(2*t-1)),.022,k.basic('#ff947a'))
+  for(let j=-3;j<=3;j++)k.arrow([.28,j/4*R,0],profile(j/4),k.basic('#ff967f'),.017)
+ }else if(step===2){
+  k.cyl(R,R,.019,k.mat(mint,.51),[.96,0,0]).rotation.z=PI/2
+  rim(k,R,.96,k.basic(ice),.025)
+  k.rod([.96,0,0],[.96,R,0],.028,ivory)
+ }
+ k.arrow([-.71,R+.31,0],[.71,R+.31,0],enamel(k,'#fd7b13'),.03)
+ k.label('压差 × '+m,[0,-1.37,.86],amber)
+ k.label('高压端',[-W/2,R,0],red)
+ k.label('低压端',[W/2,R,0],ice)
+ k.label(['半径 × '+ratio,'平均流速比 ≈ '+round(velocity),'R/R₀ = '+ratio,'流量比 ≈ '+round(volumeRate)][step],[.6,0,0],ice)
+ k.tick(t=>{
+  for(let i=0;i<runners.length;i++){
+   const {y,z,speed,offset}=runners[i]
+   const pos=W*((offset+1.42*speed*t)%1-.5)
+   grains.setMatrixAt(i,grainMatrix.makeTranslation(pos,y,z))
+   for(let j=0;j<4;j++)dots.setXYZ(i*4+j,max(-W/2,pos-.044*speed*j),y,z)
+  }
+  dots.needsUpdate=true;grains.instanceMatrix.needsUpdate=true
+ })
+}
+
+function methane(k,[pairIndex,yaw],step){
+ const {pair,angle}=calc.methane(pairIndex)
+ const g=k.group(),R=1.07,points=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(u=>mul(u,R))
+ k.view([.23,.41,.12,-.17][step],[.26,.41,.21,.26][step],1.09)
+ const sphere=(radius,pos,tone,edge)=>{
+  k.mesh(new T.SphereGeometry(radius,64,36),enamel(k,tone,.11,.44),pos,g)
+  const coat=lens(k,new T.SphereGeometry(radius*1.018,64,42),edge,.97,g)
+  coat.position.set(...pos)
+ }
+ sphere(.465,O,'#14193b','#4f81ff')
+ k.glow(O,'#158ead',1.29,g)
+ choose(k,g,0,cycle(pairIndex,1,6))
+ const metal=k.mat('#7386b9',1,.8,.16)
+ for(let i=0;i<4;i++){
+  const P=points[i],chosen=pair.includes(i),color=chosen?'#ffb227':'#6deaff'
+  sphere(.305,P,chosen?'#ff9b18':'#e7faff',color)
+  if(chosen)k.glow(P,'#ff9614',1.56,g)
+  const shaft=enamel(k,chosen?'#ff9932':'#1ad4f3',.41,.36)
+  k.rod(O,P,.084,shaft,g)
+  k.rod(mul(P,.22),mul(P,.346),.11,metal,g)
+  k.rod(mul(P,.309),mul(P,.328),.115,k.basic(color),g)
+  k.rod(mul(P,.744),mul(P,.87),.103,metal,g)
+  k.rod(mul(P,.752),mul(P,.77),.109,k.basic(color),g)
+  if(chosen)k.label('H'+(i+1),P,amber,g)
+  for(let j=i+1;j<4;j++)k.rod(P,points[j],.009,k.basic(ice,step===0?.67:.41),g)
+  sheet(k,points.filter((_,j)=>j!==i),i%2?'#7453ff':'#00baff',step===0?.116:.062,g)
+ }
+ if(step===1){
+  const cube=new T.BoxGeometry(2*R,2*R,2*R)
+  const edges=new T.LineSegments(new T.EdgesGeometry(cube),new T.LineBasicMaterial({color:amber,transparent:true,opacity:.78}))
+  cube.dispose();g.add(edges)
+ }
+ if(step>=2){
+  const a=new T.Vector3(...points[pair[0]]).normalize(),b=new T.Vector3(...points[pair[1]]).normalize()
+  const axis=new T.Vector3().crossVectors(a,b).normalize()
+  const arc=(t,d=.89)=>a.clone().applyAxisAngle(axis,t*angle).multiplyScalar(d).toArray()
+  k.tube(sample(44,t=>arc(t)),.023,k.basic('#ff9970'),g)
+  sheet(k,[O,...sample(40,t=>arc(t))],'#ff5967',.3,g)
+  ruling(k,sample(16,t=>[arc(t),arc(t,.96)]),ivory,.82,g)
+  k.label('109.47°',arc(.5),red,g)
+ }else k.label('碳 C',O,ice,g)
+ k.tick(t=>g.rotation.y=PI*yaw/180+tau*t)
+}
+function surface(k,[r],step){
+ const {ratio}=calc.surface(r),scale=1.89/(r+3)*1.1
+ const left=scale*3,right=scale*r,total=left+right+.4
+ k.view([.27,.05,.21,.02][step],[.23,.14,.33,.12][step],1.08)
+ for(const [side,R,x,c] of [[0,left,left-total,ice],[1,right,total-right,amber]]){
+  const g=k.group([x,0,0])
+  const tint=side?'#f17a19':'#019e97'
+  const membrane=k.mat(tint,step===1?.52:.19,.28,.22)
+  k.ball(R,membrane,O,g);lens(k,new T.SphereGeometry(R*1.01,64,36),tint,.88,g)
+  k.glow(O,tint,2.286*R,g)
+  if(side)choose(k,g,0,cycle(r,3,12))
+  const inner=k.ball(R*.97,k.mat(side?'#ec8d36':'#24879a',step===2?.72:.14),O,g)
+  const grid=k.group(O,g)
+  const n=Math.round(150*R*R)
+  lights(k,sample(n-1,t=>{const y=1-2*t,h=sqrt(max(0,1-y*y)),a=t*n*2.399963;return [[R*h*cos(a),R*y,R*h*sin(a)],c,5]}),grid)
+  for(let i=-2;i<=2;i++){
+   const a=i*PI/6
+   k.ring(R*cos(a),.009,k.basic(side?'#a4550b':'#026e6e',.49),[0,R*sin(a),0],grid)
+  }
+  for(let i=0;i<5;i++){
+   const ring=k.ring(R,.009,k.basic(side?'#a4550b':'#026e6e',.49),O,grid)
+   ring.rotation.set(0,PI*i/5,0)
+  }
+  k.rod(O,[R,0,0],.023,c,g)
+  k.ball(.047,c,O,g)
+  k.label((side?'模型 ':'参考 ')+(side?r:3)+' μm',[0,R,0],c,g)
+  if(step===3)k.label(side?'S/V ≈ '+round(ratio)+' μm⁻¹':'S/V = 1 μm⁻¹',[0,-R,0],c,g)
+  k.tick(t=>{
+   grid.rotation.y=PI*.5*t
+   if(step===1)membrane.opacity=.47+.15*sin(t*tau)
+   if(step===2)inner.material.opacity=.64+.15*sin(t*tau)
+  })
+ }
+}
+export const collegeModels={ellipse,projectile,derivative,disks,cross,wave,field,orbit,flow,methane,surface}
+
+
+// Shared by the high-school and university model sets.
+export const studyGeometry={ruling,enamel,lens,lights,ruler,slate,spark,sheet,segment}
