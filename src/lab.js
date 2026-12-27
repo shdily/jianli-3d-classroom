@@ -1,3 +1,4 @@
+import {resolvePart} from './part-route.js'
 import {Museum,bindOrbit,visibleLineage} from './museum.js'
 import {callouts} from './lab-labels.js'
 import {Workbench} from './parts.js'
@@ -41,6 +42,11 @@ const status=text=>{const el=$('.benchStatus');el.hidden=!text;el.textContent=te
 function show(title,html,wide=false){
  playBefore=run;stop()
  $('h2',dialog).textContent=title;body.innerHTML=html;dialog.classList.toggle('wide',wide)
+ if(title.endsWith('结构与依据')){
+  const notice=$('#workbench .aiNotice').cloneNode(true)
+  const btn=$('button',notice);btn.removeAttribute('id');btn.onclick=()=>labFeedback('correction')
+  body.prepend(notice)
+ }
  if(!dialog.open)dialog.showModal()
  body.scrollTop=0
 }
@@ -58,7 +64,14 @@ $('#evidence').onclick=async()=>{
  const entry=await detailFor(current.id)
  if(current===config)show(current.name+' · 结构与依据',evidenceHTML(entry))
 }
-$('#suggest').onclick=()=>launchFeedback({catalog,show,subject:'工程',initial:'request',course:catalog.find(c=>c.id===config.id)})
+function labFeedback(initial){
+ if(!config)return
+ const p=bench?.selected
+ const context=['拆件台',config.name,p?.code,p?.name,scene?.mode,config.id==='piston'?'曲轴 '+Math.round(angle)+'°':''].filter(Boolean).join(' · ')
+ launchFeedback({catalog,show,context,subject:'工程',initial,course:catalog.find(c=>c.id===config.id)})
+}
+$('#suggest').onclick=()=>labFeedback('request')
+$('#correctContent').onclick=()=>labFeedback('correction')
 const select=$('#machine')
 select.innerHTML=items.map(i=>'<option value="'+i.id+'">'+i.name+'</option>').join('')
 select.onchange=()=>location.hash=select.value
@@ -473,7 +486,7 @@ async function load(){
   let target=''
   try{target=part?decodeURIComponent(part):''}catch{}
   if(target){
-   const p=bench.list.find(x=>x.key===target||x.code===target||x.name===target)||bench.list.find(x=>x.group===target)
+   const p=resolvePart(bench.list,target)
    if(p){pick(p);isolate()}
   }else if(!quiet.matches)play()
   status('');host.dataset.ready=cfg.id;draw()

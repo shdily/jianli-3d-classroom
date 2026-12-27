@@ -1,6 +1,10 @@
 // Reading order is pedagogical. Each core course has one home. Explorations
 // deliberately revisit familiar models from a different discipline.
 const core=[
+ ['partsproof','从等分走到面积','通过分割、补全和展开认识面积公式的来源。','commonbase fracproduct doubletriangle trapezoid rimroll'],
+ ['formproof','把代数画出来','从多边形分割到两点距离，跟踪变换中保持不变的关系。','polygonangles squaregap completequad pointdistance'],
+ ['identityproof','恒等式里的结构','在体积、数列、旋转、路径和焦点中验证代数关系。','binocube geosum trigsum pascalpath focalparabola'],
+ ['calcproof','从小片到极限','比较近似和极限，观察面积、体积与局部变化。','riemannpair arearate cavsphere taylorcos'],
  ['aerial','无人机怎样飞起来','从四旋翼的力和力矩开始，认识飞行器的三种姿态变化。','drone hover attitude yaw'],
  ['combustion','解剖一台四缸发动机','由活塞与连杆的几何关系，走到气门配合与多缸点火顺序。','piston crank valves firing'],
  ['assemblies','机械实验室','从往复与旋转运动开始，追踪机械系统中的动力传递。','edrive watch submarine'],

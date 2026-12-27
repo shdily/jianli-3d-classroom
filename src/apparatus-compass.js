@@ -1,0 +1,124 @@
+import * as T from 'three'
+import {apparatus,named,range,view,val,param,preset,choices,tau,rad} from './apparatus-parts.js'
+
+const turns=[4,8,12],R=.15,mu=4*Math.PI*1e-7
+function measure([amps,idx,north]){
+ const east=1e6*mu*turns[idx]*amps/(2*R),theta=Math.atan2(east,north)
+ return [val('磁针偏角',theta/rad,'°',2),val('线圈中心磁场分量',east,'μT',3),val('合水平磁场',Math.hypot(east,north),'μT',3),val('偏角的正切',east/north,'',3)]
+}
+export const compass={
+ id:'apparatus-compass',name:'正切电流计',field:'电流的磁效应',stage:'高中',
+ question:'让电流变成原来的两倍，磁针偏角和偏角的正切，哪个随之翻倍？',
+ params:[param('约定电流',-1,1,.1,.6,'A'),choices('有效匝数',['4 匝','8 匝','12 匝'],1),param('地磁水平分量',20,40,5,25,'μT')],
+ views:[
+  view('垂直圆线圈',.443,.431,[.094,-.285,0],5.871,'罗盘位于线圈中心。把电流调到零，红色北端沿地磁水平分量指向磁北。黄色光点表示约定电流的方向。'),
+  view('罗盘读数',-Math.PI/2,1.545,[-.859,.244,.01],2.25,'俯视时暂时隐去绕组和支架，磁北朝上，磁东朝右。红色尖端指向磁北偏东为正，偏西为负。每小格相当于 2°。'),
+  view('合成磁场',-Math.PI/2,1.545,[-.859,.244,.01],2.298,'蓝箭头表示地磁水平分量，橙箭头表示线圈中心场。首尾相接后，绿色合矢量应与红色磁针同向。换向时只有橙箭头反向。零电流时绿色与蓝色重合。'),
+  view('换向与换匝',.075,.138,[1.746,-.316,.42],2.389,'点击中间的双向键，比较方向相反的两次读数。只换匝数时，也可以用磁针偏角的正切检查比例。')
+ ],
+ measure,presets:[preset('零电流',0,1,25),preset('正向',.4,1,25),preset('电流加倍',.8,1,25),preset('反向',-.8,1,25)],
+ explain:'圆线圈所在的竖直平面沿磁南北方向，中心磁场沿磁东西方向，与地磁水平分量垂直。水平小磁针静止后，其北端沿合水平磁场。直角三角形中对边与邻边之比等于偏角的正切，因此固定匝数、半径和地磁水平分量后，电流与 tan θ 成正比。',
+ formula:'B东 = μ₀NI / (2R)　｜　tan θ = B东 / B北　｜　B水平 = √(B东² + B北²)',
+ limit:'半径 0.15 m，取 μ₀ ≈ 4π × 10⁻⁷ T·m/A。以当地磁北为角度零点，正电流在正面看沿逆时针，规定朝向磁东的场为正。把各匝看作重合圆环，罗盘限制在水平面，忽略线圈厚度、磁针尺寸、引线磁场和阻尼过程。光点代表约定电流方向，不表示单个电子的运动。',
+ challenge:{question:'8 匝、地磁水平分量 25 μT 时，电流从 0.4 A 加到 0.8 A，哪个读数变为两倍？',answer:'线圈场和 tan θ 变为原来的两倍，偏角约从 28.2° 增至 47.0°，角度本身没有翻倍。'},
+ sources:[['圣马特奥学院 · 圆线圈中心磁场与正切电流计','https://collegeofsanmateo.edu/physics/docs/physics260/lab15.pdf#page=1'],['新东南大学 · 地磁场水平分量测量','https://scholars.nova.edu/ws/portalfiles/portal/42356483/Experiment%202.07_%20Magnetic%20Field%20of%20the%20Earth.pdf#page=2']],
+ related:['field','flux','magnets','emf'],
+ build(k,v){
+  const [I,idx,north]=v,[degrees,field]=measure(v).map(e=>e.value)
+  const {group,mat,basic,box,soft,ball,cyl,ring,chrome,steel,gold,cream,brass,ink,graphite,marine,aqua,deep,red,blue,
+   bolt,deck,stand,arc,fluted,text,lcd,button,pack}=apparatus(k)
+  const X=-.859,Y=.244,R=1.461,N=turns[idx],angle=degrees*rad
+  const orange=basic('#ff8c37'),sky=basic('#2595ef'),green=basic('#00b678'),copper=mat('#ec7732',1,.68,.245)
+  deck(5.977,2.884,-1.413,'05   /   MAGNETISM',aqua)
+  const rim=named(group([X,Y,0]),'tangent-loop')
+  ring('z',R+.077,.091,deep,[0,0,0],rim,128)
+  ring('z',R-.067,.046,brass,[0,0,0],rim,128)
+  for(let j=0;j<N;j++){
+   const z=(j-(N-1)*.5)*.024
+   named(ring('z',R,.0118,copper,[0,0,z],rim,104),'turn-'+j)
+  }
+  for(let i=0;i<8;i++){
+   const clamp=group([0,0,0],rim);clamp.rotation.z=tau*i/8
+   soft([.137,.27,.358],marine,[0,R+.027,0],clamp,.022)
+   for(const z of [-.183,.183])bolt([0,R+.037,z],clamp,.035)
+  }
+  for(const s of [-1,1]){
+   soft([.528,.29,.803],graphite,[.437*s,-1.489,0],rim)
+   for(const z of [-.297,.297])bolt([.426*s,-1.337,z],rim,.054,'y')
+  }
+  const sparks=range(6,i=>named(ball(.036,basic('#ffe05a'),[0,0,.169],rim),'current-'+i))
+  const pivot=named(group([X,Y,0]),'tangent-dial')
+  stand(X,.428,-1.413,1.455,.089)
+  stand(X,-.428,-1.413,1.455,.089)
+  for(const [r,h,y,m] of [[.887,.186,-.155,deep],[.918,.059,-.044,gold],[.868,.044,-.028,cream],[.261,.018,.001,steel]]){
+   cyl('y',r,h,m,[0,y,0],pivot)
+  }
+  {
+   ring('y',.84,.009,steel,[0,.001,0],pivot)
+   box([1.473,.004,.008],ink,[0,.002,0],pivot)
+   box([.008,.004,1.473],ink,[0,.002,0],pivot)
+  }
+  const flat=(str,w,h,x,z,color='#173853')=>text(str,w,h,[x,.012,z],pivot,color,-Math.PI/2,0,-Math.PI/2)
+  // Local +X points to magnetic north and local +Z to magnetic east.
+  for(let i=0;i<180;i++){
+   const a=2*i*rad,big=i%5===0,len=big?.103:.051
+   box([len,.007,big?.013:.007],ink,[(.824-len*.5)*Math.cos(a),.002,(.824-len*.5)*Math.sin(a)],pivot).rotation.y=-a
+   if(big&&(i<=40||i>=140)&&i!==0)flat((i<=40?'+':'−')+2*Math.min(i,180-i),.113,.065,.66*Math.cos(a),.66*Math.sin(a))
+  }
+  for(const [i,str] of ['N','E','S','W'].entries())flat(str,.133,.121,.639*Math.cos(i*Math.PI/2),.639*Math.sin(i*Math.PI/2),i?'#11376b':'#bd3820')
+  const needle=named(group([0,.069,0],pivot),'tangent-needle')
+  needle.rotation.y=-angle
+  for(const sign of [-1,1]){
+   const tip=cyl('x',.088,.743,sign>0?red:steel,[sign*.372,0,0],needle,0,4)
+   tip.rotation.z=-sign*Math.PI/2;tip.scale.z=1.312
+  }
+  cyl('y',.084,.081,graphite,[0,.01,0],needle)
+  cyl('y',.044,.047,gold,[0,.067,0],needle)
+  const vec=named(group([0,.199,0],pivot),'field-vectors')
+  const factor=.772/Math.hypot(40,50.27)
+  const nx=north*factor,ez=field*factor
+  function vector(name,a,b,m){
+   const v=named(group([0,0,0],vec),name)
+   const end=new T.Vector3(...b),start=new T.Vector3(...a),r=end.distanceTo(start)
+   if(r<1e-9){v.visible=false;return}
+   const dir=end.clone().sub(start).normalize(),len=Math.min(.082,r*.41)
+   const p=end.clone().addScaledVector(dir,-len)
+   k.rod(a,p.toArray(),.011,m,v)
+   const head=cyl('y',Math.min(.039,r*.15),len,m,end.clone().addScaledVector(dir,-len*.5).toArray(),v,0)
+   head.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir)
+  }
+  vector('field-north',[0,0,0],[nx,0,0],sky)
+  vector('field-east',[nx,0,0],[nx,0,ez],orange)
+  vector('field-net',[0,.028,0],[nx,.028,ez],green)
+  const panel=named(group([1.742,-.316,.099]),'tangent-control')
+  soft([1.661,1.938,.835],deep,[0,0,0],panel,.113)
+  soft([1.544,1.828,.113],cream,[0,0,.395],panel,.054)
+  for(const i of [-1,1])for(const j of [-1,1])bolt([.692*i,.823*j,.456],panel,.033)
+  for(const side of [-1,1])soft([.292,.177,.498],graphite,[.493*side,-1.018,.006],panel)
+  lcd(I.toFixed(1)+' A',1.161,.222,[0,.602,.497],panel)
+  lcd(degrees.toFixed(1)+'°',1.161,.222,[0,.225,.497],panel,'#ffcb78')
+  for(const [i,n] of turns.entries())button(n+' 匝',[(i-1)*.42,-.187,.498],1,i,.324,idx===i?aqua:marine,panel)
+  button('−',[-.451,-.592,.513],0,Math.max(-1,+(I-.1).toFixed(1)),.329,deep,panel)
+  button('⇄',[0,-.592,.513],0,-I,.391,red,panel)
+  button('+',[.451,-.592,.513],0,Math.min(1,+(I+.1).toFixed(1)),.329,deep,panel)
+  for(const s of [-1,1]){
+   const m=s<0?red:graphite,x=1.742+s*.452
+   cyl('y',.067,.207,m,[x,.69,-.061])
+   fluted('y',.119,.104,m,[x,.775,-.061],undefined,22)
+   arc([[x,.817,-.061],[x,.972,-.289],[1.441,.837,-.746],[1.058,-.962,-.856],[.127,-1.236,-.63],[X+s*.238,-1.201,.119*s]],.029,m)
+  }
+  k.label('有效绕组',[0,R,.03],'#8e471c',rim)
+  k.label('磁针北端',[.659,.028,0],'#a13e1e',needle)
+  k.label('改变电流',[0,-.62,.537],'#1a508f',panel)
+  k.label('磁北分量',[nx,.013,0],'#11549b',vec)
+  if(Math.abs(field)>1e-8)k.label('线圈分量',[nx,.013,ez],'#a85416',vec)
+  pack(pivot);pack(needle);pack(vec);pack(rim);pack(panel);pack()
+  return {setView(i){rim.visible=i===0||i===3;vec.visible=i===2},update(t){
+   sparks.forEach((p,j)=>{
+    p.visible=Math.abs(I)>1e-8
+    const a=t*.95*Math.sign(I)+j*tau/6
+    p.position.set(R*Math.cos(a),R*Math.sin(a),.062+(N-1)*.012)
+   })
+  }}
+ }
+}

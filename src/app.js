@@ -85,8 +85,13 @@ function go(id,params,at=0){
  $('#subject').textContent=(course.grade>12?'大学':gradeOf(course.grade))+'  ·  '+course.subject
  $('h1').textContent=course.title
  const lab=({piston:'piston',crank:'piston',valves:'piston',firing:'piston',drone:'drone',hover:'drone',attitude:'drone',yaw:'drone',watch:'watch',edrive:'edrive',station:'station',turbofan:'turbofan',submarine:'submarine'})[id]
- $('#lessonLab').hidden=!lab
- if(lab)$('#lessonLab').href='./lab.html#'+lab
+ const linked=__EXPERIMENTS__.filter(x=>x.related.includes(id))
+ $('#lessonLab').hidden=!lab&&!linked.length
+ if(lab||linked.length){
+  $('#lessonLab').href=lab?'./lab.html#'+lab:'./experiment.html#'+linked[0].id
+  $('#lessonLab').innerHTML=icon(lab?'Layers3':'FlaskConical')+(lab?'拆件台':'做实验')+icon('ArrowUpRight')
+  $('#lessonLab').title=lab?'进入工程拆件台':linked[0].name
+ }
  $('#guide').hidden=!__GUIDE_FILES__[id]
  const paramsEl=$('.params')
  paramsEl.classList.toggle('trio',values.length===3)
@@ -315,6 +320,15 @@ function show(title,html,wide=false){
  stop();close()
  $('#toast').hidden=true;dialog.append($('#toast'))
  $('h2').textContent=title;body.innerHTML=html;dialog.classList.toggle('wide',wide);dialog.showModal();body.scrollTop=0
+ if(/^(原理图鉴|知识档案|实验对比)/.test(title)){
+  const notice=$('.question .aiNotice').cloneNode(true)
+  const btn=$('button',notice);btn.removeAttribute('id')
+  btn.onclick=()=>{
+   const section=$('[data-guide][aria-pressed=true]',body)?.textContent||title
+   launchFeedback({catalog,course,show,initial:'correction',context:section+' · '+lessonContext()})
+  }
+  body.prepend(notice)
+ }
 }
 $('#close').onclick=close
 dialog.addEventListener('cancel',e=>{e.preventDefault();close()})
@@ -389,7 +403,11 @@ function catalogView(){
 }
 $('#catalog').onclick=catalogView
 $('#brand').onclick=()=>{location.href='./index.html'}
-$('#suggest').onclick=()=>launchFeedback({catalog,course,show})
+function lessonContext(){
+ return '原理课 · 第 '+(step+1)+' 步 · '+course.params.map((p,i)=>p.label+' '+values[i]+(p.unit||'')).join(' · ')
+}
+$('#suggest').onclick=()=>launchFeedback({catalog,course,show,context:lessonContext()})
+$('#correctContent').onclick=()=>launchFeedback({catalog,course,show,context:lessonContext(),initial:'correction'})
 $('#source').onclick=()=>{
  const c=course,ref=sources[c.ref]
  show('知识档案',`<h3>${esc(c.title)}</h3>
@@ -404,7 +422,7 @@ $('#source').onclick=()=>{
  <div class="bar"><button id="report" class="bordered">${icon('Download')}导出核对记录</button><button id="sendIssue" class="primary">${icon('MessageSquarePlus')}反馈勘误</button></div>`)
  const technical=$('#technical')
  detailFor(c.id).then(detail=>{if(detail&&technical.isConnected)technical.innerHTML=evidenceHTML(detail)}).catch(()=>{technical.textContent='补充资料暂时未能载入。'})
- $('#sendIssue').onclick=()=>launchFeedback({catalog,show,course:c,subject:c.subject,initial:'correction',issue:issue.value})
+ $('#sendIssue').onclick=()=>launchFeedback({catalog,show,course:c,subject:c.subject,initial:'correction',issue:issue.value.slice(0,1000),context:lessonContext()})
  const issue=$('#issue');issue.value=record.issue||''
  issue.oninput=()=>{record.issue=issue.value;save('history',data)}
  $('#report').onclick=()=>download(c.id+'-核对.json',{id:c.id,version:c.version,params:values,step:step+1,...lesson,limit:c.limit,source:ref,issue:issue.value})

@@ -1,0 +1,163 @@
+import * as T from 'three'
+import {workshop,tau,view,val,param,choices,preset,named,joinRod} from './instrument-parts.js'
+
+const sweep=[.2,.5,1],gain=[1,2]
+function signals([frequency,amplitude,x,y]){
+ const period=1/frequency,peak=2*amplitude
+ return [val('周期',period,'ms',3),val('峰峰值',peak,'V',1),val('一周期横跨',period/sweep[x],'格',2),val('峰到谷相距',peak/gain[y],'格',2)]
+}
+export const scope={
+ id:'instrument-scope',name:'示波器',field:'信号测量',stage:'高中',
+ question:'屏幕上相隔几格，才是一次完整振动？',
+ params:[param('正弦频率',.5,2,.5,1,'kHz'),param('峰值',1,3,.5,2,'V'),choices('水平时基',['0.2 ms/格','0.5 ms/格','1 ms/格'],0),choices('垂直档位',['1 V/格','2 V/格'])],
+ views:[
+  view('示波器全景',.36,.234,[0,-.085,.19],6.09,'点击四只大旋钮变更频率、峰值、水平时基和垂直档位。屏上亮点以慢动作描出重复的波形。'),
+  view('格线读数',0,0,[-.994,.104,1.48],3.48,'橙色横标跨过一个周期，两端均是向上过零的位置。蓝色标记从波谷到波峰，表示峰峰值。'),
+  view('档位与信号',.28,.102,[1.928,.188,1.597],3.741,'上排设定输入信号，下排设定屏幕每大格的含义。改变档位后重新数格，检验信号的周期和峰峰值是否改变。'),
+  view('显像管剖视',1.132,.351,[-.749,-.063,-.105],5.29,'先看电子枪、两对正交的偏转板和荧光屏。亮点水平向右匀速扫描，竖直位置由输入电压决定。')
+ ],
+ measure:signals,
+ presets:[preset('两次振动',1,2,0,0),preset('加快一倍',2,2,0,0),preset('横向压缩',1,2,1,0),preset('纵向压缩',1,2,0,1)],
+ explain:'观察正弦信号时，选择相邻两个同方向过零点，或相邻两个波峰。它们之间的横向格数乘以每格时间得到周期。峰到谷的竖直格数乘以每格电压是峰峰值。这里信号以 0 V 为中心，峰峰值正好等于峰值的两倍。示波器按相同相位触发，所以每次扫描描出的曲线互相重合。',
+ formula:'T = 横格数 × 时基　｜　f = 1/T　｜　U峰峰 = 竖格数 × 垂直档位 = 2A',
+ limit:'采用稳定触发、无直流偏置的理想正弦波。时间单位取 ms 时，频率单位为 kHz。剖面中的折线只示意电子束的偏转方向，忽略回扫、余辉、带宽和探头误差。亮点为慢放演示。',
+ challenge:{question:'若一个周期占 2 格，时基为 0.5 ms/格，频率是多少？',answer:'周期为 2 × 0.5 ms = 1 ms，频率为 1 kHz。仅把时基改为 0.2 ms/格，同一个周期会占 5 格。'},
+ sources:[['Tektronix · Basic Time and Amplitude Measurements','https://www.tek.com/en/blog/basic-time-and-amplitude-measurements-tbs2000-oscilloscope-part-3-3-xyzs-series'],['克莱姆森大学 · ECE 2120 实验手册，示波器原理','https://www.clemson.edu/cecas/departments/ece/academics/documents/undergrad/labmanuals/ece_212.pdf#page=93']],
+ related:['sine','wave','beats'],
+ build(k,values){
+  const [f,A,i,j]=values,timeScale=sweep[i],V=gain[j],period=1/(f*timeScale)
+  const {group,mesh,soft,box,mat,basic,steel,chrome,black,rubber,white,silver,gold,marine,mint,red,cyl,ring,fluted,bolt,text,spark,pack}=workshop(k)
+  const x=-1.003,y=.115,z=1.484,division=.338,w=10*division,h=8*division
+  const casing=mat('#35749f',1,.46,.34),dark=mat('#152b43',1,.35,.29)
+  const panel=mat('#dfe9eb',1,.25,.31),wire=basic('#26f0c8'),amber=basic('#ffbb52')
+  const shell=named(group(),'scope-housing'),CRT=named(group([x,y,0]),'scope-crt')
+  const screen=named(group([x,y,z]),'scope-screen')
+  soft([6.294,3.642,3.512],casing,[0,0,-.394],shell,.151)
+  soft([6.356,3.661,.195],dark,[0,0,1.247],shell,.081)
+  soft([6.187,3.528,.158],panel,[0,0,1.341],shell,.072)
+  soft([3.929,3.24,.188],dark,[x,y,1.434],shell,.092)
+  soft([3.638,2.976,.107],rubber,[x,y,1.489],shell,.046)
+  // The graticule has ten horizontal by eight vertical major divisions.
+  soft([w+.105,h+.119,.091],basic('#062732'),[0,0,.057],screen,.044)
+  const grid=basic('#227178'),axes=basic('#59adb0')
+  for(let a=-5;a<=5;a++)box([a?.006:.011,h,.004],a?grid:axes,[a*division,0,.109],screen)
+  for(let a=-4;a<=4;a++)box([w,a?.006:.011,.004],a?grid:axes,[0,a*division,.109],screen)
+  for(let a=-25;a<=25;a++)if(a%5)box([.006,.043,.006],axes,[a*division/5,0,.112],screen)
+  for(let a=-20;a<=20;a++)if(a%5)box([.043,.006,.006],axes,[0,a*division/5,.112],screen)
+  const voltage=u=>A*Math.sin(tau*f*timeScale*u),Y=u=>division*voltage(u)/V,X=u=>-w*.5+division*u
+  // A ribbon of constant width normal to the tangent keeps high-frequency traces legible.
+  const samples=Math.max(384,Math.ceil(10*f*timeScale*64))
+  function ribbon(thickness,m,offset){
+   const vertices=[],indices=[]
+   for(let a=0;a<=samples;a++){
+    const u=10*a/samples,slope=A*tau*f*timeScale*Math.cos(tau*f*timeScale*u)/V,step=thickness/Math.hypot(slope,1)
+    for(const sign of [-1,1])vertices.push(X(u)-sign*slope*step,Y(u)+sign*step,offset)
+    const q=2*a
+    if(a)indices.push(q-2,q-1,q,q-1,q+1,q)
+   }
+   const geo=new T.BufferGeometry()
+   geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setIndex(indices)
+   return mesh(geo,m,[0,0,0],screen)
+  }
+  named(ribbon(.011,wire,.126),'scope-curve')
+  ribbon(.025,basic('#26ffce',.15),.121)
+  const v=division*A/V,u=division*period
+  box([u,.011,.003],amber,[X(0)+u/2,1.159,.13],screen)
+  for(const dx of [0,u])box([.012,.108,.003],amber,[X(0)+dx,1.159,.131],screen)
+  const sky=basic('#86ceff')
+  box([.01,2*v,.003],sky,[1.547,0,.13],screen)
+  for(const sign of [-1,1])box([.127,.011,.003],sky,[1.547,sign*v,.131],screen)
+  text('T',.104,.109,[X(0)+u/2,1.246,.143],screen,'#ffc269')
+  text(timeScale+' ms/div     ·     '+V+' V/div',1.446,.106,[-.863,-1.226,.144],screen,'#a4eaff')
+  text('TRIG   ↗',.601,.099,[1.285,-1.226,.144],screen,'#90ffd2')
+  const dot=named(spark('#fffbd3',.033,[0,0,.151],screen),'scope-spot')
+  const halo=named(k.ball(.076,basic('#88ffbc',.17),[0,0,.149],screen),'scope-glow')
+  // Cabinet fasteners, folding carry handle, ventilation and rubber feet.
+  for(const sign of [-1,1]){
+   for(const z0 of [-1.691,1.06])soft([.575,.159,.481],black,[sign*2.558,-1.871,z0],shell,.059)
+   for(const q of [-1,1])bolt([3.005*q,1.628*sign,1.428],shell,.048)
+   for(let m=0;m<18;m++)box([.022,.925,.034],dark,[sign*3.148,.452,-1.733+m*.127],shell)
+   for(let m=0;m<4;m++)bolt([sign*3.154,m%2?1.451:-1.451,m<2?-1.733:.923],shell,.054,'x')
+   soft([.396,.194,.552],dark,[sign*1.273,1.771,-.186],shell,.045)
+   soft([.166,.342,.234],silver,[sign*1.273,1.926,-.186],shell)
+   for(let a=0;a<13;a++)box([.832,.015,.044],dark,[sign*2.371,1.824,-1.596+a*.153],shell)
+  }
+  soft([2.793,.232,.266],rubber,[0,2.071,-.186],shell,.094)
+  for(let l=0;l<28;l++)box([.015,.202,.284],black,[-.99+l*.073,2.071,-.186],shell)
+  // Signal controls and the two independent display scales.
+  const knobs=[['FREQ',f+' kHz',4,f*2-1,red],['AMPL',A+' V',5,(A-1)*2,red],
+   ['TIME',timeScale+' ms/div',3,i,marine],['VOLTS',V+' V/div',2,j,marine]]
+  for(let l=0;l<4;l++){
+   const [title,reading,count,value,m]=knobs[l],cx=l%2?2.492:1.528,cy=l<2?1.066:-.141
+   const o=named(group([cx,cy,1.443],shell),'scope-knob-'+l)
+   const angle=idx=>-2.143+4.286*idx/(count-1)
+   cyl('z',.344,.054,steel,[0,0,0],o)
+   cyl('z',.305,.06,dark,[0,0,.035],o)
+   fluted('z',.269,.19,m,[0,0,.137],o,33,m)
+   cyl('z',.21,.042,white,[0,0,.237],o)
+   cyl('z',.184,.027,silver,[0,0,.255],o)
+   for(let h=0;h<=24;h++){
+    const a=angle(h*(count-1)/24)
+    box([.01,h%3?.032:.069,.006],dark,[.393*Math.sin(a),.393*Math.cos(a),.007],o).rotation.z=-a
+   }
+   const a=angle(value)
+   box([.037,.197,.016],dark,[.123*Math.sin(a),.123*Math.cos(a),.276],o).rotation.z=-a
+   text(title,.708,.102,[0,.494,.016],o,'#133a55')
+   text(reading,.728,.126,[0,-.406,.016],o,'#123450')
+   k.bind(o,l,l<2?(value===count-1?scope.params[l].min:values[l]+.5):(value+1)%count)
+   pack(o)
+  }
+  soft([1.928,.678,.098],dark,[2.008,-1.205,1.461],shell)
+  for(const a of [1.435,2.489]){
+   for(const [r,h,q,m] of [[.199,.034,0,black],[.167,.137,.077,chrome],[.116,.032,.153,white],[.042,.036,.179,gold]])cyl('z',r,h,m,[a,-1.218,1.534+q],shell)
+   ring('z',.154,.018,steel,[a,-1.218,1.703],shell)
+  }
+  text('INPUT',.387,.094,[1.435,-1.479,1.536],shell)
+  text('SYNC',.368,.094,[2.489,-1.479,1.536],shell)
+  cyl('z',.074,.035,wire,[1.952,-1.217,1.523],shell)
+  // Cutaway. Electron path enters vertical then horizontal deflection stages.
+  const body=mat('#2c9dbe',.104,.21,.19)
+  // Circular neck transitions into a rounded rectangular glass envelope.
+  // The full horizontal and vertical sweep and both electrode sets fit inside.
+  const profile=[[-2.118,.281,.281,2],[-2.072,.311,.311,2],[-1.636,.327,.327,2],[-.885,.337,.337,2],[-.682,.552,.552,2],[-.42,.593,.593,2],[.026,.819,.769,3],[1.105,1.553,1.269,5],[1.428,1.716,1.36,8],[1.508,1.73,1.379,8]]
+  const vertices=[],faces=[],segments=88
+  for(let j=0;j<profile.length;j++){
+   const [z0,rx,ry,n]=profile[j]
+   const shaped=a=>Math.sign(a)*Math.pow(Math.abs(a),2/n)
+   for(let i=0;i<segments;i++){
+    const angle=tau*i/segments,x0=rx*shaped(Math.cos(angle)),y0=ry*shaped(Math.sin(angle))
+    vertices.push(x0,y0,z0)
+    if(j){
+     const q=j*segments+i,b=j*segments+(i+1)%segments
+     faces.push(q-segments,b-segments,q,b-segments,b,q)
+    }
+   }
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setIndex(faces);geo.computeVertexNormals()
+  named(mesh(geo,body,[0,0,0],CRT),'scope-envelope')
+  for(const i of [0,2,4])ring('z',profile[i][1],.019,steel,[0,0,profile[i][0]],CRT)
+  cyl('z',.274,.173,dark,[0,0,-2.087],CRT)
+  for(let l=0;l<9;l++)cyl('z',.018,.183,steel,[.19*Math.cos(l*tau/9),.19*Math.sin(l*tau/9),-2.232],CRT)
+  for(const depth of [-1.948,-1.807,-1.675,-1.506])ring('z',.134,.033,gold,[0,0,depth],CRT)
+  for(const sign of [-1,1]){
+   box([.462,.048,.498],gold,[0,sign*.158,-1.136],CRT)
+   box([.045,.938,.338],mint,[sign*.187,0,-.464],CRT)
+  }
+  const beam=Array.from({length:3},(_,i)=>named(cyl('y',.012,1,basic('#fd9e35'),[0,0,0],CRT),'beam-link-'+i))
+  const labels=[
+   k.label('一周期',[X(0)+u/2,1.166,.147],'#815314',screen),k.label('峰峰值',[1.543,0,.148],'#114174',screen),
+   k.label('输入信号',[1.978,1.382,1.653],'#994416',shell),k.label('显示档位',[1.978,-.461,1.653],'#0d6370',shell),
+   k.label('电子枪',[0,.112,-1.845],'#8d4f18',CRT),k.label('偏转板',[.214,.478,-.42],'#0c686d',CRT)]
+  pack(shell);pack(CRT);pack(screen);pack()
+  return {
+   setView(a){shell.visible=a!==3;CRT.visible=a===3;labels[0].anchor.visible=labels[1].anchor.visible=a!==3},
+   update(t){
+    const u=10*((t*.234)%1),sx=X(u),sy=Y(u)
+    dot.position.set(sx,sy,.151);halo.position.set(sx,sy,.149)
+    const path=[[0,0,-1.991],[0,0,-1.136],[0,sy*.672/2.708,-.464],[sx,sy,1.572]]
+    for(let j=0;j<3;j++)joinRod(beam[j],path[j],path[j+1])
+   }
+  }
+ }
+}

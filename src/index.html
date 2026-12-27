@@ -24,10 +24,11 @@
   </a>
   <div class="mainLinks" role="navigation" aria-label="主导航">
    <a class="current" href="#home">学科探索</a>
-   <a href="#labs">工程实验室</a>
+   <a href="#discover">知识目录</a>
+   <a href="#experiments">实验馆</a>
+   <a href="#labs">工程拆解</a>
    <a href="lesson.html#paths">探索路线</a>
    <a href="lesson.html#classroom">课堂任务</a>
-   <a href="lesson.html#history">学习记录</a>
   </div>
   <div class="mastActions">
    <button class="findCourse" aria-label="搜索课程"><i data-icon="Search"></i><span>搜索课程或知识点</span><kbd>⌘ K</kbd></button>
@@ -40,14 +41,15 @@
  <section class="hero" aria-label="精选可交互模型">
   <div class="heroGrid wrap">
    <div class="intro">
-    <div class="feature"><span></span>精选实验<i></i><b>大学 · 汽车工程</b></div>
+    <div class="feature"><span></span>精选模型<i></i><b>大学 · 汽车工程</b></div>
     <h1>直列四缸发动机</h1>
     <p>四个活塞轮流做功，曲轴为什么能连续转动？打开缸体，跟随连杆看往复运动如何变成旋转。</p>
     <div class="demoActions">
      <a class="launch" href="lesson.html#piston">进入互动课堂<i data-icon="ArrowUpRight"></i></a>
      <button class="separate" aria-pressed="false"><i data-icon="Layers3"></i><span>拆解模型</span></button>
     </div>
-    <div class="slide"><button data-delta="-1" aria-label="上一个场景" title="上一个场景"><i data-icon="ChevronLeft"></i></button><span class="slideCount">01 / 07</span><button data-delta="1" aria-label="下一个场景" title="下一个场景"><i data-icon="ChevronRight"></i></button><button id="selectScene"><i data-icon="Box"></i>切换封面</button><button id="shuffleScene" title="随机换一个场景"><i data-icon="Shuffle"></i>随机换一台</button></div>
+    <div class="aiNotice featureNotice"><span>AI 生成，可能不准确</span><button id="correctHero">提交纠错</button></div>
+   <div class="slide"><button data-delta="-1" aria-label="上一个场景" title="上一个场景"><i data-icon="ChevronLeft"></i></button><span class="slideCount">01 / 07</span><button data-delta="1" aria-label="下一个场景" title="下一个场景"><i data-icon="ChevronRight"></i></button><button id="selectScene"><i data-icon="Box"></i>切换封面</button><button id="shuffleScene" title="随机换一个场景"><i data-icon="Shuffle"></i>随机换一台</button></div>
    </div>
    <div id="exhibit" data-scene="piston">
     <div class="hudRing" aria-hidden="true"></div>
@@ -69,6 +71,10 @@
   <div class="headingRow"><h2 id="choose">按学科探索</h2><div class="coverActions"><p id="counts"></p><button id="newArt" title="切换六个学科的封面"><i data-icon="Shuffle"></i>换一组</button></div></div>
   <div class="fieldCards"></div>
  </section>
+ <section class="benchSpot wrap">
+  <div class="headingRow"><h2>走进实验馆</h2><a href="#experiments" id="allExperiments"></a></div>
+  <div class="tilegrid" id="labHighlights"></div>
+ </section>
  <section class="recommended wrap">
   <div class="headingRow"><h2>按学段选课</h2><div id="levelBar" class="filters"></div></div>
   <div id="gradeLessons" class="tilegrid"></div>
@@ -76,7 +82,7 @@
  </section>
 </div>
 <section class="shelf wrap" hidden></section>
-<div class="siteEnd wrap"><span>见理 3D · 互动课堂</span><button id="footerIdea">想看其他知识点？提交选题<i data-icon="ArrowUpRight"></i></button><a href="lesson.html#settings">课堂定制</a></div>
+<div class="siteEnd wrap"><div class="aiNotice"><span>见理 3D · 内容由 AI 生成，可能不准确</span><button id="fixHome">提交纠错</button></div><button id="footerIdea">想看其他知识点？提交选题<i data-icon="ArrowUpRight"></i></button><a href="#discover">知识目录</a><a href="lesson.html#history">学习记录</a><a href="lesson.html#settings">课堂定制</a></div>
 <dialog><div class="pophead"><h2></h2><button class="square" title="关闭" id="close" aria-label="关闭"><i data-icon="X"></i></button></div><div class="popbody"></div></dialog>
 <div id="toast" role="status" hidden></div>
 <noscript>请用启用了 JavaScript 的现代浏览器打开互动课堂。</noscript>

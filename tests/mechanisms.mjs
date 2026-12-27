@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import {resolvePart} from '../src/part-route.js'
 import {geometryCanvas,inspectScene} from '../scripts/parts.mjs'
 import {exhibits} from '../src/showcase.js'
 import {dispose} from '../src/primitives.js'
@@ -112,6 +113,7 @@ try{
   const table=new Workbench(s)
   assert.equal(list.length,table.list.length)
   for(const part of table.list){
+   assert.equal(resolvePart(table.list,decodeURIComponent(encodeURIComponent(part.code))),part)
    const anchor=center(part)
    assert(Number.isFinite(anchor.length()),part.name)
    // Direct pick, isolate, translate in the parent frame, restore without drift.

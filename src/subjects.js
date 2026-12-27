@@ -2,6 +2,10 @@
 // exactly one home in the catalogue and can appear on multiple study paths.
 export const domains=[
  {id:'math',name:'数学',color:'#345cf1',caption:'数、形与变化',topics:[
+  ['calcproof','微积分的几何','riemannpair arearate cavsphere taylorcos'],
+  ['identityproof','代数与三角恒等式','binocube geosum trigsum pascalpath focalparabola'],
+  ['formproof','代数与几何证明','polygonangles squaregap completequad pointdistance'],
+  ['partsproof','等分与测量','commonbase fracproduct doubletriangle trapezoid rimroll'],
   ['calculus','微积分与曲面','derivative disks tangentplane doubleint saddle torus helix'],
   ['spatial','向量与线性代数','cross determinant eigen dotproduct argand'],
   ['stats','统计与概率','chance binomial normalcurve mean'],

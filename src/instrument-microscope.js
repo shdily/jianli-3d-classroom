@@ -1,0 +1,179 @@
+import * as T from 'three'
+import {workshop,tau,view,val,param,choices,preset,named} from './instrument-parts.js'
+
+const objectives=[4,10,40]
+const fieldNumber=18,ocular=10
+function measures([index,period]){
+ const mag=objectives[index],diameter=fieldNumber/mag
+ return [val('样品视野直径',diameter,'mm',2),val('总放大倍数',ocular*mag,'×',0),val('直径跨越格数',diameter*1000/period,'格',2)]
+}
+export const microscope={
+ id:'instrument-microscope',name:'复合显微镜',field:'几何光学',stage:'高中',
+ question:'换上高倍物镜，为什么看见的范围反而变小？',
+ params:[choices('物镜',['4×','10×','40×'],1),param('刻线间距',50,200,50,100,'μm'),param('标尺平移',-100,100,25,0,'μm')],
+ views:[
+  view('仪器与视野',.34,.22,[.02,.07,0],5.32,'左侧是显微镜，右侧是目镜内的圆形视野。点选转盘上的另一支物镜，对照直径能容纳的格数。'),
+  view('物镜转盘',-.79,-.12,[-1.31,.02,-.2],2.11,'只有接近玻片、与镜筒同轴的物镜参与成像。三色识别环分别标出 4×、10×、40×。'),
+  view('目镜读数',0,.005,[1.65,.05,.42],2.91,'蓝色标线固定，中心纵线为红色的标尺随样品移动。分数格也计入直径，屏幕上的图形已经过放大。'),
+  view('透射照明',-.31,.12,[-1.35,.03,0],5.37,'外壳剖开后，亮点沿光轴由下向上标示照明和观察方向。实物中的光束要经过多组透镜。')
+ ],
+ measure:measures,
+ presets:[preset('找全貌',0,100,0),preset('逐格观察',1,100,0),preset('放大十倍',2,100,0),preset('移动标尺',2,50,100)],
+ explain:'以一块等间距标尺作样品。固定目镜 10×，它在中间像面容许通过的视场直径为 18 mm。10× 物镜把样品放大 10 倍，所以标尺上有 1.8 mm 能落入视野。换成 40× 后只剩 0.45 mm。移动标尺会改变圆内出现的刻线，直径本身保持不变。标尺向右移，倒像向左移。橙色短划指向红色原点，方便追踪它与蓝色中心线的偏离。',
+ formula:'总放大倍数 = 物镜倍数 × 目镜倍数　｜　视野直径 = 视场数 ÷ 物镜倍数',
+ limit:'取普通倒像光路、匹配的镜筒、无附加放大和理想圆形视场。标尺的间距与移动量按样品面计算，仪器、照明亮点和外置取景圆为结构示意。放大倍数本身不能决定分辨率。',
+ challenge:{question:'用 40× 物镜替下 4× 物镜，圆形视野的面积还有原来的多少？',answer:'直径缩至原来的十分之一。圆面积与直径的平方成正比，所以面积只剩百分之一。'},
+ sources:[['Nikon MicroscopyU · Field of View','https://www.microscopyu.com/microscopy-basics/field-of-view'],['Nikon MicroscopyU · Total Magnification','https://www.microscopyu.com/glossary/total-magnification']],
+ related:['lens','refraction'],
+ build(k,values){
+  const [index,period,shift]=values,diameter=measures(values)[0].value
+  const {group,soft,box,mat,basic,steel,black,chrome,white,silver,gold,marine,mint,red,blue,lens,cyl,ring,fluted,bolt,shape,face,text,spark,pack}=workshop(k)
+  const x=-1.33,center=[1.65,.05,.42],turret=named(group([x,.704,-.454]),'nosepiece')
+  const enamel=mat('#f1f7f3',1,.12,.27),deep=mat('#114667',1,.39,.29)
+  const shell=named(group(),'microscope-shell')
+  // The foot, spring clips and focusing rack remain stationary during a lens change.
+  soft([2.64,.24,2.19],deep,[x,-1.925,0],undefined,.107)
+  soft([2.62,.26,2.18],enamel,[x,-1.796,0],undefined,.117)
+  for(const d of [-1,1])for(const z of [-.77,.77]){
+   cyl('y',.14,.138,black,[x+d*.982,-2.053,z])
+   bolt([x+d*1.044,-1.667,z],undefined,.05,'y')
+  }
+  soft([1.106,.144,.03],marine,[x,-1.827,1.092])
+  text('OPTICS   /   10×',.96,.118,[x,-1.827,1.111])
+  const arch=new T.Shape()
+  arch.moveTo(-.76,-1.73);arch.lineTo(.816,-1.73);arch.bezierCurveTo(1.52,-.98,1.47,.23,.874,.956)
+  arch.bezierCurveTo(.46,1.497,-.156,1.688,-.944,1.37)
+  arch.lineTo(-.939,.997);arch.bezierCurveTo(-.18,1.137,.669,.462,.659,-.481)
+  arch.bezierCurveTo(.645,-1.22,-.149,-1.327,-.76,-1.419);arch.closePath()
+  shape(arch,.51,enamel,[x,-.01,-.762],undefined,.055)
+  const inside=new T.Shape()
+  inside.moveTo(.272,-1.482);inside.bezierCurveTo(1.152,-1.046,1.058,.49,.44,.955)
+  inside.bezierCurveTo(1.382,.452,1.453,-1.005,.73,-1.478);inside.closePath()
+  shape(inside,.023,marine,[x,-.014,-.455])
+  // Coaxial coarse and fine adjustments with machined radial knurling.
+  for(const d of [-1,1]){
+   cyl('x',.317,.185,steel,[x+1.08+d*.244,-.404,-.585])
+   fluted('x',.342,.229,deep,[x+1.08+d*.378,-.404,-.585],undefined,42,black)
+   cyl('x',.245,.078,silver,[x+1.08+d*.516,-.404,-.585])
+   fluted('x',.159,.149,gold,[x+1.08+d*.61,-.404,-.585],undefined,24)
+  }
+  cyl('z',.181,.104,marine,[-.227,-.253,-.447])
+  ring('z',.131,.018,chrome,[-.227,-.253,-.386])
+  bolt([-.227,-.253,-.37],undefined,.063)
+  soft([2.224,.143,1.544],black,[x,-.863,0],undefined,.04)
+  soft([2.197,.044,1.504],steel,[x,-.784,0])
+  cyl('y',.203,.011,basic('#d1ffff'),[x,-.755,0])
+  const slide=named(group([x+shift*.00024,-.736,0]),'specimen')
+  soft([1.536,.031,.603],mat('#64ceda',.46,.05,.11),[0,0,0],slide,.011)
+  box([1.24,.013,.395],lens,[0,.017,0],slide)
+  const tickCount=Math.floor(2500/period)
+  for(let z=-tickCount;z<=tickCount;z++)box([z?.003:.006,.004,z%5?.163:.281],z?black:red,[z*period*.00024,.029,0],slide)
+  for(const d of [-1,1]){
+   soft([.421,.043,.095],chrome,[x+d*.751,-.69,.079],undefined,.021)
+   bolt([x+d*.931,-.661,.079],undefined,.044,'y')
+   box([.058,.059,.663],steel,[x+d*.943,-.723,-.22])
+  }
+  for(const [y,r,h,m] of [[-1.059,.372,.19,black],[-1.204,.295,.106,steel],[-1.268,.224,.041,marine],[-1.598,.456,.12,deep],[-1.514,.392,.072,steel],[-1.461,.293,.032,basic('#77eeff')]])cyl('y',r,h,m,[x,y,0])
+  fluted('y',.412,.086,black,[x,-1.159,0])
+  soft([.151,.098,.135],mint,[x+.501,-1.164,0])
+  // Exact 120° rotation brings the selected barrel onto the central axis.
+  turret.rotation.y=-index*tau/3
+  cyl('y',.771,.143,deep,[0,0,0],turret)
+  cyl('y',.706,.073,chrome,[0,-.09,0],turret)
+  ring('y',.749,.017,mint,[0,.067,0],turret)
+  const barrels=[]
+  for(let i=0;i<3;i++){
+   const a=i*tau/3,r=.454
+   const b=named(group([r*Math.sin(a),-.116,r*Math.cos(a)],turret),'objective-'+objectives[i])
+   b.rotation.y=a
+   const len=[.933,1.087,1.229][i],stripe=[red,gold,blue][i]
+   cyl('y',.217,.162,black,[0,-.059,0],b)
+   fluted('y',.236,.116,silver,[0,-.159,0],b,26,steel)
+   cyl('y',.185,len-.358,chrome,[0,-.21-(len-.358)*.5,0],b)
+   cyl('y',.189,.052,stripe,[0,-.314,0],b)
+   cyl('y',.188,.226,deep,[0,-.472,0],b)
+   text(objectives[i]+'×',.204,.121,[0,-.47,.189],b)
+   for(const h of [.625,.671])ring('y',.185,.008,steel,[0,-h,0],b)
+   cyl('y',.107,.153,steel,[0,-len+.077,0],b,.187)
+   cyl('y',.086,.023,black,[0,-len,0],b)
+   cyl('y',.061,.009,lens,[0,-len-.017,0],b)
+   k.bind(b,0,i);pack(b);barrels.push(b)
+  }
+  cyl('y',.262,.294,black,[x,.832,-.454],shell)
+  cyl('y',.299,.18,silver,[x,.831,0],shell)
+  ring('y',.302,.021,mint,[x,.865,0],shell)
+  soft([1.059,.563,.72],white,[x+.027,1.193,-.366],shell,.14)
+  cyl('y',.374,.662,enamel,[x,1.228,0],shell)
+  cyl('y',.332,.214,marine,[x,1.579,0],shell)
+  cyl('y',.251,.459,black,[x,1.861,0],shell)
+  ring('y',.252,.016,gold,[x,1.766,0],shell)
+  fluted('y',.341,.173,black,[x,2.062,0],shell,48)
+  cyl('y',.325,.103,black,[x,2.192,0],shell,.386)
+  cyl('y',.282,.015,lens,[x,2.249,0])
+  text('FN 18',.337,.117,[x,1.613,.345],shell)
+  cyl('y',.379,.129,deep,[x,1.265,0],shell)
+  text('10×',.277,.109,[x,1.265,.38],shell)
+  const optic=named(group(),'transmission')
+  const cut=mat('#46c6e5',.13,.24,.13)
+  cyl('y',.291,1.433,cut,[x,1.519,0],optic)
+  cyl('y',.183,.993,cut,[x,.061,0],optic)
+  for(const y of [-1.206,-.189,.053,.867,1.536,2.08]){
+   const l=cyl('y',.179,.042,lens,[x,y,0],optic)
+   ring('y',.177,.013,steel,l.position.toArray(),optic)
+  }
+  for(const dx of [-.03,0,.03])k.rod([x+dx,-1.44,0],[x+dx,2.313,0],.008,basic('#51d8ff',.72),optic)
+  const packets=Array.from({length:7},()=>spark('#ffb623',.045,[x,0,0],optic))
+  // The independent viewing circle preserves the scale in specimen space.
+  const scope=named(group(center),'ocular-field'),R=1.115
+  cyl('z',1.255,.17,deep,[0,0,0],scope)
+  ring('z',1.191,.019,steel,[0,0,.091],scope)
+  ring('z',R+.023,.017,mint,[0,0,.098],scope)
+  for(let j=0;j<72;j++){
+   const a=j*tau/72
+   box([.009,j%6?.024:.057,.009],j%6?steel:gold,[1.166*Math.sin(a),1.166*Math.cos(a),.092],scope).rotation.z=-a
+  }
+  face(R*2,R*2,(ctx,W,H)=>{
+   const r=W/2,u=W/(diameter*1000),unit=period*u
+   ctx.beginPath();ctx.arc(r,r,r,0,tau);ctx.clip()
+   const fill=ctx.createRadialGradient(.39*W,.39*H,0,r,r,W*.65)
+   fill.addColorStop(0,'#fcfff2');fill.addColorStop(.73,'#d9f7ec');fill.addColorStop(1,'#76c4bd')
+   ctx.fillStyle=fill;ctx.fillRect(0,0,W,H)
+   // Positive specimen translation moves the inverted real image left.
+   const dx=r-u*shift
+   for(let i=-60;i<=60;i++){
+    const X=dx+i*unit
+    if(X<0||X>W)continue
+    ctx.fillStyle=i===0?'#ed5431':'#174460'
+    ctx.fillRect(X-(i?1:3),H*.265,i?2:6,i%5===0?H*.475:H*.313)
+    if(i%5===0){
+     ctx.font='bold 21px sans-serif';ctx.textAlign='center'
+     ctx.fillText(-i+'',X,H*.789)
+    }
+   }
+   ctx.strokeStyle='#0673b6';ctx.lineWidth=2
+   ctx.beginPath();ctx.moveTo(r,0);ctx.lineTo(r,H);ctx.moveTo(0,r);ctx.lineTo(W,r);ctx.stroke()
+   ctx.fillStyle='#095071';ctx.font='bold 27px sans-serif';ctx.textAlign='center'
+   ctx.fillText(diameter+' mm',r,H*.175)
+  },[0,0,.098],scope,0,0,0,336)
+  const marker=-2*R*shift/(1000*diameter)
+  const scan=named(box([.071,.031,.009],basic('#fc922b'),[marker,.577,.105],scope),'field-probe')
+  k.bind(scope,0,(index+1)%3)
+  k.label('10× 目镜',[x,2.144,.231],'#155069')
+  k.label('物镜 '+objectives[index]+'×',[x,-.077,.22],'#a84318')
+  k.label('标尺玻片',[0,.02,.301],'#0a695d',slide)
+  k.label('样品面 '+diameter+' mm',[0,1.114,.13],'#145e72',scope)
+  pack(scope);pack(shell);pack(turret);pack(slide);pack()
+  return {
+   setView(i){
+    const section=i===3
+    scope.visible=i!==1&&!section
+    optic.visible=section;shell.visible=!section
+    barrels[index].visible=!section
+   },
+   update(t){
+    for(let j=0;j<packets.length;j++)packets[j].position.y=-1.44+3.65*((t*.345+j/7)%1)
+    scan.position.y=.577+.026*Math.cos(t*2.6)
+   }
+  }
+ }
+}

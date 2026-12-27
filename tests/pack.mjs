@@ -92,7 +92,7 @@ try{
  const zip=i=>path.join(out,names[i]+'.zip')
  const [runtime,source]=names.map((label,i)=>openZip(zip(i),label))
  for(const [key,data] of runtime){
-  assert.match(key,/^(?:(?:index|lesson|lab)\.html|THIRD-PARTY\.txt|catalog\.json|art\/[\w-]+\.webp|assets\/(?:[\w-]+\.[a-f0-9]{10}\.js|(?:home|lesson|lab)\.css))$/)
+  assert.match(key,/^(?:(?:index|lesson|lab|experiment)\.html|THIRD-PARTY\.txt|(?:catalog|experiments)\.json|art\/[\w-]+\.webp|assets\/(?:[\w-]+\.[a-f0-9]{10}\.js|(?:home|lesson|lab|experiment)\.css))$/)
   assert.deepEqual(data,fs.readFileSync(get('dist/'+key)))
  }
  for(const [key,data] of source){
@@ -114,7 +114,8 @@ try{
  assert.equal(art.filter(k=>k.endsWith('-alt.webp')).length,6)
  assert.ok(art.includes('art/show-edrive.webp')&&art.includes('art/show-drone.webp'))
  for(const key of art)assert.deepEqual(runtime.get(key),source.get(key))
- for(const file of ['index.html','lesson.html','lab.html']){
+ for(const {id} of JSON.parse(runtime.get('experiments.json').toString()))assert.ok(runtime.has('art/exp-'+id+'.webp'),id)
+ for(const file of ['index.html','lesson.html','lab.html','experiment.html']){
   const html=runtime.get(file).toString()
   assert.ok(html.includes("connect-src 'none'"))
   for(const [,key] of html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g))assert.ok(runtime.has(key))

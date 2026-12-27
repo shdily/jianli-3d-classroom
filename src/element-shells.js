@@ -1,0 +1,213 @@
+import * as T from 'three'
+import {particles,nistASD,periodicity} from './element-data.js'
+import {palette as C,tau,polar,batch,bars,pads,dots,disks,hoop,printBatch,panel,type,pickers,fasteners} from './element-tools.js'
+
+const colors=[C.gold,C.aqua,C.sky,C.lilac]
+const layers=['K','L','M','N']
+const options=particles.map(p=>p.notation+' · '+p.zh+(p.charge?'离子':'原子'))
+const counts=p=>p.shells.filter(Boolean).join(' · ')
+
+function housing(k,parent,accent){
+ const plateMaterial=k.mat(C.steel,1,.68,.258),dark=k.mat(C.ink,1,.38,.31)
+ const disk=(radius,depth,z,color)=>{
+  const o=k.mesh(new T.CylinderGeometry(radius,radius,depth,112),color,[0,0,z],parent)
+  o.rotation.x=Math.PI/2
+ }
+ disk(2.22,.22,-.199,plateMaterial)
+ disk(2.176,.096,-.057,dark)
+ disk(2.017,.041,.011,k.mat('#14324b',1,.09,.53))
+ hoop(k,2.201,.044,C.navy,[0,0,-.147],parent)
+ hoop(k,2.193,.031,C.metal,[0,0,-.048],parent)
+ hoop(k,2.045,.029,C.marine,[0,0,.024],parent)
+ const ribs=[],struts=[],markings=[],bolts=[]
+ for(let i=0;i<144;i++){
+  const a=i*tau/144
+  markings.push([polar(2.106,a,.015),[i%6?.044:.106,i%6?.016:.028,.025],i%6?C.metal:C.ice,a])
+ }
+ for(let j=0;j<8;j++){
+  const a=(j+.5)*tau/8
+  struts.push([polar(1.141,a,.038),[1.715,.058,.044],C.navy,a])
+  ribs.push([polar(2.158,a,.035),[.267,.151,.102],C.steel,a])
+  bolts.push([...polar(2.158,a,.092),.046])
+ }
+ bars(k,'minute ticks',markings,parent)
+ bars(k,'spokes',struts,parent)
+ pads(k,'retainers',ribs,parent)
+ fasteners(k,bolts,parent)
+ const needle=k.group([0,0,.079],parent)
+ needle.name='optical index'
+ const lines=[]
+ for(const sign of [0,Math.PI]){
+  for(let m=0;m<14;m++){
+   const u=sign+.022*m
+   lines.push([polar(2.106,u,0),[.056,.039,.027],m<6?accent:C.metal,u])
+  }
+ }
+ bars(k,'scanner',lines,needle,k.basic('#ffffff'))
+ return needle
+}
+
+// Each annulus counts electrons at one principal quantum number. Evenly
+// spaced lamps have no interpretation as orbital paths or spatial density.
+function registers(k,p,spread,parent,pick){
+ const labels=[],washers=[],lamps=[],supports=[],guides=[]
+ const gap=.304*spread/100
+ for(const [i,n] of p.shells.entries()){
+  const r=.782+.357*i,z=.125+gap*(3-i),tone=colors[i]
+  const dwell=k.group([0,0,z],parent)
+  dwell.name='shell '+layers[i];dwell.userData={level:i+1,count:n}
+  const rail=k.mesh(new T.RingGeometry(r-.094,r+.094,100),k.mat(n?C.marine:C.navy,1,.43,.34),[0,0,0],dwell)
+  rail.material.side=T.DoubleSide
+  hoop(k,r-.092,.018,n?tone:C.steel,[0,0,0],dwell)
+  hoop(k,r+.092,.019,C.steel,[0,0,0],dwell)
+  for(let j=0;j<4;j++){
+   const a=(j+.5)*tau/4
+   const [x,y]=polar(r,a)
+   supports.push([[x,y,(z-.007)/2],[.045,.045,z-.007],C.steel])
+   if(z>.32){
+    for(const f of [.18,.84])supports.push([[x,y,z*f],[.063,.063,.053],C.metal])
+   }
+  }
+  for(let j=0;j<48;j++){
+   const a=j*tau/48
+   guides.push([polar(r,a,z+.006),[.076,.014,.014],n?C.metal:C.steel,a])
+  }
+  for(let j=0;j<n;j++){
+   const a=Math.PI/2+tau*(j+.5)/n
+   washers.push([polar(r,a,z+.031),[.149,.149,.051],C.ink])
+   washers.push([polar(r,a,z+.062),[.13,.13,.036],C.ice])
+   lamps.push([polar(r,a,z+.125),.112,tone])
+  }
+  labels.push({p:[0,r,z+.056],size:[.49,.237],n,i,level:layers[i]})
+ }
+ bars(k,'register etching',guides,parent)
+ disks(k,'standoffs',supports,parent)
+ disks(k,'electron sockets',washers,parent)
+ const bulbs=dots(k,'electron lamps',lamps,parent,k.mat('#ffffff',1,.2,.19))
+ bulbs.userData.electrons=p.n
+ pads(k,'level badges',labels.map(l=>[[0,l.p[1],l.p[2]-.047],[.544,.257,.073],l.n?C.navy:C.ink]),parent)
+ printBatch(k,'level counts',labels,4,180,92,(ctx,{level,n,i})=>{
+  type(ctx,level+' '+n,90,51,70,n?colors[i]:C.metal,740)
+ },parent)
+ const coreZ=.226+4*gap
+ disks(k,'hub shaft',[[[0,0,coreZ/2],[.323,.323,coreZ],C.steel],[[0,0,coreZ],[.548,.548,.182],C.metal],[[0,0,coreZ+.102],[.524,.524,.107],C.ink]],parent)
+ hoop(k,.492,.018,C.aqua,[0,0,coreZ+.163],parent)
+ panel(k,'nuclear charge',[0,0,coreZ+.162],[.757,.563],[438,324],ctx=>{
+  ctx.fillStyle=C.ink;ctx.fillRect(0,0,438,324)
+  type(ctx,p.notation,219,98,167,C.white,800,'center',415)
+  type(ctx,'Z = '+p.z,219,245,83,C.aqua,705)
+ },parent)
+ const control=pick('split registers',[0,0,coreZ+.153],[.819,.804,.11],2,spread>=50?0:100,parent)
+ control.userData.symbol=p.notation
+}
+
+// Each arrow counts exactly one electron. The p orbitals fill singly with
+// parallel spins before any second arrows are drawn.
+function ledger(k,p,parent,index,pick){
+ const tray=k.group([0,-2.762,-.035],parent)
+ tray.name='orbital ledger'
+ k.soft([4.679,.978,.248],C.navy,[0,0,-.127],tray,.103)
+ k.soft([4.562,.848,.118],C.marine,[0,0,-.041],tray,.057)
+ const sockets=[],boxes=[],shafts=[],tips=[],text=[]
+ const width=.381,space=.117
+ let x=-(10*width+5*space)/2,prior=0
+ for(const {label,layer,slots,occupied} of p.orbitals){
+  const span=width*slots.length
+  text.push({p:[x+span/2,-.231,.032],size:[Math.min(.597,span+.08),.24],label,layer,occupied})
+  for(const [j,count] of slots.entries()){
+   const a=x+width*(j+.5)
+   // Picking an orbital jumps to the neutral ground state that first
+   // singly occupies it. Picking again shows the onset of pairing.
+   const first=prior+j+1
+   const target=p.charge===0&&p.z===first?first+slots.length:first
+   const selector=pick('orbital transition',[a,.117,.092],[.369,.467,.159],index,target-1,tray)
+   selector.userData={first,next:target,subshell:label,slot:j}
+   sockets.push([[a,.117,.036],[.369,.464,.061],colors[layer-1]])
+   boxes.push([[a,.117,.07],[.338,.431,.06],C.ink])
+   for(let electron=0;electron<count;electron++){
+    const sign=electron===0?1:-1
+    const u=a-(count===2?.074*sign:0),tone=electron===0?C.white:C.gold
+    shafts.push([[u,.119-.044*sign,.123],[.033,.234,.043],tone])
+    tips.push([[u,.119+.111*sign,.123],[.066,.115,.04],tone,electron===0?0:Math.PI])
+   }
+  }
+  x+=span+space;prior+=2*slots.length
+ }
+ pads(k,'orbital outlines',sockets,tray)
+ pads(k,'orbital wells',boxes,tray)
+ bars(k,'spin stems',shafts,tray,k.basic('#ffffff'))
+ const arrows=batch(k,'spin heads',new T.ConeGeometry(1,1,12),tips,tray,k.basic('#ffffff'))
+ arrows.userData={z:p.z,charge:p.charge,unpaired:p.unpaired}
+ printBatch(k,'configuration',text,6,160,96,(ctx,{label,occupied,layer})=>{
+  type(ctx,label+'⁰¹²³⁴⁵⁶'[occupied],80,56,76,occupied?colors[layer-1]:C.metal,760,'center',label.endsWith('p')?106:153)
+ },tray)
+}
+
+function readout(k,p,index,selected,parent,pick,tone){
+ const display=k.group([0,2.573,-.038],parent)
+ k.soft([4.56,.649,.194],C.navy,[0,0,-.063],display,.093)
+ k.soft([3.497,.541,.116],C.ink,[0,0,.009],display,.06)
+ panel(k,'particle ledger',[0,0,.078],[3.38,.475],[1080,152],ctx=>{
+  ctx.fillStyle=C.ink;ctx.fillRect(0,0,1080,152)
+  type(ctx,(index?'乙':'甲')+'   '+p.notation,31,79,87,tone,720,'left',302)
+  type(ctx,p.n+' e⁻',361,79,83,C.white,740,'left',225)
+  type(ctx,counts(p),1032,79,73,C.ice,690,'right',406)
+ },display)
+ const controls=[]
+ for(const side of [-1,1]){
+  const next=(selected+side+options.length)%options.length
+  const q=[side*2.007,0,.064]
+  controls.push([q,[.383,.449,.112],tone])
+  pick('previous or next particle',q,[.406,.486,.135],index,next,display)
+ }
+ pads(k,'particle selectors',controls,display)
+ batch(k,'switch arrows',new T.ConeGeometry(1,1,12),controls.map(([pt],j)=>[[pt[0],0,.122],[.127,.158,.043],C.ink,j?-Math.PI/2:Math.PI/2]),display)
+}
+
+function build(k,[a,b,spread]){
+ const pick=pickers(k),motors=[]
+ // Independent assemblies make the layer offsets visible from the side.
+ for(const [index,selected] of [a,b].entries()){
+  const p=particles[selected],tone=index?C.aqua:C.gold
+  const g=k.group([index?2.487:-2.487,.174,0])
+  g.name=index?'particle B':'particle A'
+  g.userData={z:p.z,electrons:p.n,charge:p.charge}
+  motors.push(housing(k,g,tone))
+  registers(k,p,spread,g,pick)
+  ledger(k,p,g,index,pick)
+  readout(k,p,index,selected,g,pick,tone)
+ }
+ return {update(t){
+  motors.forEach((ring,i)=>{ring.rotation.z=(i?1:-1)*(.217*t+.32)})
+ }}
+}
+
+export const shells={
+ id:'element-shells',name:'电子排布与离子账本',field:'元素化学',stage:'高中',
+ question:'氖原子、钠离子和氟离子都有 10 个电子，为什么仍是三种元素？',
+ params:[{label:'甲粒子',min:0,max:options.length-1,step:1,value:20,unit:'',options},
+ {label:'乙粒子',min:0,max:options.length-1,step:1,value:21,unit:'',options},
+ {label:'层板展开',min:0,max:100,step:5,value:20,unit:'%'}],
+ views:[
+  {name:'双表对照',yaw:.032,pitch:.115,focus:[0,0,.29],height:6.97,note:'用上方箭头切换粒子。读中心的核电荷数 Z，再数两表上亮起的电子。'},
+  {name:'甲的层板',yaw:-.44,pitch:.354,focus:[-2.487,.321,.39],height:5.45,note:'点中央符号，把四层计数板拉开。K、L、M、N 从内到外分别表示主量子数 1、2、3、4。'},
+  {name:'乙的层板',yaw:.42,pitch:.341,focus:[2.487,.321,.39],height:5.45,note:'让乙在 Na 与 Na⁺ 间切换。失去一个 3s 电子后，第三层的计数归零，Z 仍是 11。'},
+  {name:'逐格读自旋',yaw:.011,pitch:.081,focus:[-2.486,-2.46,.09],height:3.232,note:'点一个轨道格，切到刚好单占该格的中性原子。再点一次，找到开始在同一格配对的原子。'}
+ ],
+ measure([a,b]){
+  const left=particles[a],right=particles[b]
+  return [{label:'电子数差（乙减甲）',value:right.n-left.n,unit:'',digits:0},
+    {label:'甲电子数',value:left.n,unit:'个',digits:0},
+    {label:'乙电子数',value:right.n,unit:'个',digits:0},
+    {label:'质子数差（乙减甲）',value:right.z-left.z,unit:'',digits:0}]
+ },
+ presets:[{name:'氟离子与钠离子',values:[20,21,20]},{name:'氖和钠离子',values:[9,21,55]},
+  {name:'氮和氧',values:[6,7,0]},{name:'钾和钙',values:[18,19,65]}],
+ explain:'每盏彩灯计一个电子。氟离子有 9 个质子、10 个电子，钠离子有 11 个质子、10 个电子。它们与氖原子的电子排布相同，质子数却不同，因而属于不同元素。下方每个小格表示一个轨道，箭头朝向区分两种自旋投影。点击底部轨道格可以重新选取中性原子。同一轨道最多容纳两个自旋相反的电子。三个等能 p 轨道先以平行自旋分别单占，再开始配对。',
+ formula:'q/e = Z − Nₑ。q 是粒子净电荷，e 是正的元电荷，Nₑ 是电子数。Na⁺ 的 Nₑ = 11 − 1 = 10。',
+ limit:'只显示前 20 号元素的中性基态和所列八种离子的基态排布。圆环和灯是分层计数器，位置、大小及运动不代表电子轨迹、概率密度或原子半径。M 层在这些例子中最多出现 8 个电子，包含 3d 在内的完整 M 层最多可容纳 18 个电子。展开层板仅改变视图。',
+ challenge:{question:'将甲设为 K，乙设为 Ca²⁺。哪边电子多？哪边质子多？',answer:'甲有 19 个电子，乙有 18 个电子，甲多一个。甲有 19 个质子，乙有 20 个质子，乙多一个。改变电子数不会改变元素身份。'},
+ sources:[nistASD,['OpenStax · Chemistry 2e §6.4 原子电子排布、轨道图和洪特规则','https://openstax.org/books/chemistry-2e/pages/6-4-electronic-structure-of-atoms-electron-configurations'],periodicity],
+ related:['shells','ions','isotopes'],build
+}
+

@@ -1,0 +1,130 @@
+import * as T from 'three'
+import {hardware,palette as c,tau} from './bench-parts.js'
+
+const param=(label,min,max,step,value,unit)=>({label,min,max,step,value,unit})
+const view=(name,yaw,pitch,focus,height,note)=>({name,yaw,pitch,focus,height,note})
+const measure=(label,value,unit,digits=2)=>({label,value,unit,digits})
+const preset=(name,...values)=>({name,values})
+const R=8.314462618
+export function gasPressure(v,t){return 10*R*t/v}
+const gas={
+ id:'gas-piston',name:'可变容积气缸',field:'热力学',stage:'高中',
+ question:'同样多的气体，体积减半后，压力表的读数一定翻倍吗？',
+ params:[param('气体体积',80,220,5,160,'mL'),param('绝对温度',240,400,10,300,'K')],
+ views:[
+  view('气缸全景',.34,.24,[0,-.282,0],6.15,'青色区域是气体所占的空间。先保持温度不变，留意橙色活塞下沿和右侧表针。'),
+  view('容积刻度',.02,.015,[-1.47,.08,.64],3.64,'以活塞底面为准读侧尺。橙色指示条跟随底面移动。体积减半，粒子总数仍相同。'),
+  view('压力表',-.06,.035,[1.35,.86,.44],2.01,'这是一块绝对压力表，每小格 16 kPa。指针随当前平衡态变化，表盘最大刻度 480 kPa。'),
+  view('等温曲线',0,.015,[1.35,-.802,.926],1.77,'橙点代表当前状态。沿这条曲线移动只改体积，改变温度会换到另一条曲线。')
+ ],
+ presets:[preset('初始状态',160,300),preset('等温压缩',80,300),preset('升温后压缩',80,360)],
+ measure:([v,t])=>[measure('绝对压力',gasPressure(v,t),'kPa',2),measure('压力 × 体积',R*t*.01,'J',3),measure('温度',t,'K',0)],
+ formula:'pV = nRT　·　n = 0.010 mol　·　R ≈ 8.31446 J/(mol·K)',
+ explain:'气体量固定。温度相同时，压缩让分子更频繁地撞击缸壁，压力随体积的倒数变化。在 300 K 下从 160 mL 压到 80 mL，绝对压力由约 155.9 kPa 变为 311.8 kPa。若温度也改变，要同时计算温度比和体积比。1 kPa·mL 等于 0.001 J。',
+ limit:'比较一系列理想气体平衡态。忽略摩擦、管道容积和泄漏。压力为绝对压力，活塞由外部机构定位。小球数量、速度和反弹为示意，未求解真实碰撞或瞬态压缩。',
+ challenge:{question:'从 160 mL、300 K 变到 80 mL、360 K，压力是原来的多少倍？',answer:'压力比为 (360/300) × (160/80) = 2.4。单独把体积减半并保持温度不变，才恰好是两倍。'},
+ sources:[['OpenStax · 理想气体状态方程','https://openstax.org/books/university-physics-volume-2/pages/2-summary'],['NIST · 摩尔气体常数','https://physics.nist.gov/cgi-bin/cuu/Value?r=']],
+ related:['boyle','gaswork','thermometer'],
+ build(k,[v,t]){
+  const {soft,group,box,rod,mesh,cyl,ring,mat}=k
+  const {metal,satin,coated,carbon,gold,alloy,deck,bolt,gauge,readout,print,face,font,knob}=hardware(k)
+  const p=gasPressure(v,t),x=-1.24,low=-1.34,span=.0128,level=low+v*span,gasH=v*span
+  deck(6.14,3.15,-1.65,'01   /   THERMAL',c.teal)
+  const glass=mat('#a7dff2',.138,.06,.12),cyan=mat('#19bcdf',.176,.04,.32)
+  const tube=group([x,0,0])
+  for(const [r,h,y,m] of [[1,.18,-1.56,carbon],[.945,.119,-1.41,metal],[.856,.045,-1.36,gold],[.774,3.04,.18,glass],[.738,gasH,low+gasH*.5,cyan],[.915,.105,1.742,satin],[.942,.083,1.838,carbon]]){
+   cyl(r,r,h,m,[0,y,0],tube)
+  }
+  for(const y of [-1.276,1.627])ring(.777,.03,metal,[0,y,0],tube)
+  for(const a of [0,1,2,3].map(i=>Math.PI*(.18+.5*i))){
+   const sx=.895*Math.sin(a),sz=.895*Math.cos(a)
+   rod([sx,-1.48,sz],[sx,1.857,sz],.039,metal,tube)
+   for(const sy of [-1.27,1.584]){
+    cyl(.072,.072,.227,alloy,[sx,sy,sz],tube);ring(.072,.012,gold,[sx,sy,sz],tube)
+   }
+   bolt([sx,1.897,sz],tube,.082)
+  }
+  const piston=group([0,level,0],tube)
+  for(const [r,h,b,m] of [[.735,.06,.03,c.orange],[.732,.064,.092,carbon],[.74,.087,.169,metal],[.527,.056,.236,satin],[.258,.14,.3,gold]]){
+   cyl(r,r,h,m,[0,b,0],piston)
+  }
+  const guideStart=Math.min(level+.24,1.81),len=1.997-guideStart
+  cyl(.124,.124,len,metal,[0,guideStart+len/2,0],tube)
+  cyl(.21,.21,.085,gold,[0,1.913,0],tube)
+  const handle=group([0,2.027,0],tube)
+  handle.rotation.y=(v-160)*.025
+  ring(.497,.058,c.azure,[0,0,0],handle)
+  cyl(.167,.167,.123,carbon,undefined,handle)
+  for(let i=0;i<3;i++)rod([0,0,0],[.443*Math.sin(i*tau/3),0,.443*Math.cos(i*tau/3)],.034,satin,handle)
+  cyl(.08,.08,.2,alloy,[0,.102,.497],handle)
+  k.bind(handle,0,v===80?160:Math.max(v-20,80))
+  const rule=group([-.954,low+.0128*115,.683],tube)
+  soft([.382,3.107,.064],carbon,[0,0,0],rule,.025)
+  face(.355,3.065,(ctx,w,h)=>{
+   ctx.fillStyle='#122e4c';ctx.fillRect(0,0,w,h)
+   ctx.fillStyle='white';ctx.font=font(.19*w);ctx.textAlign='right';ctx.textBaseline='middle'
+   for(let n=0;n<=220;n+=5){
+    const y=h*(.5-(n-115)*span/3.065)
+    ctx.fillRect(n%20===0?w*.61:w*.788,y-2.5,w*.4,5)
+    if(n%20===0)ctx.fillText(n+'',w*.53,y)
+   }
+   ctx.fillStyle='#7dffed';ctx.fillText('mL',w*.59,.023*h)
+  },[0,0,.036],rule,196)
+  for(const y of [-1.32,1.635])rod([-.954,y,.675],[-.836,y,.392],.046,satin,tube)
+  box([.36,.029,.026],c.orange,[-.748,0,.747],piston)
+  const count=75,particles=new T.InstancedMesh(new T.SphereGeometry(.041,12,9),mat('#2da3e7',1,.12,.18),count)
+  const data=[],dummy=new T.Object3D()
+  const tr=(a)=>2*Math.abs(a-Math.floor(a+.5))
+  for(let i=0;i<count;i++){
+   const a=i*2.39996
+   data.push([a,Math.sqrt((i+.5)/count)*.661,((i*17)%count)/count,.39+.06*(i%8)])
+   particles.setColorAt(i,new T.Color(i%4?'#31c6ed':'#1254cb'))
+  }
+  particles.frustumCulled=false;tube.add(particles)
+  k.tick(s=>{
+   s*=Math.sqrt(t/300)
+   data.forEach(([a,r,phase,speed],i)=>{
+    const angle=a+s*.6*(i%2?1:-1)
+    dummy.position.set(Math.cos(angle)*r,low+.052+tr(phase+s*speed/gasH)*(gasH-.104),Math.sin(angle)*r)
+    dummy.updateMatrix();particles.setMatrixAt(i,dummy.matrix)
+   })
+   particles.instanceMatrix.needsUpdate=true
+  })
+  // Pressure port connects to the gauge housing, not to the temperature control.
+  k.tube([[.803,-1.28,.035],[1.06,-1.28,.035],[1.32,-1.065,.035],[1.42,.58,.035],[1.98,.87,.035],[2.55,.87,.035]],.06,gold,tube)
+  for(const b of [-.49,1.31])cyl(.088,.088,.29,alloy,[b,b<0?-1.26:.817,.027]).rotation.z=Math.PI/2
+  soft([1.68,1.69,.45],carbon,[1.35,.693,-.22],undefined,.215)
+  soft([1.356,.912,.31],satin,[1.35,.018,-.39])
+  const dial=gauge(.753,480,p,[1.35,.836,.246],undefined,'kPa')
+  k.bind(dial,0,Math.min(220,v+20))
+  soft([2.59,1.71,1.68],satin,[1.35,-.811,0],undefined,.158)
+  soft([2.528,1.633,.13],coated,[1.35,-.815,.808],undefined,.08)
+  for(const sx of [.246,2.454])for(const sy of [-.145,-1.482])bolt([sx,sy,.882],undefined,.046,true)
+  readout(Math.round(p*10)/10,'kPa',[.87,-.34,.915],1.022,.31)
+  readout(t,'K',[1.977,-.34,.915],.835,.31,undefined,'#ffcf78')
+  const ctrl=knob([2.162,-.985,.915],.204,undefined,-(t-320)*.027,c.orange)
+  k.bind(ctrl,1,t>=400?240:t+10)
+  print('T  /  K',.406,.113,[2.162,-1.337,.885])
+  soft([1.549,.908,.049],carbon,[.982,-1.035,.897])
+  face(1.485,.835,(ctx,w,h)=>{
+   ctx.fillStyle='#0f2946';ctx.fillRect(0,0,w,h)
+   const xf=a=>w*(.147+.78*(a-80)/140),yf=b=>h*(.818-.725*b/480)
+   ctx.font=font(42,500);ctx.textAlign='center';ctx.fillStyle='#c0d5ee'
+   for(let i=0;i<=4;i++){
+    const a=80+i*35,b=i*120
+    ctx.fillStyle='#335372';ctx.fillRect(xf(a),yf(480),2,yf(0)-yf(480));ctx.fillRect(xf(80),yf(b),xf(220)-xf(80),2)
+    ctx.fillStyle='#c9dfed';ctx.fillText(b+'',w*.068,yf(b)+16)
+    ctx.fillText(a+'',xf(a),h*.944)
+   }
+   ctx.fillText('mL',xf(220)-44,h*.717)
+   ctx.fillStyle='#89fff0';ctx.fillText('kPa',xf(80)+61,yf(480)+41)
+   ctx.strokeStyle='#53eddf';ctx.lineWidth=7;ctx.beginPath()
+   for(let a=80;a<=220;a++)ctx.lineTo(xf(a),yf(gasPressure(a,t)))
+   ctx.stroke();ctx.fillStyle='#ffb350';ctx.beginPath();ctx.arc(xf(v),yf(p),16,0,tau);ctx.fill()
+  },[.98,-1.035,.924])
+  k.label('气体 · '+v+' mL',[x,low+.46*gasH,.29],c.azure)
+  k.label('绝对压力',[1.35,1.563,.294],c.teal)
+ }
+}
+
+export const experiments=[gas]

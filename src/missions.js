@@ -24,4 +24,5 @@ import {combustionMissions} from './combustion-missions.js'
 import {changesMissions} from './changes-missions.js'
 import {cosmosMissions} from './cosmos-missions.js'
 import {spectrumMissions} from './spectrum-missions.js'
-export const missions={...mathMissions,...scienceMissions,...collegeMissions,...studioMissions,...natureMissions,...advancedMissions,...computingMissions,...lifeMissions,...atlasMissions,...academyMissions,...bridgeworksMissions,...biosphereMissions,...propulsionMissions,...keplerMissions,...atelierMissions,...orbitalMissions,...abyssMissions,...motorMissions,...driveMissions,...horologyMissions,...foundationsMissions,...aerialMissions,...combustionMissions,...changesMissions,...cosmosMissions,...spectrumMissions}
+import {proofsMissions} from './proofs-missions.js'
+export const missions={...mathMissions,...scienceMissions,...collegeMissions,...studioMissions,...natureMissions,...advancedMissions,...computingMissions,...lifeMissions,...atlasMissions,...academyMissions,...bridgeworksMissions,...biosphereMissions,...propulsionMissions,...keplerMissions,...atelierMissions,...orbitalMissions,...abyssMissions,...motorMissions,...driveMissions,...horologyMissions,...foundationsMissions,...aerialMissions,...combustionMissions,...changesMissions,...cosmosMissions,...spectrumMissions,...proofsMissions}

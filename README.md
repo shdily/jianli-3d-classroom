@@ -4,7 +4,9 @@
 
 学生可以离线探索，教师可以跨学科编排课单，开发者可以用 Three.js 构建新的模型与实验。
 
-**[下载离线课堂包](https://github.com/shdily/jianli-3d-classroom/raw/main/downloads/jianli-3d-classroom-0.1.0.zip)**　·　[浏览课程与参考资料](docs/核对索引.md)　·　[教学示例与课单](examples/使用示例.md)　·　[参与开发](docs/开发与审校.md)
+开发快照 **0.2.0-dev.1** 已接入 218 节课、26 项定量实验和 7 个工程拆件台。进入「知识目录」按年级、专题、器材或公式检索。课程和模型由 AI 辅助生成，可能不准确。可在具体内容旁提交纠错，独立离线版会导出含所附证明的文件。见[换机接续记录](docs/开发进度.md)和[学科覆盖范围](docs/学科覆盖与教材映射.md)。
+
+**[下载开发快照](https://github.com/shdily/jianli-3d-classroom/raw/main/downloads/jianli-3d-classroom-0.2.0-dev.1.zip)**　·　**[下载上一版离线课堂包](https://github.com/shdily/jianli-3d-classroom/raw/main/downloads/jianli-3d-classroom-0.1.0.zip)**　·　[浏览课程与参考资料](docs/核对索引.md)　·　[教学示例与课单](examples/使用示例.md)　·　[参与开发](docs/开发与审校.md)
 
 <p align="center">
   <img src="art/show-watch.webp" width="680" alt="机械腕表机芯，透过表盘可以看到指针、齿轮、摆轮与游丝">

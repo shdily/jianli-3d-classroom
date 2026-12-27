@@ -28,9 +28,9 @@ const publicDirs=[
  ['examples',/^[\p{L}\p{N} _·-]+\.(?:md|json)$/u]
 ]
 const fixed=['package.json','package-lock.json','README.md','LICENSE','.gitignore']
-const required=['src/index.html','src/lesson.html','src/lab.html','src/showcase.js','src/subjects.js',
+const required=['src/index.html','src/lesson.html','src/lab.html','src/experiment.html','src/showcase.js','src/subjects.js',
  'scripts/build.mjs','scripts/pack.mjs','docs/本地打包.md','tests/pack.mjs']
-const entries=['index.html','lesson.html','lab.html']
+const entries=['index.html','lesson.html','lab.html','experiment.html']
 
 function regular(relative,folder=false){
  const stat=fs.lstatSync(project(relative),{throwIfNoEntry:false})
@@ -115,6 +115,13 @@ function runtimeFiles(source){
   ids.add(c.id)
  }
  const pictures=new Set(ids)
+ const experiments=JSON.parse(include('experiments.json'))
+ if(!Array.isArray(experiments)||!experiments.length)fail('缺少独立实验目录')
+ for(const c of experiments){
+  if(typeof c.id!=='string'||!/^[a-z][a-z0-9-]{1,55}$/.test(c.id)||excluded(c.id)||ids.has(c.id))fail('实验编号无效或重复')
+  pictures.add('exp-'+c.id)
+  ids.add(c.id)
+ }
  const exhibits=[...source.get('src/showcase.js').toString().matchAll(/^\s*\{id:'([a-zA-Z0-9_-]+)',name:/gm)]
  if(!exhibits.length)fail('没有可识别的机械展品')
  for(const [,id] of exhibits){

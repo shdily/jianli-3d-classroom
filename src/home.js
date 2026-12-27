@@ -1,3 +1,4 @@
+import {mountGallery,featured} from './bench-gallery.js'
 import {nextModel} from './rotation.js'
 import {availableExhibits,sceneUrl} from './showcase.js'
 import {subjectArt} from './subject-design.js'
@@ -7,7 +8,7 @@ import {launchFeedback} from './feedback.js'
 
 const catalog=__CATALOG__.sort((a,b)=>b.grade-a.grade)
 const domains=groupCatalog(catalog)
-const items=availableExhibits(catalog)
+const items=availableExhibits(catalog),cards=__EXPERIMENTS__
 import {levels,preferredLevel,chooseLevel} from './levels.js'
 const dialog=$('dialog'),body=$('.popbody'),shelf=$('.shelf')
 const stats=read('history',{})
@@ -71,29 +72,33 @@ function paintDomains(){
  <span class="openField">${icon('ArrowUpRight')}</span></a>`).join('')
 }
 paintDomains()
+$('#labHighlights').innerHTML=featured(cards)
+$('#allExperiments').innerHTML='查看全部 '+cards.length+' 项实验 '+icon('ArrowRight')
 $('#newArt').onclick=()=>{
  alt=!alt;save('artEdition',alt);paintDomains()
 }
-function feedback(initial,subject=''){launchFeedback({catalog,show,subject,initial})}
+function feedback(initial,subject=''){launchFeedback({catalog:[...catalog,...cards.map(x=>({id:x.id,title:x.name,subject:x.field,grade:0}))],show,subject,initial})}
 $('#feedback').onclick=()=>feedback('vote')
+$('#fixHome').onclick=()=>feedback('correction')
+$('#correctHero').onclick=()=>launchFeedback({catalog,show,course:catalog.find(c=>c.id===$('#exhibit').dataset.scene),initial:'correction',context:'首页展品 · '+$('.intro h1').textContent})
 $('#footerIdea').onclick=()=>feedback('request')
-$('.mastMenu').onclick=()=>show('课堂导航',`<div class="mobileLinks">${$('.mainLinks').innerHTML}<a href="lesson.html#settings">课堂定制</a></div>`)
-const alias={正弦:'sine',三角函数:'sine cosine',发动机:'piston turbofan crank firing valves',四缸:'piston crank valves firing',无人机:'drone hover attitude yaw',涡轮:'turbofan',涡扇:'turbofan',引力:'orbit kepler',动能:'coaster',行星:'kepler planets',电路:'ohm circuit series parallel',光学:'lens reflection refraction twoslit grating',平衡:'lever equation',等分:'fraction decimal',函数:'sine inverse line parabola'}
+$('.mastMenu').onclick=()=>show('课堂导航',`<div class="mobileLinks">${$('.mainLinks').innerHTML}<a href="lesson.html#history">学习记录</a><a href="lesson.html#settings">课堂定制</a></div>`)
+let focusFinder=false
 function search(){
- show('搜索课程',`<label class="search">${icon('Search')}<input id="query" type="search" placeholder="输入课名、学科、年级或知识点" aria-label="输入搜索词"></label><div class="suggestions"></div><div class="searchResult"></div>`,true)
- const input=$('#query')
- const terms=['函数','电路','细胞','分子','宇宙','算法']
- $('.suggestions').innerHTML=terms.map(t=>'<button>'+t+'</button>').join('')
- const filtered=()=>{
-  const q=input.value.trim().toLowerCase()
-  const found=catalog.filter(c=>[c.title,c.subject,c.gradeLabel,c.stage,c.question,c.id].join(' ').toLowerCase().includes(q)||(Object.hasOwn(alias,q)&&alias[q].split(' ').includes(c.id)))
-  $('.searchResult').innerHTML=(found.length?
-    '<p class="desc">'+found.length+' 节课</p><div class="tilegrid">'+found.map(tile).join('')+'</div>':
-    '<div class="emptyResult"><p>还没有找到相关课程</p><button class="bordered" id="missing">提交新选题 '+icon('ArrowRight')+'</button></div>')
-  if($('#missing'))$('#missing').onclick=()=>{feedback('request');$('#ideaTitle').value=q.slice(0,80)}
+ if(location.hash.startsWith('#discover')&&$('#query')){
+  $('#query').focus();$('#query').select();return
  }
- $$('.suggestions button').forEach(b=>b.onclick=()=>{input.value=b.textContent;filtered()})
- input.oninput=filtered;input.focus();filtered()
+ focusFinder=true
+ location.hash='discover?stage='
+}
+function openFinder(){
+ const focus=focusFinder
+ focusFinder=false
+ shelf.innerHTML='<div class="bread">正在打开知识目录…</div>'
+ import(/* webpackChunkName: "search-index" */ './finder-page.js').then(({mountFinder})=>{
+  if(!location.hash.startsWith('#discover'))return
+  mountFinder({shelf,domains,cards,items,focus,request:q=>{feedback('request');$('#ideaTitle').value=q.slice(0,80)}})
+ }).catch(err=>{console.error(err);shelf.innerHTML='<div class="bread"><a href="#home">返回首页</a>目录加载失败，请检查课堂包是否完整。</div>'})
 }
 $('.findCourse').onclick=search
 document.addEventListener('keydown',e=>{
@@ -176,12 +181,12 @@ function staticCovers(initial){
 }
 function render(){
  close()
- const [page,key,id]=location.hash.slice(1).split('/')
+ const [page,key,id]=location.hash.slice(1).split('?')[0].split('/')
  if(catalog.some(c=>c.id===page)){location.replace('./lesson.html#'+page);return}
  const domain=page==='subject'&&domains.find(d=>d.id===key)
  const grade=page==='grade'&&(key==='all'?'全部':levels[Number(key)])
- const home=!domain&&!grade&&page!=='labs'
- $$('.mainLinks a').forEach(b=>b.classList.toggle('current',b.hash===(page==='labs'?'#labs':'#home')))
+ const home=!domain&&!grade&&!['labs','experiments','discover'].includes(page)
+ $$('.mainLinks a').forEach(b=>b.classList.toggle('current',b.hash===(['labs','experiments','discover'].includes(page)?'#'+page:'#home')))
  $('.homePanel').hidden=!home;shelf.hidden=home
  if(home){
   spotlight(preferredLevel(level))
@@ -196,7 +201,15 @@ function render(){
    })
   }
  }else if(page==='labs')laboratories()
+ else if(page==='discover')openFinder()
+ else if(page==='experiments')mountGallery({shelf,key,cards,request:()=>feedback('request')})
  else browse(domain,domain&&domain.topics.find(t=>t.id===id),grade)
+ if(!home&&!shelf.querySelector('.shelfNotice')){
+  const note=document.createElement('div');note.className='aiNotice shelfNotice'
+  note.innerHTML='<span>AI 生成，可能不准确</span><button>提交纠错</button>'
+  $('button',note).onclick=()=>feedback('correction')
+  const b=$('.bread',shelf);if(b)b.append(note)
+ }
  window.scrollTo({top:0,behavior:'instant'})
 }
 window.addEventListener('hashchange',render)

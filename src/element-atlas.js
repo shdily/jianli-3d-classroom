@@ -1,0 +1,216 @@
+import * as T from 'three'
+import {elements,element,sameFamily,periodEnds} from './element-data.js'
+import {palette as C,tau,polar,bars,pads,disks,dots,hoop,pickers,printBatch,panel,type,fasteners,rgb} from './element-tools.js'
+
+const modeNames=['同周期','同族或系','相邻序号']
+const periodColors=['#ff92a3','#ffb268','#ffda63','#6ee5b8','#57d6fa','#86a9ff','#c59ffa']
+const familyColors=['#ff7e74','#ffba60','#92e8bc','#87dcbc','#66dcbd','#59e1d7','#51d7ef','#66ccfc','#74c1fc','#97bbff','#a699ff','#b6a2ff','#f59fdf','#f6a1c8','#ff8ea9','#ffb494','#ffce61','#92ef91']
+const gapX=.536,gapY=.51
+const colX=column=>(column-9.5)*gapX
+const rowY=row=>2.13-(row-1)*gapY
+const planeDepth=.13
+
+export function keyLocation(a){
+ const y=a.series?(a.period===6?-1.708:-2.218):rowY(a.period)
+ const x=colX(a.series?a.inPeriod+1:a.group)
+ return [x,y]
+}
+export function highlighted(a,chosen,mode){
+ if(mode===0)return a.period===chosen.period
+ if(mode===1)return sameFamily(a,chosen)
+ return Math.abs(a.z-chosen.z)<=1
+}
+function hue(a,mode){
+ if(mode===0)return periodColors[a.period-1]
+ if(a.series)return a.period===6?'#5fe9d3':'#aa9aff'
+ return familyColors[a.group-1]
+}
+function keybed(k,chosen,mode,pick){
+ const sockets=[],caps=[],seams=[],sides=[],printing=[],rim=[]
+ for(const a of elements){
+  const [x,y]=keyLocation(a)
+  const active=highlighted(a,chosen,mode),current=chosen.z===a.z
+  const color=hue(a,mode)
+  const depth=current?.302:active?.164:.074
+  const z=planeDepth+depth
+  sockets.push([[x,y,.084],[.514,.486,.139],C.ink])
+  seams.push([[x,y,.127+depth*.44],[.477,.452,depth+.027],current?C.gold:active?C.marine:C.steel])
+  caps.push([[x,y,z],[.491,.459,.124],current?C.ink:active?color:rgb(color,'#e9f2ff',.51)])
+  sides.push([[x+.139,y+.135,z+.062],[.113,.027,.009],current?C.gold:rgb(color,C.ink,.33)])
+  if(current)rim.push([[x,y,z-.023],[.517,.487,.125],C.gold])
+  printing.push({p:[x,y,z+.068],size:[.484,.45],a,current})
+  const node=pick('element-key',[x,y,z-.014],[.495,.466,.158],0,a.z)
+  node.userData={z:a.z,symbol:a.symbol,period:a.period,group:a.group,series:a.series,active}
+ }
+ pads(k,'element sockets',sockets)
+ pads(k,'element risers',seams)
+ pads(k,'element gilding',rim)
+ pads(k,'element caps',caps,undefined,.141,k.mat('#ffffff',1,.09,.33))
+ bars(k,'index glints',sides)
+ printBatch(k,'element inscriptions',printing,12,128,120,(ctx,{a,current})=>{
+  const ink=current?C.white:'#061a32'
+  type(ctx,String(a.z),13,23,33,ink,750,'left')
+  type(ctx,a.symbol,64,77,67,ink,800,'center',112)
+ })
+ const [x,y]=keyLocation(chosen)
+ const pulse=k.group([x,y,.513]);pulse.name='selection corners'
+ const corners=[]
+ for(const u of [-1,1])for(const v of [-1,1]){
+  corners.push([[.197*u,.228*v,0],[.111,.025,.025],C.gold])
+  corners.push([[.243*u,.183*v,0],[.025,.108,.025],C.gold])
+ }
+ bars(k,'focus brackets',corners,pulse,k.basic('#ffffff'))
+ return pulse
+}
+
+function datumFrame(k,pick,chosen,mode){
+ // The main table has real gaps, leaving physical room for the instrument.
+ k.soft([10.58,5.92,.252],C.navy,[0,0,-.206],k.root,.126)
+ k.soft([10.51,5.83,.16],k.mat('#96b7ce',1,.65,.25),[0,0,-.09],k.root,.072)
+ k.soft([10.37,5.674,.141],k.mat('#e8f1f5',1,.22,.42),[0,.021,-.012],k.root,.069)
+ const bolts=[],ticks=[],inscriptions=[],gates=[]
+ for(const side of [-1,1])for(const end of [-1,1])bolts.push([5.037*side,2.672*end,.065,.063])
+ fasteners(k,bolts)
+ for(let j=1;j<=18;j++){
+  const x=colX(j)
+  inscriptions.push({p:[x,2.614,.071],size:[.32,.245],text:String(j)})
+  ticks.push([[x,2.439,.071],[.146,.021,.014],C.steel])
+ }
+ for(let j=1;j<=7;j++){
+  inscriptions.push({p:[-5.002,rowY(j),.074],size:[.307,.257],text:String(j)})
+  ticks.push([[4.977,rowY(j),.075],[.129,.041,.019],periodColors[j-1]])
+ }
+ for(const row of [6,7]){
+  const x=colX(3),y=rowY(row),a=row===6?57:89,tone=periodColors[row-1]
+  gates.push([[x,y,.092],[.472,.421,.062],C.navy])
+  inscriptions.push({p:[x,y,.13],size:[.453,.426],text:String(a),second:String(a+14)})
+  const yy=row===6?-1.708:-2.218
+  gates.push([[-4.081,yy,.088],[1.61,.441,.071],C.navy])
+  ticks.push([[-4.782,yy,.128],[.043,.282,.02],tone])
+  pick('series bridge',[x,y,.12],[.472,.421,.089],0,a)
+  pick('series name',[-4.081,yy,.124],[1.61,.441,.082],0,a)
+  panel(k,'detached series '+row,[-4,yy,.129],[1.377,.338],[420,100],ctx=>{
+   ctx.fillStyle=C.navy;ctx.fillRect(0,0,420,100)
+   type(ctx,(row===6?'镧系':'锕系')+'  ·  第 '+row+' 周期',210,52,51,tone,720)
+  })
+ }
+ pads(k,'series bays',gates)
+ printBatch(k,'table indices',inscriptions,8,100,90,(ctx,{text,second})=>{
+  if(second){
+   type(ctx,text,50,24,39,C.white)
+   type(ctx,second,50,67,39,C.white)
+   ctx.fillStyle=C.aqua;ctx.fillRect(29,43,42,4)
+  }else type(ctx,text,50,49,65,C.ink,740)
+ })
+ // Bottom linear indicator puts the chosen Z back in numerical order.
+ const scaleX=i=>-4.78+(i-1)*9.56/117
+ for(let i=1;i<=118;i++){
+  ticks.push([[scaleX(i),-2.651,.069],[.038,i%10===0?.156:.075,.019],i<=chosen.z?C.marine:'#9db6c8'])
+ }
+ const cursor=k.soft([.116,.22,.082],C.orange,[scaleX(chosen.z),-2.651,.106],k.root,.032)
+ cursor.name='atomic number cursor'
+ bars(k,'reference marks',ticks)
+ // Separate the group identifiers from the height selector.
+ const keys=[]
+ for(let i=0;i<modeNames.length;i++){
+  const x=colX(15)+(i-1)*.86,y=rowY(1)
+  keys.push([[x,y,.112],[.802,.393,.102],i===mode?C.navy:'#c2d7e4'])
+  pick('highlight mode',[x,y,.14],[.802,.406,.16],1,i)
+ }
+ pads(k,'grouping keys',keys)
+ printBatch(k,'grouping captions',keys.map(([p],i)=>({p:[p[0],p[1],.173],size:[.766,.303],text:modeNames[i],lit:i===mode})),3,256,100,(ctx,o)=>{
+  type(ctx,o.text,128,53,51,o.lit?C.white:C.navy,730,'center',234)
+ })
+}
+
+function selector(k,pick,a){
+ const base=k.group([colX(7.5),1.623,0])
+ k.soft([5.267,1.408,.216],C.navy,[0,0,.13],base,.1)
+ k.soft([5.156,1.29,.103],C.marine,[0,0,.221],base,.05)
+ k.soft([5.058,1.192,.089],C.ink,[0,0,.269],base,.042)
+ const dial=k.group([-1.837,0,.32],base)
+ disks(k,'rotor rim',[[[0,0,0],[.636,.636,.124],C.steel],[[0,0,.071],[.583,.583,.069],C.ink]],dial)
+ hoop(k,.584,.021,C.metal,[0,0,.083],dial)
+ hoop(k,.426,.016,C.aqua,[0,0,.12],dial)
+ const rotor=k.group([0,0,.14],dial),teeth=[]
+ for(let i=0;i<52;i++){
+  const u=tau*i/52
+  teeth.push([polar(.509,u),[i%13===0?.136:.079,.022,.024],i%13===0?C.gold:C.ice,u])
+ }
+ bars(k,'dial gradations',teeth,rotor)
+ panel(k,'selected symbol',[0,0,.143],[.638,.487],[304,235],ctx=>{
+  ctx.fillStyle=C.ink;ctx.fillRect(0,0,304,235)
+  type(ctx,a.symbol,152,123,192,C.white,800,'center',269)
+ },dial)
+ const halo=k.group([0,0,.144],dial)
+ dots(k,'dial lights',[[polar(.43,.34),.047,C.gold],[polar(.43,.34+Math.PI),.047,C.gold]],halo)
+ panel(k,'element readout',[-.007,0,.332],[2.213,1.064],[800,380],ctx=>{
+  ctx.fillStyle=C.ink;ctx.fillRect(0,0,800,380)
+  // Older mobile systems may lack the uncommon post-Lr CJK extensions.
+  // Keep the international name and Z readable regardless of installed fonts.
+  const title=a.z<=103?a.zh+'   '+a.name:a.name
+  type(ctx,title,14,66,86,C.white,720,'left',765)
+  type(ctx,'原子序数  '+a.z,14,197,78,C.aqua,740,'left',740)
+  type(ctx,'第 '+a.period+' 周期    ·    '+(a.series||'第 '+a.group+' 族'),14,310,67,C.ice,650,'left',764)
+ },base)
+ const keys=[]
+ for(const dir of [-1,1]){
+  const neighbor=element(a.z+dir)
+  const p=[1.797,-dir*.274,.359]
+  keys.push([p,[1.216,.459,.117],neighbor?C.marine:C.navy])
+  if(neighbor)pick('neighbor',p,[1.222,.462,.151],0,neighbor.z,base)
+ }
+ pads(k,'adjacent selectors',keys,base)
+ printBatch(k,'adjacent labels',keys.map(([p],i)=>({p:[p[0],p[1],.425],size:[1.11,.422],next:element(a.z+(i?1:-1))})),2,340,132,(ctx,{next},w,h,i)=>{
+  if(!next){type(ctx,'—',170,66,61,C.metal);return}
+  type(ctx,(i?'＋':'−')+'1',62,69,58,C.aqua)
+  type(ctx,next.symbol,227,69,78,C.white)
+ },base)
+ return {rotor,halo}
+}
+
+function build(k,[z,mode]){
+ const chosen=element(z),pick=pickers(k)
+ datumFrame(k,pick,chosen,mode)
+ const pulse=keybed(k,chosen,mode,pick)
+ const {rotor,halo}=selector(k,pick,chosen)
+ return {update(t){
+  pulse.scale.setScalar(1+.061*Math.sin(t*3.1)**2)
+  rotor.rotation.z=t*.063
+  halo.rotation.z=-t*.68
+ }}
+}
+
+export const atlas={
+ id:'element-atlas',name:'118 元素立体周期表',field:'元素化学',stage:'初中',
+ question:'原子序数连续增加，为什么钾会另起一行，镧和锕却常在表外？',
+ params:[{label:'原子序数 Z',min:1,max:118,step:1,value:29,unit:''},
+  {label:'联动高亮',min:0,max:2,step:1,value:1,unit:'',options:modeNames}],
+ views:[
+  {name:'全表选取',yaw:.035,pitch:.135,focus:[0,0,.09],height:7.22,note:'点任意元素键，查看符号和原子序数。深色键是当前元素，上方可切换三种高亮。'},
+  {name:'跨过一行',yaw:-.09,pitch:.18,focus:[-1.89,.854,.18],height:4.82,note:'将 Z 调到 18，再按上方的加一键。氩之后的钾从第四周期第一列开始。'},
+  {name:'同族纵列',yaw:.38,pitch:.27,focus:[2.18,.533,.13],height:5.44,note:'点 F 或 Cl 并选择同族或系。第 17 族的键沿同一列抬升，颜色只用来帮助分组。'},
+  {name:'折出的两行',yaw:.132,pitch:.554,focus:[0,-.64,.18],height:7.053,note:'点表中的两组区间键，跳到 La 或 Ac。选择同周期，确认下方的十五个元素仍在该周期内。'},
+  {name:'原子序数窗',yaw:-.101,pitch:.094,focus:[-1.06,1.58,.38],height:3.72,note:'用加一和减一沿序号浏览。比较元素符号大小写，再看它的周期和族或系列。'}
+ ],
+ measure([z,mode]){
+  const a=element(z)
+  return [{label:'原子序数',value:z,unit:'',digits:0},
+   {label:'所在周期',value:a.period,unit:'',digits:0},
+   {label:'在本周期的顺序',value:a.inPeriod,unit:'',digits:0},
+   {label:'高亮元素总数',value:elements.filter(e=>highlighted(e,a,mode)).length,unit:'个',digits:0}]
+ },
+ presets:[{name:'氩与钾',values:[18,2]},{name:'卤素所在列',values:[17,1]},{name:'镧系回到第六周期',values:[57,0]},{name:'第七周期末端',values:[118,0]}],
+ explain:'每个键左上角是原子序数，中央是元素符号。原子序数等于核内质子数。周期表按原子序数排列，并把电子结构具有周期性变化的元素排成行。氩的第三层外层排布为 3s²3p⁶，钾的基态原子多出的电子进入 4s，所以从第四周期开始。把 56 调到 57，再从 71 调到 72，会看到下方第一行连接钡和铪。另一行同样连接镭（Ra）和 104 号元素（Rf）。这样排版能容纳两个各有 32 个元素的长周期。',
+ formula:'Z = 质子数。中性原子的电子数 = Z。七个周期的元素数依次为 '+periodEnds.map((z,i)=>z-(periodEnds[i-1]||0)).join('、')+'。',
+ limit:'族号采用 1 至 18。镧系 La 至 Lu、锕系 Ac 至 Lr 各自独立列示，不据此判定第三族归属。氢位于第一列，不能由此把氢归为碱金属。颜色和键高用于选取，不代表质量、原子大小或化学活性。',
+ challenge:{question:'从第 7 周期的 Ra 连续增加原子序数，经过下方整行后，主表的下一个元素是谁？',answer:'Ra 是 88 号。89 至 103 号共 15 个元素组成锕系，接回主表的是 104 号 Rf，仍属于第七周期。'},
+ sources:[
+  ['IUPAC · 周期表、族号以及镧系与锕系的名称','https://iupac.org/what-we-do/periodic-table-of-elements/'],
+  ['IUPAC 同位素丰度与原子量委员会 · 元素序号及国际名称','https://ciaaw.org/atomic-weights.htm'],
+  ['NIST · 元素周期表及基态电子排布','https://www.nist.gov/pml/periodic-table-elements'],
+  ['全国科学技术名词审定委员会 · 第七周期新增元素名称','https://cnctst.cn/news/mtsm/202308/t20230823_760189.html']
+ ],
+ related:['shells','isotopes','ions'],build
+}
+
