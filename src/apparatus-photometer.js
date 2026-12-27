@@ -1,4 +1,5 @@
 import {apparatus,named,view,val,param,preset,tau} from './apparatus-parts.js'
+import {assemblies} from './instrument-assemblies.js'
 const D=2
 function measure([L,R,d]){
  const left=L/d**2,right=R/(D-d)**2,x=D/(1+Math.sqrt(R/L))
@@ -24,13 +25,14 @@ export const photometer={
  build(k,v){
   const [L,R,d]=v,[delta,el,er]=measure(v).map(t=>t.value)
   const {group,mat,basic,box,soft,cyl,ring,fluted,bolt,chrome,steel,cream,aqua,marine,graphite,deep,red,gold,opal,
-   ink,text,lcd,button,deck,stand,collar,pack}=apparatus(k)
+   ink,text,lcd,button,deck,stand,collar,sleeve,rearPanel,pack}=apparatus(k)
   const U=2.423,Y=.467,Z=-.155,X=(d-1)*U,amber=mat('#ff9038',1,.3,.23),blue=mat('#166bd6',1,.19,.26)
   deck(6.836,2.351,-1.431,'03   /   LIGHT',amber)
   soft([6.241,.358,.455],deep,[0,-.48,Z])
+  const rails=[],guideY=-.216
   for(const sign of [-1,1]){
    stand(sign*2.21,Z,-1.431,1.156,.133)
-   cyl('x',.057,5.95,chrome,[0,-.271,Z+sign*.137])
+   rails.push(named(cyl('x',.052,4.483,chrome,[0,guideY,Z+sign*.137]),'lux-rail-'+sign))
   }
   const rule=named(group([0,-.492,.089]),'lux-rule')
   box([5.49,.291,.031],cream,[0,0,0],rule)
@@ -41,11 +43,11 @@ export const photometer={
   }
   text('m',.11,.128,[2.64,-.061,.029],rule,'#163959')
   const cart=named(group([X,0,Z]),'photometer-probe')
-  soft([.272,.159,.527],graphite,[0,-.22,0],cart)
-  for(const s of [-1,1])cyl('x',.084,.342,gold,[0,-.244,s*.139],cart)
-  cyl('y',.058,.408,steel,[0,.043,0],cart)
-  cyl('y',.071,.111,red,[0,-.333,.283],cart,0).rotation.x=Math.PI
-  box([.046,.087,.057],red,[0,-.25,.283],cart)
+  soft([.272,.072,.581],graphite,[0,-.12,.031],cart)
+  for(const s of [-1,1])named(sleeve('x',.058,.079,.342,gold,[0,guideY,s*.137],cart),'lux-sleeve-'+s)
+  cyl('y',.058,.22,steel,[0,.022,0],cart)
+  cyl('y',.053,.111,red,[0,-.333,.326],cart,0).rotation.x=Math.PI
+  box([.046,.153,.057],red,[0,-.209,.326],cart)
   soft([.122,.68,.678],deep,[0,Y,0],cart)
   for(const sign of [-1,1]){
    cyl('x',.282,.05,steel,[.067*sign,Y,0],cart)
@@ -53,10 +55,11 @@ export const photometer={
    for(let i=0;i<4;i++)box([.016,.323,.01],chrome,[.128*sign,Y,(i-1.5)*.077],cart)
   }
   for(const s of [-1,1])button(s<0?'◀':'▶',[s*.144,.877,.131],2,Math.max(.4,Math.min(1.6,+(d+.05*s).toFixed(2))),.22,marine,cart)
-  const pulses=[]
+  const pulses=[],lamps=[],rays=named(group(),'lux-paths')
   for(const [index,sign] of [-1,1].entries()){
    const strength=index?R:L,shade=index?blue:amber
    const head=named(group([sign*U,Y,Z]),'lux-source-'+index)
+   lamps.push(head)
    const body=group([0,0,0],head)
    body.rotation.y=index?Math.PI:0
    for(const [r,len,ax,material] of [[.386,.499,-.26,deep],[.429,.099,-.029,shade],[.384,.021,.032,gold],[.329,.039,.058,graphite]]){
@@ -74,18 +77,20 @@ export const photometer={
    }
    soft([.697,.294,.426],deep,[0,.552,0],head)
    lcd(strength+' cd',.583,.175,[0,.55,.224],head)
+   rearPanel(head,[0,.552,-.224],.531,.211,'SOURCE')
    k.bind(head,index,strength>=64?4:strength+4)
    cyl('y',.107,.342,steel,[sign*.159,-.503,0],head)
    soft([.605,.195,.51],shade,[sign*.121,-.676,0],head)
-   const target=X+sign*.132,start=sign*(U-.105)
+   const target=X+sign*.136,start=sign*(U-.103)
    const tint=index?'#4cc5ff':'#ffb12b'
-   cyl('x',index?.149:.087,Math.abs(target-start),basic(tint,.107+.144*strength/64),[(target+start)/2,Y,Z],undefined,index?.087:.149)
-   k.rod([start,Y,Z],[target,Y,Z],.013,basic(tint,.76))
-   for(let i=0;i<3;i++)pulses.push({node:named(k.ball(.037,basic(tint),[start,Y,Z]),'lux-pulse'),target,start,i})
+   cyl('x',index?.149:.087,Math.abs(target-start),basic(tint,.107+.144*strength/64),[(target+start)/2,Y,Z],rays,index?.087:.149)
+   k.rod([start,Y,Z],[target,Y,Z],.013,basic(tint,.76),rays)
+   for(let i=0;i<3;i++)pulses.push({node:named(k.ball(.037,basic(tint),[start,Y,Z],rays),'lux-pulse'),target:target+sign*.04,start:start-sign*.04,i})
    pack(head)
   }
   const panel=named(group([0,-1.05,.851]),'photometer-comparison')
   soft([2.608,.756,.42],deep,[0,0,0],panel,.066)
+  rearPanel(panel,[0,0,-.215],2.275,.554,'LUX    /    DIFFERENCE')
   for(const side of [-1,1]){
    lcd((side<0?el:er).toFixed(2)+' lx',1.031,.201,[side*.612,.161,.225],panel,side<0?'#ffce7a':'#87e8ff')
    text(side<0?'−1':'+1',.177,.102,[side*1.114,-.157,.216],panel)
@@ -102,6 +107,13 @@ export const photometer={
   k.label('双面探头',[0,.483,.214],'#125973',cart)
   k.label('照度差 / 照度和',[0,-.142,.268],'#165b77',panel)
   pack(cart);pack(rule);pack(panel);pack()
+  assemblies(k,['支座与导轨床身','两盏灯的发光中心相距 2 m。床身固定这个总距离，测量时只需改变探头的位置。'],
+   [[rule,...rails],'滑轨与标尺','两根滑轨保持探头正对灯面，按橙色指针读取左距。用 2 m 减去左距，就得到右距。'],
+   [cart,'双面探头','左右感光面背靠背，同时比较两侧照度。探头靠近一盏灯时，该面照度增大，另一面照度减小。'],
+   [lamps[0],'左侧光源','黄光对应左面读数。固定强度，把探头距左灯的距离减半，左面照度变为原来的四倍。'],
+   [lamps[1],'右侧光源','蓝光对应右面读数。若右灯强度是左灯四倍，平衡时右距应是左距的两倍。'],
+   [rays,'两侧光路','光点分别从两侧射向探头。距离加倍时，同一小束光覆盖的面积变为四倍，照度降到四分之一。'],
+   [panel,'照度比较器','指针给出照度差与照度和之比。越过零线意味着更亮的一侧改变，理论平衡点可能落在两个刻度之间。'])
   return {update(t){for(const {node,start,target,i} of pulses)node.position.x=start+(target-start)*((.65*t+i/3)%1)}}
  }
 }

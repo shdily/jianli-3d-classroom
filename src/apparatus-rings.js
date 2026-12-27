@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {apparatus,named,view,val,param,preset,tau} from './apparatus-parts.js'
+import {assemblies} from './instrument-assemblies.js'
 
 // Wavelength is in nanometres, curvature radius in metres, screen in mm.
 function measure([wave,R,m]){
@@ -45,15 +46,16 @@ export const rings={
  build(k,v){
   const [wave,R,m]=v,rad=measure(v)[0].value
   const {group,mesh,shape,mat,basic,soft,box,ball,cyl,ring,bolt,fluted,gold,steel,chrome,deep,graphite,cream,marine,aqua,
-   ink,red,opal,deck,stand,collar,lcd,button,pack,face,text}=apparatus(k)
+   ink,red,opal,deck,stand,collar,lcd,button,rearPanel,pack,face,text}=apparatus(k)
   const X=-1.148,Y=-.869,C=1.368,Z=.103,U=.904/3.2
   const hue=tint(wave),beam=basic(hue,.51),pointer=basic('#ff8b28')
-  deck(5.741,2.186,-1.394,'04   /   INTERFERENCE',marine)
-  stand(X,-.689,-1.394,2.787,.091)
+  const postZ=-1.118
+  deck(5.741,2.596,-1.394,'04   /   INTERFERENCE',marine,0,-.203)
+  const post=named(stand(X,postZ,-1.394,2.787,.091),'rings-support')
   const housing=named(group(),'rings-housing')
   for(const h of [.427,1.227]){
-   collar([X,h,-.689],housing,.144)
-   k.rod([X,h,-.69],[X,h,-.137],.062,chrome,housing)
+   collar([X,h,postZ],housing,.144)
+   k.rod([X,h,postZ],[X,h,h<1?-.349:-.264],.062,chrome,housing)
   }
   // Lens and plate are coaxial; both split at z=0 for the inspection view.
   const front=named(group([X,Y,0]),'film-front')
@@ -66,10 +68,11 @@ export const rings={
   })
   profile.push(new T.Vector2(planeRadius,.429),new T.Vector2(0,.429))
   const glass=mat('#289fc1',.4,.26,.175)
+  const lenses=[],plates=[]
   for(const side of [-1,1]){
    const part=side===1?front:back,a=side===1?-Math.PI/2:Math.PI/2
-   mesh(new T.LatheGeometry(profile,60,a,Math.PI),glass,[0,0,0],part)
-   mesh(new T.CylinderGeometry(.932,.932,.15,64,1,false,a,Math.PI),glass,[0,-.075,0],part)
+   lenses.push(mesh(new T.LatheGeometry(profile,60,a,Math.PI),glass,[0,0,0],part))
+   plates.push(mesh(new T.CylinderGeometry(.932,.932,.15,64,1,false,a,Math.PI),glass,[0,-.075,0],part))
   }
   const section=named(group([X,Y,.002]),'film-section')
   const cut=new T.Shape()
@@ -93,12 +96,12 @@ export const rings={
   }
   const clamp=named(group(),'film-clamps')
   for(const s of [-1,1]){
-   const p=[X+.82*s,Y+.058,-.544]
-   cyl('y',.059,.642,chrome,p,clamp)
-   soft([.357,.071,.149],graphite,[p[0]-s*.1,Y+.427,p[2]],clamp)
-   fluted('y',.092,.08,gold,[p[0],Y+.49,p[2]],clamp,20)
+   const p=[X+.854*s,Y+.058,-.544]
+   cyl('y',.059,.722,chrome,p,clamp)
+   soft([.379,.071,.149],graphite,[p[0]-s*.1,Y+.495,p[2]],clamp)
+   fluted('y',.092,.08,gold,[p[0],Y+.565,p[2]],clamp,20)
   }
-  ring('y',planeRadius,.016,chrome,[X,Y+.418,0],clamp)
+  ring('y',planeRadius,.016,chrome,[X,Y+.445,0],clamp)
   const optics=named(group(),'rings-optics')
   const divider=group([X,.424,0],optics)
   divider.rotation.z=-Math.PI/4
@@ -125,6 +128,7 @@ export const rings={
   // Independent screen coordinate in millimetres, including the dark centre.
   const board=named(group([C,Z,.211]),'rings-monitor')
   soft([2.354,2.537,.368],deep,[0,0,0],board,.134)
+  rearPanel(board,[0,0,-.193],1.955,2.138,'REFLECTION    /    mm')
   soft([2.276,2.444,.104],cream,[0,0,.189],board,.045)
   for(const i of [-1,1])for(const j of [-1,1])bolt([i*1.023,j*1.094,.24],board,.049)
   cyl('z',1.036,.121,graphite,[0,.112,.289],board)
@@ -147,8 +151,15 @@ export const rings={
   k.label('分光片',[X,.644,.054],'#0b7367',optics)
   k.label('空气薄膜',[0,.027,.03],'#904723',section)
   k.label('接收镜头',[X,1.524,.143],'#225d89',optics)
-  for(const obj of [board,optics,front,back,clamp,section,housing])pack(obj)
+  for(const obj of [board,optics,front,back,clamp,section,housing,post])pack(obj)
   pack()
+  assemblies(k,['底座与支架','立柱支承分光片和接收镜头。玻璃组合件水平放置，中央接触点决定暗环中心。'],
+   [lenses,'平凸透镜','凸面朝下，中心接触平板。离中心越远，表面越高。固定半径位置时，曲率半径越大，空气膜越薄。'],
+   [plates,'平玻璃板','玻璃板上表面构成空气膜的下界。光从空气反射回空气时发生半波损失，使理想接触点呈暗色。'],
+   [clamp,'压环与夹具','压环保持透镜就位。若中心混入灰尘，空气膜起始厚度改变，中央暗点与理想计算可能不符。'],
+   [[optics,housing],'光源与分光镜组','分光片把水平入射光折向空气膜。两界面的反射光在回程叠加，其中一部分透过分光片进入上方镜头。'],
+   [section,'空气膜截面','橙色标记给出同一级暗环两端的膜厚。向外跨过一个暗环，空气膜的往返光程就增加一个波长。'],
+   [board,'干涉图与读数屏','两条短白线之间相隔一个暗环直径。记录相邻两级的半径平方差，可用它除以波长估计曲率半径。'])
   return {setView(i){
    front.visible=clamp.visible=optics.visible=housing.visible=i!==1
    section.visible=i===1

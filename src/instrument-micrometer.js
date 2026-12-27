@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {workshop,tau,view,val,param,preset,named} from './instrument-parts.js'
+import {assemblies} from './instrument-assemblies.js'
 
 const pitch=.5,subdivisions=50
 function reading([turns,div]){
@@ -11,7 +12,7 @@ export const micrometer={
  question:'转动半圈，测微螺杆前进多少毫米？',
  params:[param('完整圈数',0,8,1,5,'圈'),param('余下刻度',0,49,1,17,'格')],
  views:[
-  view('测量全景',.074,.152,[.176,-.157,0],4.931,'红色尺架托住左侧测砧。改变圈数，观察右侧螺杆和微分筒一起移动。青色量块的厚度始终和当前间隙相同。'),
+  view('测量全景',.074,.152,[.176,-.157,0],4.931,'青色量块从前方滑入两测面之间，厚度恰好等于间隙。增加一圈，看看螺杆、微分筒与固定刻线之间的相对位置。'),
   view('测砧与螺杆',-.093,.033,[-1.776,.631,.011],1.673,'测砧端面固定，螺杆端面沿轴移动。青色量块沿前后方向进出，演示刚好夹住时的尺寸。'),
   view('刻度读数',0,0,[.996,.637,.18],1.931,'上排数字标整毫米，下排短线标半毫米。先找左侧露出的最后一条刻度，再看微分筒对准水平基准线的格数。'),
   view('螺纹传动',-.118,.145,[.794,.633,.024],2.266,'剖开套筒看螺纹。固定螺母引导螺杆，每转一圈前进一个螺距。试试从 49 格过渡到下一整圈。')
@@ -27,7 +28,7 @@ export const micrometer={
  build(k,values){
   const [turns,div]=values,gap=reading(values)[0].value,scale=.334
   const P=pitch*scale,advance=gap*scale,angle=tau*(turns+div/subdivisions)
-  const {group,mesh,soft,box,mat,basic,steel,chrome,black,rubber,white,silver,gold,brass,cyl,ring,fluted,bolt,shape,text,pack}=workshop(k)
+  const {group,mesh,soft,box,mat,basic,steel,chrome,black,rubber,white,silver,gold,brass,cyl,sleeve:bore,ring,fluted,bolt,shape,text,pack}=workshop(k)
   const crimson=mat('#cc2544',1,.34,.226),darkred=mat('#8d1333',1,.39,.285),ink=basic('#13243b')
   const brushed=mat('#e3edf5',1,.51,.256),cyan=mat('#1ccdc5',1,.33,.22)
   const y=.639,anvil=-2.387,zero=-.073,head=zero+advance
@@ -61,7 +62,8 @@ export const micrometer={
   // The moving spindle's left face translates exactly one pitch per turn.
   const spindle=named(group([anvil+advance,y,0]),'spindle')
   spindle.rotation.x=angle
-  cyl('x',.151,1.753,chrome,[.8765,0,0],spindle)
+  const exposed=zero-.65-anvil-advance
+  cyl('x',.151,exposed,chrome,[exposed/2,0,0],spindle)
   cyl('x',.154,.018,black,[.019,0,0],spindle)
   cyl('x',.154,.009,chrome,[.0045,0,0],spindle)
   const sample=named(group([anvil+advance/2,y,0]),'gauge-block')
@@ -71,14 +73,16 @@ export const micrometer={
    if(gap>=1.2)text('mm',Math.min(advance*.722,.341),.112,[0,-.088,.252],sample,'#113747')
   }else sample.visible=false
   // Body index, spindle lock and cylindrical fixed sleeve.
-  cyl('x',.306,.173,black,[-.251,y,0])
+  bore('x',.229,.306,.173,black,[-.251,y,0])
   ring('x',.293,.018,gold,[-.164,y,0])
   const lock=group([-.568,.975,.015]);lock.rotation.z=-.328
   cyl('y',.085,.187,steel,[0,0,0],lock)
   fluted('y',.131,.094,black,[0,.13,0],lock,27)
   const sleeve=named(group([zero,y,0]),'micrometer-sleeve')
-  cyl('x',.271,1.966,brushed,[.863,0,0],sleeve)
-  box([1.767,.009,.004],ink,[.829,0,.273],sleeve)
+  // Draw only the exposed sleeve and a short overlap inside the tapered rim.
+  // At zero it must not emerge through the far end of the ratchet.
+  bore('x',.227,.271,advance+.29,brushed,[advance/2+.054,0,0],sleeve)
+  box([advance+.061,.009,.004],ink,[advance/2-.027,0,.273],sleeve)
   for(let i=0;i<=turns;i++){
    const low=i%2===1
    box([.009,low?.071:.097,.012],ink,[i*P-.004,low?-.046:.057,.272],sleeve)
@@ -88,7 +92,7 @@ export const micrometer={
   // coordinate -2πj/50 around +X, facing +Z when j is the selected index.
   const thimble=named(group([head,y,0]),'micrometer-thimble')
   thimble.rotation.x=angle
-  cyl('x',.286,.398,brushed,[.199,0,0],thimble,.472,96)
+  bore('x',.281,.286,.398,brushed,[.199,0,0],thimble,.472)
   cyl('x',.472,.422,brushed,[.609,0,0],thimble,.472,96)
   ring('x',.471,.009,steel,[.724,0,0],thimble)
   for(let j=0;j<subdivisions;j++){
@@ -119,7 +123,7 @@ export const micrometer={
   // Screw and nut appear only in the sectional view.
   const cut=named(group([head,y,0]),'micrometer-thread')
   cut.rotation.x=angle
-  const start=-.693-advance,span=1.51-start
+  const start=-.65-advance,span=.781-start
   cyl('x',.149,span,steel,[start+span/2,0,0],cut)
   const pts=Array.from({length:391},(_,i)=>{
    const x=start+span*i/390,a=tau*x/P
@@ -127,10 +131,10 @@ export const micrometer={
   })
   mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts),658,.038,8,false),gold,[0,0,0],cut)
   const nut=named(group([zero,y,0]),'fixed-nut')
-  const geometry=new T.CylinderGeometry(.271,.271,.918,52,1,true,Math.PI*.5,Math.PI)
+  const geometry=new T.CylinderGeometry(.271,.271,.737,52,1,true,Math.PI*.5,Math.PI)
   const inner=brass.clone();inner.side=T.DoubleSide
-  mesh(geometry,inner,[.452,0,0],nut).rotation.z=-Math.PI/2
-  for(const end of [0,.904])ring('x',.271,.017,black,[end,0,0],nut)
+  mesh(geometry,inner,[.3685,0,0],nut).rotation.z=-Math.PI/2
+  for(const end of [0,.737])ring('x',.271,.017,black,[end,0,0],nut)
   // A fixed marker pair over a single pitch makes the scale of the helix visible.
   for(const sign of [-1,1])box([.009,.126,.026],black,[.501+sign*P*.5,.397,0],nut)
   box([P,.008,.026],black,[.501,.433,0],nut)
@@ -143,16 +147,22 @@ export const micrometer={
   k.label('固定螺母',[.778,-.263,0],'#864012',nut)
   for(const g of [spindle,sleeve,thimble,barrel,sample,cut,nut])pack(g)
   pack()
-  let close=false
+  assemblies(k,['尺架与测砧','左端测砧给出固定基准。先合拢检查零位，再比较两测面之间的距离。'],
+   [[spindle,cut],'测微螺杆','螺杆转过一圈便沿轴移动一个螺距。这里每圈走 0.5 mm，左端面决定测量间隙。'],
+   [sample,'标准量块','量块的两个平行端面同时贴合测砧和螺杆。前后滑动不改变厚度，也不改变读数。'],
+   [[sleeve,nut],'固定套筒与螺母','螺母约束轴向进给，套筒上排标整毫米，下排补半毫米。先读微分筒左边最后露出的刻线。'],
+   [thimble,'微分筒','沿水平基准线找对齐的一格。每格是 0.5 ÷ 50 = 0.01 mm，满 50 格就进半毫米。'],
+   [barrel,'转柄与测力装置','转柄带动微分筒。实测接近工件时用末端棘轮限制测力，减少用力过大导致的形变。'])
+  let showBlock=true
   return {
    setView(j){
-    close=j===1
+    showBlock=j<2
     sleeve.visible=thimble.visible=j!==3
     cut.visible=nut.visible=j===3
    },
    update(t){
     // The contact faces never cross. Only the reference block slides in and out.
-    sample.position.z=close?.341*(1-Math.cos(1.625*t)):0
+    sample.position.z=showBlock?.386*(1+Math.cos(1.625*t)):0
    }
   }
  }

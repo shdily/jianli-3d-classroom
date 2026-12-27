@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {workshop,tau,view,val,param,choices,preset,named} from './instrument-parts.js'
+import {assemblies} from './instrument-assemblies.js'
 
 const objectives=[4,10,40]
 const fieldNumber=18,ocular=10
@@ -12,7 +13,7 @@ export const microscope={
  question:'换上高倍物镜，为什么看见的范围反而变小？',
  params:[choices('物镜',['4×','10×','40×'],1),param('刻线间距',50,200,50,100,'μm'),param('标尺平移',-100,100,25,0,'μm')],
  views:[
-  view('仪器与视野',.34,.22,[.02,.07,0],5.32,'左侧是显微镜，右侧是目镜内的圆形视野。点选转盘上的另一支物镜，对照直径能容纳的格数。'),
+  view('仪器与视野',.34,.22,[.02,.07,0],5.32,'黄色光点沿光轴进入物镜，橙色短划沿标尺原点扫动。切换物镜，比较右侧视野直径能容纳的格数。'),
   view('物镜转盘',-.79,-.12,[-1.31,.02,-.2],2.11,'只有接近玻片、与镜筒同轴的物镜参与成像。三色识别环分别标出 4×、10×、40×。'),
   view('目镜读数',0,.005,[1.65,.05,.42],2.91,'蓝色标线固定，中心纵线为红色的标尺随样品移动。分数格也计入直径，屏幕上的图形已经过放大。'),
   view('透射照明',-.31,.12,[-1.35,.03,0],5.37,'外壳剖开后，亮点沿光轴由下向上标示照明和观察方向。实物中的光束要经过多组透镜。')
@@ -32,9 +33,11 @@ export const microscope={
   const enamel=mat('#f1f7f3',1,.12,.27),deep=mat('#114667',1,.39,.29)
   const shell=named(group(),'microscope-shell')
   // The foot, spring clips and focusing rack remain stationary during a lens change.
-  soft([2.64,.24,2.19],deep,[x,-1.925,0],undefined,.107)
-  soft([2.62,.26,2.18],enamel,[x,-1.796,0],undefined,.117)
-  for(const d of [-1,1])for(const z of [-.77,.77]){
+  // Keep the supporting arm behind the entire sweep of the nosepiece.
+  const rear=-1.602
+  soft([2.64,.24,3.065],deep,[x,-1.925,-.438],undefined,.107)
+  soft([2.62,.26,3.055],enamel,[x,-1.796,-.438],undefined,.117)
+  for(const d of [-1,1])for(const z of [-1.478,.77]){
    cyl('y',.14,.138,black,[x+d*.982,-2.053,z])
    bolt([x+d*1.044,-1.667,z],undefined,.05,'y')
   }
@@ -45,21 +48,23 @@ export const microscope={
   arch.bezierCurveTo(.46,1.497,-.156,1.688,-.944,1.37)
   arch.lineTo(-.939,.997);arch.bezierCurveTo(-.18,1.137,.669,.462,.659,-.481)
   arch.bezierCurveTo(.645,-1.22,-.149,-1.327,-.76,-1.419);arch.closePath()
-  shape(arch,.51,enamel,[x,-.01,-.762],undefined,.055)
+  shape(arch,.51,enamel,[x,-.01,rear],undefined,.055)
   const inside=new T.Shape()
   inside.moveTo(.272,-1.482);inside.bezierCurveTo(1.152,-1.046,1.058,.49,.44,.955)
   inside.bezierCurveTo(1.382,.452,1.453,-1.005,.73,-1.478);inside.closePath()
-  shape(inside,.023,marine,[x,-.014,-.455])
+  shape(inside,.023,marine,[x,-.014,rear+.307])
+  soft([.631,.281,.81],enamel,[x,1.193,-.978],undefined,.068)
+  soft([.439,.131,.7],black,[x+.949,-.863,-1.019],undefined,.029)
   // Coaxial coarse and fine adjustments with machined radial knurling.
   for(const d of [-1,1]){
-   cyl('x',.317,.185,steel,[x+1.08+d*.244,-.404,-.585])
-   fluted('x',.342,.229,deep,[x+1.08+d*.378,-.404,-.585],undefined,42,black)
-   cyl('x',.245,.078,silver,[x+1.08+d*.516,-.404,-.585])
-   fluted('x',.159,.149,gold,[x+1.08+d*.61,-.404,-.585],undefined,24)
+   cyl('x',.317,.185,steel,[x+1.08+d*.244,-.404,rear])
+   fluted('x',.342,.229,deep,[x+1.08+d*.378,-.404,rear],undefined,42,black)
+   cyl('x',.245,.078,silver,[x+1.08+d*.516,-.404,rear])
+   fluted('x',.159,.149,gold,[x+1.08+d*.61,-.404,rear],undefined,24)
   }
-  cyl('z',.181,.104,marine,[-.227,-.253,-.447])
-  ring('z',.131,.018,chrome,[-.227,-.253,-.386])
-  bolt([-.227,-.253,-.37],undefined,.063)
+  cyl('z',.181,.104,marine,[-.227,-.253,rear+.315])
+  ring('z',.131,.018,chrome,[-.227,-.253,rear+.376])
+  bolt([-.227,-.253,rear+.392],undefined,.063)
   soft([2.224,.143,1.544],black,[x,-.863,0],undefined,.04)
   soft([2.197,.044,1.504],steel,[x,-.784,0])
   cyl('y',.203,.011,basic('#d1ffff'),[x,-.755,0])
@@ -81,12 +86,12 @@ export const microscope={
   cyl('y',.771,.143,deep,[0,0,0],turret)
   cyl('y',.706,.073,chrome,[0,-.09,0],turret)
   ring('y',.749,.017,mint,[0,.067,0],turret)
-  const barrels=[]
+  const barrels=[],lengths=[.933,1.087,1.229]
   for(let i=0;i<3;i++){
    const a=i*tau/3,r=.454
    const b=named(group([r*Math.sin(a),-.116,r*Math.cos(a)],turret),'objective-'+objectives[i])
    b.rotation.y=a
-   const len=[.933,1.087,1.229][i],stripe=[red,gold,blue][i]
+   const len=lengths[i],stripe=[red,gold,blue][i]
    cyl('y',.217,.162,black,[0,-.059,0],b)
    fluted('y',.236,.116,silver,[0,-.159,0],b,26,steel)
    cyl('y',.185,len-.358,chrome,[0,-.21-(len-.358)*.5,0],b)
@@ -109,7 +114,7 @@ export const microscope={
   ring('y',.252,.016,gold,[x,1.766,0],shell)
   fluted('y',.341,.173,black,[x,2.062,0],shell,48)
   cyl('y',.325,.103,black,[x,2.192,0],shell,.386)
-  cyl('y',.282,.015,lens,[x,2.249,0])
+  cyl('y',.282,.015,lens,[x,2.249,0],shell)
   text('FN 18',.337,.117,[x,1.613,.345],shell)
   cyl('y',.379,.129,deep,[x,1.265,0],shell)
   text('10×',.277,.109,[x,1.265,.38],shell)
@@ -123,6 +128,8 @@ export const microscope={
   }
   for(const dx of [-.03,0,.03])k.rod([x+dx,-1.44,0],[x+dx,2.313,0],.008,basic('#51d8ff',.72),optic)
   const packets=Array.from({length:7},()=>spark('#ffb623',.045,[x,0,0],optic))
+  const gap=.704-.116-lengths[index]-.022-(-.704)
+  const ray=named(spark('#ffaf21',Math.min(.032,gap*.28),[x,0,0]),'objective-light')
   // The independent viewing circle preserves the scale in specimen space.
   const scope=named(group(center),'ocular-field'),R=1.115
   cyl('z',1.255,.17,deep,[0,0,0],scope)
@@ -163,16 +170,23 @@ export const microscope={
   k.label('标尺玻片',[0,.02,.301],'#0a695d',slide)
   k.label('样品面 '+diameter+' mm',[0,1.114,.13],'#145e72',scope)
   pack(scope);pack(shell);pack(turret);pack(slide);pack()
+  assemblies(k,['镜架与调焦机构','镜臂连接底座、载物台和镜筒。换高倍物镜后工作距离缩短，先留出玻片上方的空间。'],
+   [turret,'物镜转盘','转盘每次转过 120°，让一支物镜对准照明轴。倍率越高，同一细节占据的视场比例越大。'],
+   [barrels[index],'工作物镜','这支 '+objectives[index]+'× 物镜产生放大的中间像。样品向右移，倒像中的红色原点向左移。'],
+   [slide,'测微标尺玻片','每相邻两条刻线相隔 '+period+' μm。用横跨视野的格数乘以格距，便能估算样品面直径。'],
+   [[shell,optic,ray],'目镜与照明光路','光从下方穿过玻片。物镜先成像，10× 目镜再放大中间像，不能把两个倍数相加。'],
+   [scope,'圆形视野','目镜视场数固定为 18 mm。样品面直径等于 18 mm 除以物镜倍数，换高倍后可见范围缩小。'])
   return {
    setView(i){
     const section=i===3
     scope.visible=i!==1&&!section
-    optic.visible=section;shell.visible=!section
+    optic.visible=section;shell.visible=ray.visible=!section
     barrels[index].visible=!section
    },
    update(t){
     for(let j=0;j<packets.length;j++)packets[j].position.y=-1.44+3.65*((t*.345+j/7)%1)
-    scan.position.y=.577+.026*Math.cos(t*2.6)
+    ray.position.y=-.704+gap*(.5-.216*Math.cos(t*4.2))
+    scan.position.y=.573*Math.cos(t*2.2)
    }
   }
  }

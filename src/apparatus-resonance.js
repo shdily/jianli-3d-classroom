@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {apparatus,named,range,view,val,param,preset,choices,tau} from './apparatus-parts.js'
+import {assemblies} from './instrument-assemblies.js'
 
 function measure([f,index,c]){
  const factor=1+2*index,lambda=100*c/f
@@ -25,7 +26,7 @@ export const resonance={
  build(k,v){
   const [f,index]=v,[L,lambda]=measure(v).map(x=>x.value),factor=index*2+1
   const {group,mesh,mat,basic,box,soft,ball,cyl,ring,chrome,steel,gold,cream,ink,graphite,marine,aqua,deep,blue,
-   bolt,deck,stand,collar,arc,fluted,text,lcd,button,pack}=apparatus(k)
+   bolt,deck,stand,collar,arc,fluted,text,lcd,button,rearPanel,pack}=apparatus(k)
   const water=mat('#069be7',.77,.25,.206),cyan=basic('#54e6fa'),orange=basic('#ff8a39'),pale=basic('#9dbfd4'),glass=mat('#89e2fd',.147,.01,.16)
   const X=-.925,H=1.393,cm=.0314,Y=H-L*cm,bot=-1.817,base=-2.106,d=H-Y
   deck(4.976,2.209,base,'06   /   ACOUSTICS',blue)
@@ -54,12 +55,16 @@ export const resonance={
   box([.031,.081,.033],orange,[.308,Y-H,.126],meter)
   const speaker=named(group([X,H+.279,0]),'resonance-source')
   for(const [rad,h,y,m] of [[.176,.093,.111,graphite],[.211,.072,.055,steel],[.239,.075,-.006,marine],[.25,.038,-.067,gold]])cyl('y',rad,h,m,[0,y,0],speaker)
-  const membrane=named(cyl('y',.186,.024,deep,[0,-.094,0],speaker),'resonance-membrane')
+  const membrane=named(cyl('y',.186,.024,deep,[0,-.113,0],speaker),'resonance-membrane')
+  // Thin flexible rim connects the oscillating cone to the rigid frame.
+  const surround=named(cyl('y',.182,1,graphite,[0,-.1,0],speaker),'resonance-surround')
   k.rod([-1.847,H+.395,-.128],[X,H+.395,0],.062,chrome)
   collar([-1.847,H+.395,-.128])
+  const wires=named(group(),'resonance-wires')
   for(const sign of [-1,1]){
    cyl('y',.032,.094,gold,[.072*sign,.188,0],speaker)
-   arc([[X+.072*sign,1.884,0],[X+.09*sign,2.008,-.112],[.013+sign*.035,1.917,-.529],[.384+sign*.1,1.394,-.462],[.642+sign*.174,.87,-.21]],.021,sign>0?graphite:blue)
+   arc([[X+.072*sign,1.884,0],[X+.09*sign,2.008,-.112],[.013+sign*.035,1.917,-.529],[.384+sign*.1,1.394,-.462],[.642+sign*.174,.87,-.304]],.021,sign>0?graphite:blue,wires)
+   cyl('z',.057,.094,steel,[.642+sign*.174,.87,-.313],wires)
   }
   const outlet=named(group([-.48,-1.914,.111]),'resonance-pump')
   cyl('x',.056,.537,gold,[-.251,0,-.09],outlet)
@@ -72,10 +77,13 @@ export const resonance={
   const count=12*factor
   const slabs=range(count+1,j=>{
    const plate=named(cyl('y',.163,.006,j===count?orange:cyan,[0,d*j/count,0],air,.163,24),'resonance-slab-'+j)
+   // The zero-displacement layer coincides with the water surface.
+   if(!j)plate.visible=false
    return plate
   })
   const panel=named(group([1.111,.145,.037]),'resonance-control')
   soft([1.996,3.406,.499],deep,[0,0,-.065],panel,.112)
+  rearPanel(panel,[0,-.331,-.32],1.591,1.778,'ACOUSTICS    /    Hz')
   soft([1.878,3.266,.108],cream,[0,0,.195],panel,.066)
   soft([1.71,2.03,.049],ink,[0,.408,.244],panel,.033)
   for(const side of [-1,1]){
@@ -117,10 +125,20 @@ export const resonance={
   k.label('声源',[0,.13,0],'#934813',speaker)
   k.label('水面',[0,Y,0],'#006f92',glassTube)
   k.label('位移图',[.144,.739,.3],'#145790',panel)
-  pack(meter);pack(speaker);pack(glassTube);pack(outlet);pack(plot);pack(panel);pack()
+  pack(meter);pack(speaker);pack(wires);pack(glassTube);pack(outlet);pack(plot);pack(panel);pack()
+  assemblies(k,['支架与管夹','管夹保持管轴竖直，水面水平。刻度尺的零点对准管口，所以读到的是上方空气柱的长度。'],
+   [[speaker,wires],'声源与振膜','振膜带动空气沿管轴往复运动。在声速固定时，频率越高，波长越短，同一次共鸣所需的空气柱也越短。'],
+   [[glassTube,outlet],'共鸣管与调水阀','阀门调节水位。水面近似封闭端，位移为零。降低水位会增大从水面到管口的距离。'],
+   [air,'空气柱与波节','金环处的空气位移始终为零。相邻波节间隔半个波长，最上一个波节到管口仅隔四分之一波长。'],
+   [meter,'管口标尺','从上向下读到橙色标记。将相邻两次共鸣的长度相减，再乘二，就得到波长。'],
+   [panel,'频率与共鸣控制器','固定频率和声速，依次选第一、第二、第三次共鸣。比较两次长度差，检验它们是否相同。'],
+   [plot,'纵向位移图','横轴放大表示轴向位移。瞬时曲线在两条极限曲线间往复，始终留在中线的点对应波节。'])
   return {setView(i){meter.visible=i!==2},update(t){
    const phase=Math.cos(tau*(f/1250)*t)
-   membrane.position.y=-.094+.012*Math.sin(tau*(f/1250)*t)
+   membrane.position.y=-.113+.012*Math.sin(tau*(f/1250)*t)
+   const edge=membrane.position.y+.012
+   surround.scale.y=-.086-edge
+   surround.position.y=(edge-.086)/2
    for(let i=0;i<slabs.length;i++){
     const p=i/count
     slabs[i].position.y=d*p+.57*(d/count)*Math.sin(p*factor*Math.PI/2)*phase

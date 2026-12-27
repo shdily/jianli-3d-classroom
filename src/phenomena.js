@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {hardware,palette as c,tau} from './bench-parts.js'
+import {assemblies} from './instrument-assemblies.js'
 
 const param=(label,min,max,step,value,unit)=>({label,min,max,step,value,unit})
 const view=(name,yaw,pitch,focus,height,note)=>({name,yaw,pitch,focus,height,note})
@@ -29,28 +30,39 @@ const gas={
   const {soft,group,box,rod,mesh,cyl,ring,mat}=k
   const {metal,satin,coated,carbon,gold,alloy,deck,bolt,gauge,readout,print,face,font,knob}=hardware(k)
   const p=gasPressure(v,t),x=-1.24,low=-1.34,span=.0128,level=low+v*span,gasH=v*span
-  deck(6.14,3.15,-1.65,'01   /   THERMAL',c.teal)
+  const base=deck(6.14,3.15,-1.65,'01   /   THERMAL',c.teal)
   const glass=mat('#a7dff2',.138,.06,.12),cyan=mat('#19bcdf',.176,.04,.32)
-  const tube=group([x,0,0])
-  for(const [r,h,y,m] of [[1,.18,-1.56,carbon],[.945,.119,-1.41,metal],[.856,.045,-1.36,gold],[.774,3.04,.18,glass],[.738,gasH,low+gasH*.5,cyan],[.915,.105,1.742,satin],[.942,.083,1.838,carbon]]){
+  const tube=group([x,0,0]),charge=group([0,0,0],tube)
+  for(const [r,h,y,m] of [[1,.18,-1.56,carbon],[.945,.119,-1.41,metal],[.856,.045,-1.36,gold],[.774,3.04,.18,glass]]){
    cyl(r,r,h,m,[0,y,0],tube)
+  }
+  cyl(.738,.738,gasH,cyan,[0,low+gasH*.5,0],charge)
+  // At 220 mL the piston stem enters the lid. Provide a true through-bore
+  // for both the wider lower boss and the narrow drive shaft.
+  const cap=group([0,0,0],tube)
+  cap.name='gas-lid'
+  for(const [r,inner,h,y,m] of [[.915,.278,.105,1.77,satin],[.942,.278,.083,1.864,carbon],[.308,.134,.057,1.934,gold]]){
+   const outline=new T.Shape().absarc(0,0,r,0,tau,false)
+   outline.holes.push(new T.Path().absarc(0,0,inner,0,tau,true))
+   const disc=new T.ExtrudeGeometry(outline,{depth:h,bevelEnabled:false,curveSegments:48})
+   mesh(disc,m,[0,y-h/2,0],cap).rotation.x=-Math.PI/2
   }
   for(const y of [-1.276,1.627])ring(.777,.03,metal,[0,y,0],tube)
   for(const a of [0,1,2,3].map(i=>Math.PI*(.18+.5*i))){
    const sx=.895*Math.sin(a),sz=.895*Math.cos(a)
-   rod([sx,-1.48,sz],[sx,1.857,sz],.039,metal,tube)
+   rod([sx,-1.48,sz],[sx,1.718,sz],.039,metal,tube)
    for(const sy of [-1.27,1.584]){
     cyl(.072,.072,.227,alloy,[sx,sy,sz],tube);ring(.072,.012,gold,[sx,sy,sz],tube)
    }
-   bolt([sx,1.897,sz],tube,.082)
+   bolt([sx,1.912,sz],cap,.082)
   }
   const piston=group([0,level,0],tube)
-  for(const [r,h,b,m] of [[.735,.06,.03,c.orange],[.732,.064,.092,carbon],[.74,.087,.169,metal],[.527,.056,.236,satin],[.258,.14,.3,gold]]){
+  piston.name='gas-piston-head'
+  for(const [r,h,b,m] of [[.735,.06,.03,c.orange],[.732,.064,.092,carbon],[.74,.087,.1675,metal],[.527,.029,.2255,satin],[.258,.13,.305,gold]]){
    cyl(r,r,h,m,[0,b,0],piston)
   }
-  const guideStart=Math.min(level+.24,1.81),len=1.997-guideStart
-  cyl(.124,.124,len,metal,[0,guideStart+len/2,0],tube)
-  cyl(.21,.21,.085,gold,[0,1.913,0],tube)
+  const guideStart=level+.37,len=1.9655-guideStart
+  const shaft=cyl(.124,.124,len,metal,[0,guideStart+len/2,0],tube)
   const handle=group([0,2.027,0],tube)
   handle.rotation.y=(v-160)*.025
   ring(.497,.058,c.azure,[0,0,0],handle)
@@ -75,27 +87,32 @@ const gas={
   const count=75,particles=new T.InstancedMesh(new T.SphereGeometry(.041,12,9),mat('#2da3e7',1,.12,.18),count)
   const data=[],dummy=new T.Object3D()
   const tr=(a)=>2*Math.abs(a-Math.floor(a+.5))
-  for(let i=0;i<count;i++){
-   const a=i*2.39996
-   data.push([a,Math.sqrt((i+.5)/count)*.661,((i*17)%count)/count,.39+.06*(i%8)])
-   particles.setColorAt(i,new T.Color(i%4?'#31c6ed':'#1254cb'))
+  // Distinct radial bands and bounded angular jitter keep the moving symbols
+  // separate even when two particles have the same height in a compressed gas.
+  for(const [band,n] of [1,5,9,14,20,26].entries()){
+   for(let j=0;j<n;j++){
+    const i=data.length,a=j*tau/n+band*2.4
+    data.push([a,band*.133,((i*17)%count)/count,.39+.06*(i%8),.61*(band%2?1:-1),.146*tau/n])
+    particles.setColorAt(i,new T.Color(i%4?'#31c6ed':'#1254cb'))
+   }
   }
-  particles.frustumCulled=false;tube.add(particles)
+  particles.frustumCulled=false;charge.add(particles)
   k.tick(s=>{
    s*=Math.sqrt(t/300)
-   data.forEach(([a,r,phase,speed],i)=>{
-    const angle=a+s*.6*(i%2?1:-1)
+   data.forEach(([a,r,phase,speed,omega,jitter],i)=>{
+    const angle=a+s*omega+jitter*Math.sin(s*speed*4+a)
     dummy.position.set(Math.cos(angle)*r,low+.052+tr(phase+s*speed/gasH)*(gasH-.104),Math.sin(angle)*r)
     dummy.updateMatrix();particles.setMatrixAt(i,dummy.matrix)
    })
    particles.instanceMatrix.needsUpdate=true
   })
   // Pressure port connects to the gauge housing, not to the temperature control.
-  k.tube([[.803,-1.28,.035],[1.06,-1.28,.035],[1.32,-1.065,.035],[1.42,.58,.035],[1.98,.87,.035],[2.55,.87,.035]],.06,gold,tube)
-  for(const b of [-.49,1.31])cyl(.088,.088,.29,alloy,[b,b<0?-1.26:.817,.027]).rotation.z=Math.PI/2
-  soft([1.68,1.69,.45],carbon,[1.35,.693,-.22],undefined,.215)
-  soft([1.356,.912,.31],satin,[1.35,.018,-.39])
-  const dial=gauge(.753,480,p,[1.35,.836,.246],undefined,'kPa')
+  const meter=group()
+  k.tube([[x+.803,-1.28,.035],[-.183,-1.28,.035],[-.093,-1.065,.035],[-.019,.58,.035],[.21,.836,-.114],[.56,.836,-.114]],.06,gold,meter)
+  for(const [a,b,z] of [[-.426,-1.28,.035],[.484,.836,-.114]])cyl(.088,.088,.19,alloy,[a,b,z],meter).rotation.z=Math.PI/2
+  soft([1.68,1.69,.45],carbon,[1.35,.83,-.22],meter,.215)
+  soft([1.356,.49,.31],satin,[1.35,.193,-.39],meter)
+  const dial=gauge(.753,480,p,[1.35,.836,.246],meter,'kPa')
   k.bind(dial,0,Math.min(220,v+20))
   soft([2.59,1.71,1.68],satin,[1.35,-.811,0],undefined,.158)
   soft([2.528,1.633,.13],coated,[1.35,-.815,.808],undefined,.08)
@@ -124,6 +141,13 @@ const gas={
   },[.98,-1.035,.924])
   k.label('气体 · '+v+' mL',[x,low+.46*gasH,.29],c.azure)
   k.label('绝对压力',[1.35,1.563,.294],c.teal)
+  assemblies(k,['温控与等温曲线','旋钮改变绝对温度。固定温度时橙点沿同一条曲线移动，升温后同一体积对应的压力增大。'],
+   [base,'实验底座','底座保持量筒直立，支承右侧仪表。平视活塞下沿读数，可减小视差。'],
+   [[tube,cap],'透明气缸与端盖','缸壁约束气体的活动范围，顶部导孔容纳活塞杆。活塞改变气体空间，缸内物质的量保持不变。'],
+   [charge,'气体粒子示意','这些小球代表 0.010 mol 气体。等温压缩后，粒子更频繁地撞击单位面积的缸壁，压力随之升高。'],
+   [[piston,shaft,handle],'手轮与活塞','转动手轮调节活塞位置。体积由下端面决定，比较两个平衡位置时要同时检查温度。'],
+   [rule,'容积标尺','用橙色指示条对准刻度，每小格 5 mL。先读压缩前后的体积比，再与压力比对照。'],
+   [meter,'导压管与压力表','导压管连通气缸和压力表，静止时两端压强相同。绝对压力从真空零点起算，代入状态方程时无需再加大气压。'])
  }
 }
 
