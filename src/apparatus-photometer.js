@@ -168,7 +168,7 @@ export const photometer={
   k.label('左灯',[-U,.994,.027],'#a45108')
   k.label('右灯',[U,.994,.027],'#176195')
   k.label('双面探头',[0,.483,.214],'#125973',cart)
-  k.label('照度差 / 照度和',[0,-.142,.268],'#165b77',panel)
+  const ratio=k.label('照度差 / 照度和',[0,-.378,.268],'#165b77',panel)
   pack(cart);pack(rule);pack(panel);pack()
   assemblies(k,['支座与导轨床身','两盏灯的发光中心相距 2 m。床身固定这个总距离，测量时只需改变探头的位置。'],
    [[rule,...rails],'滑轨与标尺','两根滑轨保持探头正对灯面，按橙色指针读取左距。用 2 m 减去左距，就得到右距。'],
@@ -177,7 +177,12 @@ export const photometer={
    [lamps[1],'右侧光源','蓝光对应右面读数。若右灯强度是左灯四倍，平衡时右距应是左距的两倍。'],
    [rays,'两侧光路','光点分别从两侧射向探头。距离加倍时，同一小束光覆盖的面积变为四倍，照度降到四分之一。'],
    [panel,'照度比较器','指针给出照度差与照度和之比。越过零线意味着更亮的一侧改变，理论平衡点可能落在两个刻度之间。'])
-  return {update(t){for(const {node,start,target,i} of pulses)node.position.x=start+(target-start)*((.65*t+i/3)%1)}}
+  return {setView(i){
+   // In the rail close-up the bottom of the meter touches the viewport.
+   ratio.anchor.position.y=i===1?.353:-.378
+   ratio.pin=[0,i===1?-1:1]
+   ratio.gap=i===1?61:i===3?38:undefined
+  },update(t){for(const {node,start,target,i} of pulses)node.position.x=start+(target-start)*((.65*t+i/3)%1)}}
  }
 }
 

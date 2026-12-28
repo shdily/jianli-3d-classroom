@@ -189,10 +189,10 @@ export const spring={
   const pulse=named(k.ball(.041,k.basic('#ff8400'),[x+.253,zero,.314]),'spring-guide')
   pulse.visible=mass>0
   if(mass>0)k.rod([x+.253,zero,.303],[x+.253,Y,.303],.009,k.basic('#ffab33'),scales)
-  k.label('伸长量',[x-.496,.942,.213],'#164768',scales)
-  k.label('作用力',[x+.496,.942,.213],'#00676d',scales)
+  k.label('伸长量',[x-.642,.942,.213],'#164768',scales).pin=[-1,0]
+  k.label('作用力',[x+.642,.942,.213],'#00676d',scales).pin=[1,0]
   k.label('挂钩',[0,-.476,0],'#164768',car)
-  k.label('换弹簧',[1.109,.903,.529],'#a04423')
+  k.label('换弹簧',[1.829,.903,.529],'#a04423').pin=[1,0]
   pack(car);pack(scales);pack(cover);pack(panel);pack()
   assemblies(k,['支架与上固定端','上端固定，弹簧只能向下伸长。先卸下钩码，确认零线与横针对齐。'],
    [cover,'护罩与导向环','护罩限制横向摆动。下端导向环中间留有空隙，线圈可以沿竖直方向自由伸缩。'],

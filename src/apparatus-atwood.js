@@ -113,7 +113,7 @@ export const atwood={
    text(m+' g',.371,.11,[0,0,front+.059],load)
    k.bind(load,i,m===300?100:m+25)
    loads.push(load);pack(load)
-   k.label(i?'右侧':'左侧',[0,.176,.209],i?'#9b4817':'#154d71',load)
+   k.label(i?'右侧':'左侧',[0,.176,.209],i?'#9b4817':'#154d71',load).pin=[-side,-1]
   }
   const pointer=named(group([0,0,0],loads[1]),'atwood-pointer')
   const shoulder=front+.016,head=.435-.103/2

@@ -189,10 +189,13 @@ export const compass={
    cyl('y',.059,.048,m,[terminal,-1.11,-.291],leads,.052,24)
   }
   k.label('有效绕组',[0,R,.03],'#8e471c',rim)
-  k.label('磁针北端',[.659,.028,0],'#a13e1e',needle)
+  const needleTag=k.label('磁针北端',[.659,.028,0],'#a13e1e',needle)
   k.label('改变电流',[0,-.62,.537],'#1a508f',panel)
-  k.label('磁北分量',[nx,.013,0],'#11549b',vec)
-  if(Math.abs(field)>1e-8)k.label('线圈分量',[nx,.013,ez],'#a85416',vec)
+  const nAxis=k.label('磁北分量',[nx,.013,0],'#11549b',vec)
+  const coilTag=Math.abs(field)>1e-8?k.label('线圈分量',[nx,.013,ez],'#a85416',vec):null
+  needleTag.pin=[0,-1];needleTag.gap=24
+  nAxis.pin=[-1,0];nAxis.gap=38
+  if(coilTag){coilTag.pin=[1,0];coilTag.gap=38}
   pack(pivot);pack(needle);pack(vec);pack(rim);pack(panel);pack(leads);pack()
   assemblies(k,['支座与立柱','支架让罗盘保持水平，使磁针转轴位于竖直圆线圈的中心。'],
    [rim,'圆线圈与绕组','黄色光点标出约定电流方向。沿导线方向弯曲右手四指，拇指指向线圈中心磁场的方向。'],

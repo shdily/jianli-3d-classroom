@@ -223,7 +223,7 @@ export const balance={
      if(i===0)numberPlate=text('10',.129,.086,[0,stack+.001,0],weight,'#5d270e',-Math.PI/2)
      const sign=i?numberPlate?.clone():numberPlate
      if(sign){
-      if(i)weight.add(sign)
+      if(i){weight.add(sign);k.readouts.push(sign)}
       sign.position.set(0,i+5<n?.075:stack+.001,i+5<n?.162:0)
       sign.rotation.x=i+5<n?0:-Math.PI/2
      }

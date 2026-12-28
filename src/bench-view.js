@@ -6,6 +6,30 @@ import {AssemblySheet} from './bench-assembly.js'
 import {overviewBounds} from './bench-framing.js'
 
 const clamp=T.MathUtils.clamp
+// Project the actual text surfaces, including numbers wrapped around a
+// micrometer drum. No extra meshes, raycasts or DOM measurements are needed.
+function readoutBoxes(marks,camera,w,h){
+ const boxes=[]
+ if(!marks?.length)return boxes
+ const projection=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+ const m=new T.Matrix4(),point=new T.Vector3()
+ for(const mark of marks){
+  if(!visibleLineage(mark)||!mark.material.visible||!mark.material.opacity)continue
+  m.multiplyMatrices(projection,mark.matrixWorld)
+  const vertices=mark.geometry.attributes.position
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
+  for(let i=0;i<vertices.count;i++){
+   point.fromBufferAttribute(vertices,i).applyMatrix4(m)
+   if(point.z< -1||point.z>1)continue
+   const x=(1+point.x)*w/2,y=(1-point.y)*h/2
+   left=Math.min(left,x);right=Math.max(right,x)
+   top=Math.min(top,y);bottom=Math.max(bottom,y)
+  }
+  if(left<w&&top<h&&right>0&&bottom>0)boxes.push({left,right,top,bottom})
+ }
+ return boxes
+}
+
 // The exact same camera and materials are used for the live bench and card renders.
 export class BenchView extends Museum {
  constructor(canvas,overlay=null){
@@ -160,7 +184,9 @@ export class BenchView extends Museum {
   for(const p of points)if(!p.w||p.measuredAt!==w){
    p.w=p.el.offsetWidth;p.h=p.el.offsetHeight;p.measuredAt=w
   }
-  layoutLabels(points,w,h,{gap:w<580?8:11})
+  if(!points.length)return
+  const blocked=readoutBoxes(this.k.readouts,this.camera,w,h)
+  layoutLabels(points,w,h,{gap:w<580?8:11,blocked})
   for(const {x,y,el,leader:{line,dot,g},box} of points){
    el.hidden=!box;g.style.display=box?'':'none'
    if(!box)continue

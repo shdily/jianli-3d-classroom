@@ -89,11 +89,13 @@ export function workshop(k){
   return o
  }
  function text(str,w,h,p,g,color='#ecf8fa',rx=0,ry=0,rz=0){
-  return face(w,h,(c,W,H)=>{
+  const mark=face(w,h,(c,W,H)=>{
    c.font='700 '+Math.floor(.81*H)+'px -apple-system, BlinkMacSystemFont, Arial, sans-serif'
    c.fillStyle=color;c.textAlign='center';c.textBaseline='middle'
    c.fillText(str,W/2,H*.53,W*.98)
   },p,g,rx,ry,rz,420)
+  if(mark)(k.readouts??=[]).push(mark)
+  return mark
  }
  function line(points,r,m,g,sides=8){
   const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))

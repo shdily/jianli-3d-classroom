@@ -168,8 +168,8 @@ export const resonance={
   for(let i=0;i<3;i++)button('第 '+(i+1)+' 次',[(i-1)*.542,-1.219,.308],1,i,.472,i===index?aqua:marine,panel)
   text('AIR    COLUMN',1.008,.141,[0,-1.476,.27],panel,'#195379')
   k.label('声源',[0,.13,0],'#934813',speaker)
-  k.label('水面',[0,Y,0],'#006f92',glassTube)
-  k.label('位移图',[.144,.739,.3],'#145790',panel)
+  k.label('水面',[0,Y,0],'#006f92',glassTube).pin=[1,0]
+  k.label('位移图',[.823,.739,.3],'#145790',panel).pin=[1,0]
   pack(meter);pack(membrane);pack(speaker);pack(wires);pack(glassTube);pack(outlet);pack(plot);pack(panel);pack()
   assemblies(k,['支架与管夹','管夹保持管轴竖直，水面水平。刻度尺的零点对准管口，所以读到的是上方空气柱的长度。'],
    [[speaker,wires],'声源与振膜','振膜带动空气沿管轴往复运动。在声速固定时，频率越高，波长越短，同一次共鸣所需的空气柱也越短。'],

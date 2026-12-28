@@ -59,7 +59,7 @@ export function studio(k){
   g.rotation.x=turn
   soft([w+.11,h+.11,.138],slate,[0,0,-.066],g,.054)
   soft([w+.036,h+.036,.069],steel,[0,0,-.025],g,.022)
-  face(w,h,(ctx,W,H)=>{
+  const readout=face(w,h,(ctx,W,H)=>{
    ctx.fillStyle='#09213c';ctx.fillRect(0,0,W,H);ctx.textBaseline='middle'
    const cell=(H*.91)/lines.length,cap=Math.min(cell*.6,W*.16)
    lines.forEach(([key,value,color],i)=>{
@@ -71,6 +71,7 @@ export function studio(k){
     if(i>0){ctx.fillStyle='#203b59';ctx.fillRect(W*.05,y-cell*.5,W*.9,2)}
    })
   },[0,0,.014],g,0,0,0,380)
+  if(readout)(k.readouts??=[]).push(readout)
   return g
  }
  function support(x,y,z,top,w=.21,material=slate){
