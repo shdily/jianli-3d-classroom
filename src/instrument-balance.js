@@ -12,6 +12,46 @@ function turning(profile,segments=40){
  return geometry
 }
 
+// The bevel changes the triangular opening, especially at its acute tip.
+// Read the straight walls at the bevel shoulder rather than treating the
+// outline on the front face as the size of the hole all the way through.
+function beamRibs(web,outline,arm){
+ const pos=web.attributes.position,shoulder=web.parameters.options.depth/2
+ const [low,tip,high]=outline.map(corner=>{
+  const point=new T.Vector2(),nearest=new T.Vector2()
+  let best=Infinity
+  for(let i=0;i<pos.count;i++){
+   if(Math.abs(pos.getZ(i)-shoulder)>1e-6)continue
+   point.fromBufferAttribute(pos,i)
+   const d=point.distanceToSquared(corner)
+   if(d<best){best=d;nearest.copy(point)}
+  }
+  return nearest
+ })
+ const slope=p=>(tip.y-p.y)/(tip.x-p.x)
+ const top=slope(high),bottom=slope(low)
+ return [.364,.71,1.133,1.512].map(x=>{
+  const dx=.133,dy=2*(.123*(1-x/arm)+.009)
+  const length=Math.hypot(dx,dy)
+  const tube=new T.CylinderGeometry(.024,.024,length,12)
+  const {position,normal}=tube.attributes
+  tube.rotateZ(-Math.atan2(dx,dy)).translate(x+dx/2,0,0)
+  // Cut each generator along the original axis. Seat both oblique ends
+  // just inside the brass, keeping the full cross section at each joint.
+  for(let i=0;i<position.count;i++){
+   const u=position.getX(i),v=position.getY(i),sign=Math.sign(v)
+   const m=sign>0?top:bottom
+   const t=(tip.y+m*(u-tip.x)+sign*.001-v)/(dy-m*dx)
+   position.setXY(i,u+t*dx,v+t*dy)
+   if(Math.abs(normal.getX(i)*dx+normal.getY(i)*dy)>length/2){
+    const ny=sign/Math.hypot(1,m)
+    normal.setXYZ(i,-m*ny,ny,0)
+   }
+  }
+  return tube
+ })
+}
+
 function weigh([mass,large,small]){
  const right=10*large+5*small
  return [val('左减右',mass-right,'g',0),val('右盘砝码',right,'g',0),val('左盘物体',mass,'g',0)]
@@ -85,6 +125,8 @@ export const balance={
   text('左重',.217,.111,[.344,H-1.432,.318],undefined,'#16415b')
   k.rod([0,-.261,.189],[0,-.261,columnZ],.043,brass)
   const beam=named(group([0,H,0]),'balance-beam'),guides=[]
+  const aperture=[[.281,-.104],[1.723,.017],[.281,.154]].map(([x,y])=>new T.Vector2(x,y))
+  let ribs
   const endPin=turning([
    [0,-.19,gold],[.087,-.19,gold],[.095,-.182,brass],[.095,-.174,brass],
    [.065,-.174,steel],[.065,-.096,steel],[.108,-.096,navy],[.118,-.087,navy],
@@ -96,15 +138,13 @@ export const balance={
    s.moveTo(0,-.227);s.quadraticCurveTo(.957,-.171,arm,-.051);s.lineTo(arm,.082)
    s.quadraticCurveTo(.927,.164,0,.253)
    s.lineTo(0,.096);s.absarc(0,0,.096,Math.PI/2,-Math.PI/2,true);s.closePath()
-   const hole=new T.Path()
-   hole.moveTo(.281,-.104);hole.lineTo(1.723,.017);hole.lineTo(.281,.154);hole.closePath()
+   const hole=new T.Path(aperture)
+   hole.closePath()
    s.holes.push(hole)
    const brace=shape(s,.117,brass,[0,0,.004],beam,.013)
    if(side<0)brace.rotation.y=Math.PI
-   for(const j of [.364,.71,1.133,1.512]){
-    const y=.123*(1-j/arm)+.009
-    k.rod([side*j,-y,.013],[side*(j+.133),y,.013],.024,gold,beam)
-   }
+   ribs??=beamRibs(brace.geometry,aperture,arm)
+   for(const rib of ribs)k.mesh(rib,gold,[0,0,.013],beam).rotation.y=brace.rotation.y
    named(k.mesh(endPin,finish,[side*arm,0,0],beam),'end-pin-'+side)
    bolt([side*arm,0,.196],beam,.048)
    bolt([side*arm,0,-.196],beam,.048).rotation.y=Math.PI

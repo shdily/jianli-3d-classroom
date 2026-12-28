@@ -14,6 +14,7 @@ function build(k,vs){
  const [latitude,season,hour]=vs
  const q=dayCurve(vs),{phi,dec,duration,sun}=q
  const w=terrain(k,11.116,5.167),{soft,group,box,drum,torus,rod,ball,tag,display,floor}=w
+ unit(floor,'仪器底座','底板承托地球仪、曲线屏和两块读数牌。翻到底面可以看到四个支脚。')
  const deckTop=.008,axis=new T.Vector3(1,0,0)
  // Put a level foot under a tilted instrument without detaching it from
  // its own assembly. Heights here are measured from the actual deck face.
@@ -190,6 +191,8 @@ function build(k,vs){
  const label=duration<.000001?'极夜':duration>23.999999?'极昼':'昼长'
  const total=display('daylight total',[2.625,.646,1.769],2.989,.839,duration.toFixed(2)+' h',C.lemon,floor,.293,label+' · '+latitude+'°')
  const marker=display('solar declination',[-2.632,.507,1.791],2.838,.718,sun+'°',C.aqua,floor,.36,'太阳赤纬')
+ unit(total,'昼长读数牌','上排给出一天中太阳中心高于地平线的小时数。下排标明所选纬度，出现极昼或极夜时也会标出。')
+ unit(marker,'太阳赤纬读数牌','读出太阳直射点的纬度。正值表示北纬，负值表示南纬，春分和秋分时读数为零。')
  for(const [readout,width,height] of [[total,2.989,.839],[marker,2.838,.718]]){
   const support=readout.position.y-deckTop-(height+.125)*Math.cos(readout.rotation.x)/2+.009
   foot(readout,0,.08,width+.098,support,.355)
@@ -197,6 +200,7 @@ function build(k,vs){
  }
  k.bind(marker,1,(season+1)%3)
  const strip=group([0,.094,2.233],floor)
+ unit(strip,'逐时昼夜色带','从左到右每格代表一小时，按该小时中点的太阳高度着色。橙色表示白昼，紫色表示夜晚，精确昼长请查看读数牌。')
  box([0,-.055,0],[9.053,.062,.262],C.navy,strip)
  for(let n=0;n<24;n++)box([(n-11.5)*.374,0,0],[.341,.06,.178],q.altitude(n+.5)>0?C.amber:C.indigo,strip)
  tag('北极',[-2.627,5.54,-.262],C.blue,[0,1])

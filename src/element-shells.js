@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {unit} from './workshop-units.js'
 import {particles,nistASD,periodicity} from './element-data.js'
 import {palette as C,tau,polar,batch,bars,pads,disks,printBatch,panel,type,pickers,fasteners} from './element-tools.js'
@@ -18,7 +19,31 @@ function annulus(k,parent,name,inner,outer,z,h,color){
  strip.name=name
 }
 
-function housing(k,parent,accent){
+const indexZ=.143,indexStep=.022,indexLength=14,trimZ=-.09,grooveFloor=.06
+
+// The moving strips share two opposed shoes. Their outer feet run in the
+// metal trim, while the thin inward ledges pass over the dial fasteners.
+function indexHardware(){
+ const track=[[2.178,0],[2.214,0],[2.214,.07],[2.211,.073],[2.209,.073],
+  [2.209,grooveFloor],[2.183,grooveFloor],[2.183,.073],[2.181,.073],[2.178,.07],[2.178,0]]
+ const trim=new T.LatheGeometry(track.map(p=>new T.Vector2(...p)),96)
+ const floor=trimZ+grooveFloor-indexZ
+ const profile=[[2.07,-.019],[2.187,-.019],[2.187,floor],[2.205,floor],[2.205,-.0135],[2.07,-.0135]]
+ const start=-.014,end=indexStep*(indexLength-1)+.014
+ const points=[...profile,profile[0]].map(p=>new T.Vector2(...p))
+ const arc=new T.LatheGeometry(points,16,Math.PI/2+start,end-start).rotateX(Math.PI/2)
+ // Close the radial end faces with opposite outward normals.
+ function cap(angle,sign){
+  const outline=new T.Shape(profile.map(([r,z])=>new T.Vector2(r,sign*z)))
+  return new T.ShapeGeometry(outline).rotateX(sign*Math.PI/2).rotateZ(angle)
+ }
+ const pieces=[arc,cap(start,1),cap(end,-1)]
+ const shoe=mergeGeometries(pieces)
+ pieces.forEach(g=>g.dispose())
+ return {trim,shoe}
+}
+
+function housing(k,parent,accent,hardware){
  const plateMaterial=k.mat(C.steel,1,.68,.258),dark=k.mat(C.ink,1,.38,.31)
  const disk=(radius,depth,z,color)=>{
   const o=k.mesh(new T.CylinderGeometry(radius,radius,depth,112),color,[0,0,z],parent)
@@ -34,7 +59,9 @@ function housing(k,parent,accent){
  disk(2.176,.081,-.0495,dark)
  disk(2.017,.0405,.01125,k.mat('#14324b',1,.09,.53))
  annulus(k,parent,'outer rim',2.214,2.245,-.09,.073,C.navy)
- annulus(k,parent,'case trim',2.178,2.214,-.09,.073,C.metal)
+ const trim=k.mesh(hardware.trim,C.metal,[0,0,trimZ],parent)
+ trim.name='case trim'
+ trim.rotation.x=Math.PI/2
  annulus(k,parent,'face rim',2.019,2.049,-.009,.041,C.marine)
  // Two recessed straps fasten the ledger and readout to the rear plate.
  const straps=[]
@@ -66,15 +93,17 @@ function housing(k,parent,accent){
  pads(k,'retainers',ribs,parent)
  fasteners(k,bolts,parent)
  // Clear the tops of the eight fasteners, including their raised slots.
- const needle=k.group([0,0,.143],parent)
+ const needle=k.group([0,0,indexZ],parent)
  needle.name='optical index'
- const lines=[]
+ const lines=[],shoes=[]
  for(const sign of [0,Math.PI]){
-  for(let m=0;m<14;m++){
-   const u=sign+.022*m
+  shoes.push([[0,0,0],1,C.steel,sign])
+  for(let m=0;m<indexLength;m++){
+   const u=sign+indexStep*m
    lines.push([polar(2.106,u,0),[.056,.039,.027],m<6?accent:C.metal,u])
   }
  }
+ batch(k,'index shoes',hardware.shoe,shoes,needle)
  bars(k,'scanner',lines,needle,k.basic('#ffffff'))
  return needle
 }
@@ -209,7 +238,7 @@ function readout(k,p,index,selected,parent,pick,tone){
 }
 
 function build(k,[a,b,spread]){
- const pick=pickers(k),motors=[]
+ const pick=pickers(k),motors=[],hardware=indexHardware()
  // Independent assemblies make the layer offsets visible from the side.
  for(const [index,selected] of [a,b].entries()){
   const p=particles[selected],tone=index?C.aqua:C.gold
@@ -218,7 +247,7 @@ function build(k,[a,b,spread]){
   g.userData={z:p.z,electrons:p.n,charge:p.charge}
   const frame=unit(k.group([0,0,0],g),'仪表底座与指示环','两表分别保留甲、乙的基准。外圈扫光用于定位刻度，与电子运动无关。')
   const layers=unit(k.group([0,0,0],g),'分层计数板','从内到外的 K、L、M、N 圆环按主量子数分层。展开只改变间距，各层的电子数不变。')
-  motors.push(housing(k,frame,tone))
+  motors.push(housing(k,frame,tone,hardware))
   registers(k,p,spread,layers,pick)
   ledger(k,p,g,index,pick)
   readout(k,p,index,selected,g,pick,tone)

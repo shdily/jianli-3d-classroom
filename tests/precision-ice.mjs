@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import {AssemblySheet} from '../src/bench-assembly.js'
 import {makeKit,dispose} from '../src/primitives.js'
 import {ice} from '../src/landscape-ice.js'
 import {cistern} from '../src/landscape-cistern.js'
@@ -45,6 +46,40 @@ function scene(lab,values,test){
  assert.deepEqual(tick(0,0),initial)
  dispose(k.root)
  scenes++
+}
+
+function checkReadouts(find,view){
+ const meter=find('melt fraction'),floor=meter.parent,root=floor.parent
+ const sheet=new AssemblySheet(root)
+ try{
+  const live=[]
+  root.traverseVisible(o=>{if(o.isMesh)live.push(o)})
+  const owners=new Map()
+  for(const part of sheet.list){
+   assert.notEqual(part.name,'其余结构')
+   for(const copy of part.body.children){
+    const i=live.findIndex(o=>o.geometry===copy.geometry&&o.material===copy.material&&o.matrixWorld.equals(copy.matrix))
+    assert.ok(i>=0,'拆件多出或移位 '+part.name)
+    const [original]=live.splice(i,1)
+    if(original.isInstancedMesh)assert.deepEqual(copy.instanceMatrix.array,original.instanceMatrix.array)
+    owners.set(original,part.name)
+   }
+  }
+  assert.equal(live.length,0,'拆件漏掉可见网格')
+  const screens=[[meter,'融化比例表'],[find('water change 0'),'浮冰池水位屏'],[find('water change 1'),'陆冰池水位屏']]
+  for(const [screen,name] of screens){
+   assert.equal(screen.visible,view===0||view===3)
+   const pieces=[]
+   screen.traverse(o=>{if(o.isMesh)pieces.push(o)})
+   assert.ok(pieces.includes(find(screen.name+' face')))
+   for(const type of ['BoxGeometry','CylinderGeometry']){
+    assert.ok(pieces.some(o=>o.geometry.constructor.name===type&&o.count===2))
+   }
+   for(const o of pieces)assert.equal(owners.get(o),screen.visible?name:undefined)
+  }
+  const bar=floor.children.find(g=>g.children.some(o=>o.isInstancedMesh&&o.count===9))
+  for(const piece of bar.children)assert.equal(owners.get(piece),'融化比例表')
+ }finally{sheet.dispose()}
 }
 
 for(const mass of [2,12])for(const pct of [0,30,90,100])for(const area of [.12,.48])for(const salt of [0,1]){
@@ -116,7 +151,8 @@ for(const mass of [2,12])for(const pct of [0,30,90,100])for(const area of [.12,.
   })
   assert.ok(bounds(ledge).min.y>surfaces[1].max.y)
   assert.equal(Boolean(drops),pct>0&&pct<100)
-  return t=>{
+  return (t,view)=>{
+   checkReadouts(find,view)
    if(drops&&t===0){
     const first=new T.Vector3().setFromMatrixPosition(matrices(drops)[0])
     const ray=new T.Raycaster(new T.Vector3(first.x,5,channel.max.z-.00001),new T.Vector3(0,-1,0))

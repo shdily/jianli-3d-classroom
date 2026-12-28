@@ -18,7 +18,7 @@ function pieces(root,type){
   for(let i=0;i<o.count;i++){
    const m=new M()
    o.getMatrixAt(i,m)
-   out.push({geo:o.geometry,m,p:new V().setFromMatrixPosition(m),scale:new V().setFromMatrixScale(m)})
+   out.push({geo:o.geometry,parent:o.parent,m,p:new V().setFromMatrixPosition(m),scale:new V().setFromMatrixScale(m)})
   }
  })
  return out
@@ -77,8 +77,71 @@ function fan(part){
   const {points:shape,segments}=o.geo.parameters
   gap('bearing',shape[0].x*Math.cos(Math.PI/segments)-rotorBarrel.scale.x)
  }
+ // Probe real end-shield and guard faces. The posts are fixed to the
+ // generator, whereas the rear coupling bolts are in the rotating frame.
+ const fittings=pieces(body,'CylinderGeometry').filter(o=>o.parent===body)
+ const posts=fittings.filter(o=>Math.abs(o.scale.x-.018)<1e-6)
+ const bolts=fittings.filter(o=>o.p.z>.86&&Math.abs(o.scale.x-.035)<1e-6)
+ assert.equal(posts.length,6)
+ assert.equal(bolts.length,18)
+ const swept=Math.max(...blades.map(o=>range(points(o),shaftRadius)[1]))
+ body.updateWorldMatrix(true,true)
+ for(const post of posts){
+  const {x,y}=post.p,r=Math.hypot(x,y),seat=bounds(post)
+  near(r,guard.scale.x)
+  gap('postBlade',r-post.scale.x-swept)
+  for(const b of bolts)gap('postBolt',Math.hypot(x-b.p.x,y-b.p.y)-post.scale.x-b.scale.x)
+  const probe=side=>new T.Raycaster(body.localToWorld(new V(x,y,.9)),new V(0,0,side)).intersectObject(body)
+  const cap=probe(-1).find(h=>h.object.geometry.type==='RingGeometry')
+  near(seat.min.z,body.worldToLocal(cap.point).z)
+  const shell=probe(1).filter(h=>h.object.geometry.type==='TorusGeometry')
+  assert(shell.length>=2)
+  assert(body.worldToLocal(shell[0].point).z<seat.max.z&&body.worldToLocal(shell.at(-1).point).z>seat.max.z)
+ }
  const deck=pieces(body,'BoxGeometry').find(o=>o.p.y<-.75)
  near(bounds(deck).min.y+body.position.y,.6185)
+}
+function valley(part){
+ const main=part('transmission corridor'),town=part('受端山城'),station=part('两端换流站')
+ const ground=pieces(main,'BoxGeometry').filter(o=>o.parent===main)
+ const floor=bounds(ground.find(o=>Math.abs(o.scale.x-13.11)<1e-5))
+ const river=bounds(ground.find(o=>Math.abs(o.scale.x-1.238)<1e-5))
+ near(floor.min.y,bounds(ground.find(o=>Math.abs(o.scale.x-13.35)<1e-5)).max.y)
+ const trunks=pieces(main,'CylinderGeometry').filter(o=>o.parent===main&&o.geo.parameters.radialSegments===7)
+ assert.equal(trunks.length,50)
+ const low=trunks.filter(o=>Math.abs(o.p.x)<2.8)
+ assert.equal(low.length,18)
+ for(const t of low){
+  const tree=bounds(t)
+  near(tree.min.y,floor.max.y)
+  gap('riverbank',Math.max(river.min.x-tree.max.x,tree.min.x-river.max.x))
+ }
+ town.updateWorldMatrix(true,true)
+ const street=pieces(town,'CylinderGeometry').filter(o=>Math.abs(o.p.x+1.27)<1e-6)
+ assert.equal(street.length,16)
+ const arch=pieces(station,'BoxGeometry').filter(o=>o.p.x>4.5)
+ assert.equal(arch.length,3)
+ const head=bounds(arch.find(o=>o.scale.z>1))
+ for(const tree of street){
+  const crown=bounds(tree).applyMatrix4(town.matrixWorld)
+  gap('terminalHeight',head.min.y-crown.max.y)
+  for(const post of arch)assert(!bounds(post).intersectsBox(crown))
+ }
+ for(const leg of arch.filter(o=>o.scale.z<1)){
+  near(bounds(leg).max.y,head.min.y)
+  // Every lower corner must reach the bevel, not just the inner edge.
+  for(const p of points(leg).filter(v=>v.y<.75)){
+   const hit=new T.Raycaster(new V(p.x,1,p.z),new V(0,-1,0)).intersectObject(town)[0]
+   near(hit.point.y,p.y)
+  }
+ }
+ const leads=pieces(station,'CylinderGeometry').filter(o=>o.p.x>4.4&&Math.abs(o.scale.x-.057)<1e-6)
+ assert.equal(leads.length,3)
+ for(const lead of leads){
+  const b=bounds(lead)
+  near(b.min.x,4.418);near(b.max.x,head.min.x)
+  assert(b.min.y>head.min.y&&b.max.y<head.max.y&&b.min.z>head.min.z&&b.max.z<head.max.z)
+ }
 }
 function strandCut(part){
  const metal=part('六根外股'),section=part('conductor detail')
@@ -122,6 +185,7 @@ for(const v of [...line.presets.map(p=>p.values),[10,200,1],[60,50,12]]){
  })
  const part=name=>parts.get(name)
  corridor(part);fan(part)
+ valley(part)
  const [left,right]=strandCut(part)
  for(const [i,index] of [0,3].entries()){
   scene.setView(index)

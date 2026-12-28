@@ -36,6 +36,7 @@ function build(k,vs){
  const [mass,percent,area,salt]=vs
  const w=terrain(k,11.29,6.44)
  const {group,soft,box,ball,rod,drum,tag,display,floor}=w
+ unit(floor,'实验台底座','底座同时托住两池和读数屏。两池从同一水位起算，比较时看各自上升了多少毫米。')
  const surface=.189+2.24
  const cold=['#109dd3','#55d2f1','#a4ecfe','#e7fbff']
  const horizontal=4.45/Math.sqrt(area),vertical=7
@@ -143,6 +144,7 @@ function build(k,vs){
   marker.scale.y=.43
   for(const h of [surface,surface+.7])box([2.1055,h,2.303],[.25,.054,.045],C.steel,tank)
   const label=display('water change '+index,[0,.772,2.7],2.898,.934,'+'+rise.toFixed(2)+' mm',index?C.lemon:C.aqua,tank,.18,index?'陆冰融水入池':'浮冰原位融化')
+  unit(label,index?'陆冰池水位屏':'浮冰池水位屏',index?'屏幕显示陆冰池相对初始水位的升幅。流入相同体积的融水时，池面面积越大，水位上升越少。':'读数是浮冰融化后水位的变化量。对比淡水和咸水，留意融水体积与浮冰原先排水体积的差别。')
   feet(label,1.005,-.139)
   displays.push(label)
   const gauge=group([-1.926,0,1.834],tank)
@@ -205,10 +207,12 @@ function build(k,vs){
   }
   tag(side?(index?'陆冰 · 未先排水':'浮冰 · 已排开池水'):(index?'陆冰已融尽':'浮冰已融尽'),[x,index?3.62+side*7:waterline+side*7-draft*7,-.29],index?C.orange:C.blue,[0,index?2:1])
  }
- scaleBar(w,group([0,.0095,0],floor),0,2.745,1.59,percent/100,C.orange,C.sky)
+ const bar=group([0,.0095,0],floor)
+ scaleBar(w,bar,0,2.745,1.59,percent/100,C.orange,C.sky)
  const meter=display('melt fraction',[0,.752,2.62],1.083,.748,percent+'%',C.snow,floor,.216,'已融')
+ for(const node of [bar,meter])unit(node,'融化比例表','橙色段表示每块冰已经融化的质量占初始质量的比例。每小格代表 10%，可以和屏幕上的百分数对照。')
  feet(meter,.346,-.148)
- tag('起始水位线 · 橙色',[-.215,surface,2.114],C.navy,[3])
+ tag('起始水位线 · 橙色',[-.215,surface,2.114],C.navy,[3]).pin=[1,0]
  return w.finish(i=>{meter.visible=displays[0].visible=displays[1].visible=i===0||i===3})
 }
 export const ice={

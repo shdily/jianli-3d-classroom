@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {makeKit,dispose} from '../src/primitives.js'
 import {lock} from '../src/landscape-lock.js'
+import {AssemblySheet} from '../src/bench-assembly.js'
 
 const vec=(...a)=>new T.Vector3(...a),near=(a,b,eps=1e-6)=>assert(Math.abs(a-b)<eps,a+' ≠ '+b)
 const world=o=>o.getWorldPosition(vec())
@@ -20,6 +21,24 @@ function parts(group){
   }
  }
  return rows
+}
+function checkDisplay(root,panel){
+ const sheet=new AssemblySheet(root)
+ try{
+  sheet.index=sheet.list.findIndex(part=>part.name==='补水量读数屏')
+  assert(sheet.selected?.note)
+  sheet.arrange([960,600],.25,.2,1)
+  const {body}=sheet.selected
+  assert(body.getObjectByName('volume display face'))
+  assert.equal(body.children.reduce((sum,o)=>sum+(o.isInstancedMesh?o.count:1),0),5)
+  const copies=sheet.list.flatMap(part=>part.body.children)
+  for(const node of panel.children){
+   const matches=copies.filter(o=>o.geometry===node.geometry&&o.matrix.equals(node.matrixWorld))
+   assert.equal(matches.length,1,'读数屏部件遗漏或重复')
+   assert.equal(matches[0].parent,body)
+   if(node.isInstancedMesh)assert.deepEqual(matches[0].instanceMatrix.array,node.instanceMatrix.array)
+  }
+ }finally{sheet.dispose()}
 }
 const swept=new Map()
 let scenes=0,frames=0,tris=0,calls=0,clearance=1,guideGap=1
@@ -41,6 +60,7 @@ for(const lift of [1,2,3,4])for(const length of [20,25,30])for(const width of [6
    near(world(find('rise pointer')).y,level)
    assert.equal(find('section wall').visible,view<2)
    assert.equal(find('section pointer').parent.visible,view>=2)
+   if(lift===3&&length===25&&width===8)checkDisplay(kit.root,panel)
    frames++
    const state=Array.from(pulse?.instanceMatrix.array??[])
    boat.traverse(n=>{if(n.isGroup)state.push(...n.matrixWorld.elements)})

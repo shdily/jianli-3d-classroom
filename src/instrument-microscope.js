@@ -53,7 +53,8 @@ export const microscope={
   inside.moveTo(.272,-1.482);inside.bezierCurveTo(1.152,-1.046,1.058,.49,.44,.955)
   inside.bezierCurveTo(1.382,.452,1.453,-1.005,.73,-1.478);inside.closePath()
   shape(inside,.023,marine,[x,-.014,rear+.307])
-  soft([.631,.281,.81],enamel,[x,1.193,-.978],undefined,.068)
+  const armY=1.193,armFace=-.573
+  soft([.631,.281,.81],enamel,[x,armY,armFace-.405],undefined,.068)
   soft([.326,.117,.609],black,[x+.914,-.876,-1.0765],undefined,.029)
   // Coaxial coarse and fine adjustments with machined radial knurling.
   cyl('x',.297,1.082,steel,[x+1.025,-.404,rear])
@@ -152,8 +153,21 @@ export const microscope={
   const noseY=turret.position.y+barrels[index].position.y-lengths[index]-.0215
   const sampleY=slide.position.y+.0315,gap=noseY-sampleY
   // Both cutaway ends meet the same sockets as the intact lens barrels.
-  sleeve('y',.267,.291,1.481,cut,[x,1.516,0],optic)
+  const tubeRadius=.291
+  sleeve('y',.267,tubeRadius,1.481,cut,[x,1.516,0],optic)
   sleeve('y',.187,.196,.5775-noseY,cut,[x,(noseY+.5775)/2,0],optic)
+  // The section removes the outer head, leaving a rear saddle and the
+  // nosepiece pivot. Match the 96-sided tube, with its front half open.
+  const saddle=[],thickness=.14,seatY=armY-thickness/2
+  for(let j=-24;j<=24;j++){
+   const a=j*tau/96
+   saddle.push([tubeRadius*Math.sin(a),tubeRadius*Math.cos(a)])
+  }
+  saddle.push([.322,0],[.339,.017],[.339,.354],[.225,-armFace],
+   [-.225,-armFace],[-.339,.354],[-.339,.017],[-.322,0])
+  plate(new T.Shape(saddle.map(([u,v])=>new T.Vector2(u,v))),[],thickness,enamel,[x,armY,0],optic)
+  const pivotY=turret.position.y+.143/2
+  cyl('y',.116,seatY-pivotY,black,[x,(seatY+pivotY)/2,turret.position.z],optic)
   for(const y of [-1.206,-.189,.053,.867,1.536,2.08]){
    const outer=y<-.8?.205:y<.5775?.187:.267
    cyl('y',.168,.042,lens,[x,y,0],optic)
@@ -174,27 +188,56 @@ export const microscope={
    box([.009,j%6?.022:.047,.009],j%6?steel:gold,[1.18*Math.sin(a),1.18*Math.cos(a),.0895],scope).rotation.z=-a
   }
   face(R*2,R*2,(ctx,W,H)=>{
-   const r=W/2,u=W/(diameter*1000),unit=period*u
+   const r=W/2,field=diameter*1000
    ctx.beginPath();ctx.arc(r,r,r,0,tau);ctx.clip()
    const fill=ctx.createRadialGradient(.39*W,.39*H,0,r,r,W*.65)
    fill.addColorStop(0,'#fcfff2');fill.addColorStop(.73,'#d9f7ec');fill.addColorStop(1,'#76c4bd')
    ctx.fillStyle=fill;ctx.fillRect(0,0,W,H)
    // Positive specimen translation moves the inverted real image left.
-   const dx=r-u*shift
+   const numbers=[]
+   // Keep every graduation on its measured X. Fit the full numeral box
+   // under the local chord, allowing for a minus sign and two digits.
+   const halfWidth=17,halfHeight=14,margin=8
    for(let i=-60;i<=60;i++){
-    const X=dx+i*unit
-    if(X<0||X>W)continue
+    // Test in specimen micrometres so rounding cannot drop a rim tick.
+    const distance=i*period-shift
+    if(Math.abs(distance)>field/2)continue
+    const X=W*(distance+field/2)/field
     ctx.fillStyle=i===0?'#ed5431':'#174460'
-    ctx.fillRect(X-(i?1:3),H*.265,i?2:6,i%5===0?H*.475:H*.313)
+    let end=i%5===0?H*.74:H*.578
     if(i%5===0){
-     ctx.font='bold 21px sans-serif';ctx.textAlign='center'
-     ctx.fillText(-i+'',X,H*.789)
+     const offset=Math.abs(X-r)
+     if(r-offset<40){
+      // At most one tick on each rim is too short to carry a number.
+      // Follow the rim to empty space above the ticks, even at X=0 or W.
+      const left=X<r,sign=left?1:-1,y=H*.225,x=r-sign*W*.36
+      const start=Math.acos(offset/r),finish=Math.asin((r-y)/(r-margin))
+      ctx.strokeStyle='#174460';ctx.lineWidth=2
+      ctx.beginPath();ctx.moveTo(X,r-r*Math.sin(start))
+      if(left)ctx.arc(r,r,r-margin,Math.PI+start,Math.PI+finish)
+      else ctx.arc(r,r,r-margin,-start,-finish,true)
+      ctx.lineTo(x-sign*(halfWidth+4),y);ctx.stroke()
+      numbers.push([String(-i),x,y])
+     }else{
+      const floor=r+Math.sqrt((r-margin)**2-(offset+halfWidth)**2)
+      const y=Math.min(H*.79,floor-halfHeight)
+      end=Math.min(end,y-halfHeight-6)
+      numbers.push([String(-i),X,y])
+     }
     }
+    ctx.fillRect(X-(i?1:3),H*.265,i?2:6,end-H*.265)
    }
    ctx.strokeStyle='#0673b6';ctx.lineWidth=2
    ctx.beginPath();ctx.moveTo(r,0);ctx.lineTo(r,H);ctx.moveTo(0,r);ctx.lineTo(W,r);ctx.stroke()
    ctx.fillStyle='#095071';ctx.font='bold 27px sans-serif';ctx.textAlign='center'
    ctx.fillText(diameter+' mm',r,H*.175)
+   ctx.font='bold 21px sans-serif';ctx.textBaseline='middle'
+   ctx.strokeStyle='#d9f7ec';ctx.lineWidth=3
+   for(const [label,x,y] of numbers){
+    ctx.fillStyle=label==='0'?'#ed5431':'#174460'
+    if(Math.abs(x-r)<=halfWidth+1)ctx.strokeText?.(label,x,y,2*halfWidth)
+    ctx.fillText(label,x,y,2*halfWidth)
+   }
   },[0,0,.098],scope,0,0,0,336)
   const marker=-2*R*shift/(1000*diameter)
   const scan=named(box([.071,.031,.009],basic('#fc922b'),[marker,.577,.105],scope),'field-probe')

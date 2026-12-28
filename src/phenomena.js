@@ -17,9 +17,9 @@ function barrel(low,high,port,bore){
  const steps=64,rows=[low,...Array.from({length:13},(_,j)=>port-bore*Math.cos(Math.PI*j/12)),high]
  for(const [r,sign] of [[.774,1],[.743,-1]]){
   for(const [i,y] of rows.entries()){
-   const gap=Math.asin(Math.sqrt(Math.max(0,bore*bore-(y-port)**2))/r)
+   const gap=i>1&&i<rows.length-2?Math.asin(Math.sqrt(bore*bore-(y-port)**2)/r):0
    for(let j=0;j<=steps;j++){
-    const a=gap+(tau-2*gap)*j/steps,x=Math.cos(a),z=Math.sin(a)
+    const a=j===steps?-gap:gap+(tau-2*gap)*j/steps,x=Math.cos(a),z=Math.sin(a)
     const p=xyz.length/3
     xyz.push(r*x,y,r*z);normals.push(sign*x,0,sign*z)
     if(i&&j){
@@ -29,6 +29,20 @@ function barrel(low,high,port,bore){
     }
    }
   }
+ }
+ // Follow the two existing cut edges to close the glass around the port.
+ // Duplicate the seam vertices for inward normals on the machined bore.
+ const sides=rows.length-3,stride=steps+1,start=xyz.length/3
+ for(let i=0;i<2*sides;i++){
+  const row=i<=sides?1+i:1+2*sides-i
+  const edge=row*stride+(i<=sides?0:steps)
+  for(const q of [edge,edge+rows.length*stride]){
+   const x=xyz[3*q],y=xyz[3*q+1],z=xyz[3*q+2]
+   xyz.push(x,y,z)
+   normals.push(0,(port-y)/bore,-z/bore)
+  }
+  const a=start+i*2,b=start+((i+1)%(2*sides))*2
+  index.push(a,a+1,b,b,a+1,b+1)
  }
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
@@ -84,7 +98,17 @@ const gas={
   collar(cap,[0,1.9055,0],alloy,[
    [.135,-.04],[.199,-.04],[.276,-.019],[.276,0],[.135,0],[.135,-.04]
   ]).name='gas-guide'
-  for(const y of [-1.276,1.627])ring(.777,.03,metal,[0,y,0],tube)
+  // A flanged seat rests on each end plate. The shared 128-sided bore
+  // clears the 64-sided glass shell, including between adjacent vertices.
+  const seat=collar(tube,[0,low,0],metal,[
+   [.775,0],[.796,0],[.801,.005],[.801,.014],[.79,.022],[.79,.036],
+   [.8,.044],[.806,.054],[.807,.064],[.804,.078],[.792,.091],[.775,.091],[.775,0]
+  ],128)
+  seat.name='gas-end-band'
+  const upper=mesh(seat.geometry,metal,[0,lidBase,0],tube)
+  upper.name=seat.name
+  upper.rotation.x=Math.PI
+  upper.scale.y=(lidBase-1.627)/.064
   const ferrule=new T.TorusGeometry(.072,.012,8,24),ties=group(undefined,tube)
   for(const a of [0,1,2,3].map(i=>Math.PI*(.18+.5*i))){
    const sx=.895*Math.sin(a),sz=.895*Math.cos(a)
@@ -153,7 +177,7 @@ const gas={
   // Pressure port connects to the gauge housing, not to the temperature control.
   const meter=group()
   const nipple=collar(meter,[x,port,0],alloy,[
-   [.039,.743],[.064,.743],[.064,.773],[.087,.773],[.091,.791],
+   [.039,.743],[.064,.743],[.064,.774],[.087,.774],[.091,.791],
    [.091,.869],[.078,.885],[.061,.885],[.061,.823],[.039,.823],[.039,.743]
   ],24)
   nipple.rotation.z=-Math.PI/2

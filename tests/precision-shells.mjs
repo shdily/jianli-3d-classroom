@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {Box3,Matrix4,Vector3} from 'three'
+import {Box3,Line3,Matrix4,Raycaster,Vector3} from 'three'
 import {makeKit,dispose} from '../src/primitives.js'
 import {particles,firstIE} from '../src/element-data.js'
 import {shells} from '../src/element-shells.js'
@@ -27,6 +27,57 @@ function inspect(exp,values,test){
   test(k.root,tick)
   cases++
  }finally{dispose(k.root)}
+}
+
+function checkIndex(g,scanner,slot){
+ const shoes=g.getObjectByName('index shoes'),track=g.getObjectByName('case trim')
+ assert.equal(shoes.count,2)
+ assert.equal(scanner.count,28)
+ const {index,attributes:{position:p}}=shoes.geometry
+ let ledge=Infinity,foot=Infinity,outer=0
+ for(let i=0;i<p.count;i++){
+  const r=Math.hypot(p.getX(i),p.getY(i))
+  if(r<2.18)ledge=Math.min(ledge,p.getZ(i)+shoes.parent.position.z)
+  outer=Math.max(outer,r)
+ }
+ // Check the chords of the moving foot against the fixed groove over a
+ // full revolution. The closest point can be between two vertices.
+ const floor=box(shoes,0).min.z
+ const edge=new Line3(),origin=new Vector3(),closest=new Vector3()
+ for(let i=0;i<index.count;i+=3)for(let j=0;j<3;j++){
+  edge.start.fromBufferAttribute(p,index.getX(i+j))
+  edge.end.fromBufferAttribute(p,index.getX(i+(j+1)%3))
+  if(Math.max(edge.start.z,edge.end.z)+shoes.parent.position.z>floor+1e-6)continue
+  edge.closestPointToPoint(origin,true,closest)
+  foot=Math.min(foot,Math.hypot(closest.x,closest.y))
+ }
+ assert(Number.isFinite(foot)&&Number.isFinite(ledge))
+ const {points,segments}=track.geometry.parameters
+ const groove=points.filter(v=>Math.abs(v.y+track.position.z-floor)<1e-6).map(v=>v.x)
+ assert.equal(groove.length,2)
+ assert(foot-Math.min(...groove)>.003)
+ assert(Math.max(...groove)*Math.cos(Math.PI/segments)-outer>.002)
+ assert(ledge-slot.max.z>.004)
+ const ray=new Raycaster()
+ const down=new Vector3(0,0,-1),up=new Vector3(0,0,1)
+ return ()=>{
+  for(let j=0;j<scanner.count;j++){
+   const centre=new Vector3(0,0,-.5).applyMatrix4(matrix(scanner,j))
+   ray.set(centre.clone().addScaledVector(up,.002),down)
+   const contact=ray.intersectObject(shoes)[0]
+   assert.equal(contact.instanceId,Math.floor(j/14))
+   near(contact.point.z,centre.z)
+  }
+  for(let i=0;i<2;i++)for(const a of [.012,.143,.282]){
+   const point=new Vector3(2.196*Math.cos(a),2.196*Math.sin(a),0).applyMatrix4(matrix(shoes,i))
+   ray.set(point,down)
+   const land=ray.intersectObject(track)[0]
+   ray.set(point.clone().setZ(floor-.02),up)
+   const sole=ray.intersectObject(shoes)[0]
+   assert.equal(sole.instanceId,i)
+   near(sole.point.z,land.point.z)
+  }
+ }
 }
 
 function registers(values){
@@ -70,13 +121,16 @@ function registers(values){
    }
    const motor=get('optical index'),scanner=get('scanner')
    const screws=g.getObjectsByProperty('name','screw slots').find(o=>o.count===8)
-   motors.push({motor,scanner,slot:box(screws,0),angle:motor.rotation.z})
+   const check=checkIndex(g,scanner,box(screws,0))
+   check()
+   motors.push({motor,scanner,slot:box(screws,0),angle:motor.rotation.z,check})
   }
   for(const t of [.73,6.88,16.2,29.2,0]){
    tick(t)
    for(const [i,{motor,scanner,slot,angle}] of motors.entries()){
     near(motor.rotation.z,angle+(i?1:-1)*.217*t)
     assert(box(scanner,0).min.z-slot.max.z>.009)
+    motors[i].check()
    }
   }
  })

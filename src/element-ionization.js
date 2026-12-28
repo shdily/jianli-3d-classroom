@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {unit} from './workshop-units.js'
 import {elements,particles,firstIE,countWithin,nistASD,periodicity} from './element-data.js'
 import {palette as C,batch,bars,pads,dots,pickers,printBatch,panel,type,fasteners} from './element-tools.js'
@@ -172,7 +173,7 @@ function dataBar(k,[a,b,energy,selection],pick){
   const x=i?3.375:-3.375,color=i?beta:alpha
   plates.push([[x,y,-.066],[3.442,.857,.543],C.navy])
   plates.push([[x,y,.22475],[3.348,.763,.0385],selection===i?color:C.steel])
-  screens.push([[x,y,.25925],[3.223,.654,.0305],C.ink])
+  screens.push([[x,y,.2625],[3.223,.654,.037],C.ink])
   for(const dy of [-.214,.214])links.push([[Math.sign(x)*1.63325,y+dy,-.034],[.0415,.143,.226],C.metal])
   pick('select channel',[x,y,.219],[3.442,.823,.128],3,i)
   panel(k,'channel '+(i?'B':'A'),[x,y,.282],[3.166,.631],[950,196],ctx=>{
@@ -184,7 +185,7 @@ function dataBar(k,[a,b,energy,selection],pick){
   })
  }
  plates.push([[0,y,-.021],[3.225,.857,.44],C.marine])
- screens.push([[0,y,.21825],[3.115,.724,.0385],C.ink])
+ screens.push([[0,y,.224],[3.115,.724,.05],C.ink])
  bars(k,'readout links',links)
  bars(k,'rear bus',[[[0,y,-.38],[9.56,.353,.085],C.steel],[[0,y,-.28925],[2.697,.279,.0965],C.navy]])
  panel(k,'cutoff readout',[0,y,.25],[3.045,.667],[910,200],ctx=>{
@@ -192,8 +193,15 @@ function dataBar(k,[a,b,energy,selection],pick){
   type(ctx,'标尺   '+energy.toFixed(2)+' eV',455,65,96,'#ff966c',760,'center',838)
   type(ctx,'不高于标尺   '+countWithin(energy)+' / 20',455,155,63,C.aqua,710,'center',858)
  })
- pads(k,'overhead displays',plates)
- pads(k,'inlaid windows',screens)
+ // Cut the bevel in housing dimensions. Stretching a rounded cube
+ // rolls the landing faces away from the uprights and the screen edges.
+ function casings(name,items,r){
+  const [w,h,d]=items[0][1]
+  const shape=new RoundedBoxGeometry(w,h,d,1,r).scale(1/w,1/h,1/d)
+  batch(k,name,shape,items)
+ }
+ casings('overhead displays',plates,.04)
+ casings('inlaid windows',screens,.012)
 }
 
 function build(k,values){
@@ -207,9 +215,6 @@ function build(k,values){
  }
  const towerStart=k.root.children.length
  const tick=towers(k,values,pick)
- for(const node of k.root.children.slice(towerStart)){
-  if(!node.userData.assembly)unit(node,'第一电离能柱','取走一个电子所需的最低能量越大，柱越高。比较 Be 与 B 时，关注 2s 与 2p 电子所处亚层的差异。')
- }
  const gauge=cursor(k,values[2])
  unit(gauge,'比较游标','橙色线是能量阈值的叠加参考线。调高标尺，达到条件的柱会亮起。')
  const markers=firstIE.map((energy,i)=>({p:[at(i),level(energy)+.349,.02],size:[.345,.238],symbol:elements[i].symbol}))
@@ -217,7 +222,11 @@ function build(k,values){
   type(ctx,o.symbol,77,56,92,C.ink,790,'center',150)
  })
  symbols.visible=false
- unit(symbols,'第一电离能柱','柱顶符号标识对应的元素。')
+ // The optional symbols belong to their columns in the assembly view.
+ // The selector keys and cursor already have independent captions.
+ for(const node of k.root.children.slice(towerStart)){
+  if(!node.userData.assembly)unit(node,'第一电离能柱','柱越高，从气态基态原子移去一个电子所需的最低能量越大。切到“柱顶比较”，可从柱顶符号认出元素。首次电离时，Be 失去 2s 电子，B 失去 2p 电子。')
+ }
  return {setView(index){symbols.visible=index===3},update(t){
   tick(t)
   gauge.children[0].material.opacity=.72+.26*Math.sin(3.06*t)**2

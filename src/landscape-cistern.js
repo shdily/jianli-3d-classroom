@@ -176,7 +176,8 @@ function build(k,values){
  const marker=scale(.255,1.719,-.558,.953,10,ratio,tank)
  marker.name='tank fill marker'
  for(const y of [.212,1.765])box([-.558,y,.837],[.085,.03,.152],C.steel,tank)
- function supported(panel){
+ function supported(panel,name,note){
+  unit(panel,name,note)
   const anchor=group([0,0,0],panel,[-panel.rotation.x,0,0])
   for(const x of [-.49,.49]){
    const end=new T.Vector3(x,-.087,-.0495).applyEuler(panel.rotation)
@@ -185,7 +186,8 @@ function build(k,values){
    rod([x,y+.044,-.142],end.toArray(),.029,C.steel,anchor,8)
   }
  }
- supported(display('tank output',[1.658,.407,1.249],1.498,.374,a.collected+' L',C.aqua,floor,.17,'可存 '+a.capacity+' L'))
+ supported(display('tank output',[1.658,.407,1.249],1.498,.374,a.collected+' L',C.aqua,floor,.17,'可存 '+a.capacity+' L'),
+  '储水量读数屏','上行显示雨后存水量 '+a.collected+' 升，下行显示水箱容量 '+a.capacity+' 升。水箱标尺分成十格，每格代表 '+a.capacity/10+' 升。')
  // The second path only carries the excess beyond the storage capacity.
  const drain=unit(group(),'溢流管','水箱盛满后才有溢流，溢流量等于到达量减去已存的水量。')
  const sump=group([1.287,ground,-.3],drain)
@@ -220,7 +222,8 @@ function build(k,values){
   const start=nozzle[1]-ground-.046
   o.position.set(nozzle[0]-wet.position.x+.024*Math.cos(i*3.1),start-(start-.207-.046)*u*u,nozzle[2]-wet.position.z+.019*Math.sin(i))
  })
- supported(display('spill output',[4.096,.457,1.145],1.787,.467,a.overflow+' L',C.lemon,floor,.314,'溢出'))
+ supported(display('spill output',[4.096,.457,1.145],1.787,.467,a.overflow+' L',C.lemon,floor,.314,'溢出'),
+  '溢流量读数屏','看雨水花园前的读数。到达水箱的 '+a.delivered+' 升减去存下的 '+a.collected+' 升，得到溢流量 '+a.overflow+' 升。')
  const share=a.rain?(a.collected/a.rain):0
  scaleBar(w,group([0,.122,0],floor),0,2.508,7.72,share,C.blue,C.steel)
  tag('屋顶投影 '+area+' m²',[cx,ground+roofY+.116,roof.position.z],C.blue,[0,1])

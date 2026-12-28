@@ -17,6 +17,28 @@ function ray(objects,point,direction,limit=Infinity){
  return test.intersectObjects(objects,true)[0]?.distance??Infinity
 }
 const xdir=new T.Vector3(1,0,0)
+function inspectLock(frame){
+ // Probe opposite sides of the brass foot along the inclined pin. A flat
+ // foot would lift off at the rear and cut into the bearing at the front.
+ const center=new T.Vector3(-.568,.989,.015)
+ const tilt=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-.328)
+ const up=new T.Vector3(0,1,0).applyQuaternion(tilt),down=up.clone().negate()
+ for(const r of [.088,.105,.118])for(let j=0;j<24;j++){
+  const a=TAU*(j+.17)/24
+  const p=new T.Vector3(r*Math.cos(a),0,r*Math.sin(a)).applyQuaternion(tilt).add(center)
+  const outer=new T.Raycaster(p.clone().addScaledVector(up,.065),down,0,.2)
+  const inner=new T.Raycaster(p.clone().addScaledVector(up,-.14),up,0,.23)
+  const [top,housing]=outer.intersectObjects(frame,true)
+  assert(top&&housing&&top.object!==housing.object)
+  const foot=inner.intersectObject(top.object,false)[0]
+  assert(foot)
+  near(foot.point.distanceTo(housing.point),0,2e-7)
+  clearance('lockSeat',top.point.distanceTo(foot.point),.018)
+  const grip=new T.Raycaster(p.clone().addScaledVector(up,.065),up,0,.05).intersectObjects(frame,true)[0]
+  assert(grip)
+  clearance('lockGrip',grip.point.distanceTo(top.point),.05)
+ }
+}
 function inspect(turns,div){
  const settings=[turns,div],kit=makeKit(),app=micrometer.build(kit,settings)
  const get=n=>kit.root.getObjectByName(n)
@@ -81,6 +103,7 @@ function inspect(turns,div){
  }
  const guide=ray(frame,new T.Vector3(-.824,axis,0),radial)
  clearance('bearing',guide-.151,.01)
+ if((div===0&&(turns===0||turns===6))||(div===49&&(turns===5||turns===8)))inspectLock(frame)
  const tip=new T.Vector3(anvil+length+.027,axis+.18,0)
  clearance('shoulder',ray(frame,tip,xdir),.024)
  const from=new T.Vector3(-2.37,axis,0)

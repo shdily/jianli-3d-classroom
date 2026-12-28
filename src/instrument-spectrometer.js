@@ -19,7 +19,7 @@ export const spectrometer={
   view('分光仪全景',-.28,.606,[0,-.04,.126],5.28,'左边的准直管把入射光送到中央透射光栅。选一条谱线，右边望远镜自动转向对应方向。'),
   view('光路俯视',0,1.549,[0,.108,0],6.164,'沿入射方向的延长线是零级。显示同一级次的五个取样波长，较粗的一束是当前选择。俯视图约定顺时针为正。'),
   view('光栅结构',-.951,.306,[0,.685,.005],1.997,'玻璃框内的竖线表示周期结构。点击光栅更换线密度，观察同一级下的偏角。'),
-  view('角度刻盘',0,1.566,[.908,-.4,.019],4.165,'沿橙色指针读圆盘角度。切换正负级次可比较两侧对称位置。标记读数来自公式，盘面刻度精确到整度。')
+  view('角度刻盘',-Math.PI/2,1.338,[.965,-.4,0],2.28,'沿橙色指针读圆盘角度。切换正负级次可比较两侧对称位置。标记读数来自公式，盘面刻度精确到整度。')
  ],
  measure:read,
  presets:[preset('蓝光一级',450,600,2),preset('红光一级',650,600,2),preset('红光二级',650,600,3),preset('另一侧',650,600,0)],
@@ -42,16 +42,25 @@ export const spectrometer={
   // Hollow sections share the same machining profile on both optical tubes.
   // Both ends have an annular face, leaving the optical axis unobstructed.
   const sections=new Map()
+  function turned(section,segments=40){
+   const key=[segments,...section].join()
+   if(!sections.has(key))sections.set(key,new T.LatheGeometry(section.map(([r,y])=>new T.Vector2(r,y)),segments))
+   return sections.get(key)
+  }
   function sleeve(axis,inside,outside,length,material,p,parent,end=outside,segments=40){
-   const key=[inside,outside,length,end,segments].join()
-   if(!sections.has(key)){
-    const d=length/2
-    const section=[[inside,-d],[outside,-d],[end,d],[inside,d],[inside,-d]]
-    sections.set(key,new T.LatheGeometry(section.map(([r,y])=>new T.Vector2(r,y)),segments))
-   }
-   const o=mesh(sections.get(key),material,p,parent)
+   const d=length/2
+   const section=[[inside,-d],[outside,-d],[end,d],[inside,d],[inside,-d]]
+   const o=mesh(turned(section,segments),material,p,parent)
    if(axis==='x')o.rotation.z=-Math.PI/2
    return o
+  }
+  // Keep the exposed rim round. Turn the hidden quarter into a flat seat
+  // against an end face (+/-x) or a cylindrical land on the barrel.
+  function bead(r,t,material,p,parent,face=0,segments=40){
+   const u=t*Math.SQRT1_2
+   const outline=[[u,t],[-u,t],[-u,u],[-t,0],[-u,-u],[0,-t],[u,-u],[t,0],[u,u],[u,t]]
+   const section=outline.map(([a,b])=>face?[r+a,b]:[r-b,a])
+   mesh(turned(section,segments),material,p,parent).rotation.z=-(face||1)*Math.PI/2
   }
   // Three levelling screws surround a stacked circular goniometer base.
   cyl('y',1.242,.266,navy,[0,-1.284,0],undefined,1.158,112)
@@ -75,14 +84,39 @@ export const spectrometer={
   sleeve('y',.422,.552,.021,brass,[0,-.3175,0])
   sleeve('y',.422,.552,.031,brass,[0,-.1815,0])
   for(const r of [1.258,1.46,1.838])ring('y',r,.011,brass,[0,-.46,0],undefined,128)
-  for(let j=0;j<360;j++){
-   const a=j*rad,n=j%10===0?.174:j%5===0?.107:.054
-   box([n,.009,j%10===0?.012:.007],dark,at(a,1.833-n/2,-.4625)).rotation.y=-a
-  }
+  const divisions=new T.InstancedMesh(new T.BoxGeometry(1,.009,1),dark,360)
+  k.root.add(divisions)
+  const numerals=[]
   for(let j=-60;j<=60;j+=10){
    const color=j?'#13233c':'#d64f23'
-   text((j>0?'+':'')+j,.151,.105,at(j*rad,1.547,-.451),undefined,color,-Math.PI/2)
+   const label=text((j>0?'+':'')+j,.151,.105,at(j*rad,1.547,-.451),undefined,color,-Math.PI/2)
+   if(label)numerals.push([j*rad,label])
   }
+  // In the dial shot the zero ray points up. Look down near the spindle
+  // to suppress parallax between the raised pointer and the scale. Only
+  // the print turns and gains weight, never the angular registration.
+  let dialDetail
+  function setDial(detail){
+   if(detail===dialDetail)return
+   dialDetail=detail
+   const pose=new T.Matrix4(),size=new T.Vector3()
+   for(let j=0;j<360;j++){
+    const a=j*rad,major=j%10===0,medium=j%5===0
+    const length=major?.174:medium?.107:.054
+    const width=detail?(major?.016:medium?.013:.0105):(major?.012:.007)
+    pose.makeRotationY(-a).scale(size.set(length,1,width)).setPosition(...at(a,1.833-length/2,-.4625))
+    divisions.setMatrixAt(j,pose)
+   }
+   divisions.instanceMatrix.needsUpdate=true
+   divisions.boundingBox=null
+   divisions.boundingSphere=null
+   for(const [a,label] of numerals){
+    label.position.fromArray(at(a,detail?1.565:1.547,-.451))
+    label.rotation.z=detail?-Math.PI/2:0
+    label.scale.set(detail?.164/.151:1,detail?.134/.105:1,1)
+   }
+  }
+  setDial(false)
   for(let n=0;n<20;n++){
    const a=n*tau/20
    if(n!==10)bolt(at(a,1.14,-.397),undefined,.029,'y')
@@ -116,6 +150,15 @@ export const spectrometer={
   bolt([-1.14,-.1935,0],fixed,.029,'y')
   cyl('y',.156,.3455,steel,[-2.238,.14925,0],fixed)
   cyl('y',.205,.176,brass,[-2.238,-.1115,0],fixed)
+  // Cradle each clamp on its lower eight facets instead of balancing
+  // the whole tube on a single tangent along the flat support.
+  const clampRadius=.262,clampWidth=.068,facets=40
+  const underside=Array.from({length:5},(_,j)=>{
+   const a=j*tau/facets
+   return new T.Vector2(clampRadius*Math.sin(a),H-clampRadius*Math.cos(a))
+  })
+  const cheek=profile(new T.Shape([...underside,new T.Vector2(.178,underside.at(-1).y),
+   new T.Vector2(.091,underside[0].y)]),clampWidth).translate(0,0,-clampWidth/2).rotateY(Math.PI/2)
   function optics(side,g){
    const q=x=>[side*x,H,0]
    sleeve('x',.164,.218,1.311,navy,q(2.2835),g)
@@ -124,9 +167,9 @@ export const spectrometer={
    // are open all the way to the slit or eyepiece, including the grips.
    sleeve('x',.194,.252,.142,brass,q(1.557),g)
    sleeve('x',.164,.194,.114,dark,q(1.571),g)
-   ring('x',.226,.016,chrome,q(1.47),g,40)
+   bead(.226,.016,chrome,q(1.47),g,side)
    cyl('x',.194,.028,lens,q(1.5),g,.194,40)
-   for(const x of [1.65,1.823,1.884,2.478,2.826,2.917])ring('x',.232,.014,gold,q(x),g,40)
+   for(const x of [1.65,1.823,1.884,2.478,2.826,2.917])bead(.232,.014,gold,q(x),g)
    for(const x of [1.741,2.687]){
     sleeve('x',.218,.237,.126,black,q(x),g)
     for(let j=0;j<32;j++){
@@ -135,7 +178,10 @@ export const spectrometer={
     }
    }
    soft([.549,.079,.22],navy,[side*2.318,.3615,0],g,.017)
-   for(const x of [2.094,2.542])sleeve('x',.218,.262,.068,brass,q(x),g)
+   for(const x of [2.094,2.542]){
+    sleeve('x',.218,clampRadius,clampWidth,brass,q(x),g,clampRadius,facets)
+    for(const a of [0,Math.PI])mesh(cheek,navy,[side*x,0,0],g).rotation.y=a
+   }
    cyl('z',.122,.056,gold,[side*2.28,H,.202],g)
    cyl('z',.058,.027,steel,[side*2.28,H,.2435],g)
    fluted('z',.119,.108,dark,[side*2.28,H,.311],g,17)
@@ -145,7 +191,7 @@ export const spectrometer={
   sleeve('x',.172,.206,.167,dark,[3.2905,H,0],arm,.265)
   sleeve('x',.137,.172,.139,black,[3.2765,H,0],arm)
   cyl('x',.172,.028,lens,[3.36,H,0],arm,.172,40)
-  ring('x',.217,.037,black,[3.411,H,0],arm,48)
+  bead(.217,.037,black,[3.411,H,0],arm,-1,48)
   const slit=new T.Shape([[-.24,-.255],[.24,-.255],[.24,.255],[-.24,.255]].map(p=>new T.Vector2(...p)))
   slit.holes.push(new T.Path([[-.012,-.1355],[-.012,.1355],[.012,.1355],[.012,-.1355]].map(p=>new T.Vector2(...p))))
   mesh(profile(slit,.244).rotateY(Math.PI/2),navy,[-3.451,H,0],fixed)
@@ -226,6 +272,7 @@ export const spectrometer={
   let long=false
   return {
    setView(j){
+    setDial(j===3)
     long=j===1;fan.visible=long;arm.visible=j===0;fixed.visible=j===0||j===1
     light.visible=j<2;index.visible=j!==2;arc.visible=j===3
     selector.visible=j===0;grating.visible=j!==3

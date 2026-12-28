@@ -115,11 +115,22 @@ const calorimeter={
   }
   for(let i=0;i<6;i++)bolt([.971*Math.sin(tau*i/6),1.355,.971*Math.cos(tau*i/6)],lid,.055)
   pack(base);pack(lid)
-  cyl(.061,.061,2.573,metal,[0,.1835,0],probe).name='sensor'
+  const seatY=1.4545,tipY=-1.103,dialR=.613
+  cyl(.061,.061,seatY-tipY,metal,[0,(seatY+tipY)/2,0],probe).name='sensor'
   cyl(.073,.073,.132,alloy,[0,-1.169,0],probe).name='sensor-tip'
-  const dial=gauge(.613,90,end,[0,2.08,.095],probe,'℃',90)
+  const dial=gauge(dialR,90,end,[0,2.08,.095],probe,'℃',90)
   dial.name='temperature-dial'
-  cyl(.097,.081,.067,satin,[0,1.488,0],probe).name='sensor-socket'
+  // Fit the socket to four actual facets of the gauge barrel. Stop short
+  // of the projecting front bezel and leave a flat seat for the probe.
+  const saddle=new T.Shape().moveTo(-.078,0).lineTo(.078,0).lineTo(.107,.007)
+  const sides=dial.children[0].geometry.parameters.radialSegments
+  for(let i=2;i>=-2;i--){
+   const a=tau*i/sides
+   saddle.lineTo(dialR*Math.sin(a),dial.position.y-seatY-dialR*Math.cos(a))
+  }
+  saddle.lineTo(-.107,.007).closePath()
+  const socket=new T.ExtrudeGeometry(saddle,{depth:.162,bevelEnabled:false})
+  mesh(socket,satin,[0,seatY,-.089],probe).name='sensor-socket'
   cyl(.471,.511,.042,satin,[0,0,-.23555],dial).rotation.x=Math.PI/2
   cyl(.386,.386,.018,carbon,[0,0,-.26555],dial).rotation.x=Math.PI/2
   cyl(.048,.048,2.7,satin,[0,.23,0],mixer).name='stir-shaft'
@@ -131,12 +142,22 @@ const calorimeter={
    blade.name='stir-blade'
   }
   cyl(.105,.105,.123,carbon,[0,1.58,0],mixer)
-  ring(.267,.032,c.orange,[0,1.581,0],mixer).name='stir-wheel'
+  const wheel=ring(.267,.032,c.orange,[0,1.581,0],mixer)
+  wheel.name='stir-wheel'
   for(let i=0;i<3;i++){
    const a=tau*i/3
    rod([.093*Math.cos(a),1.58,.093*Math.sin(a)],[.261*Math.cos(a),1.58,.261*Math.sin(a)],.024,metal,mixer)
   }
-  cyl(.049,.049,.191,carbon,[.267,1.697,0],mixer).name='stir-crank'
+  // The flat on the ten-sided rim is narrower than the crank. A flared
+  // saddle rests on that flat and supports the full handle footprint.
+  const rimY=wheel.position.y+.032*Math.cos(Math.PI/wheel.geometry.parameters.radialSegments)
+  const foot=new T.Shape().moveTo(-.008,0).lineTo(.004,0)
+   .lineTo(.055,.013).lineTo(.055,.022).lineTo(.051,.026)
+   .lineTo(-.051,.026).lineTo(-.055,.022).lineTo(-.055,.013).closePath()
+  const pad=new T.ExtrudeGeometry(foot,{depth:.106,bevelEnabled:false})
+  mesh(pad,alloy,[.267,rimY,-.053],mixer).name='stir-saddle'
+  const crankY=rimY+.026
+  cyl(.049,.049,1.7925-crankY,carbon,[.267,(crankY+1.7925)/2,0],mixer).name='stir-crank'
   cyl(.05,.05,.043,c.orange,[.267,1.814,0],mixer).name='stir-grip'
   k.tick(t=>{mixer.rotation.y=t*2.8})
 

@@ -54,14 +54,29 @@ export const scope={
   for(let a=-20;a<=20;a++)if(a%5)box([.043,.006,.006],axes,[0,a*division/5,.1135],screen)
   const voltage=u=>A*Math.sin(tau*f*timeScale*u),Y=u=>division*voltage(u)/V,X=u=>-w*.5+division*u
   // A ribbon of constant width normal to the tangent keeps high-frequency traces legible.
-  const samples=Math.max(384,Math.ceil(10*f*timeScale*64))
+  // Keep a sample exactly on every crest and trough.
+  const quarters=Math.round(40*f*timeScale),quarter=Math.max(16,Math.ceil(384/quarters))
+  const samples=quarters*quarter
   function ribbon(thickness,m,offset){
-   const vertices=[],indices=[]
+   const vertices=[],indices=[],low=[],high=[]
    for(let a=0;a<=samples;a++){
     const u=10*a/samples,slope=A*tau*f*timeScale*Math.cos(tau*f*timeScale*u)/V,step=thickness/Math.hypot(slope,1)
     for(const sign of [-1,1])vertices.push(X(u)-sign*slope*step,Y(u)+sign*step,offset)
-    const q=2*a
-    if(a)indices.push(q-2,q-1,q,q-1,q+1,q)
+    low.push(2*a);high.push(2*a+1)
+   }
+   // At tight turns the inward offsets cross the axis of symmetry. Fan
+   // the outer arc to the last two uncrossed points instead of painting
+   // the same area repeatedly, especially on the translucent halo.
+   for(let j=1;j<quarters;j+=2){
+    const at=j*quarter,axis=X(10*j/quarters),inner=j%4===1?low:high
+    let d=1
+    while(d<quarter&&vertices[3*inner[at-d]]>=axis)d++
+    if(d===1)continue
+    for(let i=1-d;i<d;i++)inner[at+i]=inner[at+(i<=0?-d:d)]
+   }
+   for(let a=1;a<=samples;a++){
+    if(low[a-1]!==low[a])indices.push(low[a-1],low[a],high[a-1])
+    if(high[a-1]!==high[a])indices.push(high[a-1],low[a],high[a])
    }
    const geo=new T.BufferGeometry()
    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setIndex(indices)

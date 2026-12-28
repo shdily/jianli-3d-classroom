@@ -32,6 +32,53 @@ function cylinder(row,frame){
 const drums=group=>instances(group,o=>o.geometry.type==='CylinderGeometry')
 const span=(a,b)=>Math.max(b.lo-a.hi,a.lo-b.hi)
 let builds=0,frames=0,minShell=1,minStage=1,fanDeck=1,pumpDeck=1,returnGap=1
+let shaftClearance=1,boltClearance=1,nozzleClearance=1
+function casingJoints(frame,rotor,meshes,skins){
+ const cover=meshes.find(o=>o.parent.name==='thermal covers'&&o.geometry.type==='BufferGeometry')
+ assert(cover,'活动外壳缺少端板或级间过渡环')
+ const fixed=meshes.find(o=>o!==cover&&o.geometry===cover.geometry)
+ assert(fixed&&fixed.parent!==cover.parent)
+ const bolts=drums(fixed.parent).map(row=>cylinder(row,frame))
+ const shaft=drums(rotor).map(row=>cylinder(row)).find(c=>c.hi-c.lo>7)
+ // Restrict bounds to the two necks, excluding the overhead steam main.
+ const steam=[.132,.217].map(r=>{
+  const tube=meshes.find(o=>o.geometry.type==='TubeGeometry'&&o.geometry.parameters.radius===r)
+  const neck=points([tube,0],frame).filter(p=>Math.hypot(p.x,p.z)<1.3)
+  assert(neck.length>0)
+  const [lo,hi]=range(neck.map(p=>p.y))
+  return {lo,hi}
+ })
+ const halves=[fixed,cover],shell=halves.flatMap(o=>points([o,0],frame))
+ const [first,small,middle,medium,last]=skins
+ const ray=new T.Raycaster(),visible=cover.parent.visible?halves:[fixed]
+ // Probe each angular interval along the shaft. Both the profile and
+ // the cutaway must follow the same angular boundaries as the skins.
+ for(const [x,r0,r1] of [[first.lo,.148,first.outer],[small.hi,small.outer,middle.outer],
+  [medium.hi,medium.outer,last.outer],[last.hi,.148,last.outer]]){
+  const patch=shell.filter(p=>Math.abs(p.y-x)<.05)
+  const [inner,outer]=range(patch.map(p=>Math.hypot(p.x,p.z)))
+  const [lo,hi]=range(patch.map(p=>p.y))
+  near(inner,r0);near(outer,r1)
+  assert(lo<x&&x<hi)
+  if(inner<.2){
+   shaftClearance=Math.min(shaftClearance,inner*Math.cos(Math.PI/96)-shaft.outer)
+   nozzleClearance=Math.min(nozzleClearance,span(steam[x===first.lo?0:1],{lo,hi}))
+  }
+  for(const bolt of bolts)if(bolt.inner<outer&&bolt.outer>inner)
+   boltClearance=Math.min(boltClearance,span(bolt,{lo,hi}))
+  for(let i=0;i<96;i++){
+   const theta=.54+Math.PI*(i+.5)/48,r=(r0+r1)/2
+   ray.ray.origin.set(r*Math.sin(theta),lo-.01,r*Math.cos(theta))
+   ray.ray.direction.set(0,1,0)
+   ray.ray.applyMatrix4(frame.matrixWorld)
+   const hits=ray.intersectObjects(visible,false).filter(h=>h.distance<hi-lo+.02)
+   assert.equal(hits.length,i<48||cover.parent.visible?2:0,'机壳漏缝或剖面被挡住')
+  }
+ }
+ assert(shaftClearance>.0208&&shaftClearance<.0211)
+ assert(boltClearance>.0069&&boltClearance<1)
+ assert(nozzleClearance>.00199&&nozzleClearance<1)
+}
 function turbine(group,vanes,rotor,meshes){
  const guide=vanes(91),stages=vanes(126)
  const rings=instances(group,o=>o.geometry.type==='LatheGeometry')
@@ -40,6 +87,7 @@ function turbine(group,vanes,rotor,meshes){
  const bores=meshes.filter(o=>o.geometry.type==='CylinderGeometry'&&o.geometry.parameters.openEnded&&o.geometry.parameters.thetaStart===.54)
   .map(o=>cylinder([o,0],group)).sort((a,b)=>a.outer-b.outer).slice(0,6)
  assert.equal(bores.length,6)
+ casingJoints(group,rotor,meshes,bores)
  for(let j=0;j<7;j++){
   const ring=cylinder(rings[j]),g=cylinder([guide,13*j]),r=cylinder([stages,18*j],rotor)
   const bore=bores.find(b=>ring.lo>b.lo&&ring.hi<b.hi&&Math.abs(ring.outer-b.outer)<1e-6)
@@ -173,4 +221,4 @@ for(const values of [...cycle.presets.map(p=>p.values),cycle.params.map(p=>p.min
  dispose(root)
  builds++
 }
-console.log({builds,frames,minShell,minStage,fanDeck,pumpDeck,returnGap})
+console.log({builds,frames,minShell,minStage,fanDeck,pumpDeck,returnGap,shaftClearance,boltClearance,nozzleClearance})

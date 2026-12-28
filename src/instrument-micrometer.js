@@ -36,6 +36,49 @@ function thread(P,first,last,internal=false){
  return geo
 }
 
+// A tilted lock needs a saddle, not a flat washer. Slice the annulus at
+// every facet of the 96-sided bearing, as well as both circular outlines.
+// Then no triangle on the underside bridges two differently sloped faces.
+function lockSeat(lock,axis,radius){
+ const inner=.086,outer=.119,step=tau/96
+ const slices=new Set()
+ for(let i=-24;i<=24;i++){
+  const s=Math.sin(i*step)
+  for(const r of [inner,outer])slices.add(r*s)
+  const z=radius*s-lock.position.z
+  if(Math.abs(z)<outer)slices.add(z)
+ }
+ const rows=[...slices].sort((a,b)=>a-b)
+ const tilt=lock.rotation.z,positions=[],uv=[],indices=[]
+ const face=(a,b,c,side)=>side>0?indices.push(a,b,c):indices.push(a,c,b)
+ for(const side of [-1,1])for(const [i,z] of rows.entries()){
+  const worldZ=z+lock.position.z,a=step*Math.floor(Math.asin(worldZ/radius)/step)
+  const roof=axis+radius*Math.cos(a)-(worldZ-radius*Math.sin(a))*Math.tan(a+step/2)
+  const foot=x=>(roof-lock.position.y-x*Math.sin(tilt))/Math.cos(tilt)
+  const edge=r=>side*Math.sqrt(Math.max(0,r*r-z*z))
+  const l=edge(inner),r=edge(outer),top=.022
+  const start=positions.length/3
+  // Duplicate the four corners to keep the machined edges sharp.
+  for(const [x,y] of [[l,foot(l)],[r,foot(r)],[r,top],[l,top]]){
+   for(let j=0;j<2;j++){positions.push(x,y,z);uv.push(x,z)}
+  }
+  if(!i)continue
+  for(let j=0;j<4;j++){
+   if(j===3&&(z<=-inner||rows[i-1]>=inner))continue
+   const b=start+2*j+1,c=start+(2*j+2)%8
+   const endFace=j===0||j===2
+   if(!endFace||i>1)face(b-8,c-8,b,side)
+   if(!endFace||i<rows.length-1)face(b,c-8,c,side)
+  }
+ }
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ geometry.setIndex(indices)
+ geometry.computeVertexNormals()
+ return geometry
+}
+
 // Wrap graduations and printed numerals around the sleeve rather than
 // projecting a flat mark beyond the clearance of the thimble.
 function wrap(mark,radius,arc){
@@ -110,7 +153,8 @@ export const micrometer={
   seat.absarc(0,y,.307,-Math.PI/2+half,-Math.PI/2-half,true)
   seat.closePath()
   shape(seat,.423,crimson,[-.527,0,0],undefined,0).rotation.y=Math.PI/2
-  for(const [x,h,r] of [[-2.865,.586,.289],[-.536,.536,.314]]){
+  const bearingRadius=.314
+  for(const [x,h,r] of [[-2.865,.586,.289],[-.536,.536,bearingRadius]]){
    if(x<anvil)cyl('x',r,h,darkred,[x,y,0])
    else bore('x',.23,r,h,darkred,[x,y,0])
    for(const sign of [-1,1])ring('x',r,.019,crimson,[x+sign*(h/2-.033),y,0])
@@ -138,7 +182,7 @@ export const micrometer={
   bore('x',.229,.306,.1035,black,[-.21625,y,0])
   ring('x',.293,.018,gold,[-.164,y,0])
   const lock=group([-.568,.989,.015]);lock.rotation.z=-.328
-  bore('y',.086,.119,.043,brass,[0,-.018,0],lock)
+  mesh(lockSeat(lock,y,bearingRadius),brass,[0,0,0],lock)
   cyl('y',.085,.187,steel,[0,0,0],lock)
   fluted('y',.131,.094,black,[0,.13,0],lock,27)
   const sleeve=named(group([zero,y,0]),'micrometer-sleeve')

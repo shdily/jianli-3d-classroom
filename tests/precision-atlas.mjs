@@ -26,6 +26,41 @@ function radial(mesh){
  }
  return {outer,inner:inner*Math.cos(Math.PI/mesh.geometry.parameters.segments)}
 }
+function checkRear(get){
+ const inserts=get('rear vents'),shell=get('rear access cover and rails'),cover=get('rear vent cover')
+ const ray=new T.Raycaster(),back=inserts.parent
+ const local=(x,y,z)=>back.localToWorld(new T.Vector3(x,y,z))
+ const inward=local(0,0,-1).sub(local(0,0,0)).normalize()
+ assert.equal(inserts.count,13)
+ for(let i=0;i<13;i++){
+  const m=new T.Matrix4()
+  inserts.getMatrixAt(i,m)
+  const c=new T.Vector3().setFromMatrixPosition(m)
+  near(c.x,(i-6)*.186);near(c.y,0)
+  const normal=new T.Vector3(1,0,0).transformDirection(m)
+  near(normal.x,Math.cos(.19));near(normal.y,Math.sin(.19))
+  // Probe the opening itself, its two shoulders, and the backing
+  // immediately under the insert. No cover face may mask the slot.
+  ray.set(local(c.x,0,.2),inward)
+  assert.equal(ray.intersectObject(cover).length,0)
+  const hit=ray.intersectObject(inserts)[0]
+  assert.equal(hit.instanceId,i)
+  const floor=ray.intersectObject(shell)[0]
+  near(floor.distance-hit.distance,.01)
+  near(instance(inserts,i).max.z,floor.point.z)
+  for(const s of [-1,1]){
+   ray.set(local(c.x+s*.065*normal.x,s*.065*normal.y,.2),inward)
+   near(hit.distance-ray.intersectObject(cover)[0].distance,.02)
+   const across=normal.clone().multiplyScalar(s).transformDirection(back.matrixWorld)
+   ray.set(local(c.x,0,.022),across)
+   const wall=ray.intersectObject(cover)[0]
+   ray.set(wall.point,across.negate())
+   const side=ray.intersectObject(inserts)[0]
+   assert.equal(side.instanceId,i)
+   near(side.distance,.003)
+  }
+ }
+}
 let layouts=0,stacks=0,poses=0,minLight=Infinity,minKey=Infinity
 function inspect(z,mode){
  const kit=makeKit(),model=atlas.build(kit,[z,mode]),root=kit.root
@@ -36,6 +71,7 @@ function inspect(z,mode){
  const rim=get('rotor rim'),gold=get('element gilding')
  const keyNodes=[...kit.controls.keys()].filter(o=>o.name==='element-key')
  model.update(0);root.updateMatrixWorld(true)
+ checkRear(get)
  // The gap between period seven and the first detached row exposes
  // the front plate to a normal ray without any overlays.
  const ray=new T.Raycaster(new T.Vector3(0,-1.31,2),new T.Vector3(0,0,-1))

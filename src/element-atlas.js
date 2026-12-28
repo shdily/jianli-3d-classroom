@@ -91,6 +91,32 @@ function keybed(k,chosen,mode,pick){
  return pulse
 }
 
+// The dark inserts seat on the inner shell, behind the edges of the
+// punched cover. Use the same transform for every aperture and insert.
+function ventCover(k,back){
+ const outline=new T.Shape(),slots=[],tilt=.19,bevel=.003
+ const w=3.598,h=1.258,rx=w*.041,ry=h*.041
+ for(let i=0;i<4;i++){
+  const x=(i===0||i===3?1:-1)*(w/2-rx),y=(i<2?1:-1)*(h/2-ry)
+  outline.absellipse(x,y,rx-bevel,ry-bevel,i*tau/4,(i+1)*tau/4)
+ }
+ outline.closePath()
+ for(let j=-6;j<=6;j++){
+  const x=j*.186,slot=new T.Path()
+  const corners=[[-.047,-.366],[-.047,.366],[.047,.366],[.047,-.366]]
+  for(const [i,[u,v]] of corners.entries()){
+   slot[i?'lineTo':'moveTo'](x+u*Math.cos(tilt)-v*Math.sin(tilt),u*Math.sin(tilt)+v*Math.cos(tilt))
+  }
+  slot.closePath()
+  outline.holes.push(slot)
+  slots.push([[x,0,.021],[.082,.72,.01],C.ink,tilt])
+ }
+ const cover=new T.ExtrudeGeometry(outline,{depth:.03-2*bevel,curveSegments:4,
+  bevelEnabled:true,bevelSegments:1,bevelThickness:bevel,bevelSize:bevel})
+ k.mesh(cover,k.mat(C.steel,1,.26,.32),[0,0,.016+bevel],back).name='rear vent cover'
+ bars(k,'rear vents',slots,back)
+}
+
 function datumFrame(k,pick,chosen,mode){
  // The main table has real gaps, leaving physical room for the instrument.
  k.soft([10.58,5.92,.189],C.navy,[0,0,-.2375],k.root,.094)
@@ -98,7 +124,7 @@ function datumFrame(k,pick,chosen,mode){
  k.soft([10.37,5.674,.0975],k.mat('#e8f1f5',1,.22,.42),[0,.021,.00975],k.root,.048)
  const back=k.group([0,0,-.332])
  back.rotation.y=Math.PI
- const rails=[[[0,0,.008],[3.669,1.329,.016],C.ink],[[0,0,.031],[3.598,1.258,.03],C.steel]]
+ const rails=[[[0,0,.008],[3.669,1.329,.016],C.ink]]
  const screws=[]
  for(const s of [-1,1]){
   rails.push([[0,s*2.36,.0235],[9.4,.096,.047],C.steel])
@@ -109,7 +135,7 @@ function datumFrame(k,pick,chosen,mode){
  }
  pads(k,'rear access cover and rails',rails,back,.041)
  fasteners(k,screws,back)
- bars(k,'rear vents',Array.from({length:13},(_,i)=>[[(i-6)*.186,0,.056],[.082,.72,.02],C.ink,.19]),back)
+ ventCover(k,back)
  const bolts=[],ticks=[],inscriptions=[],gates=[]
  for(const side of [-1,1])for(const end of [-1,1])bolts.push([5.037*side,2.672*end,faceZ+.063*.185,.063])
  fasteners(k,bolts)

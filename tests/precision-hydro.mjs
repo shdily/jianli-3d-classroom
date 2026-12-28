@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {experiments} from '../src/energy-campus.js'
+import {assemblies} from '../src/bench-assembly.js'
 import {dispose,makeKit} from '../src/primitives.js'
 
 const hydro=experiments.find(x=>x.id==='energy-hydro')
@@ -113,8 +114,87 @@ function inspectWater(k,find){
  return advance
 }
 
+const turn=p=>(Math.atan2(p.x,p.z)/(2*Math.PI)+1)%1
+function inspectVolute(find){
+ const station=find('runner').parent,parts=rows(station)
+ const cuts=parts.filter(o=>o.type==='RingGeometry'&&at(o.p.y,1.022))
+ const skins=parts.filter(o=>o.type==='BufferGeometry'&&at(o.p.y,0)&&o.outer>.6)
+ const pipes=parts.filter(o=>o.type==='CylinderGeometry'&&at(o.s.x,.057))
+ assert.equal(cuts.length,2)
+ assert.equal(skins.length,3)
+ assert.equal(pipes.length,8)
+ for(const cut of cuts){
+  const reach=p=>p.distanceTo(cut.p)
+  const outer=max(cut.pts,reach),inner=min(cut.pts,reach)
+  assert(outer-inner>.016&&inner>.075,'切口应有实体厚度并保留流道')
+  // Both the fixed and removable shell must meet both rings of the
+  // annulus, without a split seam when the casing is reassembled.
+  for(const p of cut.pts){
+   const matches=skins.filter(o=>o.pts.some(v=>v.distanceToSquared(p)<1e-12))
+   assert.equal(matches.length,2,'蜗壳内外壁与切面没有逐点对齐')
+  }
+  const normal=new T.Vector3(cut.p.z,0,-cut.p.x).normalize()
+  const nearby=pipes.filter(o=>reach(o.p)<.26)
+  assert(nearby.length)
+  for(const pipe of nearby){
+   const signed=p=>normal.dot(p)-normal.dot(cut.p)
+   const gap=Math.max(min(pipe.pts,signed),-max(pipe.pts,signed))
+   assert(gap>.008,'蜗壳切面穿过导流支管')
+  }
+ }
+ return cuts.map(o=>turn(o.p)).sort((a,b)=>a-b)
+}
+
+function inspectLoads(k,[head,flow,efficiency,loads]){
+ const parts=assemblies(k.root)
+ const {body}=parts.find(o=>o.name==='山城负载')
+ const copies=body.children
+ body.updateMatrixWorld(true)
+ const fixed=rows(body)
+ // Check the real detached meshes, including both values of the sign,
+ // the selectable houses and the separate demand switch.
+ const controls=[...k.controls].filter(([,c])=>c.index===3)
+ assert.equal(controls.length,9)
+ for(const [o,c] of controls){
+  assert.equal(c.value,loads===2000?3500:2000)
+  assert.equal(copies.filter(n=>n.geometry===o.geometry&&n.matrix.equals(o.matrixWorld)).length,1)
+ }
+ const ray=new T.Raycaster(new T.Vector3(2.18,.578,.65),new T.Vector3(0,0,-1))
+ assert.equal(k.controls.get(ray.intersectObjects(k.root.children,true)[0].object)?.index,3)
+ const atX=x=>fixed.filter(o=>at(o.p.x,x))
+ assert.equal(atX(4.447).length,2)
+ assert.equal(atX(2.021).filter(o=>at(o.p.z,.051)).length,2)
+ const available=Math.floor(98*head*Math.round(flow*10)*efficiency/1000)
+ assert.equal(atX(2.021).filter(o=>at(o.p.z,.349)).length,available>=loads?2:1)
+ const link=fixed.filter(o=>o.type==='TubeGeometry')
+ assert.equal(link.length,1)
+ near(min(link[0].pts,v=>v.x),1.011)
+ near(max(link[0].pts,v=>v.x),3.101)
+ const insulation=atX(1.899)
+ assert.equal(insulation.filter(o=>o.type==='TorusGeometry').length,5)
+ assert.equal(insulation.filter(o=>o.type==='CylinderGeometry').length,2)
+ assert.equal(insulation.filter(o=>o.type==='RingGeometry').length,2)
+ const fraction=Math.min(1,available/loads)
+ const pulses=copies.filter(o=>o.instanceMatrix?.usage===T.DynamicDrawUsage)
+ assert.equal(pulses.length,Number(flow>0))
+ if(flow)assert.equal(pulses[0].count,2+Math.round(fraction*12))
+ const meter=fixed.filter(o=>at(o.p.z,1.729))
+ assert.equal(meter.filter(o=>at(o.p.y,.665)).length,9)
+ assert.equal(meter.filter(o=>at(o.p.y,.61)).length,1)
+ const segments=meter.filter(o=>at(o.p.y,.652)).sort((a,b)=>a.p.x-b.p.x)
+ const widths=[fraction,1-fraction].filter(x=>x>0)
+ assert.equal(segments.length,widths.length)
+ let x=4.435-3.089/2
+ for(const [i,s] of segments.entries()){
+  near(s.s.x,widths[i]*3.089)
+  near(s.p.x-s.s.x/2,x)
+  x+=s.s.x
+ }
+ for(const {body} of parts)for(const copy of body.children)if(copy.isInstancedMesh)copy.dispose()
+}
+
 let frames=0
-for(const values of [[20,1,80,3500],[10,0,60,500],[40,2,90,6000],[25,.1,75,1500]]){
+for(const values of [[20,1,80,3500],[10,0,60,500],[40,2,90,6000],[25,.1,75,1500],[40,1,80,2000]]){
  const k=makeKit(),scene=hydro.build(k,values),find=n=>k.root.getObjectByName(n)
  try{
   scene.update(0);k.root.updateMatrixWorld(true)
@@ -132,6 +212,8 @@ for(const values of [[20,1,80,3500],[10,0,60,500],[40,2,90,6000],[25,.1,75,1500]
    console.log('定转子、支臂、导叶净距',gaps.map(x=>x.toFixed(5)),'弯管最小前进量',advance.toFixed(5),{calls,triangles})
   }
   const wheel=find('runner'),rotor=find('generator rotor')
+  const [start,end]=inspectVolute(find)
+  inspectLoads(k,values)
   const spin=values[1]>0
   const markers=wheel.parent.children.find(o=>o.geometry?.type==='TorusGeometry'&&o.instanceMatrix?.count===11)
   assert.equal(!!markers,spin)
@@ -146,6 +228,14 @@ for(const values of [[20,1,80,3500],[10,0,60,500],[40,2,90,6000],[25,.1,75,1500]
     assert.equal(find('runner casing').visible,view!==2)
     assert.equal(find('upper casing').visible,view!==3)
     if(spin)assert(view===2?markers.count>=6&&markers.count<=7:markers.count===11)
+    if(spin&&view===2){
+     const m=new T.Matrix4()
+     for(let i=0;i<markers.count;i++){
+      markers.getMatrixAt(i,m)
+      const t=turn(new T.Vector3().setFromMatrixPosition(m))
+      assert(t>=start-1e-5&&t<=end+1e-5,'水流标记越过蜗壳切口')
+     }
+    }
     const state=[]
     k.root.traverseVisible(o=>{
      state.push(...o.matrixWorld.elements)

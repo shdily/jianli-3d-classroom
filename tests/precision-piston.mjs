@@ -48,6 +48,34 @@ try{
    const shell=bounds(wall)
    near(shell.max.y,top)
    near(shell.min.y+volume*.0128,head.position.y)
+   const bands=root.getObjectsByProperty('name','gas-end-band')
+   assert.equal(bands.length,2)
+   const foot=wall.parent.children.find(o=>o.geometry?.parameters?.radiusTop===.856)
+   for(const [j,band] of bands.entries()){
+    const y=j?1.627:-1.276,plate=j?lid:foot,vertical=vec(0,j?1:-1,0)
+    const support=vec(x+.784,y,0)
+    const seat=hits(band,support.clone().addScaledVector(vertical,.14),vertical.clone().negate())[0]
+    near(seat.point.y,hits(plate,support,vertical)[0].point.y)
+    // Offset rays from shared edges to probe the facets behind the outer bead.
+    const n=volume===220?256:16
+    for(let i=0;i<n;i++){
+     const a=(i+.25)*2*Math.PI/n,d=vec(Math.cos(a),0,Math.sin(a)),p=vec(x,y,0)
+     const glass=Math.max(...hits(wall,p,d).map(h=>h.distance))
+     const clearance=hits(band,p,d)[0].distance-glass
+     assert(clearance>.00099&&clearance<.002,'金属箍与玻璃缸壁间隙 '+clearance)
+    }
+   }
+   // The pressure fitting can be inspected separately. Ray through the
+   // thickness of the glass, midway between the two ends of the bore.
+   for(let i=0;i<24;i++){
+    const angle=(i+.5)*Math.PI/12,d=vec(0,-Math.cos(angle),Math.sin(angle))
+    const p=vec(x+.7585,port.position.y,0)
+    const [bore]=hits(wall,p,d)
+    assert(bore,'气缸侧孔缺少孔壁')
+    near(bore.distance,.065*Math.cos(Math.PI/24))
+    const [fitting]=hits(port,p.clone().addScaledVector(d,.074),d.clone().negate())
+    near(bore.distance-fitting.point.distanceTo(p),.001*Math.cos(Math.PI/24))
+   }
    const parts=head.children.filter(o=>o.geometry.type==='CylinderGeometry')
    const maxR=Math.max(...parts.map(o=>o.geometry.parameters.radiusTop))
    for(const o of parts)if(o.geometry.parameters.radiusTop>.278)axial=Math.min(axial,top-bounds(o).max.y)

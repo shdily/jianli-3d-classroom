@@ -21,6 +21,41 @@ function limits(group){
 const dir=vector(0,0,-1)
 const front=(root,x,y)=>new T.Raycaster(vector(x,y,3),dir).intersectObject(root,true)[0].point.z
 
+function traceFit(screen,[frequency,amplitude,time,gain]){
+ const core=screen.getObjectByName('scope-curve')
+ const glow=screen.children.find(o=>o.material?.opacity===.15)
+ const point=vector(),ray=new T.Raycaster(point,dir)
+ for(const trace of [core,glow]){
+  const {index,attributes:{position}}=trace.geometry
+  const a=vector(),b=vector(),c=vector()
+  for(let i=0;i<index.count;i+=3){
+   a.fromBufferAttribute(position,index.getX(i))
+   b.fromBufferAttribute(position,index.getX(i+1))
+   c.fromBufferAttribute(position,index.getX(i+2))
+   assert(b.sub(a).cross(c.sub(a)).z>0,'波峰或波谷处的线带翻面')
+  }
+  // Sample between mesh stations, avoiding rays on shared triangle edges.
+  // Each sinusoidal point must be covered exactly once by each layer.
+  for(let i=0;i<500;i++){
+   const u=(i+.137)/50,angle=2*Math.PI*frequency*[.2,.5,1][time]*u
+   point.set(.338*(u-5),.338*amplitude*Math.sin(angle)/(1+gain),1)
+   screen.localToWorld(point)
+   ray.set(point,dir)
+   assert.equal(ray.intersectObject(trace,false).length,1,'波形断裂或重叠，横格 '+u)
+  }
+ }
+ // Probe the exposed translucent fringe on both sides of all 40 turns
+ // at the tightest setting, clear of the opaque centre of the trace.
+ if(frequency===2&&amplitude===3&&time===2&&gain===0){
+  for(let i=0;i<40;i++)for(const side of [-1,1]){
+   point.set(.338*((2*i+1)/8-5)+side*.0175,(i%2?-1:1)*(.338*3-.0055),1)
+   ray.set(screen.localToWorld(point),dir)
+   assert.equal(ray.intersectObject(core,false).length,0)
+   assert.equal(ray.intersectObject(glow,false).length,1)
+  }
+ }
+}
+
 function controls(find,v){
  for(const x of [1.435,2.489]){
   // A ray down the axis must traverse the bore to the black seat. The
@@ -57,6 +92,7 @@ try{
   const run=t=>{model.update(t);k.root.updateMatrixWorld(true);frames++}
   model.setView(0);run(0)
   controls(find,values)
+  traceFit(find('scope-screen'),values)
   assert(!find('scope-crt').visible&&find('scope-housing').visible)
   model.setView(3)
   const crt=find('scope-crt'),screen=find('scope-screen'),beam=[0,1,2].map(i=>find('beam-link-'+i))

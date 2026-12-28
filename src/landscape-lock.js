@@ -141,6 +141,7 @@ function build(k,vs){
   soft([x,.19,bypassZ],[.148,.375,.185],C.steel,bypass)
  }
  const volume=display('volume display',[.129,.433,3.268],2.968,.68,used.toFixed(1)+' m³',C.aqua,floor,.327,'还需 '+remaining.toFixed(1)+' m³')
+ unit(volume,'补水量读数屏','上行显示已经补入闸室的水量，下行显示还需补入的水量。两数相加，就是船升到上游水位一共需要的水量。')
  for(const x of [-1.193,1.193])soft([x,-.389,-.038],[.213,.09,.171],C.steel,volume,[.327,0,0])
  const upper=w.buoy([-4.331,top,.303],basin,C.lemon)
  w.buoy([4.247,base,-.259],basin,C.orange)
@@ -150,7 +151,7 @@ function build(k,vs){
  tag('已升 '+Number(rise.toFixed(2))+' m',[.475,level+1.167,0],C.navy,[0,1,2])
  tag('上游门'+(pct===100?'开':'关'),[-half,top+.672,.424],C.teal,[1,3])
  tag('下游门'+(pct===0?'开':'关'),[half,top+.672,.424],C.orange,[1,3])
- tag('旁通水路',[-1.513,.91,bypassZ],C.teal,[2,3])
+ tag('旁通水路',[-1.513,.91,bypassZ],C.teal,[2,3]).pin=[0,1]
  return w.finish(i=>{cut.visible=i!==2&&i!==3;marker.parent.visible=!cut.visible})
 }
 

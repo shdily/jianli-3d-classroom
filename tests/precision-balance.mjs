@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {Box3,Matrix4,Vector3} from 'three'
+import {Box3,Matrix4,Raycaster,Vector3} from 'three'
 import {geometryCanvas} from '../scripts/parts.mjs'
 import {makeKit,dispose} from '../src/primitives.js'
 import {balance} from '../src/instrument-balance.js'
@@ -18,6 +18,35 @@ function vertices(mesh,frame,fn){
  const matrix=frame.matrixWorld.clone().invert().multiply(mesh.matrixWorld)
  const pos=mesh.geometry.attributes.position,v=new Vector3()
  for(let i=0;i<pos.count;i++)fn(v.fromBufferAttribute(pos,i).applyMatrix4(matrix))
+}
+
+// Probe the actual pierced castings from inside their openings. Every
+// brace end must sit in the wall over its whole rim, including the two
+// ribs closest to the fulcrum. The ray follows the beam as it tilts.
+function checkBracing(beam){
+ const webs=beam.children.filter(o=>o.geometry?.parameters?.shapes?.holes?.length===1)
+ assert.equal(webs.length,2)
+ const ray=new Raycaster(),joints=new Map()
+ for(const mesh of beam.children)if(mesh.geometry?.type==='BufferGeometry')vertices(mesh,beam,v=>{
+  const x=Math.abs(v.x)
+  if(x<.28||x>1.7)return
+  const section=[.61,1,1.4,1.71].findIndex(end=>x<end)
+  const sign=Math.sign(v.y-.017)
+  const key=[Math.sign(v.x),section,sign].join()
+  if(!joints.has(key))joints.set(key,new Set())
+  const rim=joints.get(key),sample=v.toArray().map(n=>Math.round(n*1e6)).join()
+  if(rim.has(sample))return
+  rim.add(sample)
+  ray.ray.origin.set(v.x,.017,v.z).applyMatrix4(beam.matrixWorld)
+  ray.ray.direction.set(0,sign,0).transformDirection(beam.matrixWorld)
+  const hit=ray.intersectObjects(webs,false)[0]
+  assert(hit,'横梁斜撑未对准孔壁 '+key)
+  const depth=Math.abs(v.y-.017)-hit.distance
+  clearance('brace seat',depth)
+  assert(depth<.0011,'斜撑端部过深 '+key)
+ })
+ assert.equal(joints.size,16)
+ for(const rim of joints.values())assert(rim.size>=13)
 }
 
 // Check each mesh at its own highest plane. In particular the wide label
@@ -129,6 +158,7 @@ function inspect(params){
   const peak=Math.atan(5.3/1.085)/5.3
   for(const t of [0,.081,peak,.5,peak+Math.PI/5.3,1.04,Math.PI/1.8,2.08,3.1,6,12,.16]){
    tick(t)
+   if(t===peak||t===.16)checkBracing(beam)
    assert.equal(Math.sign(beam.rotation.z),Math.sign(delta))
    if(t===12)assert(Math.abs(500*Math.tan(beam.rotation.z)-delta)<.0001)
    for(const [index,pan] of [left,right].entries()){

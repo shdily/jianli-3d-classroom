@@ -4,6 +4,7 @@ import * as T from 'three'
 import {makeKit,dispose} from '../src/primitives.js'
 import {polar} from '../src/landscape-polar.js'
 import {pal} from '../src/landscape-kit.js'
+import {AssemblySheet} from '../src/bench-assembly.js'
 
 const near=(a,b,eps=1e-6)=>assert(Math.abs(a-b)<eps,a+' vs '+b)
 const rad=Math.PI/180,day=new T.Color(pal.amber)
@@ -61,6 +62,42 @@ function deckContact(group){
  return low
 }
 
+// Each display should keep its own face, frame and supports when isolated.
+function checkInspection(root,floor){
+ const sheet=new AssemblySheet(root)
+ try{
+  const meshes=node=>{
+   const result=[]
+   node.traverseVisible(o=>{if(o.isMesh)result.push(o)})
+   return result
+  }
+  const strip=floor.children.find(g=>g.isGroup&&g.children.some(o=>o.count===25))
+  const checks=[
+   ['昼长读数牌',meshes(root.getObjectByName('daylight total')),6],
+   ['太阳赤纬读数牌',meshes(root.getObjectByName('solar declination')),6],
+   ['太阳高度曲线',meshes(root.getObjectByName('altitude instrument')),33],
+   ['逐时昼夜色带',meshes(strip),25],
+   ['仪器底座',floor.children.filter(o=>o.isMesh),36]
+  ]
+  for(const [name,live,count] of checks){
+   sheet.index=sheet.list.findIndex(p=>p.name===name)
+   assert(sheet.selected,name+' 无法单独检查')
+   sheet.arrange([960,640],.6,.35,1)
+   assert.deepEqual(sheet.list.filter(p=>p.pivot.visible).map(p=>p.name),[name])
+   const parts=sheet.selected.body.children
+   assert.equal(parts.length,live.length)
+   assert.equal(parts.reduce((n,o)=>n+(o.isInstancedMesh?o.count:1),0),count)
+   for(const [i,o] of parts.entries()){
+    assert.equal(o.geometry,live[i].geometry)
+    assert(o.matrix.equals(live[i].matrixWorld))
+    if(o.isInstancedMesh)assert.deepEqual(o.instanceMatrix.array,live[i].instanceMatrix.array)
+   }
+  }
+  assert(!sheet.list.some(p=>p.name==='其余结构'))
+  assert.equal(sheet.list.flatMap(p=>p.body.children).length,meshes(root).length)
+ }finally{sheet.dispose()}
+}
+
 // Integrate the actual amber outer edge. Full-day, full-night and two
 // sunrise/sunset joins all use the same angular measurement.
 function daylight(band,sun){
@@ -83,7 +120,7 @@ function daylight(band,sun){
  near(total,2*Math.PI,1e-5)
  return {hours:angle*12/Math.PI,inner:Math.min(...r),outer}
 }
-let scenes=0,frames=0,ringGap=Infinity,sampleGap=Infinity,ballGap=Infinity,poleGap=Infinity
+let scenes=0,frames=0,inspections=0,ringGap=Infinity,sampleGap=Infinity,ballGap=Infinity,poleGap=Infinity
 for(let lat=-85;lat<=85;lat+=5)for(let season=0;season<3;season++){
  const hour=lat===-85?24:((lat+85)/5+season*.5)%24
  const values=[lat,season,hour],k=makeKit(),model=polar.build(k,values)
@@ -130,6 +167,10 @@ for(let lat=-85;lat<=85;lat+=5)for(let season=0;season<3;season++){
  const start=sample.position.clone(),origin=pointer.position.clone()
  for(let step=0;step<=48;step++){
   model.setView(step%4);model.update(step/4)
+  if(Math.abs(lat)===70&&[0,13,24,34,47,48].includes(step)){
+   checkInspection(k.root,core.parent)
+   inspections++
+  }
   const h=step/2%24,direction=sample.position.clone().normalize()
   near(direction.y,Math.sin(lat*rad))
   const altitude=Math.asin(T.MathUtils.clamp(sun.dot(direction),-1,1))/rad
@@ -155,4 +196,4 @@ for(let lat=-85;lat<=85;lat+=5)for(let season=0;season<3;season++){
  dispose(k.root);scenes++
 }
 assert(ringGap>.003&&sampleGap>.004&&ballGap>.003&&poleGap>.002)
-console.log('landscape-polar',{scenes,frames,ringGap,sampleGap,ballGap,poleGap})
+console.log('landscape-polar',{scenes,frames,inspections,ringGap,sampleGap,ballGap,poleGap})

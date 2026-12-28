@@ -159,12 +159,41 @@ export function buildCycle(k,a,closed){
    vane([.217*Math.cos(b),guide,-.217*Math.sin(b)],tip-.217,.156,.047,C.teal,rotate,b,-1)
   }
  }
+ // Each half of the housing has the same two end plates and two
+ // shoulders. Match the shell's 48 facets and leave the shaft bore open.
+ const split=.54,half=.496,wall=.059,shaftBore=.148,panels=[]
+ function band(a,b){
+  const profile=[a,b].map(([x,r])=>new T.Vector2(r,x))
+  panels.push(new T.LatheGeometry(profile,48,split,PI).rotateZ(-PI/2))
+ }
+ function cutFaces(a,b,c,d){
+  for(const angle of [split,split+PI]){
+   const cap=new T.PlaneGeometry(),corners=[a,b,d,c]
+   corners.forEach(([x,r],i)=>cap.attributes.position.setXYZ(i,x,r,0))
+   cap.computeVertexNormals()
+   panels.push(cap.rotateX(angle+PI/2))
+  }
+ }
  for(let j=0;j<3;j++){
   const x=-1.138+.996*j,r=.615+.142*j
-  seat(main,x,2.58,-.64,r,1.6375,.261,.54)
-  shell([x,2.58,-.64],r,.992,.059,C.blue,casing,X,.54,PI,'#284679')
-  shell([x,2.58,-.64],r,.992,.059,'#2178e0',covers,X,PI+.54,PI)
-  for(const u of [-.461,.453]){
+  seat(main,x,2.58,-.64,r,1.6375,.261,split)
+  shell([x,2.58,-.64],r,2*half,wall,C.blue,casing,X,split,PI,'#284679')
+  shell([x,2.58,-.64],r,2*half,wall,'#2178e0',covers,X,PI+split,PI)
+  if(j!==1){
+   const sign=j-1,edge=x+sign*half,back=edge-sign*.014
+   const a=[back,shaftBore],b=[edge+sign*.029,shaftBore],c=[edge,r-wall],d=[back,r-wall]
+   band(a,b);band(b,c);band(d,a)
+   cutFaces(a,b,c,d)
+  }
+  if(j<2){
+   // Overlap the smaller barrel outside and the next one inside.
+   // Omit the mating surfaces already supplied by the cylindrical skins.
+   const left=x+half,right=x+.996-half,bore=r+.142-wall
+   const a=[left-.018,r],b=[right+.018,r],c=[right+.018,bore],d=[left-.018,bore]
+   band([left,r],b);band(b,c);band([right,bore],d);band(d,a)
+   cutFaces(a,b,c,d)
+  }
+  for(const u of [-.461,j<2?.414:.453]){
    torus([x+u,2.58,-.64],r,.038,C.silver,casing,X,'metal')
    for(let i=0;i<16;i++){
     const b=tau*i/16
@@ -172,6 +201,10 @@ export function buildCycle(k,a,closed){
    }
   }
  }
+ const cheeks=mergeGeometries(panels)
+ panels.forEach(g=>g.dispose())
+ w.put(cheeks,C.steel,[0,2.58,-.64],undefined,undefined,casing,'metal')
+ w.put(cheeks,C.steel,[0,2.58,-.64],undefined,[PI,0,0],covers,'metal')
  // Rotor and stator of the generator, with a split ring casing.
  drum([0,3.261,0],.385,2.069,C.steel,spin,Y,40,'metal')
  for(let i=0;i<10;i++){

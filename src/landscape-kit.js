@@ -18,16 +18,21 @@ export function terrain(k,width=11.2,depth=6.3){
  const {box,soft,rod,drum,ball,torus,group}=w
  if(width>0)deck(w,floor,width,depth)
  const labels=[]
- const tag=(text,point,color,views,parent)=>labels.push([k.label(text,point,color,parent).anchor,views])
+ function tag(text,point,color,views,parent){
+  const label=k.label(text,point,color,parent)
+  labels.push([label.anchor,views])
+  return label
+ }
  function display(name,p,width,h,text,color=pal.aqua,parent,tilt=0,text2=''){
   const g=group(p,parent,[-tilt,0,0]);g.name=name
   soft([0,0,0],[width+.13,h+.125,.099],pal.steel,g)
   soft([0,0,.047],[width+.059,h+.053,.058],pal.navy,g)
-  panel(k,name+' face',[0,0,.079],[width,h],[540,Math.round(540*h/width)],(ctx,w,v)=>{
+  const readout=panel(k,name+' face',[0,0,.079],[width,h],[540,Math.round(540*h/width)],(ctx,w,v)=>{
    ctx.fillStyle=pal.ink;ctx.fillRect(0,0,w,v)
    type(ctx,text,w/2,text2?v*.327:v*.52,text2?v*.481:v*.75,color,750,'center',w*.95)
    if(text2)type(ctx,text2,w/2,v*.808,v*.267,pal.snow,570,'center',w*.95)
   },g)
+  ;(k.readouts??=[]).push(readout)
   return g
  }
  function pulseDots(name,n,radius,color,parent,fn){

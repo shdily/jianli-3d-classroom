@@ -11,6 +11,8 @@ const restore=geometryCanvas()
 const near=(a,b,tol=3e-7)=>{if(!(Math.abs(a-b)<tol))assert.fail(a+' ≠ '+b)}
 const H=.663,box=o=>new T.Box3().setFromObject(o,true)
 let builds=0,frames=0,picks=0,calls=0,triangles=0,minGap=Infinity
+let maxJointError=0
+let minFont=Infinity,minStroke=Infinity,minPitch=Infinity,maxParallax=0
 function shoot(nodes,start,dir){
  const ray=new T.Raycaster(new T.Vector3(...start),new T.Vector3(...dir).normalize())
  return ray.intersectObjects([].concat(nodes),true)
@@ -31,12 +33,34 @@ function optics(group,sign){
   near(hits.at(-1).distance,sign===1?3.374:1.514)
  }
  if(sign<0)near(beam(0,.055).find(h=>!h.object.material.transparent).distance,3.207)
+ // Cast from inside each member towards the other. The distances must
+ // add up to the probe spacing, including away from a line of tangency.
+ const contact=(p,dir,length)=>{
+  const other=p.clone().addScaledVector(dir,length)
+  const a=shoot(group,p.toArray(),dir.toArray())[0]
+  const b=shoot(group,other.toArray(),dir.clone().negate().toArray())[0]
+  assert(a&&b&&a.object!==b.object,group.name+' 接合面缺失')
+  maxJointError=Math.max(maxJointError,Math.abs(a.distance+b.distance-length))
+  near(a.distance+b.distance,length)
+ }
+ const up=new T.Vector3(0,1,0)
  // Shoulder and saddle meet the underside of each annular tube clamp.
  for(const d of [2.094,2.542]){
   const p=axial.clone().multiplyScalar(d).setY(.35)
   near(shoot(group,p.toArray(),[0,1,0])[0].point.y,.401)
   p.y=.425
   near(shoot(group,p.toArray(),[0,-1,0])[0].point.y,.401)
+  for(const z of [-.14,-.08,-.027,.027,.08,.14]){
+   const bottom=H-Math.sqrt(.262**2-z**2)
+   contact(p.clone().setY(bottom-.0005).addScaledVector(offset,z),up,.009)
+  }
+ }
+ for(const flank of [-1,1]){
+  contact(axial.clone().multiplyScalar(1.47).setY(H+.226+flank*.008),axial,.06)
+  if(sign>0)contact(axial.clone().multiplyScalar(3.411).setY(H+.217+flank*.018),axial.clone().negate(),.06)
+  for(const d of [1.65,1.823,1.884,2.478,2.826,2.917]){
+   contact(axial.clone().multiplyScalar(d+flank*.007).setY(H+.19),up,.041)
+  }
  }
 }
 function outlets(k){
@@ -49,6 +73,60 @@ function outlets(k){
   assert(gap>0)
   minGap=Math.min(minGap,gap)
  }
+}
+function dial(k,index,theta){
+ const pose=lab.views[3],camera=new T.PerspectiveCamera(32,360/261)
+ BenchView.prototype.aim.call({...pose,focus:new T.Vector3(...pose.focus),camera,scale:1,fit:0})
+ const screen=p=>{
+  const {x,y}=p.project(camera)
+  assert(Math.max(Math.abs(x),Math.abs(y))<.96,'刻盘读数越界')
+  return new T.Vector2((x+1)*180,(1-y)*130.5)
+ }
+ const labels=k.root.children.filter(o=>o.material?.map&&o.position.y===-.451)
+ assert.equal(labels.length,13)
+ const ray=new T.Raycaster()
+ for(const [i,label] of labels.entries()){
+  const {width:w,height:h}=label.geometry.parameters
+  const point=(x,y)=>label.localToWorld(new T.Vector3(x*w,y*h,0))
+  const left=screen(point(-.5,0)),right=screen(point(.5,0))
+  near(left.y,right.y)
+  assert(right.x-left.x>16)
+  const px=label.material.map.image.height
+  const half=Math.floor(px*.81)/px/2
+  minFont=Math.min(minFont,screen(point(0,half)).distanceTo(screen(point(0,-half))))
+  near(Math.atan2(label.position.z,label.position.x),(i-6)*Math.PI/18)
+  // Check the centre for every pointing and the printed corners against
+  // the stationary rings, which rise just above the face of the dial.
+  for(const [x,y] of builds?[[0,0]]:[[0,0],[-.49,-.34],[.49,-.34],[-.49,.3],[.49,.3]]){
+   ray.setFromCamera(point(x,y).project(camera),camera)
+   assert(ray.intersectObject(k.root).find(h=>visibleLineage(h.object))?.object===label,'刻盘数字被遮挡')
+  }
+ }
+ const marks=k.root.children.find(o=>o.isInstancedMesh&&o.count===360)
+ const m=new T.Matrix4()
+ let prev
+ for(let j=-60;j<=60;j++){
+  marks.getMatrixAt((j+360)%360,m)
+  const p=z=>new T.Vector3(.5,.0045,z).applyMatrix4(m).applyMatrix4(marks.matrixWorld)
+  const tip=p(0)
+  near(Math.atan2(tip.z,tip.x),j*Math.PI/180)
+  near(Math.hypot(tip.x,tip.z),1.833)
+  const centre=screen(tip)
+  if(prev){
+   assert(centre.x>prev.x)
+   minPitch=Math.min(minPitch,centre.distanceTo(prev))
+  }
+  prev=centre
+  minStroke=Math.min(minStroke,screen(p(-.5)).distanceTo(screen(p(.5))))
+ }
+ // Back-project the actual pointer onto the 1-degree graduations.
+ const start=new T.Vector3(1.661,0,0).applyMatrix4(index.matrixWorld)
+ const pointer=shoot(index,start.toArray(),[0,-1,0])[0].point
+ const ndc=pointer.clone().project(camera)
+ screen(pointer)
+ ray.setFromCamera(ndc,camera)
+ const p=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),.458),new T.Vector3())
+ maxParallax=Math.max(maxParallax,Math.abs(Math.atan2(p.z,p.x)-theta)*180/Math.PI)
 }
 function checkView(k,view){
  const pose=lab.views[view],camera=new T.PerspectiveCamera(32,1.6)
@@ -69,7 +147,7 @@ function checkView(k,view){
   if(!o.geometry)return
   const passes=o.material.transparent&&o.material.side===T.DoubleSide?2:1
   n+=passes
-  f+=passes*(o.geometry.index?.count??o.geometry.attributes.position.count)/3
+  f+=passes*(o.isInstancedMesh?o.count:1)*(o.geometry.index?.count??o.geometry.attributes.position.count)/3
  })
  calls=Math.max(calls,n)
  triangles=Math.max(triangles,f)
@@ -114,6 +192,8 @@ for(const nm of [450,500,550,600,650])for(const density of [300,450,600])for(con
  const initial=snapshot()
  for(const view of [0,1,2,3]){
   scene.setView(view)
+  k.root.updateMatrixWorld(true)
+  if(view===3)dial(k,index,theta)
   checkView(k,view)
   assert.equal(arm.visible,view===0)
   assert.equal(get('wavelength-fan').visible,view===1)
@@ -129,11 +209,21 @@ for(const nm of [450,500,550,600,650])for(const density of [300,450,600])for(con
  }
  scene.setView(0)
  sample(0)
+ for(const label of k.root.children.filter(o=>o.material?.map&&o.position.y===-.451)){
+  near(label.rotation.z,0)
+  near(label.scale.x,1);near(label.scale.y,1)
+  near(Math.hypot(label.position.x,label.position.z),1.547)
+ }
+ const restored=new T.Matrix4()
+ k.root.children.find(o=>o.isInstancedMesh&&o.count===360).getMatrixAt(1,restored)
+ near(new T.Vector3().setFromMatrixScale(restored).z,.007)
  assert.deepEqual(snapshot(),initial)
  dispose(k.root)
  builds++
 }
 restore()
 assert(calls<100&&triangles<60000)
+assert(minFont>10&&minPitch>3&&minStroke>1&&maxParallax<.05)
+console.log('刻盘 360×261 CSS px',{minFont,minPitch,minStroke,maxParallax})
 console.log('instrument-spectrometer',builds,'组',frames,'帧',picks,'次命中',
- '谱线端点最小间隙',minGap.toFixed(6),'峰值提交',calls,'三角形',triangles)
+ '谱线端点最小间隙',minGap.toFixed(6),'镜筒接合最大误差',maxJointError,'峰值提交',calls,'三角形',triangles)

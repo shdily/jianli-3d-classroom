@@ -163,17 +163,22 @@ export function buildHydro(k,a){
   const r=.91-.322*t
   return new T.Vector3(Math.sin(t*tau)*r,1.022,Math.cos(t*tau)*r)
  }
+ // Use the same cross sections on both sides of each joint. The second
+ // joint sits one row past the radial distributor at 0.8 turns.
+ const rows=55,sides=20,first=11,last=45,bore=.82
+ const scrollRadius=t=>.213-.143*t
  function volute(start,stop,parent){
-  const rows=Math.round((stop-start)*55),n=20,verts=[],faces=[]
-  for(let i=0;i<=rows;i++){
-   const t=start+(stop-start)*i/rows
-   const p=scroll(t),r=.213-.143*t
-   for(let j=0;j<n;j++){
-    const y=tau*j/n,dr=r*Math.cos(y)
-    verts.push(p.x+dr*Math.sin(tau*t),p.y+r*Math.sin(y),p.z+dr*Math.cos(tau*t))
-    if(i<rows){
-     const a=n*i+j,b=n*i+(j+1)%n
-     faces.push(a,b,a+n,b,b+n,a+n)
+  const verts=[],faces=[]
+  for(const scale of [1,bore]){
+   for(let i=start;i<=stop;i++){
+    const t=i/rows,p=scroll(t),r=scale*scrollRadius(t),row=verts.length/3
+    for(let j=0;j<sides;j++){
+     const y=tau*j/sides,dr=r*Math.cos(y)
+     verts.push(p.x+dr*Math.sin(tau*t),p.y+r*Math.sin(y),p.z+dr*Math.cos(tau*t))
+     if(i===stop)continue
+     const a=row+j,b=row+(j+1)%sides
+     if(scale===1)faces.push(a,a+sides,b,b,a+sides,b+sides)
+     else faces.push(a,b,a+sides,b,b+sides,a+sides)
     }
    }
   }
@@ -182,11 +187,16 @@ export function buildHydro(k,a){
   geo.setIndex(faces);geo.computeVertexNormals()
   w.put(geo,C.blue,[0,0,0],[1,1,1],[0,0,0],parent)
  }
- // The removable front sector follows the forward guide vanes in the
- // runner view. Adjacent sectors share complete cross sections.
- volute(0,.2,jacket)
- volute(.2,.8,station)
- volute(.8,1,jacket)
+ volute(0,first,jacket)
+ volute(first,last,station)
+ volute(last,rows,jacket)
+ // One annular mating face per joint. The faces stay on the fixed half
+ // in the runner view and leave the hydraulic passage open.
+ const cut=new T.RingGeometry(bore,1,sides)
+ for(const i of [first,last]){
+  const t=i/rows,r=scrollRadius(t)
+  w.put(cut,C.silver,scroll(t),[r,r,1],[0,t*tau+(i===first?-PI/2:PI/2),0],station,'metal')
+ }
  const path=new T.CatmullRomCurve3(Array.from({length:89},(_,i)=>scroll(i/88)))
  // Incoming streams turn inward, then leave through the draft tube.
  for(let j=0;j<8;j++){
@@ -215,7 +225,7 @@ export function buildHydro(k,a){
    let count=0
    for(let i=0;i<11;i++){
     const u=(time*rate*.77+i/11)%1
-    if(!jacket.visible&&(u<.2||u>.8))continue
+    if(!jacket.visible&&(u<first/rows||u>last/rows))continue
     g.position.copy(path.getPoint(u))
     g.quaternion.setFromUnitVectors(forward,path.getTangent(u))
     g.scale.setScalar(1-u*.638)
@@ -381,21 +391,23 @@ export function buildHydro(k,a){
  torus([1.052,2.545,0],.074,.02,C.steel,crane,Z)
  // Power pulses on an abstract link show delivery to loads, not the motion
  // of electrons. A blue/amber meter measures demand coverage independently.
- soft([4.447,.297,-.198],[3.717,.417,4.363],cliff,main)
- soft([4.447,.521,-.198],[3.676,.126,4.323],C.mint,main)
- const city=group([4.421,.589,-.254],main)
- unit(city,'山城负载','每盏灯折合 100 W。先舍去带不动整盏灯的余量，再与需求比较。暖色窗格表示需求覆盖比例。')
+ // Keep the link, switchgear and meter in world units. Only the buildings
+ // use the miniature's scale, but all of them detach as the same load.
+ const load=unit(group([0,0,0],main),'山城负载','每盏灯折合 100 W。先舍去带不动整盏灯的余量，再与需求比较。暖色窗格表示需求覆盖比例。')
+ soft([4.447,.297,-.198],[3.717,.417,4.363],cliff,load)
+ soft([4.447,.521,-.198],[3.676,.126,4.323],C.mint,load)
+ const city=group([4.421,.589,-.254],load)
  city.scale.setScalar(1.083)
  town(w,city,coverage,{index:3,value:a.loads===2000?3500:2000})
- scaleBar(w,group([4.435,.575,0],main),0,1.729,3.089,coverage,C.lemon,C.navy)
- route([[1.011,2.226,.052],[1.899,2.226,.052],[1.899,.813,.052],[3.101,.813,.052]],.064,C.navy,main,C.lemon,spinning?2+Math.round(coverage*12):0,.237)
- soft([2.021,.249,.051],[.799,.271,.774],C.steel,main)
- soft([2.021,.55,.051],[.605,.541,.473],C.teal,main)
- bind([2.021,.578,.304],[.483,.294,.079],a.delta>=0?C.lagoon:C.orange,3,a.loads===2000?3500:2000,main)
- box([2.021,.574,.349],[.227,.046,.018],C.snow,main)
- if(a.delta>=0)box([2.021,.574,.349],[.046,.229,.018],C.snow,main)
- w.shell([1.899,1.369,.052],.091,.647,.026,C.blue,main,Y,0,tau)
- for(let i=0;i<5;i++)torus([1.899,1.097+i*.136,.052],.124,.039,C.silver,main,Y,'paint',24)
+ scaleBar(w,group([4.435,.575,0],load),0,1.729,3.089,coverage,C.lemon,C.navy)
+ route([[1.011,2.226,.052],[1.899,2.226,.052],[1.899,.813,.052],[3.101,.813,.052]],.064,C.navy,load,C.lemon,spinning?2+Math.round(coverage*12):0,.237)
+ soft([2.021,.249,.051],[.799,.271,.774],C.steel,load)
+ soft([2.021,.55,.051],[.605,.541,.473],C.teal,load)
+ bind([2.021,.578,.304],[.483,.294,.079],a.delta>=0?C.lagoon:C.orange,3,a.loads===2000?3500:2000,load)
+ box([2.021,.574,.349],[.227,.046,.018],C.snow,load)
+ if(a.delta>=0)box([2.021,.574,.349],[.046,.229,.018],C.snow,load)
+ w.shell([1.899,1.369,.052],.091,.647,.026,C.blue,load,Y,0,tau)
+ for(let i=0;i<5;i++)torus([1.899,1.097+i*.136,.052],.124,.039,C.silver,load,Y,'paint',24)
  const tags=[
   k.label('净水头 '+a.head+' m',[-3.698,upstream+.24,2.445],'#0e5094'),
   k.label('引水管',[-1.705,1.227,.974],'#004882'),
@@ -404,6 +416,7 @@ export function buildHydro(k,a){
   k.label('尾水',[.425,.355,2.41],'#006984'),
   k.label('亮灯 '+a.lit+' 盏',[4.387,3.17,-.286],'#2355aa')
  ]
+ tags[0].pin=[-1,0]
  return w.done(index=>{
   upper.visible=upperRotor.visible=index!==2
   jacket.visible=index!==2

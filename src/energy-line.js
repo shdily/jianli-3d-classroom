@@ -19,7 +19,7 @@ export function buildLine(k,a){
  deck(w,main,13.42,5.61)
  // Two elevated banks and a shallow, faceted river valley. The transmission
  // links and both converters share one unbroken, closed electrical path.
- soft([0,.079,0],[13.11,.137,5.307],'#83c3a0',main)
+ soft([0,.07775,0],[13.11,.1395,5.307],'#83c3a0',main)
  for(const f of [-1,1]){
   soft([f*4.78,.285,0],[3.68,.434,5.224],'#7386a1',main)
   soft([f*4.78,.526,0],[3.69,.185,5.21],'#71bb8e',main)
@@ -33,7 +33,6 @@ export function buildLine(k,a){
    trees(w,main,f*(3.52+i*.371),.603,-2.23+(i%3)*.089,.62+.17*(i%3))
    trees(w,main,f*(3.72+i*.313),.603,1.992+.18*(i%2),.338+.113*(i%3))
   }
-  for(let i=0;i<5;i++)trees(w,main,f*(2.023-.305*i),.135,-1.951+(i%3)*.21,.56+.18*(i%3))
  }
  // The river passes to one side of the middle tower, not through its footing.
  soft([1.439,.159,0],[1.238,.074,5.275],'#16b5ca',main)
@@ -41,7 +40,16 @@ export function buildLine(k,a){
   const z=-2.486+4.96*((i*19)%37)/37,x=.968+.447*(1+Math.sin(i*3.742))
   box([x,.199,z],[.025,.008,.084+.051*(i%4)],i%2?C.aqua:'#91ddef',main,undefined,'light')
  }
- for(let i=0;i<8;i++)trees(w,main,-2.18+(i%4)*.302,.157,1.49+.512*Math.floor(i/4),.512+.203*(i%3))
+ // The trunk begins 0.005 of its scale above the tree origin. Seat both
+ // rows on the valley floor and follow the dry bank around the centre pad.
+ const grove=(x,z,s)=>trees(w,main,x,.1475-.005*s,z,s)
+ const bank=[[-.445,-2.165],[-.31,-1.312],[.104,-1.895],[.47,-1.287],[.539,-2.261]]
+ for(const [i,[x,z]] of bank.entries()){
+  const s=.56+.18*(i%3)
+  grove(-2.023+.305*i,-1.951+(i%3)*.21,s)
+  grove(x,z,s)
+ }
+ for(let i=0;i<8;i++)grove(-2.18+(i%4)*.302,1.49+.512*Math.floor(i/4),.512+.203*(i%3))
  soft([0,.238,2.413],[4.535,.187,.352],C.silver,main)
  scaleBar(w,group([0,.322,0],main),0,2.414,4.21,a.eff/100,'#2389ff',hot)
 
@@ -196,12 +204,16 @@ export function buildLine(k,a){
   const angle=tau*(i/6+1/36)
   const x=Math.cos(angle),z=Math.sin(angle)
   drum([.165*x,-1.026,.165*z],.014,.024,C.silver,rotor,Y,6,'metal')
-  drum([.557*x,.894,.557*z],.018,.081,C.steel,alternator,Z,10,'metal')
+  // The stationary end shield lies in XY. Its six guard posts sit
+  // halfway between adjacent flange bolts, clear of the turning blades.
+  const a=tau*i/6
+  drum([.557*Math.cos(a),.557*Math.sin(a),.894],.018,.081,C.steel,alternator,Z,10,'metal')
  }
  torus([0,0,.948],.557,.043,C.silver,alternator,Z)
  soft([.525,-.417,0],[.139,.194,1.486],dark,alternator)
  for(const z of [-.69,0,.69])drum([.644,-.417,z],.073,.099,C.copper,alternator,X,16,'metal')
  actions.push(t=>{rotor.rotation.y=1.74*t})
+ const townX=5.52,townScale=.71
  const converters=unit(group([0,0,0],main),'两端换流站','送端把交流变为直流，受端再将直流变为交流。两站之间的线路是本实验计算损耗的边界。')
  for(const f of [-1,1]){
   const main=converters
@@ -232,16 +244,29 @@ export function buildLine(k,a){
    for(let j=0;j<4;j++)box([x-.22+j*.142,1.777,z],[.08,.023,.077],C.aqua,main)
   }
   // End each lead at the equipment face rather than inside a rotor or house.
-  if(f>0)soft([4.585,.97955,0],[.082,.521,1.66],C.navy,main)
+  // Carry the receiving terminals above the tree line. The two legs
+  // land on the town plinth in the gaps between the four street trees.
+  if(f>0){
+   soft([4.589,1.3,0],[.082,.18,1.66],C.navy,main)
+   // Cut just the lower ends to match the sloping facet of the rounded
+   // town base. Its horizontal and vertical scales are 2.81 and 0.15.
+   const leg=new T.BoxGeometry(.071,.4909,.18),v=leg.attributes.position
+   const shoulder=townX-(.5-.052)*2.81*townScale,slope=.15/2.81*Math.tan(PI/8)
+   for(let i=0;i<v.count;i++)if(v.getY(i)<0){
+    v.setY(i,v.getY(i)-(shoulder-4.589-v.getX(i))*slope)
+   }
+   leg.computeVertexNormals()
+   for(const z of [-.536,.536])w.put(leg,C.steel,[4.589,.96455,z],undefined,undefined,main)
+  }
   for(const z of [-.69,0,.69]){
-   const end=f<0?alternator.position.x+.6935:4.544
-   rod([x+f*.48,1.13,z],[end,1.13,z],.057,C.amber,main)
+   const end=f<0?alternator.position.x+.6935:4.548,y=f<0?1.13:1.3
+   rod([x+f*.48,y,z],[end,y,z],.057,C.amber,main)
   }
   barrier(w,main,[x+.56*f,.6185,1.664],[x-.568*f,.6185,1.664],.254)
  }
- const city=group([5.52,.641,0],main)
+ const city=group([townX,.641,0],main)
  unit(city,'受端山城','扣除两根导线合计的发热功率，剩余功率到达受端。比较灯光时以受端功率读数为准。')
- city.scale.setScalar(.71);town(w,city)
+ city.scale.setScalar(townScale);town(w,city)
  // Wire macro: a separate view of a simplified seven-strand conductor.
  // Only the outer strands wind. A small exposed core shows how they nest.
  const zoom=group([0,1.571,0],section)
