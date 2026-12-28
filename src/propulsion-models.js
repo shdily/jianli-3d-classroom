@@ -24,6 +24,15 @@ function airfoil(r1,r2,width,hand=1,sweep=.11,fan=false){
    }
   }
  }
+ // Close both ends along the camber line, including the exposed fan tips.
+ for(const end of [0,vs]){
+  const first=end*2*us
+  const cap=(a,b,c)=>index.push(first+a,first+(end?b:c),first+(end?c:b))
+  for(let i=0;i<us;i++){
+   if(i+1<us)cap(i,i+1,2*us-i-1)
+   if(i>0)cap(i,2*us-i-1,2*us-i)
+  }
+ }
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(index);g.computeVertexNormals()
  return g
@@ -38,8 +47,6 @@ function hardware(k){
  const teal=metal('#0ebaaf',.48,.22),copper=metal('#ff992c',.58,.23),hot=metal('#e5470c',.48,.25)
  const glow=k.basic('#3ff9fd'),amber=k.basic('#ff9d2b')
  hot.emissive.set('#9c1900')
- const axis=(geo,m,pos,parent)=>{geo.rotateZ(PI/2);return k.mesh(geo,m,pos,parent)}
- const cyl=(p,x1,x2,r,m)=>axis(new T.CylinderGeometry(r,r,x2-x1,64),m,[(x1+x2)/2,0,0],p)
  const lathe=(p,m,outline,a=0,d=TAU,segments=96)=>{
   const pts=outline.map(([x,r])=>new T.Vector2(r,x))
   const geo=new T.LatheGeometry(pts,segments,a-PI/2,d)
@@ -71,15 +78,16 @@ function hardware(k){
   }
  }
  const shell=(p,m,coords,a,d,edge=silver)=>{
-  lathe(p,m,[...coords,coords[0]],a,d)
+  const skin=lathe(p,m,[...coords,coords[0]],a,d)
   if(d<TAU-.0001){
    for(const angle of [a,a+d]){
     const poly=new T.Shape(coords.map(([x,r])=>new T.Vector2(x,r)))
     const f=k.mesh(new T.ShapeGeometry(poly),edge,[0,0,0],p);f.rotation.x=angle
    }
   }
+  return skin
  }
- return {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,axis,cyl,lathe,band,row,bolts,shell}
+ return {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,lathe,band,row,bolts,shell}
 }
 function tracer(k,parent,samples,count,shade,speed,size){
  const material=k.basic(shade,.91)
@@ -101,7 +109,7 @@ function tracer(k,parent,samples,count,shade,speed,size){
 }
 
 export function buildEngine(k,[core,bypass,angle],step,preview=false){
- const {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,cyl,lathe,band,row,bolts,shell}=hardware(k)
+ const {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,lathe,band,row,bolts,shell}=hardware(k)
  const {group,rod,tube,ball,label,view}=k
  const center=group([.08,0,0])
  const intake=group(undefined,center),coldShell=group(undefined,center),front=group(undefined,center)
@@ -169,33 +177,53 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  }
  tube(spiral,.019,pearl,low)
  const guideMount=group(undefined,intake)
- lathe(guideMount,steel,[[-1.917,1.493],[-1.61,1.489],[-1.6,1.473]],a,d)
+ // Start behind the swept fan tip, with a lip contacting the fixed vanes.
+ const guideSeat=lathe(guideMount,steel,[[-1.872,1.493],[-1.782,1.482],[-1.608,1.482],[-1.585,1.493]],a,d)
+ guideSeat.name='风扇导叶支承环'
  piece(row(guideMount,-1.683,0,airfoil(.894,1.482,.273,-1,.068),steel,Math.ceil(31*d/TAU),a,d),'风扇出口导向叶片',[0,1,0],'固定的导叶接收风扇后方带旋转分量的气流。比较导叶和风扇的方向，留意动静叶之间的轴向间距。')
  // The inner lip splits the bypass flow from the high-pressure core.
  shell(hotShell,blue,[[-1.71,.859],[-1.64,.903],[-1.46,.911],[-.84,.882],[-.13,.894],[.19,.92],[.46,.923],[.49,.833],[-1.34,.753],[-1.63,.782]],a,d,copper)
  for(let j=0;j<8;j++)band(hotShell,j%3?dark:silver,-1.53+j*.246,.904,.04,.014,a,d)
- lathe(compressor,silver,[[-1.76,.33],[-1.48,.39],[-1.26,.37],[-.65,.418],[.22,.487]])
- const lp=piece(cyl(center,-2.14,2.26,.139,teal), '低压轴',[-1,0,0],'内侧较长的轴把低压涡轮连接到风扇和低压压气机。两根同心轴能以不同转速旋转。')
- const hp=piece(lathe(center,copper,[[-.92,.15],[-.92,.196],[1.46,.196],[1.46,.15],[-.92,.15]]),'高压空心轴',[1,0,0],'高压轴套在低压轴外，把高压涡轮连接到高压压气机，中间留出径向间隙。')
+ // The two shaft seats end between the last disc of each spool and the
+ // first disc of the next. Use matching radial tessellation at each seat.
+ const lpRadius=.139,hpRadius=.196
+ const lp=piece(lathe(center,teal,[[-2.14,0],[-2.14,lpRadius],[2.284,lpRadius],[2.284,0]]), '低压轴',[-1,0,0],'内侧较长的轴把低压涡轮连接到风扇和低压压气机。两根同心轴能以不同转速旋转。')
+ const hp=piece(lathe(center,copper,[[-1.09,.15],[-1.09,hpRadius],[1.35,hpRadius],[1.35,.15],[-1.09,.15]]),'高压空心轴',[1,0,0],'高压轴套在低压轴外，把高压涡轮连接到高压压气机，中间留出径向间隙。')
  lp.userData.concept='双转子涡轮';hp.userData.concept='双转子涡轮'
- const disc=(owner,x,r,halfWidth,bore,material)=>lathe(owner,material,[
-  [x-halfWidth,bore],[x-halfWidth,r],[x+halfWidth,r],[x+halfWidth,bore],[x-halfWidth,bore]
+ const disc=(owner,x,r,bore,material)=>{
+  const half=.066
+  const hub=lathe(owner,material,[[x-half,bore],[x-half,r],[x+half,r],[x+half,bore],[x-half,bore]])
+  hub.name=bore===lpRadius?'低压轮盘':'高压轮盘'
+ }
+ disc(low,-2.07,.369,lpRadius,steel)
+ lathe(lowComp,silver,[[-1.54,.345],[-1.499,.365]])
+ // Build a rotating hub between adjacent discs, leaving a small axial
+ // break where the two independently turning spools meet.
+ const bridge=(owner,x,r,pitch,dr,end)=>lathe(owner,silver,[
+  [x+.066,r],[x+pitch-(end?.076:.066),r+dr]
  ])
+ // Stator outer shrouds bridge the blade tips and the tapered casing.
+ const shroud=(parent,x,tip,r,material)=>shell(parent,material,[
+  [x-.016,tip],[x-.012,r],[x+.012,r],[x+.016,tip]
+ ],a,d)
  for(let i=0;i<8;i++){
   const x=-1.433+i*.228,inner=.374+i*.014,outer=.738-i*.009
   const rotor=i<2?lowComp:high
-  disc(rotor,x,inner+.031,.066,i<2?.142:.198,i<2?deep:steel)
+  disc(rotor,x,inner+.031,i<2?lpRadius:hpRadius,i<2?deep:steel)
+  if(i<7)bridge(rotor,x,inner,.228,.014,i===1)
   const stage=(i<2?'低压':'高压')+'压气机第 '+(i<2?i+1:i-1)+' 级'
   piece(row(rotor,x,0,airfoil(inner,outer,.14,1,.036),i%3===1?deep:titanium,23+i*2),stage+'动叶',[0,1,0],'动叶随转子旋转，对气流做功。相邻静叶不随转子旋转。级数和翼型为示意。')
   band(rotor,i<2?teal:copper,x,inner+.013,.039,.02)
   piece(row(compressor,x+.114,0,airfoil(inner+.043,outer,.101,-1,.015),i%2?silver:steel,Math.ceil((25+i*2)*d/TAU),a,d),stage+'静叶',[0,1,0],'静叶对气流进行导向和扩压，为气流进入后一级调整方向。')
-  band(compressor,blue,x+.114,outer,.035,.019,a,d)
+  shroud(compressor,x+.114,outer,.753+(x+.114+1.34)*.08/1.83,blue)
  }
 
  // Annular combustion liner, injector bosses and low/high spool turbine rows.
  shell(hotShell,silver,[[.255,.918],[.374,.965],[.933,.977],[1.152,.88],[1.147,.793],[.4,.85]],a,d,copper)
- shell(burn,copper,[[.256,.641],[.335,.743],[.492,.805],[.992,.795],[1.13,.71],[1.063,.67],[.551,.683],[.396,.58]],a,d,hot)
- lathe(burn,hot,[[.257,.474],[.355,.431],[.637,.464],[.93,.471],[1.198,.417]])
+ const liner=shell(burn,copper,[[.328,.641],[.382,.743],[.492,.805],[.974,.795],[1.05,.71],[1.019,.67],[.551,.683],[.396,.58]],a,d,hot)
+ liner.name='燃烧室外衬'
+ const innerLiner=lathe(burn,hot,[[.257,.474],[.355,.431],[.637,.464],[.93,.471],[1.147,.417]])
+ innerLiner.name='燃烧室内衬'
  for(let j=0;j<6;j++){
   const x=.35+j*.137
   band(hotShell,j%2?steel:dark,x,.98,.031,.024,a,d)
@@ -211,11 +239,12 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  for(let i=0;i<5;i++){
   const x=1.226+i*.246,outer=.726+i*.014,inner=.413-i*.014
   const rotor=i<1?highTurbine:lowTurbine
-  disc(rotor,x,inner+.04,.092,.198,steel)
+  disc(rotor,x,inner+.04,i===0?hpRadius:lpRadius,steel)
+  if(i<4)bridge(rotor,x,inner,.246,-.014,i===0)
   const stage=i===0?'高压涡轮':'低压涡轮第 '+i+' 级'
   piece(row(rotor,x,0,airfoil(inner,outer,.157,-1,.035),i===0?copper:i%2?steel:silver,34-i*2),stage+'动叶',[0,1,0],'高温气流在涡轮动叶上做功，驱动同一根轴上的对应转子。')
   piece(row(turbine,x-.115,0,airfoil(inner+.044,outer,.109,1,.018),titanium,Math.ceil(31*d/TAU),a,d),stage+'导向叶片',[0,1,0],'在动叶前引导并加速燃气。这一排叶片与机匣固定，不随轴旋转。')
-  band(turbine,i<1?hot:steel,x-.116,outer,.036,.029,a,d)
+  shroud(turbine,x-.115,outer,i===0?.798:.757+(x-.115-1.251)*.063/1.181,i===0?hot:steel)
   band(hotShell,i===0?copper:deep,x,.937,.052,.013,a,d)
   bolts(hotShell,x+.061,.955,Math.ceil(35*d/TAU),silver,a,d)
  }
@@ -226,7 +255,7 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   const t=a+.016+TAU*i/33
   rod(at(2.568,.922,t),at(3.074,.806,t),.011,steel,duct)
  }
- lathe(duct,titanium,[[2.262,.414],[2.531,.427],[2.73,.399],[3.197,.216],[3.45,.065],[3.466,0]])
+ lathe(duct,titanium,[[2.30,.414],[2.531,.427],[2.73,.399],[3.197,.216],[3.45,.065],[3.466,0]])
  band(duct,steel,2.596,.423,.044)
  band(duct,copper,2.65,.413,.02)
  const flow=group(undefined,center),advance=[]
