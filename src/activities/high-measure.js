@@ -7,7 +7,7 @@ export const activities=[
   explain:'斜线与水平线夹角的正切等于竖直边除以水平边。横向 1 cm 表示 2000 m，竖向却只表示 10 m，因此图上的正切值是实际比降的 200 倍。先将千分数化成小数，再乘 200，最后用反正切求图上的角度。放大倍数作用于正切值，不能直接拿角度乘除。',
   expected:'A 从 180 m 降到 100 m，比降为 2‰。图上高 8 cm，坡角约 21.80°，实际约 0.115°。B 从 300 m 降到 100 m，比降为 5‰。图上高 20 cm，坡角恰为 45°。两轴都按每厘米 2 km 画时，B 的落差只占 1 mm，坡角约 0.286°。',
   limit:'题设比例只用于纸上的纵剖面。模型竖向夸大，视角也会影响投影，屏幕上的两旗连线不能用来量坡角。这里求的是按沿河水平里程展开后的平均坡角。',
-  source:['马萨诸塞大学洛厄尔分校 · 工程地质地形图实验，第 6 页，剖面的垂直夸大','https://faculty.uml.edu/nelson_eby/89.325/Lab%20pdfs/Topo%20Map%20Lab.pdf#page=6']
+  source:['北乔治亚大学《地质学入门实验手册》§3.6 · 剖面图的水平比例与垂直夸大','https://web.ung.edu/media/university-press/Laboratory%20Manual%20for%20Introductory%20Geology%20Updated%20061620.pdf#page=56']
  },
  {
   id:'h-river-grade-bounds',course:'rivergrade',title:'测量有误差，能断定河段比降超过筛选线吗',
@@ -117,7 +117,7 @@ export const activities=[
   explain:'设内外侧支持力分别为 N内、N外。竖直方向有 N内＋N外＝mg。摩擦力 ma 作用在质心下方，使车身有向外倾的趋势。若车身不侧倾，力矩需平衡，即 (N外−N内)×0.30＝ma×0.40。联立得 N内＝mg/2−ma×0.40/0.60。地面只能推车轮，所需支持力降至零就是临界状态。',
   expected:'A 读到 4 m/s²，内侧支持力为 13.4 N。B 读到 9 m/s²，按两侧贴地求出 −6.6 N，说明这一假设不能成立。临界加速度为 7.35 m/s²，对应速率约 5.42 m/s。调到 5 m/s 时加速度为 6.25 m/s²，内侧仍有 4.4 N 的支持力。',
   limit:'这是刚性模型车在稳定转弯时的横截面受力估算，画面始终按给定轨迹行驶。负值只表示内轮已无法保持受压，不能据此断定随后一定翻车。悬架、侧滑和瞬时转向均未计入。',
-  source:['密歇根大学交通研究所 · Roll Stability Analysis，刚体的轮距、重心高度与临界横向加速度','https://deepblue.lib.umich.edu/bitstream/handle/2027.42/1120/87805.0001.001.pdf#page=21']
+  source:['美国国家公路交通安全管理局 · 车辆惯性参数研究表 3，轮距、重心高度与静态稳定系数','https://static.nhtsa.gov/nhtsa/downloads/NRD/Research/pre-2026/sae1999-01-1336.pdf#page=5']
  },
  {
   id:'h-coaster-tangent-flight',course:'coaster',title:'从下坡段沿切线飞出，速率更大的小车飞得更远吗',
