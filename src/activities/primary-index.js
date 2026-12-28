@@ -11,4 +11,6 @@ import {activities as numbers} from './primary-numbers.js'
 import {activities as observation} from './primary-observation.js'
 import {activities as space} from './primary-space.js'
 import {activities as field} from './primary-field.js'
-export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field]
+import {activities as patterns} from './primary-patterns.js'
+import {activities as outdoors} from './primary-outdoors.js'
+export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors]

@@ -11,4 +11,6 @@ import {activities as measure} from './middle-measure.js'
 import {activities as particles} from './middle-particles.js'
 import {activities as organisms} from './middle-organisms.js'
 import {activities as geometry} from './middle-geometry.js'
-export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry]
+import {activities as constructions} from './middle-constructions.js'
+import {activities as environment} from './middle-environment.js'
+export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment]

@@ -10,4 +10,7 @@ import {activities as computing} from './high-computing.js'
 import {activities as oscillation} from './high-oscillation.js'
 import {activities as earth} from './high-earth.js'
 import {activities as functions} from './high-functions.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions]
+import {activities as inference} from './high-inference.js'
+import {activities as kinematics} from './high-kinematics.js'
+import {activities as structure} from './high-structure.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure]
