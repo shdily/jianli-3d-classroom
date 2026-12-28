@@ -21,4 +21,6 @@ import {activities as trig} from './high-trig.js'
 import {activities as applied} from './high-applied.js'
 import {activities as em} from './high-em.js'
 import {activities as coordinate} from './high-coordinate.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms,...spatial,...trig,...applied,...em,...coordinate]
+import {activities as growth} from './high-growth.js'
+import {activities as bioenergy} from './high-bioenergy.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms,...spatial,...trig,...applied,...em,...coordinate,...growth,...bioenergy]
