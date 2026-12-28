@@ -266,8 +266,14 @@ function create(values){
    text(G+' N',.436,.195,[0,0,s*.233],cargo,'#181b26',0,s<0?Math.PI:0)
   }
  }else{
-  // An unloaded frame still carries the height pointer.
-  box([.071,.177,.06],chrome,[0,.0885,0],cargo)
+  // The unloaded hanger reaches below the measuring axis so the entire
+  // shoulder of the pointer pin seats on the tab, including its lower half.
+  const tab=new T.Shape()
+  tab.absarc(0,0,.0355,Math.PI,2*Math.PI)
+  tab.lineTo(.0355,.177)
+  tab.lineTo(-.0355,.177)
+  tab.closePath()
+  shape(tab,.06,chrome,[0,0,0],cargo,0)
  }
  const grip=tag(named(group([endX,handleStart,0]),'手柄'),4)
  named(soft([.257,.263,.276],amber,[0,0,0],grip,.041),'手柄主体')
@@ -280,10 +286,20 @@ function create(values){
  named(box([.035,.032,.319],chrome,[mount+.0175,0,.1395],hand),'行程连杆')
  named(box([distance-mount,.036,.033],amber,[(distance+mount)/2,0,.3155],hand),'行程指针')
  const pointer=tag(group([0,loadY,0],carriage),3)
- const out=G?.245:.03
- box([.056,.026,.299-out],chrome,[-(G?.265:0),0,(.299+out)/2],pointer)
- const from=G?.265:0
- named(box([.765-from,.035,.033],aqua,[-(.765+from)/2,0,.3155],pointer),'高度指针')
+ // Keep the scale end and the datum unchanged. A shorter pin bears on
+ // the front cargo strap, a longer one reaches the unloaded hanger.
+ const out=G?.245:.03,from=G?.265:0,length=.299-out
+ const link=fitting([[0,0],[.032,0],[.032,.009],[.014,.018],
+  [.014,length-.011],[.016,length-.008],[.016,length],[0,length]],
+  chrome,[-from,0,out],pointer,Math.PI/2)
+ named(link,'高度连杆')
+ const half=(.765-from)/2,blade=new T.Shape()
+ blade.moveTo(-half,-.0175)
+ blade.lineTo(half,-.0175)
+ blade.absarc(half,0,.0175,-Math.PI/2,Math.PI/2)
+ blade.lineTo(-half,.0175)
+ blade.closePath()
+ named(shape(blade,.033,aqua,[-(.765+from)/2,0,.3155],pointer,0),'高度指针')
  // A cylinder uses its vertical UV coordinate, a torus its horizontal
  // one. Both map to the same length scale, in order along the rope.
  const path=[]

@@ -136,6 +136,21 @@ for(const values of layouts.values()){
  for(const j of [1,2])control('电荷键'+j,0,j)
  for(const j of [2,3])for(let i=0;i<slots[j].options.length;i++)control(slots[j].name+i,j,i)
  control('速率手柄',1,undefined,true)
+ // Shoot out of the solid collar towards its support, then out of the
+ // support towards the collar. Opposing faces must meet along the flanks.
+ const emitter=get('粒子源')
+ for(const x of [.236,.35])for(const dx of [-.018,0,.018]){
+  for(const y of [-.086,-.06,-.03,0,.03,.06,.086]){
+   const point=pos(emitter).add(new T.Vector3(x+dx,y,0))
+   const surface=(z,dir)=>{
+    const start=point.clone().add(new T.Vector3(0,0,z))
+    const hit=new T.Raycaster(start,new T.Vector3(0,0,dir),0,.16).intersectObject(emitter)[0]
+    assert(hit,'粒子源支架缺少接触面')
+    return hit.point.z
+   }
+   near(surface(-.4,1),surface(-.25,-1))
+  }
+ }
  assert.equal(stops.length,9)
  near(stops[values[1]].distanceTo(pos(get('速率手柄'))),0)
  for(let j=1;j<stops.length;j++)near(stops[j].x-stops[j-1].x,.41)

@@ -54,7 +54,9 @@ export const lab={
   {name:'空台',values:[0,0,0,0,0,0]}
  ],solve,measure,create
 }
-const cm=.146,footH=.16,deck=-1.34,base=-1.70,mid=-1.85,tableZ=.055
+// Keep the pan, posts and load on a common centreline. The rear edge
+// clears the force cursor even at zero, when its heel drops below the deck.
+const cm=.146,footH=.16,deck=-1.34,base=-1.70,mid=-1.85,tableZ=.112
 const gaugeX=2.285,gaugeY=1.235,plateZ=.175
 function control(o,slot,value){
  o.userData.slot=slot

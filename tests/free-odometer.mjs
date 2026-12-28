@@ -123,6 +123,18 @@ for(const v of models.values()){
   continue
  }
  near(at('轮心').y-foot.max.y,r*unit)
+ const rail=box('指针导轨'),railCenter=rail.getCenter(new T.Vector3())
+ const shoe=get('读尺针').children.find(o=>o.geometry?.parameters?.shapes?.holes?.length)
+ assert.ok(shoe,'读尺针要有套住导轨的滑座')
+ // A bounding box cannot distinguish a through slot from a solid block.
+ // Probe the actual inner walls from the centre of the rail.
+ const probe=new T.Raycaster()
+ function innerWall(x,z,dy,dz){
+  probe.set(new T.Vector3(x,railCenter.y,z),new T.Vector3(0,dy,dz))
+  const [hit]=probe.intersectObject(shoe,false)
+  assert.ok(hit,'滑座缺少限位面')
+  return hit.point
+ }
  if(v.join()==='4,5,0,1,0'){
   // The LED already rounds to 75.00 cm while the pointer is a fraction
   // short of the 75 cm line. Count that line only at the crossing.
@@ -141,6 +153,16 @@ for(const v of models.values()){
   const hub=at('轮心'),point=at('轮上橙点'),zoom=at('放大橙点'),tire=box('车轮轮胎')
   near((hub.x-x0)/unit,dx)
   near(at('读尺针').x,hub.x)
+  const seat=bounds(shoe)
+  near((seat.min.x+seat.max.x)/2,hub.x)
+  assert.ok(seat.min.x>rail.min.x+.48&&seat.max.x<rail.max.x-.48)
+  near(seat.min.y-box('展开第1圈').max.y,.0025)
+  for(const x of [hub.x-.09,hub.x+.09]){
+   near(rail.min.z-innerWall(x,railCenter.z,0,-1).z,.001)
+   near(innerWall(x,railCenter.z,0,1).z-rail.max.z,.001)
+   near(rail.min.y-innerWall(x,railCenter.z,-1,0).y,.001)
+   for(const z of [rail.min.z,rail.max.z])near(innerWall(x,z,1,0).y,rail.max.y)
+  }
   near(get('滚轮').rotation.z,-angle)
   near(get('放大轮').rotation.z,-angle)
   const ref=new T.Vector2(-Math.sin(angle),-Math.cos(angle))

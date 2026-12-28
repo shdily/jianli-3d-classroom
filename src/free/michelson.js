@@ -213,10 +213,19 @@ function thread(parts,holder,nut){
 }
 function drive(parts,rail,moving,dark){
  const {box,cyl,group,fluted,brass,steel,pack}=parts
+ // Both stationary bushes follow the 40 facets of the bored supports.
+ // The right flange seats against the handwheel. The opposite collar
+ // leaves axial end play. Clear the rotating shaft even between facets.
+ const bore=.056,journals=named(group([0,feedY,feedZ],rail),'丝杠支承轴套')
+ const journalProfile=[[.026,.568],[bore,.568],[bore,.642],[.076,.642],[.076,.645],
+  [.074,.647],[.026,.647],[.02425,.64525],[.02425,.56975],[.026,.568]]
+ const bush=new T.LatheGeometry(journalProfile.map(p=>new T.Vector2(...p)),40)
  for(const side of [-1,1]){
-  race(parts,side*.605,feedZ,.074,.37,.173,.029,dark,rail)
+  race(parts,side*.605,feedZ,.074,.37,.173,bore,dark,rail)
+  parts.mesh(bush,brass,[0,0,0],journals).rotation.z=-side*Math.PI/2
   box([1.32,.064,.039],parts.marine,[0,side*.241,.1405],rail)
  }
+ pack(journals)
  const shaft=assembly(group([0,feedY,feedZ],rail),'动镜微调丝杠','手轮带动丝杠转动，滑座沿光轴移动。螺距和行程按演示比例放大。')
  cyl('x',.024,1.296,steel,[-.001,0,0],shaft,.024,24)
  thread(parts,shaft,false)

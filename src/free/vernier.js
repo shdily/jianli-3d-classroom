@@ -78,9 +78,10 @@ function create(values){
   const x=sign*3.79
   for(const z of [-.68,.68])cyl('y',.15,.09,rubber,[x,deck-.575,z],fixed)
   soft([.31,3.16,.44],teal,[x,deck+1.72,-.61],fixed,.04)
-  // The two pedestals carry the beam behind the moving guide plate.
-  soft([.49,.14,.661],steel,[x,deck+.07,-.539],fixed,.036)
-  for(const dx of [-.141,.141])bolt([x+dx,deck+.146,-.291],fixed,.041,'y')
+  // Centre the feet under the posts. The fixing bolts sit on side
+  // flanges, leaving the front edge clear of the comparison display.
+  soft([.568,.14,.512],steel,[x,deck+.07,-.61],fixed,.015)
+  for(const dx of [-.215,.215])bolt([x+dx,deck+.146,-.61],fixed,.041,'y')
   for(let i=0;i<7;i++)box([.185,.04,.026],rubber,[x,-1.37+i*.17,-.843],fixed)
   for(const y of [-1.54,.83,1.36])bolt([x,y,-.836],fixed,.055).rotation.y=Math.PI
   box([.29,.83,.25],steel,[x,1.08,-.265],fixed)

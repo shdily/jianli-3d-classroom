@@ -72,6 +72,42 @@ function pick(root,target,slot,value,drag=false){
  }
 }
 
+// Cross each journal through both faces. The screw rotates inside a running
+// clearance while the outside of the stationary bush fits its support.
+let journalMin=Infinity,journalMax=0,seatError=0,probes=0
+function journals(get){
+ const shaft=get('动镜微调丝杠'),axis=world(shaft),bushes=get('丝杠支承轴套')
+ const nut=bounds(get('动镜传动螺母'))
+ const blocks=get('动镜导轨').children.filter(o=>o.geometry?.type==='ExtrudeGeometry')
+ assert.equal(blocks.length,2)
+ near(world(bushes).distanceTo(axis),0)
+ for(const block of blocks){
+  const body=bounds(block),x=body.getCenter(new T.Vector3()).x,side=Math.sign(x-axis.x)
+  const start=new T.Vector3(x,axis.y,axis.z),along=new T.Vector3(side,0,0)
+  assert((side>0?body.min.x-nut.max.x:nut.min.x-body.max.x)>.034,'螺母碰到端部支座')
+  for(let i=0;i<80;i++){
+   const a=i*Math.PI/40,r=new T.Vector3(0,Math.cos(a),Math.sin(a))
+   const out=new T.Raycaster(start,r)
+   const back=new T.Raycaster(start.clone().addScaledVector(r,.08),r.clone().negate())
+   const bore=out.intersectObject(bushes)[0].distance
+   const outside=.08-back.intersectObject(bushes)[0].distance
+   const hole=out.intersectObject(block)[0].distance
+   const shank=.08-back.intersectObject(shaft)[0].distance
+   near(outside,hole)
+   const gap=bore-shank
+   assert(gap>.00017&&gap<.00046,'丝杠运转间隙 '+gap)
+   journalMin=Math.min(journalMin,gap);journalMax=Math.max(journalMax,gap)
+   seatError=Math.max(seatError,Math.abs(outside-hole));probes++
+  }
+  // The handwheel bears against the right flange. End play is on the left.
+  start.y+=.037
+  const out=new T.Raycaster(start,along)
+  const back=new T.Raycaster(start.clone().addScaledVector(along,.12),along.clone().negate())
+  const collar=out.intersectObject(shaft)[0].point.x,face=back.intersectObject(bushes)[0].point.x
+  near(side*(collar-face),side>0?0:.002)
+ }
+}
+
 function inspect(v){
  const model=lab.create(v),{root,stops,update,duration}=model
  const get=name=>root.getObjectByName(name),box=name=>bounds(get(name))
@@ -148,6 +184,7 @@ function inspect(v){
   const t=reference(v,pos),mirror=box('动镜反射面')
   near(mirror.min.x-split.x,length+.84*t.d/1500)
   near(box('动镜滑座').min.z,box('导轨台面').max.z)
+  if(v[2]===2&&v[3]===2&&[0,16,18].includes(v[1]))journals(get)
   assert(box('动镜滑座').max.x<box('导轨台面').max.x)
   assert(box('动镜').max.x<box('观察仪').min.x)
   if(get('动臂镜前光'))near(box('动臂镜前光').max.x,mirror.min.x)
@@ -178,4 +215,6 @@ globalThis.document={createElement(){
  return {getContext(){return c}}
 }}
 try{for(const v of cases.values())inspect(v)}finally{delete globalThis.document}
+assert(probes>=3*9*160)
+console.log('丝杠轴套',probes,'次径向测量，运转间隙',journalMin.toFixed(7),journalMax.toFixed(7),'外壁贴合误差',seatError.toExponential(2))
 console.log('迈克耳孙干涉仪通过 · '+total+' 种搭配 · '+states+' 次演示定位 · '+clicks+' 次点选 · '+samples+' 个条纹光强样本')

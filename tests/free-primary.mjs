@@ -36,6 +36,37 @@ for(const values of scenes){
  const {root,update}=lab.create(values)
  root.updateMatrixWorld(true)
  const beam=root.getObjectByName('seesaw')
+ const stand=root.getObjectByName('stand')
+ const faces=stand.children.filter(o=>o.children.some(g=>g.geometry?.type==='ExtrudeGeometry'))
+ assert.equal(faces.length,2)
+ for(const face of faces){
+  const plate=face.children.find(g=>g.geometry?.type==='ExtrudeGeometry')
+  const plinth=face.children.find(g=>g.geometry?.type==='BoxGeometry')
+  close(new T.Box3().setFromObject(plate).min.y,new T.Box3().setFromObject(plinth).max.y)
+ }
+ const bearings=stand.children.find(o=>o.isInstancedMesh)
+ assert.equal(bearings.count,4)
+ const supports=[]
+ for(let i=0;i<bearings.count;i++){
+  const m=new T.Matrix4()
+  bearings.getMatrixAt(i,m)
+  m.premultiply(bearings.matrixWorld)
+  const axis=new T.Vector3().setFromMatrixPosition(m)
+  const wheel=root.getObjectByName('stop-'+Math.sign(axis.x))
+  close(axis.x,wheel.position.x);close(axis.y,wheel.position.y)
+  const housing=bearings.geometry.boundingBox.clone().applyMatrix4(m)
+  assert(Math.abs(axis.z)-housing.getSize(new T.Vector3()).z/2>wheel.geometry.parameters.height/2)
+  // Slice through the middle of each cheek, a little off the triangle seam.
+  // The ray must meet the crown, journal, inner bore and pedestal in order.
+  const probe=new T.Raycaster(axis.clone().add(new T.Vector3(.0127,.19,0)),new T.Vector3(0,-1,0),0,.425)
+  const [crown,shaft,bore,foot]=probe.intersectObject(stand,true)
+  assert.equal(crown.instanceId,i);assert.equal(bore.instanceId,i)
+  const play=axis.y-bore.point.y-(shaft.point.y-axis.y)
+  assert(play>.001&&play<.005,'挡轮轴与轴孔的间隙')
+  close(foot.point.y,housing.min.y)
+  assert(foot.point.y<axis.y-wheel.geometry.parameters.radiusTop-.015)
+  supports.push(m)
+ }
  const dir=-Math.sign(values.reduce((sum,id,i)=>sum+masses[id]*mark[i],0))
  const slots=beam.children.filter(o=>Number.isInteger(o.userData.slot))
  assert.deepEqual(slots.map(o=>o.userData.slot),[0,1,2,3,4,5])
@@ -61,6 +92,14 @@ for(const values of scenes){
   assert.ok(Math.abs(a)>=prev)
   prev=Math.abs(a)
   assert.ok(limits.containsBox(new T.Box3().setFromObject(root)))
+  const vertices=bearings.geometry.attributes.position,point=new T.Vector3()
+  for(const m of supports){
+   const local=beam.matrixWorld.clone().invert().multiply(m)
+   for(let i=0;i<vertices.count;i++){
+    point.fromBufferAttribute(vertices,i).applyMatrix4(local)
+    assert(point.y<-.225,'支架先于挡轮碰板')
+   }
+  }
   for(const s of [-1,1]){
    const roller=root.getObjectByName('stop-'+s)
    const center=beam.worldToLocal(roller.getWorldPosition(new T.Vector3()))

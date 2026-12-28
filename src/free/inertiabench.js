@@ -127,8 +127,17 @@ function controls(p,values){
  const rail=select(named(group([0,.072,.028],panel),'倾角滑轨'),angleSlot)
  const xFor=i=>(i-2.5)*.409
  soft([2.48,.251,.037],ink,[0,0,.0185],rail,.017)
- box([2.367,.076,.022],steel,[0,0,.048],rail)
- for(const i of [-1,1])cyl('z',.039,.018,chrome,[1.172*i,0,.068],rail,.039,20)
+ // At either end the grip slides over a fixing. Seat both heads on the
+ // backing in real holes, .004 below the front of the steel strip.
+ const track=new T.Shape([[-1.22,-.055],[1.22,-.055],[1.22,.055],[-1.22,.055]]
+  .map(([x,y])=>new T.Vector2(x,y)))
+ for(const x of [-1.172,1.172]){
+  const bore=new T.Path()
+  bore.absarc(x,0,.041,0,tau,true)
+  track.holes.push(bore)
+  cyl('z',.039,.018,chrome,[x,0,.046],rail,.039,20)
+ }
+ p.shape(track,.022,steel,[0,0,.048],rail,0)
  for(const [i,a] of angles.entries()){
   const key=select(named(group([xFor(i),-.248,0],rail),'倾角'+a),angleSlot,i)
   soft([.386,.212,.022],i===values[angleSlot]?trim:ink,[0,0,.011],key,.011)
@@ -191,6 +200,14 @@ function supports(p,q,span){
  pack(stand)
 }
 
+// A transverse profile in track (z,y) coordinates, extruded along the slope.
+function slidePart(p,profile,span,material,centre,parent){
+ const section=new T.Shape(profile.map(([z,y])=>new T.Vector2(z-centre[2],y-centre[1])))
+ const part=p.shape(section,span,material,centre,parent,0)
+ part.rotation.y=-Math.PI/2
+ return part
+}
+
 function incline(p,q,unit){
  const {group,soft,box,cyl,text,steel,black,chrome,navy,trim,light,warm,pack}=p
  const span=q.length*unit,half=span/2,width=span+.61
@@ -200,8 +217,11 @@ function incline(p,q,unit){
  named(box([width,.056,1.1],trim,[0,-.028,0],rail),'接触面')
  soft([width,.184,1.128],navy,[0,-.148,0],rail,.027)
  for(const side of [-1,1]){
-  const guide=box([width-.041,.014,.03],steel,[0,-.247,side*.506],rail)
-  if(side>0)named(guide,'测距导轨')
+  if(side>0)named(slidePart(p,[
+   [.499,-.24],[.513,-.24],[.513,-.249],[.521,-.249],
+   [.521,-.259],[.491,-.259],[.491,-.249],[.499,-.249]
+  ],width-.041,steel,[0,-.247,.506],rail),'测距导轨')
+  else box([width-.041,.014,.03],steel,[0,-.247,-.506],rail)
   box([width-.022,.006,.039],chrome,[0,.003,side*.496],rail)
   for(const end of [-1,1]){
    const x=end*(half+.214)
@@ -238,7 +258,13 @@ function roller(p,q,unit,rail){
  body.scale.setScalar(radius)
  const arrow=new T.Shape([[-.074,.088],[0,0],[.074,.088]].map(([x,y])=>new T.Vector2(x,y)))
  named(shape(arrow,.011,warm,[0,.002,.598],runner,0),'接触点指针')
- named(box([.058,.012,.093],chrome,[0,-.26,.5375],runner),'测距滑靴')
+ // Two inward lips ride on the T flange. The shoe clears the neck on both
+ // sides and the underside of the flange, keeping the pointer on its guide.
+ named(slidePart(p,[
+  [.483,-.242],[.496,-.242],[.496,-.249],[.489,-.249],[.489,-.261],
+  [.523,-.261],[.523,-.249],[.516,-.249],[.516,-.242],[.53,-.242],
+  [.53,-.254],[.584,-.254],[.584,-.268],[.483,-.268]
+ ],.058,chrome,[0,-.26,.5375],runner),'测距滑靴')
  named(box([.014,.33,.0085],steel,[0,-.095,.58825],runner),'测距指针臂')
  if(q.shape<=2){
   const hoop=q.shape===2,depth=hoop?.79:1.08

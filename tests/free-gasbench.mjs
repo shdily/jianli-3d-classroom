@@ -113,6 +113,27 @@ function checkFraming(root){
  })
 }
 
+// Probe the actual packed surfaces so a bolt buried inside a clamp cannot pass.
+function checkFlange(tank){
+ const origin=world(tank),probe=new T.Raycaster(),down=new T.Vector3(0,-1,0)
+ for(let i=0;i<12;i++){
+  if(i===3||i===9)continue
+  const a=i*Math.PI/6,x=1.006*Math.cos(a),z=1.006*Math.sin(a)
+  const seat=i%6===0?3.837:3.742
+  const layers=(dx,dz)=>{
+   probe.set(origin.clone().add(new T.Vector3(x+dx,4,z+dz)),down)
+   return probe.intersectObject(tank,true).map(h=>h.point.y-origin.y)
+  }
+  near(layers(.001,.002)[0],seat+.0335,1e-6)
+  // Outside the cap, the washer must bear on a level surface all around.
+  for(const [dx,dz] of [[.044,.001],[-.044,.001],[.001,.044],[.001,-.044]]){
+   const [washer,support]=layers(dx,dz)
+   near(washer,seat+.012,1e-6)
+   near(support,seat,1e-6)
+  }
+ }
+}
+
 function checkPiston(get,ref){
  const h=.4*ref.V
  const edge=bounds(get('活塞下沿')).min.y
@@ -184,6 +205,7 @@ for(const v of layouts.values()){
   if(decorated)checkFraming(root)
   checkControls(root,get,v,stops)
   if(v[2]){
+   checkFlange(get('量气缸'))
    assert(bounds(get('量气缸')).max.x<bounds(get('测量箱')).min.x)
    near(bounds(get('玻璃筒')).min.y,bounds(get('气缸座')).max.y)
    get('活塞').traverse(o=>{

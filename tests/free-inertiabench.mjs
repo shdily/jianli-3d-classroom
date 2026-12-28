@@ -74,8 +74,56 @@ function hit(root,camera,point){
  while(node&&node.userData.slot===undefined)node=node.parent
  return node
 }
+function localBox(o,parent){
+ const m=parent.matrixWorld.clone().invert().multiply(o.matrixWorld)
+ if(!o.geometry.boundingBox)o.geometry.computeBoundingBox()
+ return o.geometry.boundingBox.clone().applyMatrix4(m)
+}
+function checkFixings(slider){
+ const rail=slider.parent
+ const strip=rail.children.find(o=>o.geometry?.type==='ExtrudeGeometry')
+ const heads=rail.children.filter(o=>o.geometry?.type==='CylinderGeometry')
+ assert(strip&&heads.length===2)
+ const track=localBox(strip,rail),grip=localBox(slider.children[0],rail)
+ near(grip.min.z,track.max.z)
+ const direction=new T.Vector3(0,0,-1).transformDirection(rail.matrixWorld)
+ for(const head of heads){
+  const fixing=localBox(head,rail)
+  near(fixing.min.z,track.min.z)
+  assert(grip.min.z-fixing.max.z>.0039)
+  // Check that each head sits in a hole, with steel left around the rim.
+  const ray=new T.Raycaster(rail.localToWorld(new T.Vector3(head.position.x,0,.4)),direction)
+  assert(ray.intersectObject(head).length)
+  assert.equal(ray.intersectObject(strip).length,0)
+  ray.ray.origin.copy(rail.localToWorld(new T.Vector3(head.position.x,.045,.4)))
+  assert(ray.intersectObject(strip).length)
+ }
+}
+function checkFollower(root,ramp,x){
+ const shoe=root.getObjectByName('测距滑靴'),guide=root.getObjectByName('测距导轨')
+ const arm=root.getObjectByName('测距指针臂')
+ const seat=localBox(shoe,ramp),track=localBox(guide,ramp),link=localBox(arm,ramp)
+ near((seat.min.x+seat.max.x)/2,x)
+ assert(seat.min.x>track.min.x&&seat.max.x<track.max.x)
+ near(seat.max.z,link.min.z)
+ assert(seat.max.y>link.min.y)
+ // Probe each lip from underneath and the matching flange from above.
+ // Under the stem the shoe must clear the bottom of the T section.
+ function surfaces(mesh,dz,sign){
+  const origin=ramp.localToWorld(new T.Vector3(x,sign>0?-.3:-.23,guide.position.z+dz))
+  const ray=new T.Raycaster(origin,new T.Vector3(0,sign,0).transformDirection(ramp.matrixWorld))
+  return ray.intersectObject(mesh).map(hit=>ramp.worldToLocal(hit.point).y)
+ }
+ for(const dz of [-.0125,.0125]){
+  const lip=surfaces(shoe,dz,1),flange=surfaces(guide,dz,-1)
+  assert(lip.length>=2&&flange.length)
+  near(lip.at(-1),flange[0])
+ }
+ near(surfaces(guide,0,1)[0]-surfaces(shoe,0,-1)[0],.002)
+}
 function checkControls(root,stops,values){
  const slider=root.getObjectByName('slider-inertiabench-倾角')
+ checkFixings(slider)
  assert.equal(stops.length,6)
  near(stops[values[3]].distanceTo(world(slider)),0)
  assert.equal(slider.userData.slot,3)
@@ -154,6 +202,7 @@ function checkLayout(values){
   if(body){
    const at=ramp.worldToLocal(world(body))
    near(at.x,expected.distance*unit-half)
+   checkFollower(root,ramp,at.x)
    near(at.y,q.radius*unit)
    near(at.z,0)
    near(body.rotation.z,-expected.angle)

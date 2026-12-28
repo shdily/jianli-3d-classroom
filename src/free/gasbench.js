@@ -163,14 +163,16 @@ function cylinder(p,paint,values,initial){
  shield.side=T.DoubleSide
  // The rear contrast shield spans only the back of the cylinder.
  mesh(new T.CylinderGeometry(1.013,1.013,3.572,64,1,true,.594*Math.PI,.812*Math.PI),shield,[0,1.786,0],tank)
+ const flangeTop=3.742,clampHeight=.095,clampInner=.943,clampOuter=1.4045
  for(const s of [-1,1]){
   const x=s*1.31
   soft([.218,.252,.365],navy,[x,-.154,0],tank,.034)
   for(const z of [-.12,.12])bolt([x,-.022,z],tank,.022,'y')
   cyl('y',.084,.102,chrome,[x,.023,0],tank)
   cyl('y',.051,3.668,steel,[x,1.908,0],tank)
-  soft([.427,.095,.184],navy,[s*1.191,3.7895,0],tank,.019)
-  cyl('y',.082,.04,chrome,[x,3.857,0],tank,.073,6)
+  // Extend the flat bearing face under the whole washer, up to the glass bore.
+  soft([clampOuter-clampInner,clampHeight,.184],navy,[s*(clampOuter+clampInner)/2,flangeTop+clampHeight/2,0],tank,.016)
+  cyl('y',.082,.04,chrome,[x,flangeTop+clampHeight+.02,0],tank,.073,6)
   const a=s*1.132
   cyl('y',.012,3.56,basic('#d5f9ff',.46),[1.003*Math.sin(a),1.786,1.003*Math.cos(a)],tank,.012,12)
  }
@@ -180,7 +182,8 @@ function cylinder(p,paint,values,initial){
  for(let j=0;j<12;j++){
   if(j===3||j===9)continue
   const a=tau*j/12
-  bolt([1.006*Math.cos(a),3.748,1.006*Math.sin(a)],tank,.036,'y')
+  const seat=flangeTop+(j%6===0?clampHeight:0)
+  bolt([1.006*Math.cos(a),seat+.006,1.006*Math.sin(a)],tank,.036,'y')
  }
  pack(tank)
  const rule=select(named(group([1.201,0,1.142],tank),'容积标尺'),2)

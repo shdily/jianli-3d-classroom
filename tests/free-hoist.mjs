@@ -52,6 +52,28 @@ function seam(arc,run,u,upper){
  }
 }
 
+// Project the pin's actual end rings onto the empty hanger or strap and
+// the back of the pointer. Matching bounding boxes alone permits a half
+// supported joint when the pin is centred exactly on the edge of a plate.
+function pinContact(pin,seat,z,sign,radius){
+ const vertices=pin.geometry.attributes.position,origin=point(pin)
+ const p=new T.Vector3(),ray=new T.Raycaster(),axis=new T.Vector3(0,0,sign)
+ let samples=0
+ for(let i=0;i<vertices.count;i++){
+  p.fromBufferAttribute(vertices,i).applyMatrix4(pin.matrixWorld)
+  if(Math.abs(p.z-z)>1e-7)continue
+  const r=Math.hypot(p.x-origin.x,p.y-origin.y)
+  if(r<1e-7)continue
+  near(r,radius)
+  ray.set(p.addScaledVector(axis,-.003),axis)
+  const hit=ray.intersectObject(seat,true)[0]
+  assert(hit,'高度连杆端面超出承托面')
+  near(hit.distance,.003)
+  samples++
+ }
+ assert(samples>=32)
+}
+
 function wheel(get,prefix,left,right){
  const fixed=prefix==='定轮',rotor=get(prefix+'轮盘'),arc=get(prefix+'包绳')
  const {radius:r,tube,arc:angle,tubularSegments}=arc.geometry.parameters
@@ -157,6 +179,11 @@ function inspect(values){
  const endOffset=(o,sign)=>point(o).y+sign*o.geometry.parameters.height*o.scale.y/2
  const leftScale=bounds(get('高度尺')),rightScale=bounds(get('行程尺'))
  const heightPointer=get('高度指针'),pullPointer=get('行程指针')
+ const link=get('高度连杆'),pin=bounds(link),blade=bounds(heightPointer)
+ near(pin.min.z,body.max.z)
+ near(pin.max.z,blade.min.z)
+ near(blade.min.x,point(carriage).x-.765)
+ assert.equal(link.parent.userData.slot,3)
  // The bracket must meet the cap and pointer, not pierce the arrow on the
  // front of the orange grip. All three move as one rigid assembly.
  const cap=bounds(get('手柄右端盖')),stem=bounds(get('行程连杆')),bar=bounds(pullPointer)
@@ -187,6 +214,11 @@ function inspect(values){
   near(point(box).y,start.y+rise)
   near(point(grip).y,initial.y+direction*pull)
   near(point(heightPointer).y,point(box).y)
+  near(point(link).y,point(heightPointer).y)
+  if((preset||l<=1&&b===1&&h===2&&v===2)&&(t===0||t===seconds/2||t===duration||t<0)){
+   pinContact(link,box,pin.min.z,-1,.032)
+   pinContact(link,heightPointer,pin.max.z,1,.016)
+  }
   near(point(pullPointer).y,point(grip).y)
   near(point(box).x,point(carriage).x)
   const low=handle.min.y+direction*pull,high=handle.max.y+direction*pull

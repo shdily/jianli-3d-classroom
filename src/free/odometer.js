@@ -301,7 +301,16 @@ function mechanism(k,p,state,panel){
   k.mesh(new T.LatheGeometry(profile,40),marine,[0,0,0],hub).rotation.x=Math.PI/2
  }
  const needle=named(group([0,deck-.345,.91],carriage),'读尺针')
- box([.14,.089,.009],marine,[0,.2455,-.0265],needle)
+ // Section in the z,y plane. The two inner chamfers ride on the top
+ // corners of the rectangular rail, leaving both sides and the bottom
+ // free to slide. The wider shoe ends above the unfolded distance band.
+ const section=points=>points.map(([z,y])=>new T.Vector2(z,y))
+ const shoe=new T.Shape(section([[-.048,.257],[-.048,.289],[-.043,.295],
+  [-.027,.295],[-.022,.289],[-.022,.257]]))
+ shoe.holes.push(new T.Path(section([[-.044,.261],[-.03,.261],[-.03,.277],
+  [-.032,.279],[-.042,.279],[-.044,.277]])))
+ shape(shoe,.216,marine,[0,0,0],needle,0).rotation.y=-Math.PI/2
+ box([.14,.056,.008],marine,[0,.229,-.026],needle)
  box([.14,.042,.022],steel,[0,.253,-.011],needle)
  const outline=new T.Shape([[0,0],[-.083,.145],[-.083,.232],[.083,.232],[.083,.145]].map(v=>new T.Vector2(...v)))
  shape(outline,.044,p.ice,[0,0,0],needle,0)

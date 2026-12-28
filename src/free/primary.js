@@ -46,18 +46,35 @@ function create(values){
  const deck=-1.70
  soft([7.64,.22,2.05],navy,[0,deck-.17,0],base,.11)
  soft([7.52,.06,1.93],maple,[0,deck-.03,0],base,.03)
+ // The board lands on the tyre. Carry the two journals in pierced cheeks
+ // outside the tyre so its underside clears the pedestal.
+ const x=3.12,r=.20,y=-(halfHeight+r+x*Math.sin(angle))/Math.cos(angle)
+ const saddle=new T.Shape(),bore=new T.Path(),journal=.126
+ saddle.absarc(0,0,.166,0,Math.PI,false)
+ saddle.lineTo(-.166,-.212)
+ saddle.lineTo(.166,-.212)
+ saddle.closePath()
+ bore.absarc(0,0,journal+.009,0,Math.PI*2,true)
+ saddle.holes.push(bore)
+ const support=new T.ExtrudeGeometry(saddle,{depth:.062,curveSegments:24,
+  bevelSize:.006,bevelThickness:.005,bevelSegments:1})
+ support.translate(0,0,-.031)
+ support.computeBoundingBox()
+ const seat=y+support.boundingBox.min.y
+ const bearings=new T.InstancedMesh(support,jade,4)
+ base.add(bearings)
+ let index=0
  for(const s of sides){
   for(const z of [-.71,.71]){
    cyl('y',.17,.10,rubber,[s*3.28,deck-.33,z],base)
    bolt([s*3.46,deck,z],base,.054,'y')
   }
-  // At the limiting angle the underside of the board is tangent to this roller.
-  const x=3.12,r=.20,y=-(halfHeight+r+x*Math.sin(angle))/Math.cos(angle)
-  soft([.53,y-r-deck,.68],jade,[s*x,(deck+y-r)/2,0],base,.045)
+  soft([.53,seat-deck,1.052],jade,[s*x,(deck+seat)/2,0],base,.045)
   cyl('z',r,.79,rubber,[s*x,y,0],base).name='stop-'+s
   for(const end of sides){
-   cyl('z',.126,.023,maple,[s*x,y,end*.4065],base)
-   bolt([s*x,y,end*.424],base,.059).rotation.y=end<0?Math.PI:0
+   bearings.setMatrixAt(index++,new T.Matrix4().makeTranslation(s*x,y,end*.435))
+   cyl('z',journal,.079,maple,[s*x,y,end*.4345],base)
+   bolt([s*x,y,end*.48],base,.059).rotation.y=end<0?Math.PI:0
   }
  }
 
@@ -88,8 +105,10 @@ function create(values){
   cheek.lineTo(.76,deck+.17)
   cheek.closePath()
   cheek.holes.push(pivot)
-  shape(cheek,.14,jade,[0,0,0],face,.03)
-  soft([1.68,.14,.37],navy,[0,deck+.07,0],face,.055)
+  const plate=shape(cheek,.14,jade,[0,0,0],face,.03)
+  plate.geometry.computeBoundingBox()
+  const plinth=plate.geometry.boundingBox.min.y-deck
+  soft([1.68,plinth,.37],navy,[0,deck+plinth/2,0],face,.055)
   mesh(sleeve,navy,[0,0,0],face).rotation.x=Math.PI/2
   const shaft=group([0,0,.56*s],beam)
   if(s<0)shaft.rotation.y=Math.PI

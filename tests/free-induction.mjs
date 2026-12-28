@@ -143,6 +143,30 @@ function winding(root,v,slot){
  }
 }
 
+function sourceEmblem(source){
+ const mark=source.getObjectByName('交流电源标志')
+ const body=source.getObjectByName('交流电源'),center=world(body)
+ // Probe the circular panel off the sine stroke, including in the
+ // unpowered state when the steel parts share a material.
+ const ray=new T.Raycaster(center.clone().add(new T.Vector3(.14,0,1)),new T.Vector3(0,0,-1))
+ const hit=ray.intersectObject(source,true)[0]
+ assert(hit&&hit.object!==mark&&hit.point.z>bounds(body).max.z)
+ near(bounds(mark).min.z,hit.point.z)
+ near(bounds(mark).max.z-hit.point.z,.042)
+ const {index,attributes:{position}}=mark.geometry,edges=new Map()
+ let contact=0
+ for(let j=0;j<(index?.count??position.count);j+=3){
+  const p=[0,1,2].map(i=>new T.Vector3().fromBufferAttribute(position,index?index.getX(j+i):j+i).applyMatrix4(mark.matrixWorld))
+  if(p.every(v=>Math.abs(v.z-hit.point.z)<1e-6))contact+=new T.Triangle(...p).getArea()
+  for(let i=0;i<3;i++){
+   const key=[p[i],p[(i+1)%3]].map(v=>v.toArray().join(',')).sort().join('|')
+   edges.set(key,(edges.get(key)??0)+1)
+  }
+ }
+ assert(contact>.013,'交流电源标志缺少平贴底面')
+ for(const n of edges.values())assert.equal(n,2,'交流电源标志有敞口或重叠面')
+}
+
 function inspect(v){
  const {root,stops,update,duration}=lab.create(v)
  const get=name=>root.getObjectByName(name)
@@ -171,6 +195,7 @@ function inspect(v){
   near(box('下引线').min.y,box('副边下接线柱').max.y)
  }else assert(!get('上引线')&&!get('下引线')&&!get('负载电阻体'))
  const blade=get('闸刀')
+ sourceEmblem(get('电源开关'))
  near(box('开关支座').max.z,box('导电片').min.z)
  near(box('静触点').max.z,box('导电片').min.z)
  assert.equal(blade.rotation.z===0,m.live)

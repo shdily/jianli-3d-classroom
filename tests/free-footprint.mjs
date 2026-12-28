@@ -98,6 +98,17 @@ function verify(v){
   assert.equal(stops.length,7)
   const knob=get('slider-footprint-load')
   near(world(knob).distanceTo(stops[w]),0)
+  const carrier=get('载物台').children.find(o=>o.geometry?.type==='BoxGeometry'&&!o.name)
+  const tray=box(carrier),deck=box(get('承重板'))
+  assert(tray.max.z<box(get('底座')).max.z-.074,'托盘须落在底座平面内')
+  for(const name of ['高度尺','压力尺'])get(name).traverse(o=>{
+   if(!o.isMesh)return
+   const item=box(o)
+   for(const surface of [tray,deck]){
+    if(item.max.y<=surface.min.y||item.min.y>=surface.max.y)continue
+    assert(item.max.z+.01<surface.min.z,name+'与载物台后沿相交')
+   }
+  })
   for(const view of [normal,front,top])pick(root,knob,view,3,undefined,true)
   for(const [i,s] of lab.slots.entries())pick(root,get(s.name),normal,i)
   for(let j=0;j<7;j++){
@@ -133,6 +144,8 @@ function verify(v){
    images.set(p,transforms)
    frames++
    const body=box(block)
+   near((body.min.z+body.max.z)/2,(plate.min.z+plate.max.z)/2,'方块与台面中心线')
+   assert(box(get('压力指针')).max.z+.01<plate.min.z,'指针扫过承重板后沿')
    assert(body.min.x>plate.min.x&&body.max.x<plate.max.x&&body.min.z>plate.min.z&&body.max.z<plate.max.z)
    const floor=c?box(get('支脚0')).min.y:body.min.y
    if(p<.4)assert(floor>plate.max.y)

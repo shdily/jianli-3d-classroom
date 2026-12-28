@@ -79,6 +79,32 @@ for(const v of layouts.values()){
  const get=s=>root.getObjectByName(s)
  const left=box(get('固定量爪')).max.x
  const rail=box(get('主尺梁'))
+ // The rear corner of the comparison display used to run into the
+ // rounded front edge of the right pedestal. Probe the actual surfaces.
+ const support=get('主尺梁').parent,display=get('刻线对照').parent
+ const hit=(obj,p,d)=>new T.Raycaster(new T.Vector3(...p),new T.Vector3(...d)).intersectObject(obj,true)[0]
+ const rear=hit(display,[3.56,-1.7,-1],[0,0,1])
+ const toe=hit(support,[3.56,-1.7,.4],[0,0,-1])
+ assert(rear.point.z-toe.point.z>.075)
+ const deck=hit(support,[0,-1.65,0],[0,-1,0]).point.y
+ for(const x of [-3.79,3.79]){
+  const base=hit(support,[x,-1.7,.4],[0,0,-1]).object,foot=box(base)
+  const post=box(hit(support,[x,-1,.4],[0,0,-1]).object)
+  close(foot.min.y,deck);close(foot.max.y,post.min.y)
+  const centre=foot.getCenter(new T.Vector3())
+  close(centre.x,x);close(centre.z,post.getCenter(new T.Vector3()).z)
+  assert(foot.max.z+.03<box(display).min.z)
+  for(const dx of [-.215,.215]){
+   // The washer seats on the foot, clear of both the post and the fillet.
+   const cx=x+dx
+   for(const offset of [-.051,0,.051]){
+    const p=[cx+offset,centre.y,centre.z]
+    assert(p[0]<post.min.x||p[0]>post.max.x)
+    close(hit(support,p,[0,1,0]).point.y,foot.max.y)
+    close(hit(base,[p[0],foot.max.y+.1,p[2]],[0,-1,0]).point.y,foot.max.y)
+   }
+  }
+ }
  const shape=get('试块'),sheet=get('垫片')
  assert.equal(!!shape,!!block)
  assert.equal(!!sheet,!!shim)

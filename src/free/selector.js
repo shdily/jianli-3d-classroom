@@ -224,15 +224,26 @@ function source(p,beam,control){
  cyl('x',.268,.093,marine,[-.535,0,0],g)
  // Keep the bore clear up to the launch plane, including the first frame.
  let edge=.1245
- for(const [r,w,m] of [[.309,.087,blue],[.287,.049,steel],[.309,.065,blue],
-  [.287,.049,steel],[.264,.072,gold],[.207,.093,marine],[.176,.0765,gold]]){
+ const collar=.287,segments=40
+ for(const [r,w,m] of [[.309,.087,blue],[collar,.049,steel],[.309,.065,blue],
+  [collar,.049,steel],[.264,.072,gold],[.207,.093,marine],[.176,.0765,gold]]){
   const section=[[.136,0],[r,0],[r,w],[.136,w],[.136,0]].map(pt=>new T.Vector2(...pt))
-  mesh(new T.LatheGeometry(section,40),m,[edge,0,0],g).rotation.z=-Math.PI/2
+  mesh(new T.LatheGeometry(section,segments),m,[edge,0,0],g).rotation.z=-Math.PI/2
   edge+=w
  }
- // Rear standoffs carry the two steel collars, leaving the launch bore open.
+ // Seat both standoffs against four actual collar facets. Keep the backs
+ // flat on the mounting pads and the indexed geometry in the normal batch.
+ const reach=.3605
+ const seat=new T.BoxGeometry(.042,.173,.147,1,4,1)
+ const points=seat.attributes.position
+ for(let i=0;i<points.count;i++){
+  if(points.getZ(i)<0)continue
+  const angle=Math.round(points.getY(i)*4/.173)*2*Math.PI/segments
+  points.setXYZ(i,points.getX(i),collar*Math.sin(angle),reach-collar*Math.cos(angle))
+ }
+ seat.computeVertexNormals()
  for(const dx of [.236,.35]){
-  box([.042,.173,.147],marine,[dx,0,-.3605],g)
+  mesh(seat,marine,[dx,0,-reach],g)
   box([.074,.216,.024],blue,[dx,0,-.446],g)
  }
  pack(g)

@@ -114,6 +114,16 @@ function inspect(v){
  assert.equal(!!get('左极板'),!!s)
  assert.equal(!!get('电场'),!!s)
  assert.equal(needle.visible,!!s)
+ // Even an empty bench needs an axle between the dial boss and the cap.
+ // Probe only fixed hardware so the needle cannot bridge a missing axle.
+ const pivot=world(needle)
+ for(const dz of [-.009,0,.009])for(const side of [-1,1]){
+  const origin=pivot.clone().add(new T.Vector3(.14*side,0,dz))
+  const ray=new T.Raycaster(origin,new T.Vector3(-side,0,0),0,.14)
+  const contact=ray.intersectObjects(needle.parent.children,false)[0]
+  assert(contact,'场强表转轴断开')
+  near(Math.abs(contact.point.x-pivot.x),.024)
+ }
  if(!s){
   assert(get('状态待装板').visible)
   assert.equal(screen.labels.filter(x=>x==='—').length,4)
@@ -129,6 +139,13 @@ function inspect(v){
   const expected=[3,2,1,0].flatMap(i=>['CQUE'[i],String(round(digits[i])),units[i]])
   assert.deepEqual(screen.labels,expected)
   near(6*(1-needle.rotation.z/1.08),m.field)
+  // Clearance around the axle and material on both sides of its bore
+  // must persist through a full sweep and when seeking backwards.
+  for(const dx of [-.036,-.0245,0,.0245,.036]){
+   const origin=pivot.clone().add(new T.Vector3(dx,0,.055))
+   const ray=new T.Raycaster(origin,new T.Vector3(0,0,-1))
+   assert.equal(ray.intersectObject(needle,true).length>0,Math.abs(dx)>.025)
+  }
   assert.equal(get('状态断开').visible,m.isolated)
   assert.equal(get('状态接通').visible,!m.isolated)
   for(const name of ['正极','负极']){

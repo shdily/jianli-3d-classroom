@@ -299,9 +299,21 @@ function circuits(parts,m,values){
  mount(source,-.317,.259,-.2545)
  named(soft([.618,.65,.509],marine,[0,-.317,0],source,.064),'交流电源')
  cyl('z',.267,.048,ink,[0,-.317,.2785],source)
- const path=new T.Curve()
- path.getPoint=(t,p=new T.Vector3())=>p.set(.402*(t-.5),-.317+.085*Math.sin(tau*t),.3235)
- mesh(new T.TubeGeometry(path,48,.021,10),m.live?orange:steel,[0,0,0],source)
+ // The raised sine emblem sits flat against the source face. Offset
+ // both edges normally to the curve and return around each rounded end.
+ const outline=[],lip=.009,inset=.021-lip
+ for(const side of [1,-1]){
+  for(let i=0;i<=48;i++){
+   const t=side===1?i/48:1-i/48
+   const normal=new T.Vector2(-.085*tau*Math.cos(tau*t),.402).setLength(inset*side)
+   outline.push(new T.Vector2(.402*(t-.5),.085*Math.sin(tau*t)).add(normal))
+  }
+  for(let i=1;i<12;i++){
+   const a=Math.atan2(.085*tau,.402)+Math.PI*(side/2-i/12)
+   outline.push(new T.Vector2(side*.201+inset*Math.cos(a),inset*Math.sin(a)))
+  }
+ }
+ named(shape(new T.Shape(outline),.042-2*lip,m.live?orange:steel,[0,-.317,.3235],source,lip),'交流电源标志')
  lead(source,.008,switchY-.081)
  lead(source,pin+.081,pole)
  for(const y of [switchY,pin]){

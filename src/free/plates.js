@@ -189,9 +189,19 @@ function monitor(parts){
  }
  for(let j=0;j<2;j++)text(j?'12':'0',.257,.206,[j?.825:-.825,1.031,.006],screen)
  const needle=named(group([0,pivot,.037],screen),'场强指针')
- const tip=new T.Shape([new T.Vector2(-.05,0),new T.Vector2(0,.868),new T.Vector2(.05,0)])
- shape(tip,.022,amber,[0,0,0],needle,0)
+ // The fixed spindle carries the cap even when the needle is absent.
+ // Leave .001 of running clearance at the bore and on either face.
+ const tip=new T.Shape()
+ tip.moveTo(0,.868)
+ tip.lineTo(.05,0)
+ tip.absarc(0,0,.05,0,-Math.PI,true)
+ tip.closePath()
+ const eye=new T.Path()
+ eye.absarc(0,0,.025,0,2*Math.PI,false)
+ tip.holes.push(eye)
+ shape(tip,.02,amber,[0,0,0],needle,0)
  cyl('z',.079,.026,chrome,[0,pivot,.013],screen)
+ cyl('z',.024,.022,chrome,[0,pivot,.037],screen)
  cyl('z',.092,.044,marine,[0,pivot,.07],screen)
  cyl('z',.048,.015,chrome,[0,pivot,.0995],screen)
  for(let i=0;i<=4;i++)box([1.806,.014,.012],marine,[0,.603-i*.443,.006],screen)
