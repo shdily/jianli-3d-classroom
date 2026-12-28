@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {Box3,Vector3} from 'three'
+import {Box3,Raycaster,Vector3} from 'three'
 import {makeKit,dispose} from '../src/primitives.js'
 import {spectrumModels} from '../src/spectrum-models.js'
 
@@ -165,6 +165,83 @@ for(const [R,v] of [[.3,1],[.8,4]])for(const step of range(4)){
   }
  })
 }
+function localPoints(o,frame,i=0){
+ const matrix=frame.matrixWorld.clone().invert().multiply(o.matrixWorld)
+ if(o.isInstancedMesh){
+  const instance=matrix.clone()
+  o.getMatrixAt(i,instance)
+  matrix.multiply(instance)
+ }
+ const p=o.geometry.attributes.position
+ return range(p.count).map(j=>new Vector3().fromBufferAttribute(p,j).applyMatrix4(matrix))
+}
+const minOf=(points,fn)=>Math.min(...points.map(fn))
+const maxOf=(points,fn)=>Math.max(...points.map(fn))
+const radial=p=>Math.hypot(p.x,p.z)
+for(const rf of [.4,1])for(const w of [1,4])for(const step of range(4)){
+ check('spinmoment',[rf,w],step,({tick,part,one})=>{
+  const rotor=one('rotor'),[bar,struts,pointer]=part('转角指示条')[0].children
+  const rings=rotor.children.filter(o=>o.geometry?.type==='TorusGeometry')
+  const deck=rotor.children.filter(o=>o.geometry?.type==='CylinderGeometry'&&!o.userData.assembly)
+  const plate=Math.max(...deck.map(m=>box(m).max.y))
+  const outer=Math.max(...deck.map(m=>maxOf(localPoints(m,rotor),radial)))
+  const innerEdges=rings.map(m=>localPoints(m,rotor))
+  gap('raised strip',box(bar).min.y-Math.max(...rings.map(r=>box(r).max.y)))
+  for(let i=0;i<struts.count;i++){
+   const support=localPoints(struts,rotor,i)
+   near(maxOf(support,p=>p.y),box(bar).min.y)
+   if(i<3){
+    near(minOf(support,p=>p.y),plate)
+    for(const ring of innerEdges)assert(maxOf(support,radial)<minOf(ring,radial)||minOf(support,radial)>maxOf(ring,radial))
+   }else{
+    near(minOf(support,p=>p.y),box(pointer).max.y)
+    gap('elbow',minOf(support,radial)-outer)
+   }
+  }
+  const ticks=part('固定角度刻度')
+  const points=localPoints(pointer,rotor)
+  gap('pointer rim',minOf(points,radial)-outer)
+  const tip=points.reduce((p,q)=>p.z>q.z?p:q)
+  near(tip.x,0)
+  for(const batch of ticks){
+   const mark=localPoints(batch,batch.parent)
+   assert(minOf(mark,radial)<tip.z&&tip.z<maxOf(mark,radial))
+  }
+  for(const t of [0,.17,.5,.87,1,.23]){
+   tick(t)
+   const end=pointer.localToWorld(new Vector3().fromBufferAttribute(pointer.geometry.attributes.position,points.indexOf(tip)))
+   near(end.x,tip.z*Math.sin(rotor.rotation.y))
+   near(end.z,tip.z*Math.cos(rotor.rotation.y))
+   for(const batch of ticks)near(box(pointer).min.y-box(batch).max.y,.012)
+  }
+ })
+}
+function checkPhasors(part,hands){
+ const [plate,rim,unitRing]=part('相量盘'),clock=plate.parent,z=box(plate).max.z
+ for(const [i,ring] of [rim,unitRing].entries()){
+  // The bezel can wrap around the outside but must not enter the dial.
+  const profile=localPoints(ring,clock)
+  for(const p of profile)if(p.z<z-1e-6)assert(Math.hypot(p.x,p.y)>plate.geometry.parameters.radiusTop)
+  const p=clock.localToWorld(new Vector3(i?1.045:1.32,0,-.1))
+  near(new Raycaster(p,new Vector3(0,0,1)).intersectObject(ring)[0].point.z,z)
+ }
+ const [shaft,sleeves]=part('相量共用轴心')
+ for(const [i,hand] of hands.entries()){
+  const barrel=hand.children[0],stem=hand.children[1]
+  const spacer=localPoints(sleeves,clock,i)
+  near(minOf(spacer,p=>p.z),i?box(hands[0].children[0]).max.z+.003:z)
+  near(box(barrel).min.z-maxOf(spacer,p=>p.z),.003)
+  gap('hand bore',minOf(localPoints(barrel,hand),p=>Math.hypot(p.x,p.y))*Math.cos(Math.PI/32)-shaft.geometry.parameters.radiusTop)
+  // Cast back toward the collar from every vertex of the shaft's end cap.
+  const axis=new Vector3(1,0,0).transformDirection(hand.matrixWorld)
+  const shaftPoints=localPoints(stem.children[0],hand),rootX=minOf(shaftPoints,p=>p.x)
+  for(const point of shaftPoints.filter(p=>p.x<rootX+1e-6)){
+   const face=hand.localToWorld(point)
+   const rear=new Raycaster(face.clone().addScaledVector(axis,.1),axis.clone().negate()).intersectObject(barrel)[0].point
+   near(face.distanceTo(rear),0)
+  }
+ }
+}
 for(const f of range(4,220))for(const g of range(5,224)){
  check('beats',[f,g],3,({tick,part,one,nodes,k})=>{
   const [a,b]=nodes('phasor'),dot=one('envelope'),peaks=part('拍峰与时刻标记')
@@ -174,6 +251,7 @@ for(const f of range(4,220))for(const g of range(5,224)){
   for(const j of range((g-f)*4+1)){
    const t=j/(4*(g-f))
    tick(t)
+   if(j===0||j===(g-f)*2||j===(g-f)*4)checkPhasors(part,[a,b])
    gap('hands',box(b).min.z-box(a).max.z)
    gap('dial',box(a).min.z-dial.max.z)
    near(a.rotation.z,-Math.PI*(g-f)*t);near(b.rotation.z,-a.rotation.z)

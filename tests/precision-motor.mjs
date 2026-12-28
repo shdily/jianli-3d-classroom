@@ -70,6 +70,49 @@ function checkRingSeats(){
   }
  }
 }
+// Cast in the head's frame: the same seat must fit when the head is
+// lifted off the block. Only the original part meshes carry the pick IDs.
+function checkHeadPorts(){
+ const frame=head.assembly,body=frame.children.filter(o=>o.isMesh)
+ const ray=new T.Raycaster(),inv=frame.matrixWorld.clone().invert()
+ ray.layers.enable(1)
+ const scale=frame.getWorldScale(new T.Vector3()).y
+ function probe(objects,centre,r,a,y,end){
+  const origin=new T.Vector3(centre.x+r*Math.sin(a),y,centre.z+r*Math.cos(a))
+  ray.set(origin.applyMatrix4(frame.matrixWorld),new T.Vector3(0,Math.sign(end-y),0).transformDirection(frame.matrixWorld))
+  ray.far=scale*Math.abs(end-y)
+  const hit=ray.intersectObjects(objects,false)[0]
+  return hit?.point.applyMatrix4(inv).y
+ }
+ const seats=frame.getObjectsByProperty('name','气门座孔')
+ const wells=frame.getObjectsByProperty('name','火花塞安装孔')
+ assert.equal(seats.length,16)
+ assert.equal(wells.length,4)
+ for(const mesh of [...seats,...wells])assert.equal(find([{object:mesh}]).node,frame)
+ for(const {g} of head.fittings){
+  for(let i=0;i<4;i++){
+   const a=Math.PI/28+i*Math.PI/2
+   // The stem has radius .022. A .023 probe must traverse every layer.
+   assert.equal(probe(body,g.position,.023,a,.69,.9995),undefined)
+   near(probe(body,g.position,.095,a,.69,.79),.7275)
+   const r=.084*Math.cos(Math.PI/28)
+   const seat=probe(body,g.position,r,a,.62,.79)
+   const face=probe(g.children,g.position,r,a,.79,.62)
+   near(seat,.752-(.084-.079)*.032/.014)
+   near(seat-face,-g.position.y)
+  }
+ }
+ const plugs=list.filter(p=>p.name.endsWith('号缸火花塞'))
+ assert.equal(plugs.length,4)
+ for(const {node} of plugs)for(let i=0;i<4;i++){
+  const a=.13+i*Math.PI/2
+  assert.equal(probe(body,node.position,.059,a,.69,.9995),undefined)
+  const deck=probe(body,node.position,.071,a,1.02,.94)
+  const nut=probe(node.children,node.position,.071,a,.94,1.02)
+  near(deck,.9995)
+  near(nut,deck)
+ }
+}
 try{
  assert.equal(list.length,270)
  const under=head.lid.getObjectByName('缸盖罩内顶')
@@ -147,6 +190,11 @@ try{
  }
  const start=pose('cut',0,1.04)
  checkRingSeats()
+ checkHeadPorts()
+ for(const d of [0,.5,1])for(const angle of [0,Math.PI/2,3.5*Math.PI,4*Math.PI]){
+  pose('cut',d,angle)
+  checkHeadPorts()
+ }
  pose('cut',1,Math.PI)
  checkRingSeats()
  for(const mode of ['flow','shell','cut'])for(const d of [0,.5,1])assert(pose(mode,d,4.72).every(Number.isFinite))

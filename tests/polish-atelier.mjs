@@ -7,6 +7,13 @@ import {studyParts} from '../src/lesson-parts.js'
 const near=(x,y)=>{if(!(Math.abs(x-y)<4e-7))assert.fail(x+' ≠ '+y)}
 const box=o=>new T.Box3().setFromObject(o,true)
 const world=o=>o.getWorldPosition(new T.Vector3())
+function surface(node,origin,direction){
+ const ray=new T.Raycaster(origin,direction)
+ ray.layers.enableAll()
+ const hit=ray.intersectObject(node,false)[0]
+ assert(hit,'未找到接合面 '+node.userData.assembly?.name)
+ return hit.distance
+}
 const peak={}
 let scenes=0,frames=0
 function check(id,v,verify){
@@ -74,6 +81,25 @@ for(const a of [0,1])for(const b of [0,1])check('circuit',[a,b],(get,parts)=>{
   const sw=get('switch-'+i),blade=get('blade-'+i)
   const terminal=sw.children.find(o=>o.position.z===-.548&&o.position.y===-.002)
   const seat=box(terminal).max.y
+  const pin=sw.children.find(o=>o.position.y===.054&&o.geometry?.parameters?.radiusTop===.032)
+  const plate=sw.children.find(o=>o.position.y===-.053)
+  const swivel=box(blade.children[0])
+  near(world(pin).distanceTo(world(blade)),0)
+  const journal=blade.children[0].geometry.parameters
+  assert(journal.points[0].x*Math.cos(Math.PI/journal.segments)>pin.geometry.parameters.radiusTop)
+  for(const sign of [-1,1]){
+   const cheek=sw.children.find(o=>o.position.x===sign*.148)
+   const seat=box(cheek)
+   near(seat.min.y,box(plate).max.y)
+   assert(sign<0?seat.max.x<swivel.min.x:seat.min.x>swivel.max.x)
+   const axis=world(pin).setX(world(cheek).x)
+   for(let j=0;j<32;j++){
+    const a=(j+.34)*Math.PI/16,d=new T.Vector3(0,Math.cos(a),Math.sin(a))
+    const bore=surface(cheek,axis,d)
+    const shaft=surface(pin,axis.clone().addScaledVector(d,.05),d.clone().negate())
+    near(bore+shaft,.05)
+   }
+  }
   near(box(get('switch-foot-'+i)).min.y,floor)
   if(closed)near(box(blade.children[1]).min.y,seat)
   else assert(blade.localToWorld(new T.Vector3(0,-.042,-1.096)).y>seat+.7)
@@ -85,6 +111,27 @@ for(const a of [0,1])for(const b of [0,1])check('circuit',[a,b],(get,parts)=>{
   if(a&&b)assert.equal(new Set(pulses.map(o=>o.position.toArray().join())).size,8)
   else for(const ring of parts('断口提示圈'))near(ring.scale.x,1+.183*Math.sin(t*4*Math.PI))
  }
+})
+
+for(const cm of [25,50,75,100])check('pendulum',[cm],(get,parts)=>{
+ const pairs=[25,cm].map((length,i)=>{
+  const arm=get('arm-'+i),bob=get('bob-'+i),eye=arm.children.find(o=>o.geometry?.type==='LatheGeometry')
+  const [shoulder,,socket]=parts(i?'可调摆线':'对照摆线')
+  return ()=>{
+   const up=new T.Vector3(0,1,0).applyQuaternion(arm.quaternion),down=up.clone().negate()
+   const point=(x,y,z)=>arm.localToWorld(new T.Vector3(x,y,z))
+   // Test both flanks of the cylindrical pivot and two latitude bands
+   // of the bob, in the moving arm's coordinates.
+   for(const sign of [-1,1]){
+    for(const x of [.014,.033])near(
+     surface(eye,point(sign*x,-.16,.009),up)+surface(shoulder,point(sign*x,-.105,.009),down),.055)
+    for(const x of [.016,.03,.05])near(
+     surface(bob,point(sign*x,.23-length*.029,.003),down)+
+     surface(socket,point(sign*x,.18-length*.029,.003),up),.05)
+   }
+  }
+ })
+ return ()=>pairs.forEach(test=>test())
 })
 
 for(const a of [10,20,30,40])for(const b of [10,20,30,40])check('watershed',[a,b],(get,parts)=>{

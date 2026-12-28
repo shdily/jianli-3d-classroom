@@ -139,6 +139,60 @@ for(const [mode,gap] of [['cut',0],['shell',.5],['flow',1]])for(const t of times
 }
 assert.ok(clearance>.014&&clearance<.015)
 assert.ok(sole>.026&&base>.0069&&bore>.0015&&shoulder>.025)
+// Probe each joint in both directions. Fixed cabin fittings of the same
+// material are welded, so distinguish the faces by their outward normals.
+const cabin=root.getObjectByName('驾驶与观测席'),panels=all('舱内显示控制台')
+let joints=0
+function joint(frame,point,direction,target=cabin){
+ const axis=vec(...direction).transformDirection(frame.matrixWorld),faces=new Set()
+ for(const sign of [-1,1]){
+  const start=vec(...point).addScaledVector(vec(...direction),-.025*sign)
+  for(const h of hits(frame,start.toArray(),direction.map(a=>a*sign),target)){
+   if(Math.abs(h.distance-.025)>1e-6)continue
+   const normal=h.face.normal.clone().transformDirection(h.object.matrixWorld)
+   faces.add(Math.sign(normal.dot(axis)))
+  }
+ }
+ assert.ok(faces.has(1)&&faces.has(-1),'驾驶席接合面悬空或穿插 '+point)
+ joints++
+}
+assert.equal(panels.length,2)
+for(const gap of [0,.5,1])for(const t of [0,2.9,5.8,0]){
+ pose('cut',gap,t)
+ const up=[0,1,0],forward=[0,0,1]
+ for(const panel of panels){
+  const x=panel.position.x,side=Math.sign(x)
+  for(const dx of [-.2,.013,.2]){
+   for(const y of [-.10,.009,.10])joint(panel,[dx,y,-.057],forward)
+   for(const y of [-.341,-.419])joint(cabin,[x+dx,y,.268],forward)
+  }
+  joint(panel,[0,.01,.057],forward,panel)
+  joint(panel,[0,.01,.079],forward,panel)
+  for(let i=0;i<6;i++){
+   joint(panel,[side*(.164+i%2*.039),.071-.061*Math.floor(i/2),.079],forward,panel)
+   joint(panel,[-side*.066-.094+.038*i,.059,.095],forward,panel)
+  }
+  for(const u of [.13*side,.16*side]){
+   for(const z of [.19,.215])joint(cabin,[u,.704,z],up)
+   for(const z of [.158,.173,.187]){
+    const hoop=hits(cabin,[u,.719,z],up,cabin).find(h=>h.face.normal.y<-.9)
+    assert.ok(hoop.distance>.01&&hoop.distance<.05)
+    joint(cabin,[u,.719+hoop.distance,z],up)
+   }
+  }
+ }
+ for(let j=0;j<9;j++)for(const y of [.59,.602])joint(cabin,[-.286+.071*j,y,.23],up)
+ joint(cabin,[0,.654,.303],forward)
+}
+for(const node of panels){
+ const p=bench.list.find(item=>item.node===node),before=box(node)
+ bench.choose(p);bench.moves.set(p,1);bench.apply()
+ assert.ok(before.distanceToPoint(box(node).getCenter(vec()))>.3)
+ bench.restore();bench.moves.clear()
+ near(before.min.distanceTo(box(node).min),0)
+}
+bench.clear()
+console.log('驾驶席接合面',joints)
 pose('cut',0,.36)
 assert.deepEqual(state(),start)
 dispose(root)

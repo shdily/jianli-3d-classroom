@@ -48,6 +48,36 @@ function checkCutContacts(k,cut,L){
  }
 }
 
+function checkThroughBolts(frame){
+ // Probe the brass beside the slot from both sides of each joint. The
+ // shaft must meet the underside of the head through the entire rail.
+ for(const y of [.39,.99])for(let j=-4;j<=4;j++)for(const sign of [-1,1]){
+  const x=-1.0975+j*.555
+  const dx=-.015*Math.sin(.64),dy=.015*Math.cos(.64)
+  const [under]=hits(frame,[x+dx,y+dy,0],[0,0,sign])
+  const [head,shaft]=hits(frame,[x+dx,y+dy,.6*sign],[0,0,-sign])
+  near(under.distance,.361)
+  assert.equal(under.object,head.object)
+  assert.notEqual(shaft.object,head.object)
+  near(shaft.point.z,under.point.z)
+  // A narrow annular clearance separates the tie and the bore. It must
+  // run through the beam, while the outer rim still bears on solid wood.
+  for(const r of [-1,1]){
+   const inside=[x+r*.0245,y,.3125*sign]
+   const [rod]=hits(frame,inside,[-r,0,0])
+   const [wall]=hits(frame,inside,[r,0,0])
+   assert.equal(rod.object,shaft.object)
+   near(rod.distance,.0005)
+   near(wall.distance,.001)
+   near(hits(frame,[x+r*.025,y,0],[0,0,sign])[0].distance,.361)
+   near(hits(frame,[x+r*.033,y,0],[0,0,sign])[0].distance,.264)
+  }
+  const [slot]=hits(frame,[x,y,.6*sign],[0,0,-sign])
+  near(head.point.z*sign,.377)
+  near(slot.distance-head.distance,.004)
+ }
+}
+
 for(let i=1;i<=8;i++)for(let mode=1;mode<=3;mode++){
  const k=makeKit()
  panpipes(k,[i,mode],3)
@@ -61,6 +91,7 @@ for(let i=1;i<=8;i++)for(let mode=1;mode<=3;mode++){
  const collar=tube.children.find(o=>o.geometry?.type==='TorusGeometry')
  const wave=cut.children.find(o=>o.userData.assembly?.name==='空气位移与驻波')
  const air=Array.from({length:21},(_,j)=>named('air-'+j))
+ if(mode===1&&(i===1||i===8))checkThroughBolts(frame)
  if(mode===1){
   checkCutContacts(k,cut,L)
   // Probe both walls below the rolled lip. Neither the rim nor the shoe

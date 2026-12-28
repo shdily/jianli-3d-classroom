@@ -572,40 +572,46 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  }
  // Each bridge has a distinct seat: through holes for clamping, a dowel for location,
  // a separate bearing insert and a pivot. Fasteners retain their own transforms.
- function arch(name,[ox,oy],[px,py],r,material){
+ function arch(name,[ox,oy],[px,py],r,material,side){
   const len=Math.hypot(px-ox,py-oy),angle=Math.atan2(py-oy,px-ox)
   const assembly=rot(k.group([ox,oy,.106],bridge),angle)
   const cap=piece(k.group(undefined,assembly),name,'夹板支脚以定位销找正，由夹板螺钉夹紧在支承面上。轴孔与主夹板上的支点相配合。')
-  const outline=new T.Shape(),end=.114,pinX=.119,pinY=.053
-  outline.absarc(0,0,.134,P/2,3*P/2,false)
+  // The locating pin sits beside the post, outside the swept wheel.
+  const outline=new T.Shape(),end=.114,pinX=.017,pinY=side*.082
+  outline.absarc(0,0,.124,P/2,3*P/2,false)
   outline.bezierCurveTo(.175,-.143,len-.185,-.059,len,-end)
   outline.absarc(len,0,end,-P/2,P/2,false)
-  outline.bezierCurveTo(len-.171,.048,.18,.171,0,.134)
-  const bores=[hole(0,0,.037),hole(pinX,pinY,.025),hole(len,0,r)]
-  relief(cap,outline,0,.064,material,.011,bores)
+  outline.bezierCurveTo(len-.171,.048,.18,.171,0,.124)
+  // A circular hole is sampled as 48 chords. Size the throat after the
+  // extrusion bevel has offset those chords inwards on the straight wall.
+  const bevel=.011,drill=radius=>(radius+bevel)/Math.cos(P/48)
+  const bores=[hole(0,0,drill(.027)),hole(pinX,pinY,drill(.022)),hole(len,0,drill(r+.0003))]
+  relief(cap,outline,0,.064,material,bevel,bores)
   for(const sign of [-1,1]){
-   const pts=[0,.25,.5,.75,1].map(t=>new T.Vector3(.143+(len-.24)*t,sign*(.067-.026*t),.044))
+   const pts=[0,.25,.5,.75,1].map(t=>new T.Vector3(.143+(len-.255)*t,sign*(.067-.026*t),.044))
    wire(cap,pts,.005,light)
   }
-  rim(cap,.037,.069,.045,.023,rose,.005,36)
-  rim(cap,.035,.102,-.131,.189,gun,.009,36)
-  fastener(assembly,[0,0,.056],'夹板螺钉',.056,.292,1.2-angle*.57)
+  // The plate top is at -.258 in the bridge frame. Seat the foot and
+  // the dowel there, and clamp the opposite face under the screw head.
+  rim(cap,.028,.057,.04925,.0125,rose,.002,36)
+  rim(cap,.0265,.054,-.1505,.215,gun,.004,36)
+  fastener(assembly,[0,0,.0555-.056*.02],'夹板螺钉',.056,.292,1.2-angle*.57)
   const pin=piece(k.group([pinX,pinY,0],assembly),'夹板定位销','光滑的销柱与定位孔配合，限制夹板横向偏移。夹紧由邻近的螺钉承担。')
-  disc(pin,.021,-.104,.294,chrome,20)
+  disc(pin,.021,-.1075,.301,chrome,20)
   const bearing=part('宝石轴承',[len,0,0],assembly)
   const setting=piece(k.group(undefined,bearing),'轴承座圈','在夹板轴孔周围形成轴承座，中心镶入带孔宝石。')
   rim(setting,.59*r,r,0,.086,light,.006,36)
-  rim(setting,.64*r,r*1.116,.047,.024,gold,.006,36)
+  rim(setting,.64*r,r+.022,.051,.016,gold,.004,36)
   const ruby=piece(k.group(undefined,bearing),'宝石轴承','穿孔宝石支承轮轴的轴颈。红色示意合成刚玉，轴孔留出转动间隙。')
-  rim(ruby,.205*r,.588*r,.021,.082,jewel,.009,36)
+  rim(ruby,.205*r,.59*r,.021,.082,jewel,.009,36)
   const staff=piece(k.group(undefined,bearing),'轴颈','轴颈在孔石中转动。此处将端部独立显示以便观察。',down)
   disc(staff,.175*r,0,.102,chrome,18)
  }
- arch('条盒夹板',[-1.077,.246],[-.69,.403],.077,steel)
- arch('摆夹板',[-1.028,-.273],balanceCentre,.079,rose)
- arch('走时轮夹板',[-.197,1.045],centre1,.075,steel)
- arch('传动轮夹板',[.928,.535],centre2,.065,steel)
- arch('擒纵轮夹板',[.365,-1.024],[.024,-.872],.058,steel)
+ arch('条盒夹板',[-1.06,.058],[-.69,.403],.077,steel,-1)
+ arch('摆夹板',[-1.04,-.224],balanceCentre,.079,rose,1)
+ arch('走时轮夹板',[-.27,1.02],centre1,.075,steel,-1)
+ arch('传动轮夹板',[.94,.46],centre2,.065,steel,1)
+ arch('擒纵轮夹板',[.36,-.99],[.024,-.872],.058,steel,-1)
  // The two pairs shift apart only in tracking mode. Circular arrows are anchored above their pitch planes.
  const paths=part('跨轮')
  const track=(o,r,z,sense,m)=>{
@@ -744,7 +750,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   const degrees=120*a/b
   const angle=Number.isInteger(degrees)?' '+degrees:'约 '+degrees.toFixed(2)
   studyPart(hourHand,'时针','短针装在时轮套管上。长针顺时针走一圈，短针同向转过'+angle+'°，'+(degrees===30?'正好跨过一个小时大格，符合十二小时制。':degrees>30?'超过一个小时大格，说明总减速比小于 12。':'不足一个小时大格，说明总减速比大于 12。'))
-  k.groundY=-3.29
+  k.groundY=-3.302
   k.view(step===0?.31:.08,step===0?.145:.055,step===0?.66:step===3?.71:1.01)
   const next1=a<16?a+2:10,next2=b<60?b+4:36
   k.bind?.(minute,0,next1);k.bind?.(intermediate,1,next2)

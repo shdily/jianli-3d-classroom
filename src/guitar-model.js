@@ -117,6 +117,67 @@ function edging(r,atNeck=false){
 }
 function polygon(points){return new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)))}
 
+// Flat fingerboard bed, rounded back, and two square-ended joints.
+// Each station specifies x, half-width, half-width of the back flat,
+// back height and the transition from the playing profile to a block.
+function neckBlank(){
+ const top=.3,stations=[
+  [-.14,.274,.155,.042,1],[.046,.274,.155,.042,.29],
+  [.237,.274,.046,.042,0],[1.921,.274,.046,.042,0],
+  [2.005,.266,.059,.042,.14],[2.068,.245,.078,.054,.54],[2.129,.236,.091,.066,1]
+ ]
+ const vertices=[],uv=[],indices=[]
+ function point(x,y,z,v=y){
+  vertices.push(x,y,z);uv.push(x,v)
+  return vertices.length/3-1
+ }
+ const quad=(a,b,c,d)=>indices.push(a,b,c,a,c,d)
+ let first,previous
+ for(const [x,w,flat,low,block] of stations){
+  // The top has its own normals; the sides flow into the back.
+  const row=[point(x,-w,top),point(x,w,top)]
+  for(const s of [1,-1])for(let i=0;i<=8;i++){
+   const t=s===1?i/8:1-i/8,a=t*PI/2
+   const u=T.MathUtils.lerp(cos(a),Math.min(1,2-2*t),block)
+   const v=T.MathUtils.lerp(sin(a),Math.min(1,2*t),block)
+   row.push(point(x,s*T.MathUtils.lerp(flat,w,u),T.MathUtils.lerp(top,low,v),s*(flat+.37*(1-t))))
+  }
+  if(previous)for(let i=1;i<row.length;i++){
+   if(i!==2)quad(previous[i-1],row[i-1],row[i],previous[i])
+  }
+  first??=row;previous=row
+ }
+ // Triangulate the end faces against the actual section vertices so
+ // even the straight edges of the closed joints have no T-junctions.
+ const section=row=>row.slice(2).map(i=>vertices.slice(3*i,3*i+3))
+ function face(points,u,v){
+  const flat=points.map(p=>new T.Vector2(p[u],p[v]))
+  const start=vertices.length/3
+  for(const p of points){vertices.push(...p);uv.push(p[u],p[v])}
+  for(const tri of T.ShapeUtils.triangulateShape(flat,[]))for(const i of tri)indices.push(start+i)
+ }
+ face(section(previous),1,2)
+ // Use the same sampled rim as the soundboard, including the two
+ // intermediate bends on each side. A flat butt would touch only at y=0.
+ const [,r,,z]=stations[0],edge=outline().getPoints(16)
+ const i=edge.findIndex(p=>p.x>-.2&&p.y<r)
+ const a=edge[i-1],b=edge[i],tip=a.clone().lerp(b,(r-a.y)/(b.y-a.y))
+ const rim=[tip,...edge.slice(i,-i),new T.Vector2(tip.x,-r)]
+ const ends=section(first)
+ const high=rim.map(p=>[p.x,p.y,top]),low=rim.map(p=>[p.x,p.y,z])
+ face([...high,ends.at(-1),ends[0]],0,1)
+ face([...ends.filter(p=>p[2]===z),...low.slice().reverse()],1,0)
+ face([low[0],high[0],...ends.filter(p=>p[1]===r)],2,0)
+ face([high.at(-1),low.at(-1),...ends.filter(p=>p[1]===-r)],0,2)
+ for(let j=1;j<rim.length;j++)face([low[j],high[j],high[j-1],low[j-1]],2,1)
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ geometry.setIndex(indices)
+ geometry.computeVertexNormals()
+ return geometry
+}
+
 // Extruded boards and rounded fittings arrive as flat triangle lists.
 // Compact the exact records in place. The sum selects a candidate only:
 // collisions, hard edges and UV seams always retain separate vertices.
@@ -310,7 +371,7 @@ export function guitar(k,[fret,tension],step){
   k.cyl(r,r,w,m,[x,0,-.06],shell).rotation.z=PI/2
  }
  const neck=section('琴颈与指板','深色指板支撑品丝，琴颈背面的拼条延伸到琴头。沿指板向琴箱看，品丝间距随着有效弦长缩短而变小。')
- soft([2.283,.49,.258],rose,[.9875,0,.171],neck,.119)
+ mesh(neckBlank(),rose,[0,0,0],neck).name='neck-blank'
  soft([1.882,.028,.011],spruce,[1.06,0,.0365],neck,.005)
  const joint=outline().getPoints(16).filter(p=>p.x>-.16)
  // The heel meets the curved side through a matching joint, rather than

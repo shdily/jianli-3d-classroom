@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {bridgeworksCalc as calc} from './bridgeworks.js'
 import {studyGeometry} from './college-models.js'
 import {round,equal} from './courses.js'
@@ -646,11 +647,22 @@ function twoslit(k,[nm,d],step){
    '两条亮线标出透光位置。两缝中心相距 '+d+' mm，波长和屏距一定时，缝间距越大，条纹越密。')
  }
  bind(k,illumination,0,next(nm,400,650,50))
- const receiver=k.soft([.166,3.267,2.174],ink,[screen+.083,0,0])
+ // Seat the strip flush in a real aperture. The opaque back stays behind
+ // the entire active area, including the outermost detector rows.
+ const stripWidth=1.966,stripHeight=12*scale,lip=.026
+ const receiver=k.soft([.166-lip,3.267,2.174],ink,[screen+(.166+lip)/2,0,0])
+ const bezel=new T.Shape()
+ for(const [i,[x,y]] of [[1,-1],[1,1],[-1,1],[-1,-1]].entries()){
+  bezel.absarc(x,y*1.546,.03,(i-1)*PI/2,i*PI/2,false)
+ }
+ const corners=[[-1,-1],[-1,1],[1,1],[1,-1]]
+ bezel.holes.push(new T.Path(corners.map(([x,y])=>new T.Vector2(x*stripWidth/2,y*stripHeight/2))))
+ const surround=new T.ExtrudeGeometry(bezel,{depth:lip,bevelEnabled:false,curveSegments:3})
+ k.mesh(surround.rotateY(PI/2),ink,[-(.166+lip)/2,0,0],receiver)
  bind(k,receiver,0,next(nm,400,650,50))
  // The detector strip spans ±6 mm. Radiance varies as cos² in the
  // small-angle approximation, with the same period as the worked solution.
- const geo=new T.PlaneGeometry(1.966,12*scale,1,420)
+ const geo=new T.PlaneGeometry(stripWidth,stripHeight,1,420)
  const colors=[],pos=geo.attributes.position,lit=new T.Color(color),dark=new T.Color('#162124')
  for(let i=0;i<pos.count;i++){
   const intensity=contrast(pos.getY(i)/scale)
@@ -662,7 +674,7 @@ function twoslit(k,[nm,d],step){
  const ticks=[]
  for(let j=-24;j<=24;j++)ticks.push([[screen-.04,j*scale/4,j%4?.969:.867],[screen-.04,j*scale/4,1.044]])
  const screenFrame=[receiver,k.rod([screen+.514,postY,0],[screen+.514,-.826,0],.073,silver),
-  k.soft([.348,.19,.36],steel,[screen+.34,-.731,0],undefined,.023)]
+  k.soft([.448,.19,.36],steel,[screen+.39,-.731,0],undefined,.023)]
  for(const z of [-1.009,1.009]){
   screenFrame.push(k.rod([screen-.018,-1.554,z],[screen-.018,1.554,z],.018,silver))
   for(const d of [-1,1])screenFrame.push(k.rod([screen+.166,1.53*d,z],[screen+.194,1.53*d,z],.047,silver))
@@ -914,6 +926,20 @@ function electricTrace(k,a,b,size,axis,col,name,note){
  })
  return mesh
 }
+function intensityArc(level){
+ const radius=1.036,tube=.029,sides=7,sweep=tau*level/20
+ const band=new T.TorusGeometry(radius,tube,sides,Math.max(10,Math.ceil(level*5)),sweep)
+ if(level===20)return band
+ // End the light at the measured angle. Separate cap normals give flat
+ // ends without rounding the reading beyond its scale mark.
+ const end=(turn,angle)=>new T.CircleGeometry(tube,sides)
+  .rotateX(turn*PI/2).translate(radius,0,0).rotateZ(angle)
+ const closed=mergeGeometries([band,end(1,0),end(-1,sweep)])
+ band.setIndex(closed.index)
+ for(const name of ['position','normal','uv'])band.setAttribute(name,closed.getAttribute(name))
+ return band
+}
+
 function polarizer(k,[input,angle],step){
  k.grounded=true
  const {a,factor,output}=calc.polarizer(input,angle),size=.934*sqrt(input/20),axis=[0,cos(a),sin(a)]
@@ -976,7 +1002,7 @@ function polarizer(k,[input,angle],step){
   rim(k,1.146,.011,silver,O,sensor).rotation.y=PI/2
   const level=d===-1?input:output
   const marks=[],glow=enamel(k,d===-1?orange:jade)
-  const arc=level>.0001?new T.TorusGeometry(1.036,.029,7,Math.max(10,Math.ceil(level*5)),tau*level/20):null
+  const arc=level>.0001?intensityArc(level):null
   for(const side of [-1,1]){
    for(let j=0;j<20;j++){
     const point=r=>[side*.096,r*cos(tau*j/20),r*sin(tau*j/20)]

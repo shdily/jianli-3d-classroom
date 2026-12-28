@@ -71,10 +71,69 @@ for(const v of [[4,5,3],[8,2,1],[6,3,2],[4,2,1]])for(let s=0;s<4;s++){
   }
  })
 }
+// The fixed column and bearing carry the beam from behind. Check contact
+// along every saddle facet, then sweep the rotating boss past the shelf.
+for(const v of [[9,1],[9,9],[19,1],[19,9],[13,5]])for(let step=0;step<4;step++){
+ const k=makeKit()
+ try{
+  middleModels.equation(k,v,step)
+  const beam=k.root.getObjectByName('beam'),shelf=k.root.getObjectByName('bearing-shelf')
+  const web=k.root.getObjectByName('bearing-web'),post=k.root.children.find(o=>brief(o)==='天平底座与支柱')
+  assert.equal(shelf.parent,post)
+  assert.equal(web.parent,post)
+  const disc=(parent,r)=>parent.children.find(o=>o.geometry?.parameters.radiusTop===r)
+  const pin=disc(post,.081),hub=disc(beam,.259),cap=disc(beam,.167)
+  k.root.updateMatrixWorld(true)
+  const top=Math.max(...post.children.filter(o=>o!==pin&&o!==web&&o!==shelf).map(o=>bounds(o).max.y))
+  near(bounds(shelf).min.y,top)
+  near(bounds(web).min.y,bounds(shelf).max.y)
+  near(bounds(pin).max.z,bounds(cap).min.z)
+  assert(bounds(web).max.z<bounds(cap).min.z-.007)
+  const centre=pin.getWorldPosition(vec())
+  for(let j=-10;j<10;j++){
+   const x=centre.x+.081*Math.sin((j+.5)*2*Math.PI/pin.geometry.parameters.radialSegments)
+   const seat=new T.Raycaster(vec(x,centre.y,centre.z),vec(0,-1,0)).intersectObject(web)[0]
+   const underside=new T.Raycaster(vec(x,centre.y-.15,centre.z),vec(0,1,0)).intersectObject(pin)[0]
+   near(seat.point.y,underside.point.y)
+  }
+  for(const t of [0,.05,.11,.18,.33,.5,.79,1,.11,0]){
+   for(const fn of k.ticks)fn(t)
+   k.flush()
+   const rim=new T.Box3().setFromObject(hub,true)
+   assert(rim.min.y-bounds(shelf).max.y>.0239)
+   const c=cap.getWorldPosition(vec())
+   near(c.x,centre.x);near(c.y,centre.y)
+  }
+ }finally{dispose(k.root)}
+}
 for(const v of [[30,35],[50,65],[80,80],[80,35],[30,80]])for(let s=0;s<4;s++){
  check('triangle',v,s,({nodes,light,update})=>{
   const parts=nodes.filter(o=>o.name==='sector')
   const [a,b,c]=parts
+  const seats=nodes.filter(o=>o.name==='sector-seat')
+  assert.equal(seats.length,3)
+  assert.equal(new Set(seats.map(o=>o.geometry)).size,1)
+  const seated=(part,seat)=>{
+   // Stay inside the facets, away from the lathe seam at 270°.
+   for(const [r,f] of [[.108,.317],[.129,.631]]){
+    const angle=part.userData.start+part.userData.span*f
+    const p=part.localToWorld(vec(r*Math.cos(angle),r*Math.sin(angle),0))
+    const support=new T.Raycaster(p.clone().setZ(.1),vec(0,0,-1)).intersectObject(seat)[0]
+    const plate=new T.Raycaster(p.clone().setZ(.05),vec(0,0,1)).intersectObject(part.children[0])[0]
+    assert(support&&plate,'角片没有落在托座上 '+v+' '+s)
+    near(support.point.z,plate.point.z)
+   }
+  }
+  if(s<=2)parts.forEach((part,i)=>seated(part,seats[i]))
+  if(s>0){
+   const bar=nodes.find(o=>o.name==='parallel')
+   const tips=nodes.filter(o=>brief(o)==='平行标记'&&o.position.y>0)
+   assert.equal(tips.length,4)
+   for(const mark of tips){
+    const tip=mark.localToWorld(vec(0,mark.geometry.parameters.height/2,0))
+    assert(Math.hypot(tip.y-bar.position.y,tip.z-bar.position.z)<bar.geometry.parameters.radiusTop)
+   }
+  }
   near(parts.reduce((sum,o)=>sum+o.userData.span,0),Math.PI)
   for(const part of parts){
    const plate=part.children[0].geometry
@@ -88,6 +147,7 @@ for(const v of [[30,35],[50,65],[80,80],[80,35],[30,80]])for(let s=0;s<4;s++){
    if(s===2&&t>.14&&t<.7){
     assert(bounds(a).max.z<bounds(b).min.z)
     assert(bounds(c).max.z<bounds(a).min.z)
+    assert(bounds(a).min.z>bounds(seats[2].parent).max.z)
    }
    if(s===2&&t>=.84||s===3){
     near(a.position.distanceTo(c.position),0)
@@ -97,6 +157,7 @@ for(const v of [[30,35],[50,65],[80,80],[80,35],[30,80]])for(let s=0;s<4;s++){
   }
   if(s>=2){
    update(1)
+   for(const part of parts)seated(part,seats[2])
    near(a.rotation.z+a.userData.span,c.userData.start)
    near(c.userData.start+c.userData.span,2*Math.PI-b.userData.span)
   }

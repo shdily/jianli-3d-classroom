@@ -586,6 +586,8 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
   stamp(k,hull,[0,1.748,.261],'JL  /  01',.28,.074)
  }else{
   studyStation(hull,buffer,hub,panels,marker)
+  // Leave room for the outer fittings throughout a full revolution.
+  k.groundY=Math.min(-2.22,-1.98*relative-.012)
   k.ball(.063,m.amber,deckPoint,marker);k.glow(deckPoint,'#ff7714',.445,marker)
   k.rod([0,0,0],deckPoint,.016,m.amber,marker)
   k.label('观察点',deckPoint,'#ed9637',marker)

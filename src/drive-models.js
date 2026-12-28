@@ -132,13 +132,20 @@ function fastener(size,length){
   }
   for(let i=1;i<n-1;i++)faces.push(prev,prev+i,prev+i+1)
  }
- solid([[-length,size*.371],[-length+size*.135,size*.49],[.028*size,size*.49]],12)
+ const facets=12,chamfer=-length+size*.135
+ solid([[-length,size*.371],[chamfer,size*.49],[.028*size,size*.49]],facets)
  solid([[0,size*.905],[.102*size,size],[.614*size,size],[.741*size,.859*size]],6)
- const thread=pts.length/3,turns=7,pitch=.69*length/turns
- for(let j=0;j<=12*turns;j++){
-  const a=tau*j/12,x=-length+size*.151+j*pitch/12
-  for(const [dx,r] of [[-.41,.479],[0,.596],[.41,.479]])pts.push(...point(x+dx*pitch,size*r,a))
-  if(j===12*turns)break
+ const thread=pts.length/3,turns=7,pitch=.69*length/turns,halfWidth=.41*pitch
+ // The shank vertices are offset by half a facet. Match that angle so
+ // each helical root segment seats on a single flat, including its ends.
+ // Leave the full lead-in chamfer clear and run both crests into the
+ // shank, with no open thread flank visible from the end of the bolt.
+ const start=chamfer+.016*size+halfWidth,steps=facets*turns
+ for(let j=0;j<=steps;j++){
+  const a=tau*(j+.5)/facets,x=start+j*pitch/facets
+  const crest=(j===0||j===steps) ? .485 : .596
+  for(const [dx,r] of [[-halfWidth,.479],[0,crest],[halfWidth,.479]])pts.push(...point(x+dx,size*r,a))
+  if(j===steps)break
   for(let h=0;h<2;h++){
    const i=thread+j*3+h
    faces.push(i,i+3,i+1,i+1,i+3,i+4)

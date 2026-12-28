@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
-import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {barTone} from './music.js'
 import {studyPart as assembly} from './study-part.js'
 
@@ -195,30 +195,46 @@ function posts(parent,positions,layers){
  }
 }
 
-// Bridge the padded sections at the nodes. The cord turns towards the
-// centre of the frame at each gap to pass beside the projecting stop pin.
+// Keep one continuous sweep with a ring exactly at each cushion face.
+// A straight run inside a bore needs just one interval, unlike the turns
+// around the pins. All curves have the same tangent at their shared ends.
+class CordPath extends T.Curve{
+ constructor(){super();this.intervals=[]}
+ add(curve,count){
+  const run={curve,count,start:this.intervals.length}
+  for(let i=0;i<count;i++)this.intervals.push(run)
+ }
+ sample(t,method,out){
+  const n=this.intervals.length,s=t*n
+  const {curve,start,count}=this.intervals[Math.min(n-1,Math.floor(s))]
+  return curve[method]((s-start)/count,out)
+ }
+ getPointAt(t,out){return this.sample(t,'getPoint',out)}
+ getTangentAt(t,out){return this.sample(t,'getTangent',out)}
+}
+
+const padHalf=.24,cordRadius=.018
 function lacing(k,supports,gold,ocean){
- const y=-.102,z=i=>node*span(i),cords=[],anchors=[]
+ const y=-.102,z=i=>node*span(i),path=new CordPath(),anchors=[]
  const middle=(z(1)+z(8))/2,slope=(z(8)-z(1))/(7*pitch)
  for(let j=0;j<=8;j++){
   const x=(j-4)*pitch,atPin=middle+slope*x-.095
-  const from=j?centre(j)+.24:-3.5,to=j<8?centre(j+1)-.24:3.5
+  const from=j?centre(j)+padHalf:-3.5,to=j<8?centre(j+1)-padHalf:3.5
+  if(j)path.add(new T.LineCurve3(new T.Vector3(centre(j)-padHalf,y,z(j)),new T.Vector3(from,y,z(j))),1)
   const knots=[[from,j?z(j):atPin],[x,atPin],[to,j<8?z(j+1):atPin]]
-  const path=new T.CurvePath()
   for(let i=0;i<2;i++){
    const [a,c]=knots[i],[b,d]=knots[i+1],dx=(b-a)*.38
    path.add(new T.CubicBezierCurve3(new T.Vector3(a,y,c),new T.Vector3(a+dx,y,c),
-    new T.Vector3(b-dx,y,d),new T.Vector3(b,y,d)))
+    new T.Vector3(b-dx,y,d),new T.Vector3(b,y,d)),6)
   }
-  cords.push(new T.TubeGeometry(path,12,.018,8,false))
   if(j===0||j===8){
    const end=j===0?from:to
    for(const s of [-1,1])anchors.push([end,s*atPin])
   }
  }
  posts(supports,anchors,[[.055,.06,.128,-.166,ocean],[.054,.055,.041,y+.0205,gold]])
- const cordGeometry=mergeGeometries(cords)
- for(const segment of cords)segment.dispose()
+ const cordGeometry=new T.TubeGeometry(path,path.intervals.length,cordRadius,8,false)
+ cordGeometry.deleteAttribute('uv')
  const twine=k.mat('#e9b967',1,.06,.74)
  for(const s of [-1,1]){
   const cord=k.mesh(cordGeometry,twine,[0,0,0],supports)
@@ -243,12 +259,19 @@ export function xylophone(k,[bar,force],step){
  const stops=assembly(group(),'音条限位销','从上方看，限位销和相邻音条之间留有小缝。销能挡住向旁边滑的音条，让音条上下振动时不容易互相碰撞。')
  // Flat seat against the rail saddle, round shoulders and a narrow crown.
  // The cord axis passes through the centre of each padded section.
- const cushion=new T.ExtrudeGeometry(new T.Shape([
+ const section=new T.Shape([
   [-.036,-.044],[.036,-.044],[.045,-.03],[.045,.004],[.041,.021],
   [.028,.035],[.012,.043],[0,.046],[-.012,.043],[-.028,.035],
   [-.041,.021],[-.045,.004],[-.045,-.03]
- ].map(([x,y])=>new T.Vector2(x,y))),{depth:.48,bevelEnabled:false})
- cushion.translate(0,0,-.24).rotateY(PI/2)
+ ].map(([x,y])=>new T.Vector2(x,y)))
+ const eye=new T.Path()
+ eye.absarc(0,0,cordRadius+.0025,0,2*PI,true)
+ section.holes.push(eye)
+ const sleeve=new T.ExtrudeGeometry(section,{depth:2*padHalf,bevelEnabled:false,curveSegments:6})
+ sleeve.deleteAttribute('uv')
+ sleeve.translate(0,0,-padHalf).rotateY(PI/2)
+ const cushion=mergeVertices(sleeve,1e-8)
+ sleeve.dispose()
  const pins=new T.InstancedMesh(turned([
   [0,0,'#142d45'],[.058,0,'#142d45'],[.058,.023,'#142d45'],[.05,.032,'#ffbd59'],
   [.036,.032,'#cad7e1'],[.036,.285,'#cad7e1'],[.05,.285,'#ffbd59'],

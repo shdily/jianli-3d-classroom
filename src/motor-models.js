@@ -567,6 +567,79 @@ function camSaddle(){
  return new T.ExtrudeGeometry(shape,{depth:.132,bevelEnabled:false}).translate(0,0,-.066).rotateY(PI/2)
 }
 
+// Keep the rounded outside of each head layer. The two flat centre
+// panels are replaced by the machined decks and the bores between them.
+function openHeadFrame(mesh,halfWidth,halfDepth){
+ const g=mesh.geometry,{position,normal,uv}=g.attributes
+ const p=[...position.array],n=[...normal.array],t=[...uv.array],indices=[]
+ const centres=[new Set(),new Set()]
+ for(let i=0;i<g.index.count;i+=3){
+  const tri=Array.from(g.index.array.subarray(i,i+3))
+  if(tri.every(j=>Math.abs(normal.getY(j))>.99999)){
+   const centre=centres[Number(normal.getY(tri[0])>0)]
+   for(const j of tri)centre.add(j)
+  }else indices.push(...tri)
+ }
+ for(const centre of centres){
+  const angle=j=>Math.atan2(position.getZ(j),position.getX(j))
+  const edge=[...centre].sort((a,b)=>angle(a)-angle(b))
+  const sign=normal.getY(edge[0])
+  if(sign>0)edge.reverse()
+  const start=p.length/3
+  for(const [i,j] of edge.entries()){
+   const next=(i+1)%edge.length
+   p.push(Math.sign(position.getX(j))*halfWidth,position.getY(j),Math.sign(position.getZ(j))*halfDepth)
+   n.push(0,sign,0);t.push(uv.getX(j),uv.getY(j))
+   indices.push(j,edge[next],start+next,j,start+next,start+i)
+  }
+ }
+ g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+ g.setAttribute('normal',new T.Float32BufferAttribute(n,3))
+ g.setAttribute('uv',new T.Float32BufferAttribute(t,2))
+ g.setIndex(indices)
+ g.clearGroups()
+}
+
+function cylinderHead(c,assembly){
+ const {k,alloy,black,slate,gun}=c
+ const half=(xOf(1)-xOf(0))/2,depth=.54,bottom=.7275,top=.9995
+ for(const [size,m,y,r] of [
+  [[4.36,.117,1.478],alloy,.786,.038],
+  [[4.395,.033,1.489],black,.842,.012],
+  [[4.352,.167,1.421],slate,.916,.03]
+ ])openHeadFrame(k.soft(size,m,[0,y,0],assembly,r),4*half,depth)
+
+ // Each cylinder gets four valve seats and a central plug well. Share the
+ // same pitch, taper and angular subdivisions with the actual valve heads.
+ const seats=[[-.158,-.29],[-.158,.29],[.158,-.29],[.158,.29]]
+ const mouth=.093-(bottom-.72)*(.093-.079)/.032
+ function deck(radius){
+  const outline=new T.Shape([[-half,-depth],[half,-depth],[half,depth],[-half,depth]].map(p=>new T.Vector2(...p)))
+  for(const [x,z,r] of [[0,0,.06],...seats.map(([x,z])=>[x,z,radius])]){
+   const hole=new T.Path()
+   for(let i=0;i<28;i++){
+    const a=TAU*i/28
+    if(i)hole.lineTo(x+r*sin(a),z+r*cos(a))
+    else hole.moveTo(x,z+r)
+   }
+   hole.closePath()
+   outline.holes.push(hole)
+  }
+  return new T.ShapeGeometry(outline)
+ }
+ const lower=deck(mouth),upper=deck(.024)
+ const well=new T.CylinderGeometry(.06,.06,top-bottom,28,1,true)
+ const seat=new T.LatheGeometry([[.024,top],[.024,.822],[.068,.797],[.068,.762],
+  [.079,.752],[mouth,bottom]].map(p=>new T.Vector2(...p)),28)
+ for(let i=0;i<4;i++){
+  const x=xOf(i)
+  k.mesh(lower,alloy,[x,bottom,0],assembly).rotation.x=PI/2
+  k.mesh(upper,slate,[x,top,0],assembly).rotation.x=-PI/2
+  k.mesh(well,gun,[x,(top+bottom)/2,0],assembly).name='火花塞安装孔'
+  for(const [dx,z] of seats)k.mesh(seat,gun,[x+dx,0,z],assembly).name='气门座孔'
+ }
+}
+
 function twinCam(c,base){
  const {k,cyl,rim,steel,gun,white,alloy,black,brass,copper,bronze,chrome,blue,red,crimson,dark,graphite,group,screw}=c
  const assembly=piece(group('缸盖和凸轮轴',base),'气缸盖',[0,1,0],'缸盖封闭气缸上端，支承气门和凸轮轴。上方可拆开的红色盖件为缸盖罩。')
@@ -577,9 +650,7 @@ function twinCam(c,base){
  const exhaust=piece(group('排气歧管',assembly),'排气歧管',[0,0,1],parts.排气歧管)
  const valves=[],cams=[],fittings=[],keepers=[]
  const spin=followerClock()
- k.soft([4.36,.117,1.478],alloy,[0,.786,0],assembly,.038)
- k.soft([4.395,.033,1.489],black,[0,.842,0],assembly,.012)
- k.soft([4.352,.167,1.421],c.slate,[0,.916,0],assembly,.03)
+ cylinderHead(c,assembly)
  k.soft([4.189,.042,.078],chrome,[0,.954,.714],assembly,.019)
  for(let n=0;n<4;n++){
   const x=xOf(n)
@@ -635,7 +706,7 @@ function twinCam(c,base){
      cyl(valve,[sign*.077,rollerY,0],.009,.008,brass,'x',8))
    }
    studyPart(follower,'滚子挺柱','气门顶端的滚子沿凸轮轮廓滚动。凸起转到下方时，挺柱随滚子一起下移，气门开度增大，气门弹簧同时缩短。')
-   for(const [y,h,r,m] of [[1.014,.038,.086,steel],[1.03675,.0075,.078,gun]]){
+   for(const [y,h,r,m] of [[1.01625,.0335,.086,steel],[1.03675,.0075,.078,gun]]){
     const guide=c.geometry('valveGuide'+r,()=>{
      const edge=[[.024,0],[r,0],[r,h],[.024,h],[.024,0]]
      return new T.LatheGeometry(edge.map(p=>new T.Vector2(...p)),24)
@@ -679,12 +750,12 @@ function twinCam(c,base){
   lead.name='火花塞引线'
   const plug=piece(k.group([x,0,0],assembly),(i+1)+' 号缸火花塞',[0,1,0],'陶瓷绝缘体隔开中心电极与金属壳体。压缩末期附近的火花点燃缸内混合气，模型按理想时刻表示。')
   studyPart(plug,'火花塞',plug.userData.assemblyNote)
-  cyl(plug,[0,1.074,0],.079,.248,white)
-  cyl(plug,[0,1.045,0],.093,.085,dark,'y',6)
+  cyl(plug,[0,1.14275,0],.079,.1105,white)
+  cyl(plug,[0,1.0435,0],.093,.088,dark,'y',6)
   for(let rib=0;rib<4;rib++)rim(plug,[0,1.101+rib*.024,0],.078,.008,alloy,'y')
-  cyl(plug,[0,.871,0],.06,.286,chrome)
-  cyl(plug,[0,.74,0],.04,.104,white)
-  cyl(plug,[0,.686,0],.012,.027,brass)
+  cyl(plug,[0,.8635,0],.06,.272,chrome)
+  cyl(plug,[0,.70775,0],.04,.0395,white)
+  cyl(plug,[0,.68025,0],.012,.0155,brass)
  }
  cyl(intake,[0,1.281,-1.715],.251,4.035,dark,'x')
  cyl(intake,[0,1.277,-1.713],.224,4.194,steel,'x')
@@ -876,6 +947,7 @@ export function buildMotor(k,[rpm,cylinder],step,preview=false){
  }
  const phase=ignition.indexOf(cylinder)*PI
  if(!preview){
+  k.grounded=true
   const selected=drive.cycles[cylinder-1]
   k.label(cylinder+' 号活塞',[0,.19,.416],'#77dbf6',selected.piston)
   k.label(['进气门','曲轴','连杆','排气门'][step],

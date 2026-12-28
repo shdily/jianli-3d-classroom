@@ -478,6 +478,37 @@ function array(k,[a,b],step){
  })
 }
 
+// Match each measured centimetre to one layer. Narrow neutral connectors
+// span the inspection gaps but do not extend the coloured unit intervals.
+function layerRuler(k,parent,[x,,z],layers,d,tint){
+ const n=layers.length,stock=new T.CylinderGeometry(.017,.017,d,12)
+ const bars=new T.InstancedMesh(stock,k.basic('#ffffff'),2*n-1)
+ const ends=new T.InstancedMesh(stock,k.mat(tint),2*n)
+ bars.name='layer-ruler';ends.name='layer-stops'
+ parent.add(bars,ends)
+ const unit=new T.Color(tint),gap=new T.Color(silver)
+ for(let j=0;j<bars.count;j++)bars.setColorAt(j,j%2?gap:unit)
+ const mark=new T.Matrix4().makeRotationZ(PI/2).scale(new T.Vector3(.01/.017,.214/d,.01/.017))
+ const rod=new T.Matrix4()
+ for(const batch of [bars,ends])batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ return ()=>{
+  for(let j=0;j<n;j++){
+   const y=layers[j].position.y
+   bars.setMatrixAt(j*2,rod.makeTranslation(x,y,z))
+   ends.setMatrixAt(j*2,mark.setPosition(x,y-d/2,z))
+   ends.setMatrixAt(j*2+1,mark.setPosition(x,y+d/2,z))
+   if(j){
+    const prev=layers[j-1].position.y
+    bars.setMatrixAt(j*2-1,rod.makeScale(.4,(y-prev-d)/d,.4).setPosition(x,(prev+y)/2,z))
+   }
+  }
+  for(const batch of [bars,ends]){
+   batch.instanceMatrix.needsUpdate=true
+   batch.boundingBox=batch.boundingSphere=null
+  }
+ }
+}
+
 // Keep a separate draw call per layer, independent of the number of cubes.
 // Rounded edges are a visual seam. The lattice pitch equals the cube side on
 // every axis, and only the designated inspection step adds vertical offsets.
@@ -513,16 +544,20 @@ function box(k,[a,b,c],step){
   [[X+.176,-Y-.139,-Z],[X+.176,-Y-.139,Z],teal,'宽 '+b+' cm',next(b,1,7)],
   [[X+.188,-Y,Z+.102],[X+.188,Y,Z+.102],red,'高 '+c+' cm',next(c,1,7)]
  ]
+ let followLayers
  for(let i=0;i<edges.length;i++){
   const [p,q,tint,label,value]=edges[i],g=k.group()
   g.name='dimension-rail';rulers.push(g)
-  rail(k,p,q,tint,g)
-  const count=[a,b,c][i],ticks=[]
-  for(let j=1;j<count;j++){
-   const m=lerp(p,q,j/count),v=i===2?[.052,0,0]:[0,.052,0]
-   ticks.push([plus(m,v),plus(m,scale(v,-1))])
+  if(i===2&&step===2&&c>1)followLayers=layerRuler(k,g,p,layers,d,tint)
+  else{
+   rail(k,p,q,tint,g)
+   const count=[a,b,c][i],ticks=[]
+   for(let j=1;j<count;j++){
+    const m=lerp(p,q,j/count),v=i===2?[.052,0,0]:[0,.052,0]
+    ticks.push([plus(m,v),plus(m,scale(v,-1))])
+   }
+   batch(k,ticks,tint,.96,g)
   }
-  batch(k,ticks,tint,.96,g)
   button(k,lerp(p,q,.5),tint,.089,g)
   k.label(label,lerp(p,q,.5),tint,g);k.bind(g,i,value)
  }
@@ -530,7 +565,7 @@ function box(k,[a,b,c],step){
  const spread=c===1?0:min(.433,d*.243*(c-1))
  if(step===0){
   const y=Y+.089
-  measure(k,[[-X,y,Z],[-X+d,y,Z],[-X+d,y,Z-d],[-X,y,Z-d],[-X,y,Z]])
+  measure(k,[[-X,y,Z],[-X+d,y,Z],[-X+d,y,Z-d],[-X,y,Z-d],[-X,y,Z]]).rotation.x=PI/2
  }else if(step!==2||c===1){
   const railPoint=(p,i)=>plus(p,i===2?[.145,0,.122]:i===1?[.189,0,0]:[0,.06,.183])
   for(const [i,[p,q]] of edges.entries())if(i<2||step!==1)measure(k,[railPoint(p,i),railPoint(q,i)],{radius:.056})
@@ -539,6 +574,7 @@ function box(k,[a,b,c],step){
   const total=step===2?spread*(.37+.63*sin(t*PI)):0
   rulers[0].position.y=rulers[1].position.y=-total/2
   for(let j=0;j<c;j++)layers[j].position.y=-Y+d*(j+.5)+total*(j/(c-1||1)-.5)
+  followLayers?.()
  })
 }
 
@@ -609,7 +645,11 @@ function net(k,[a,degrees],step){
  if(step!==1||!degrees){
   const q=r-.105
   // The two sides share the same outline, including when the cube is shut.
-  for(const y of [-.073,.073])measure(k,[[-q,y,-q],[q,y,-q],[q,y,q],[-q,y,q],[-q,y,-q]],{parent:step===0?bottom:cap,radius:.044})
+  for(const y of [-.073,.073]){
+   const cursor=measure(k,[[-q,y,-q],[q,y,-q],[q,y,q],[-q,y,q],[-q,y,-q]],{parent:step===0?bottom:cap,radius:.044})
+   // The cursor ring lies parallel to the leaf on both sides of the hinge.
+   cursor.rotation.x=PI/2
+  }
  }
  k.tick(t=>{
   const deg=degrees*(step===0?0:step===1?ease(t):1),phi=deg*PI/180

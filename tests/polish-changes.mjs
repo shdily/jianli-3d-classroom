@@ -30,6 +30,66 @@ function run(id,examples,check){
  }
 }
 
+function hit(mesh,p,dir){
+ const ray=new T.Raycaster(p,dir)
+ ray.layers.enable(1) // include the source meshes of fixed batches
+ return ray.intersectObject(mesh,false)[0]?.point
+}
+
+run('melting',[[3,0],[3,1002],[4,334],[6,1002]],one=>{
+ const up=new T.Vector3(0,1,0),down=up.clone().negate(),joints=[]
+ for(const rack of [one('冰的质量标记'),one('水的质量标记')]){
+  const rows=rack.children.filter(o=>o.userData.assembly?.name==='分层托板')
+  const shelves=rows.filter(o=>o.geometry.constructor.name==='RoundedBoxGeometry')
+  const beams=rows.filter(o=>o.geometry.constructor.name!=='RoundedBoxGeometry')
+  const posts=rack.children.filter(o=>o.geometry?.parameters?.height>2.85)
+  assert.equal(beams.length,4)
+  assert.equal(posts.length,2)
+  for(const [i,beam] of beams.entries()){
+   const shelf=shelves[i+1]
+   joints.push([beam,shelf])
+   for(const post of posts){
+    const p=world(post).setY(world(beam).y)
+    assert.equal(hit(beam,p.clone().addScaledVector(up,.1),down),undefined)
+    // Sample both sides of each flat, not just the vertices of the bore.
+    for(let j=0;j<24;j++){
+     const angle=(j+.25)*Math.PI/12
+     const d=new T.Vector3(Math.sin(angle),0,Math.cos(angle))
+     const inner=hit(beam,p,d)
+     const outer=hit(post,p.clone().addScaledVector(d,.15),d.clone().negate())
+     near(inner.distanceTo(outer),0)
+    }
+    const ledge=p.clone().setZ(-.286)
+    near(hit(beam,ledge.clone().addScaledVector(up,.04),down).y,hit(shelf,ledge,up).y)
+   }
+  }
+ }
+ return ()=>joints.forEach(([beam,shelf])=>near(box(beam).max.y,box(shelf).min.y))
+})
+
+run('phscale',[[3,3],[11,11],[5,7],[3,11],[11,3]],(one,values)=>{
+ const track=one('指数间隔'),light=track.children.at(-1)
+ const brackets=track.children.filter(o=>!o.isInstancedMesh&&o.geometry?.type==='ExtrudeGeometry')
+ const pins=track.children.filter(o=>!o.isInstancedMesh&&o.geometry?.parameters?.radiusTop===.018)
+ const ends=new Set(values)
+ assert.equal(brackets.length,ends.size*2)
+ for(const n of ends)for(const s of [-1,1]){
+  const lane=one(s>0?'甲标尺':'乙标尺')
+  const x=world(lane.getObjectByName('pH '+n)).x
+  const pin=pins.find(o=>Math.abs(world(o).x-x)<1e-6)
+  const bracket=brackets.find(o=>Math.abs(world(o).x-x)<1e-6&&box(o).max.y*s>0)
+  const d=new T.Vector3(0,s,0),back=d.clone().negate(),p=world(pin)
+  near(hit(pin,p.clone().addScaledVector(d,.24),back).y,hit(bracket,p,d).y)
+  const land=new T.Vector3(x,s*.43,-.172)
+  near(hit(bracket,land.clone().addScaledVector(d,.18),back).y,hit(lane.children[0],land,d).y)
+ }
+ const limits=brackets.map(box)
+ return ()=>{
+  const pulse=box(light)
+  for(const b of limits)assert.ok(b.min.y-pulse.max.y>.05||pulse.min.y-b.max.y>.05)
+ }
+})
+
 run('mole',[[1,1],[2,2],[3,3],[6,4]],(one,[n],k)=>{
  const stand=one('实体托座'),base=box(one('摩尔计数塔').children[0]).min.y
  near(box(stand).min.y,base)

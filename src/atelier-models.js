@@ -312,6 +312,15 @@ function circuit(k,[a,b],s){
  fixedCopies(lamp)
  if(on)k.glow([0,1.013,0],amber,1.83,lamp)
  k.label(on?'灯亮':'灯灭',[0,1.37,0],on?amber:silver,lamp)
+ // The pin is fixed in both ears. Only the blade journal has running
+ // clearance. The circular hole uses the same 64 facets as the pin.
+ const ear=new T.Shape(),pinHole=new T.Path()
+ ear.moveTo(-.059,-.088).lineTo(.059,-.088).lineTo(.059,0)
+ ear.absarc(0,0,.059,0,PI,false).closePath()
+ pinHole.absarc(0,0,.032,0,tau,true)
+ ear.holes.push(pinHole)
+ const bearing=mergeVertices(new T.ExtrudeGeometry(ear,{depth:.041,curveSegments:32,bevelEnabled:false})
+  .translate(0,0,-.0205).rotateY(PI/2))
  for(const [i,sign] of [-1,1].entries()){
   const state=i?b:a
   const sw=name(k.group([sign*x,h,0]),'switch-'+i)
@@ -323,9 +332,11 @@ function circuit(k,[a,b],s){
   studyPart([k.cyl(.139,.14,.148,brass,[0,-.09,-.548],sw),
    k.cyl(.11,.11,.028,silver,[0,-.002,-.548],sw)],'开关接线柱',contact)
   const hinge=[k.cyl(.139,.14,.092,brass,[0,-.118,.548],sw),
-   k.box([.358,.038,.211],iron,[0,-.053,.548],sw),
-   k.rod([-.18,.054,.548],[.18,.054,.548],.032,silver,sw)]
-  for(const side of [-1,1])hinge.push(k.box([.041,.056,.118],brass,[side*.148,-.006,.548],sw))
+   k.box([.358,.038,.211],iron,[0,-.053,.548],sw)]
+  const pin=k.cyl(.032,.032,.36,silver,[0,.054,.548],sw)
+  pin.rotation.z=-PI/2
+  hinge.push(pin)
+  for(const side of [-1,1])hinge.push(k.mesh(bearing,brass,[side*.148,.054,.548],sw))
   studyPart(hinge,'开关接线柱',contact)
   const blade=name(k.group([0,.054,.548],sw),'blade-'+i)
   studyPart(blade,i?'右开关闸刀':'左开关闸刀',i?'右开关连在灯泡和电池负极之间。单独抬起这片闸刀，整条电路也会断开。':'左开关连在电池正极和灯泡之间。金属片落下后，还要检查右边有没有缺口。')
@@ -679,6 +690,23 @@ function pendulum(k,[l],s){
  studyPart(stand,'摆架与底座','支架托住横梁，摆动时保持静止。以竖直的立柱作参照，判断摆线偏向了哪边。')
  const marker=new T.TorusGeometry(.124,.02,8,48)
  const stud=new T.CylinderGeometry(.043,.043,.018,8).rotateX(PI/2)
+ // The upper fitting straddles six actual facets of the journal, with
+ // its flat shoulder set back far enough to seat the tapered stem.
+ const saddle=range(7).map(j=>{
+  const a=(j-3)*tau/48
+  return new T.Vector2(.128*sin(a),.153-.128*cos(a))
+ })
+ saddle.push(new T.Vector2(.042,.015),new T.Vector2(-.042,.015))
+ const shoulder=mergeGeometries([
+  mergeVertices(new T.ExtrudeGeometry(new T.Shape(saddle),{depth:.084,bevelEnabled:false}).translate(0,0,-.042)),
+  new T.CylinderGeometry(.039,.027,.04,64).translate(0,-.005,0)
+ ])
+ // The lower socket follows the first two latitude bands of the bob.
+ // Both meshes have the same longitudes, even when viewed from below.
+ const ball=new T.SphereGeometry(.206,64,22)
+ const seat=range(3).map(j=>new T.Vector2(.206*sin(j*PI/22),.206*cos(j*PI/22)-.2325))
+ seat.push(new T.Vector2(seat[2].x,-.0255),new T.Vector2(.031,.0265),new T.Vector2(0,.0265))
+ const socket=new T.LatheGeometry(seat,64)
  for(const j of [0,1]){
   const x=j?1.33:-1.33,cm=j?l:25,L=unit*cm,c=j?brass:jade
   const arm=name(k.group([x,top,0]),'arm-'+j)
@@ -689,12 +717,12 @@ function pendulum(k,[l],s){
    k.mesh(stud,silver,[x,top,.126]),
    disk(k,.079,.039,graphite,[x,top,back-.1935])],
    '悬点转轴','摆线绕着转轴中心左右摆动。量摆长时，从转轴中心量到摆球中心。')
-  studyPart([k.cyl(.039,.027,.05,c,[0,-.153,0],arm),
+  studyPart([k.mesh(shoulder,c,[0,-.153,0],arm),
    k.rod([0,-.178,0],[0,-L+.259,0],.022,iron,arm),
-   k.cyl(.031,.054,.053,iron,[0,-L+.2325,0],arm)],j?'可调摆线':'对照摆线',j?
+   k.mesh(socket,iron,[0,-L+.2325,0],arm)],j?'可调摆线':'对照摆线',j?
    '右摆的长度可以改变。每次都从偏离竖直方向 10 度的位置松开，比较一次往返用时。':
    '左摆长度固定在 25 厘米，作为对照。比较两边摆线和竖直方向的夹角，找出相同的起摆角。')
-  const bob=name(k.ball(.206,c,[0,-L,0],arm),'bob-'+j)
+  const bob=name(k.mesh(ball,c,[0,-L,0],arm),'bob-'+j)
   studyPart(bob,j?'右摆球':'左摆球',j?
    '点击右摆球改变摆长。当右摆长 100 厘米时，左摆完成两次往返，它才完成一次。':
    '盯住左摆球，从一侧最高处出发，经过另一侧最高处再回到起点，才算一个周期。')
@@ -708,6 +736,7 @@ function pendulum(k,[l],s){
   k.label(cm+' cm · 约 '+round(period(cm))+' s',[0,0,0],j?amber:aqua,bob)
   k.tick(t=>arm.rotation.z=-(PI/18)*cos(tau*t*period(100)/period(cm)))
  }
+ solidBuffers(k)
 }
 
 

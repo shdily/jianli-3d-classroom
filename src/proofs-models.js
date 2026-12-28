@@ -286,7 +286,13 @@ function scissors(k,[a,b,h],s,id){
  // Rigid rotation is about the midpoint of the joining side. The lift
  // keeps the congruent copy clear of the original during the turn.
  if(s===0)second.visible=false
- else if(s===1)k.tick(u=>settle(ease(u,.04,.93)))
+ else if(s===1){
+  // Reserve the full sweep before the shadow plane is placed. Mid-turn
+  // corners can descend past both horizontal edges of the resting pieces.
+  const radius=max(...vertices.map(([px,py])=>hypot(px-pivot[0],py-pivot[1])))
+  k.groundY=min(-2.22,-.012-radius)
+  k.tick(u=>settle(ease(u,.04,.93)))
+ }
  else settle(1)
  studyPart(vertices.map(([xx,yy])=>disc(k,.045,.034,pale,[xx,yy,.117],overlay)),tri?'三角形顶点':'梯形顶点',
   tri?'沿着三个点找到原来的三条边。选下边作底时，要从对面的顶点向底边作垂线。':'四个点标出原来梯形的四个角。上面两点和下面两点分别确定一条底。')
@@ -1062,16 +1068,35 @@ function riemannpair(k,[L,n],s){
  const studPaint=k.mat(ink),bezelPaint=k.mat(snow)
  const curve=new T.CatmullRomCurve3(around(64,i=>new T.Vector3(w*i/63,h*(i/63)**2,.282)))
  const graph=new T.TubeGeometry(curve,128,.027,9,false)
+ // Section in (depth, height). Keep the rectangles on y=0 while leaving
+ // room below the origin for the curve, sampling studs and moving cursor.
+ const bed=new T.Shape().moveTo(-.781,-.107)
+  .quadraticCurveTo(-.781,-.156,-.732,-.156).lineTo(.659,-.156)
+  .quadraticCurveTo(.678,-.156,.678,-.137).lineTo(.678,-.042)
+ const railZ=.655,railR=.033
+ // The lower facets of the 12-sided baseline rod rest in this seat.
+ for(let j=2;j<=5;j++){
+  const a=tau*j/12
+  bed.lineTo(railZ+railR*cos(a),-railR*sin(a))
+ }
+ bed.lineTo(.62,-.013).lineTo(.582,-.013)
+  .quadraticCurveTo(.554,-.013,.554,-.041).lineTo(.554,-.098)
+  .quadraticCurveTo(.554,-.111,.541,-.111).lineTo(.253,-.111)
+  .quadraticCurveTo(.239,-.111,.239,-.097).lineTo(.239,-.015)
+  .quadraticCurveTo(.239,0,.224,0).lineTo(-.732,0)
+  .quadraticCurveTo(-.781,0,-.781,-.049).closePath()
+ const deck=new T.ExtrudeGeometry(bed,{depth:w+.32,curveSegments:6,bevelEnabled:false})
+ deck.translate(.079,.078,-(w+.32)/2).rotateY(-PI/2)
  for(let row=0;row<=1;row++){
   const g=k.group([row?.409:-3.261,base,0]),c=row?orange:teal
   const support=k.group(undefined,g)
-  k.soft([w+.32,.156,1.404],ink,[w*.5,-.078,-.079],support,.049)
+  k.mesh(deck,ink,[w*.5,-.078,-.079],support)
   for(const x of [0,w])k.rod([x,0,-.495],[x,h,-.495],.028,slate,support)
   k.rod([0,h,-.495],[w,h,-.495],.028,slate,support)
   studyPart(support,'上下和对照底座','两幅图按同样的比例并排展示，比较的是矩形正面的面积，底座的厚度不参与计算。')
   const interval=k.group(undefined,g)
-  k.rod([0,0,.655],[w,0,.655],.033,c,interval)
-  lattice(k,around(n+1,i=>[[w*i/n,-.097,.627],[w*i/n,-.028,.627]]),snow,1,interval)
+  k.rod([0,0,railZ],[w,0,railZ],railR,c,interval)
+  lattice(k,around(n+1,i=>[[w*i/n,-.112,.679],[w*i/n,-.043,.679]]),snow,1,interval)
   studyPart(interval,'积分区间','两条基线都表示从 0 到 L 的区间。把它等分成 n 段，每块矩形宽度就是 L/n。')
   const lines=[]
   for(let i=0;i<=n;i++)lines.push([[w*i/n,0,-.47],[w*i/n,h,-.47]])

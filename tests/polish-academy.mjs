@@ -171,5 +171,71 @@ try{
    assert(box.max.z<bounds(particle).min.z)
   }
  })
+ run('standing',values(5,1,.5),values(5),(parts,L,n,t)=>{
+  const deck=bounds(parts.弦架底座[0].children[0])
+  const [cable]=parts.驻波弦
+  for(const [i,peg] of [parts.弦长调节端[0],parts.谐波选择端[0]].entries()){
+   const [foot,stem,barrel,pin,seat,...bolts]=peg.children
+   // The moving end section must stay centred at its fixed peg.
+   const attr=cable.geometry.attributes.position
+   const first=i?0:attr.count-11,centre=V()
+   for(let j=0;j<10;j++)centre.add(V().fromBufferAttribute(attr,first+j))
+   near(centre.multiplyScalar(.1).applyMatrix4(cable.matrixWorld).distanceTo(peg.getWorldPosition(V())),0)
+   if(t)continue
+   const base=bounds(foot),post=bounds(stem),cap=bounds(barrel),arm=bounds(pin)
+   near(base.min.y,deck.max.y)
+   assert(base.min.x>deck.min.x&&base.max.x<deck.max.x)
+   near(base.max.y,post.min.y);near(post.max.y,bounds(seat).min.y)
+   near(i?arm.max.x:arm.min.x,i?cap.min.x:cap.max.x)
+   near(bounds(bolts[0]).max.z,cap.min.z);near(bounds(bolts[2]).min.z,cap.max.z)
+   for(const j of [1,3])near(bounds(bolts[j]).min.y,base.max.y)
+   // Probe opposite surfaces inside every facet, not just their vertices.
+   const p=barrel.getWorldPosition(V())
+   for(let j=-10;j<10;j++){
+    const x=p.x+.052*(sin(j*tau/64)+sin((j+1)*tau/64))
+    const hit=(target,dir)=>new T.Raycaster(V(x,p.y-.35*dir,p.z+.093),V(0,dir,0)).intersectObject(target)[0]
+    near(hit(barrel,1).point.y,hit(seat,-1).point.y)
+   }
+  }
+ })
+ run('centripetal',values(4,2),[2,6],(parts,R,v,t)=>{
+  for(const wheel of parts.车轮与轮毂){
+   const pivot=wheel.parent,side=Math.sign(pivot.position.x)
+   const axle=parts.前后车轴.find(a=>a.position.z===pivot.position.z)
+   const [tire,hub,mark]=wheel.children
+   const a=axle.geometry.parameters.points,p=hub.geometry.parameters.points
+   const axleEnd=V(0,-side*.178,0).applyMatrix4(axle.matrixWorld)
+   near(wheel.getWorldPosition(V()).distanceTo(axleEnd),0)
+   // The bore flares towards the inboard face. A tilted shaft cuts an
+   // ellipse there, in addition to the displacement of its centreline.
+   const axis=V(0,1,0).transformDirection(axle.matrixWorld)
+   const alignment=abs(axis.dot(V(0,1,0).transformDirection(hub.matrixWorld)))
+   const slope=Math.sqrt(max(0,1-alignment**2))/alignment
+   const inscribed=cos(PI/hub.geometry.parameters.segments)
+   const shaft=a[a.length/2].x
+   for(const {x,y} of [p[0],p.at(-2)])assert(x*inscribed-shaft/alignment-abs(y)*slope>.002)
+   if(t)continue
+   // Bound the ball by its circumradius and the socket by its chord
+   // inradius, valid at any relative angle during a revolution.
+   const radius=max(...a.map(q=>hypot(q.x,abs(q.y)-.178)))
+   near(radius,.018)
+   const cup=p.slice(6,-1)
+   for(let j=1;j<cup.length;j++){
+    const u=cup[j-1],v=cup[j]
+    assert(abs(u.cross(v))/u.distanceTo(v)*inscribed-radius>.0007)
+   }
+   const face=max(...p.map(q=>q.y)),size=mark.geometry.parameters
+   near(abs(mark.position.x)-size.width/2,face)
+   assert(hypot(size.height/2,abs(mark.position.z)+size.depth/2)<p[4].x*inscribed)
+   // Both circular joins must share the same vertices after steering.
+   const seam=(o,indices)=>{
+    const {parameters,attributes}=o.geometry
+    return values(parameters.segments,0).flatMap(i=>indices.map(j=>
+     V().fromBufferAttribute(attributes.position,i*parameters.points.length+j).applyMatrix4(o.matrixWorld)))
+   }
+   const edge=seam(hub,[2,3])
+   for(const q of seam(tire,[0,5]))assert(edge.some(b=>b.distanceTo(q)<1e-7))
+  }
+ })
 }finally{restore()}
 console.log('academy polish',{scenes,frames})

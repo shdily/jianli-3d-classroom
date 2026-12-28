@@ -49,11 +49,51 @@ function finishes(k){
  ]
  return {steel,navy,edge,ivory,blue,gold,orange,teal,graphite,copper,disc,tor,radial,spindle}
 }
+// Indexed faces keep the six blind counterbores and the through holes in
+// one wheel. Split the normals only where the flat faces meet the walls.
+function crankWheel(radius,half,stations,pocketRadius,floor,boltRadius){
+ const vertices=[],normals=[],indices=[]
+ const circle=(x,y,r,n,base=-half,inside=true)=>{
+  const points=Array.from({length:n},(_,i)=>{
+   const a=(inside?-1:1)*TAU*i/n
+   return new T.Vector2(x+r*sin(a),y-r*cos(a))
+  })
+  const start=vertices.length/3
+  for(const [i,p] of points.entries()){
+   const j=start+i*2,h=start+(i+1)%n*2,d=(inside?-1:1)/r
+   vertices.push(p.x,p.y,base,p.x,p.y,half)
+   for(let f=0;f<2;f++)normals.push(d*(p.x-x),d*(p.y-y),0)
+   indices.push(j,h,j+1,j+1,h,h+1)
+  }
+  return points
+ }
+ const cap=(outer,holes,z,sign)=>{
+  const start=vertices.length/3
+  for(const ring of [outer,...holes])for(const p of ring){
+   vertices.push(p.x,p.y,z);normals.push(0,0,sign)
+  }
+  for(const [a,b,c] of T.ShapeUtils.triangulateShape(outer,holes))
+   indices.push(start+a,start+(sign>0?b:c),start+(sign>0?c:b))
+ }
+ const rim=circle(0,0,radius,48,-half,false)
+ const bores=stations.map(({bx,by})=>circle(bx,by,boltRadius,24))
+ const pockets=stations.map(({x,y})=>circle(x,y,pocketRadius,48,floor))
+ cap(rim,[...bores,...pockets],half,1)
+ cap(rim,bores,-half,-1)
+ for(const pocket of pockets)cap(pocket,[],floor,1)
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+ geometry.setIndex(indices)
+ return geometry
+}
 function crank(k,[r,L],step){
  const c=finishes(k),{navy,steel,blue,orange,gold,teal,graphite,ivory,copper,edge}=c
  const screw=fastenerKit(k,steel,navy)
  const scale=.0141,R=r*scale,len=L*scale
  const rig=k.group([-.354,-len/2,0]),axis=R+.23
+ // At maximum stroke the bottom of the fixed dial dips below the studio floor.
+ k.groundY=Math.min(-2.22,-len/2-axis-.068-.012)
  // Fixed graduations and light alloy guide rails.
  const mount=studyPart(k.group([0,0,-.471],rig),'曲柄角度盘','外圈固定不动，每小格 6°，每大格 30°。从正上方起顺时针量曲柄转角。')
  c.disc(mount,0,0,-.021,axis+.068,.138,navy)
@@ -66,16 +106,23 @@ function crank(k,[r,L],step){
  c.disc(mount,0,0,-.151,.148,.026,steel)
  c.disc(mount,0,0,.08175,.089,.0275,graphite)
  c.disc(mount,0,0,-.18,.081,.032,gold,6)
- const plate=[c.disc(fly,0,0,0,axis-.056,.099,blue),c.tor(fly,[0,0,.05],axis-.094,.019,navy)]
- for(let i=0;i<6;i++){
-  const a=TAU*(i+.5)/6,x=R*.79*sin(a),y=R*.79*cos(a)
-  plate.push(c.disc(fly,x,y,.052,R*.228,.012,navy),c.tor(fly,[x,y,.063],R*.227,.009,steel))
-  screw(fly,[(axis-.112)*sin(a),(axis-.112)*cos(a),.05],.032,[0,0,1],'轮毂')
+ const face=.0495,insert=R*.228,boltCircle=R+.07
+ const stations=Array.from({length:6},(_,i)=>{
+  const a=TAU*(i+.5)/6
+  return {x:R*.79*sin(a),y:R*.79*cos(a),bx:boltCircle*sin(a),by:boltCircle*cos(a)}
+ })
+ // Ten-sided tube cross sections rest on the chord between their two lowest vertices.
+ const chord=sin(TAU*2/10),floor=.038-.009*chord-.012
+ const wheel=crankWheel(axis-.056,face,stations,insert+.001,floor,.019)
+ const plate=[k.mesh(wheel,blue,[0,0,0],fly),c.tor(fly,[0,0,face+.019*chord],axis-.094,.019,navy)]
+ for(const {x,y,bx,by} of stations){
+  plate.push(c.disc(fly,x,y,floor+.006,insert,.012,navy),c.tor(fly,[x,y,.038],insert-.012,.009,steel))
+  screw(fly,[bx,by,face-.008*.032],.032,[0,0,1],'轮毂')
  }
  studyPart(plate,'曲柄转盘','蓝色转盘与曲柄一起绕中心旋转。转盘转过一周，滑块完成一次下行和一次上行。')
  const arm=studyPart(k.group([0,0,.081],fly),'曲柄','转盘中心到偏心销中心的距离是曲柄半径 r。曲柄水平时，销的横向偏移达到最大值。')
- k.soft([.196,R+.12,.092],orange,[0,R*.5,0],arm,.037)
- k.soft([.063,R*.58,.026],gold,[0,R/2,.051],arm,.012)
+ k.soft([.196,R+.12,.0775],orange,[0,R*.5,.00725],arm,.037)
+ k.soft([.063,R*.58,.026],gold,[0,R/2,.059],arm,.012)
  c.disc(arm,0,0,.025,.133,.097,steel)
  c.disc(arm,0,0,.094,.087,.049,navy)
  c.disc(arm,0,0,.122,.043,.014,steel,6)

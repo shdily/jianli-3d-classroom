@@ -27,6 +27,58 @@ const radii=o=>between(o,v=>Math.hypot(v.y,v.z))
 const named=(o,n)=>o.getObjectByName(n)
 const joints=(o,n)=>o.children.find(c=>c.userData.part===n)
 const metrics={fin:Infinity,tip:Infinity,contact:0,wire:Infinity,rays:0}
+
+// The closed hex head and shank have paired triangle edges. The only
+// unpaired edges belong to the helical flanks. Their entire perimeter,
+// including the two ends of the crest, must run inside the solid shank.
+function threadSeats(root){
+ let count=0
+ root.traverse(bolt=>{
+  if(!bolt.userData.joint||!/(螺钉|螺栓)$/.test(bolt.userData.part))return
+  count+=bolt.count
+  const {position}=bolt.geometry.attributes,sign=bolt.userData.outward[0]
+  const points=new Map(),edges=new Map(),stations=new Map()
+  for(let i=0;i<position.count;i+=3){
+   const triangle=[]
+   for(let j=i;j<i+3;j++){
+    const v=new T.Vector3().fromBufferAttribute(position,j)
+    v.x*=sign
+    const key=v.toArray().join()
+    if(!points.has(key)){
+     points.set(key,v)
+     if(v.x<-1e-6){
+      const station=Math.round(v.x*1e7)
+      if(!stations.has(station))stations.set(station,[])
+      stations.get(station).push(v)
+     }
+    }
+    triangle.push(key)
+   }
+   for(let i=0;i<3;i++){
+    const edge=[triangle[i],triangle[(i+1)%3]].sort()
+    const id=edge.join('|')
+    if(!edges.delete(id))edges.set(id,edge)
+   }
+  }
+  const rings=[...stations.values()].filter(row=>row.length>=12).sort((a,b)=>a[0].x-b[0].x)
+  assert.equal(rings.length,2)
+  const shoulder=rings[1].sort((a,b)=>Math.atan2(a.z,a.y)-Math.atan2(b.z,b.y))
+  const planes=shoulder.map((p,i)=>{
+   const n=p.clone().add(shoulder.at(i-1)).setX(0).normalize()
+   return new T.Plane(n,-p.dot(n))
+  })
+  const depth=v=>Math.min(...planes.map(face=>-face.distanceToPoint(v)))
+  for(const edge of edges.values())for(const key of edge){
+   const p=points.get(key)
+   assert(p.x>shoulder[0].x&&p.x<0,bolt.userData.part+' 首圈必须避开杆端倒角')
+   assert(depth(p)>.00015,bolt.userData.part+' 牙根或收尾露出杆身')
+  }
+  const crests=[...points.values()].filter(p=>p.x<0&&depth(p)<-.003)
+  assert(crests.length>=7*12-1,'全高螺纹应保留七圈，首尾收在杆身内')
+ })
+ assert.equal(count,87)
+}
+
 function feet(root,u){
  const shell=named(root,'motor-shell'),barrel=named(shell,'电机壳筒壁')
  const fins=named(shell,'环形散热筋'),edges=named(shell,'散热筋顶缘')
@@ -165,6 +217,7 @@ for(const [rpm,ratio] of [[1200,2],[3000,3],[6000,4]]){
  const snapshot=()=>list.map(p=>p.node.matrixWorld.toArray())
  const initial=snapshot()
  leads(root)
+ threadSeats(root)
  for(const [u,t] of [[0,0],[.05,.113],[.42,1.09],[.96,1.31],[1,2.75],[.57,.4],[0,0]]){
   apply('shell',u,t)
   feet(root,u)

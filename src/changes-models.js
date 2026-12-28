@@ -217,17 +217,34 @@ function melting(k,[m,Q],step){
  const bubbles=new T.SphereGeometry(1,10,7),air=k.mat(pearl),glint=new T.SphereGeometry(1,14,10)
  const dropShape=new T.LatheGeometry([[0,-.284],[.074,-.284],[.121,-.264],[.191,-.194],[.209,-.106],[.192,-.017],[.101,.127],[.035,.231],[0,.291]].map(p=>new T.Vector2(...p)),32)
  const waters=[],shelves=[],supports=[]
+ // The rear crossbars wrap around both uprights. Match the rod's actual
+ // twelve flats, leaving a full collar outside the bore at either end.
+ const postX=1.039,postZ=-.397,postR=.051,beamZ=-.336
+ const back=beamZ-postZ,boss=.078
+ const outline=new T.Shape()
+ outline.moveTo(-1.094,-.086).lineTo(1.094,-.086)
+ outline.absarc(1.094,-.063,.023,-PI/2,0)
+ outline.absarc(postX,back,boss,0,PI/2)
+ outline.absarc(-postX,back,boss,PI/2,PI)
+ outline.absarc(-1.094,-.063,.023,PI,1.5*PI)
+ outline.closePath()
+ for(const s of [-1,1]){
+  const hole=seq(12,j=>new T.Vector2(s*postX+postR*sin(turn*j/12),back-postR*cos(turn*j/12)))
+  outline.holes.push(new T.Path(hole))
+ }
+ const beam=new T.ExtrudeGeometry(outline,{depth:.051,bevelEnabled:false,curveSegments:5})
+ beam.translate(0,0,-.0255).rotateX(-PI/2)
  for(const [section,count,solid] of [[cold,2*frozen,true],[warm,2*water,false]]){
   const color=solid?azure:cyan
   rack(k,section,[0,-.133,0],2.314,1.47,color)
   for(const s of [-1,1]){
-   k.rod([s*1.039,-.018,-.397],[s*1.039,2.838,-.397],.051,steel,section)
-   orb(k,section,[s*1.039,2.838,-.397],.069,color)
+   k.rod([s*postX,-.018,postZ],[s*postX,2.838,postZ],postR,steel,section)
+   orb(k,section,[s*postX,2.838,postZ],.069,color)
   }
   for(let i=0;i<=4;i++){
    const y=i*.693
    shelves.push(k.soft([2.129,.036,.678],i===0?navy:shelfMat,[0,y,0],section,.016))
-   if(i)shelves.push(k.box([2.137,.051,.172],steel,[0,y-.0435,-.336],section))
+   if(i)shelves.push(k.mesh(beam,steel,[0,y-.0435,beamZ],section))
   }
   // Keep the starting positions marked after their ice tokens have melted.
   if(solid){
@@ -581,9 +598,20 @@ function phscale(k,[a,b],step){
  const l=Math.min(a,b),r=Math.max(a,b)
  const travel=part(k,'指数间隔')
  studyPart(travel,'指数间隔','数两处读数之间的间隔，每隔一格相差十倍。相差两格就是一百倍，不能把两个十倍相加。')
+ // Cranked end brackets meet the flat undersides of the two rulers,
+ // behind the movable frames and outside the path of the comparison light.
+ const section=[[.169,.113],[.169,.173],[.222,.173],[.244,.162],
+  [.477,-.083],[.477,-.062],[.5265,-.062],[.5265,-.226],[.477,-.226],
+  [.477,-.178],[.229,.113]]
+ const profile=new T.Shape(section.map(([y,z])=>new T.Vector2(-z,y)))
+ const bracket=new T.ExtrudeGeometry(profile,{depth:.108,bevelEnabled:false})
+ bracket.translate(0,0,-.054).rotateY(PI/2)
  for(let j=l;j<=r;j++){
   k.rod([x(j),-.169,.143],[x(j),.169,.143],.018,steel,travel)
   if(j<r)k.rod([x(j),0,.153],[x(j+1),0,.153],.023,amber,travel)
+  if(j===l||j===r)for(const angle of [0,PI]){
+   k.mesh(bracket,steel,[x(j),0,0],travel).rotation.z=angle
+  }
  }
  fixedChildren(travel)
  const glow=k.mesh(forms.stud,gold,[x(a),0,.292],travel)

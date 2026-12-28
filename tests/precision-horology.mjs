@@ -82,6 +82,66 @@ function crownProfiles(part,get){
  assert(Math.min(...rings('表冠端圈').values())*Math.cos(Math.PI/80)>get('表冠嵌座').geometry.parameters.radiusTop+.001)
 }
 
+// Measure real bevel throats and full swept wheels in the bridge frame,
+// independently of which layer is currently being shown or lifted.
+function bridgeMounts(part,split){
+ function radii(mesh,axis){
+  const toAxis=axis.matrixWorld.clone().invert().multiply(mesh.matrixWorld)
+  const p=mesh.geometry.attributes.position,v=new T.Vector3()
+  let inner=Infinity,outer=0
+  for(let j=0;j<p.count;j++){
+   v.fromBufferAttribute(p,j).applyMatrix4(toAxis)
+   const r=Math.hypot(v.x,v.y)
+   inner=Math.min(inner,r);outer=Math.max(outer,r)
+  }
+  return {inner,outer}
+ }
+ const wheels=['发条盒轮','摆轮','走时传动轮','走时从动轮','擒纵轮'].map(name=>{
+  const g=part(name)
+  return {axis:centre(g).setZ(0),radius:radii(g.children[0],g).outer}
+ })
+ const plate=part('主夹板').children[0]
+ const bridges=['条盒夹板','摆夹板','走时轮夹板','传动轮夹板','擒纵轮夹板']
+ for(const [i,name] of bridges.entries()){
+  const cap=part(name),[body,,,washer,post]=cap.children
+  const [,screw,pin,bearing]=cap.parent.children
+  const [setting,jewel,pivot]=bearing.children
+  const [seat,lip]=setting.children
+  const throat=axis=>radii(body,axis).inner*Math.cos(Math.PI/48)
+  const radius=radii(post,cap).outer,dowel=pin.children[0].geometry.parameters.radiusTop
+  near(throat(bearing)-radii(seat,bearing).outer,.0003)
+  near(throat(pin)-dowel,.001)
+  const thread=radii(screw.children[3],screw).outer
+  assert(thread<throat(cap)&&thread<radii(post,cap).inner*Math.cos(Math.PI/28))
+  const ruby=radii(jewel.children[0],bearing)
+  near(ruby.outer,radii(seat,bearing).inner)
+  assert(ruby.inner*Math.cos(Math.PI/28)>radii(pivot.children[0],bearing).outer+.0015)
+  contact(post,body);contact(body,washer);contact(washer,screw.children[1])
+  contact(seat,lip);contact(body,lip)
+  near(bounds(pin).max.z,bounds(body).max.z)
+  if(split){
+   assert(bounds(post).min.z>bounds(plate).max.z)
+   continue
+  }
+  contact(plate,post);contact(plate,pin)
+  near(centre(bearing).setZ(0).distanceTo(wheels[i].axis),0)
+  for(const [axis,r] of [[cap,radius],[pin,dowel]]){
+   const c=centre(axis).setZ(0)
+   for(const wheel of wheels)assert(c.distanceTo(wheel.axis)>r+wheel.radius+.01,name+'侵入轮缘')
+   // Cast onto the actual plate, avoiding false contacts across a window.
+   const ray=new T.Raycaster()
+   ray.layers.enableAll()
+   for(let j=0;j<12;j++){
+    ray.ray.origin.set(c.x+r*Math.cos(tau*j/12),c.y+r*Math.sin(tau*j/12),0)
+    ray.ray.direction.set(0,0,-1)
+    const hit=ray.intersectObject(plate,false)[0]
+    assert(hit,name+'底部悬空')
+    near(hit.point.z,bounds(post).min.z)
+   }
+  }
+ }
+}
+
 function check(a,b){
  const k=makeKit(),engine=buildWatch(k,[a,b],0,true),{root}=k
  const groups=new Map()
@@ -101,6 +161,7 @@ function check(a,b){
   crownSeats(part,get)
   if((a===10||a===16)&&(b===36||b===60)){
    crownProfiles(part,get)
+   for(const t of [0,.5,1,0]){update(3600*t,t);bridgeMounts(part,t)}
    for(const t of [.5,1,0]){update(3600*t,t);crownSeats(part,get)}
   }
   const first=part('分轮与管轴'),second=part('跨轮')

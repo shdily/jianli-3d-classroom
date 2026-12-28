@@ -861,12 +861,17 @@ function membrane(k,[n],s){
  const core=Array.from({length:2},()=>({chains:[],beads:[]}))
  const caps=[],necks=[],bridges=[],links=[],oxygen=[],hydrogen=[],Hbond=[]
  const countX=12,countZ=5,dx=.506,dz=.473
+ // Keep the whole pulsing marker in front of the outermost lipid row.
+ // Water has its own marker centred on one oxygen's resting position.
+ const front=2*dz+.27
+ let headPin,waterPin
  const surface=(x,z)=>.09*sin(1.364*x)+.061*cos(2.276*z-.69*x)
  for(const sign of [-1,1])for(let col=0;col<countX;col++)for(let row=0;row<countZ;row++){
   const x=(col-5.5)*dx+.047*sin(row*2.871)+.032*sign,z=(row-2)*dz
   const bend=surface(x,z),jitter=.035*sin(row*46.313+col*7.375+sign)
   const height=1.103+jitter
   const head=[x,bend+sign*height,z]
+  if(sign>0&&row===countZ-1&&col===3)headPin=[x,head[1],front]
   caps.push([head,[.241,.217,.222]])
   const neck=[x,bend+sign*(height-.202),z],fork=[]
   necks.push([neck,[.134,.094,.127]])
@@ -916,6 +921,7 @@ function membrane(k,[n],s){
   // hydrogen tips as well as the full vertical and lateral drift.
   const x=-2.947+i*.421+.077*sin(i*27.31),z=1.107*sin(i*4.534+sign)
   const p=new T.Vector3(x,surface(x,z)+sign*(1.765+.113*cos(i*8.7+sign)),z)
+  if(sign>0&&i===11)waterPin=p.toArray()
   oxygen.push([p.toArray(),.092])
   const q=new T.Quaternion().setFromEuler(new T.Euler(i*.845+sign*.143,.559*cos(i*3.717),i*.921))
   for(const a of [-1,1]){
@@ -930,7 +936,7 @@ function membrane(k,[n],s){
  studyPart(sticks(connector,Hbond,k.mat('#9abbd4'),water,.027),'水分子内的键',
   '看膜两侧的小球，每个红色氧原子用两条短杆连着两个浅蓝色氢原子。短杆表示水分子内部的共价键，随水分子一起移动。')
  const parts=[water,heads,tails]
- const pins=[[1.627,1.571,.377],[-1.286,1.112,1.063],[1.332,0,1.087]]
+ const pins=[waterPin,headPin,[1.332,0,front]]
  parts.forEach((g,j)=>{
   activate(k,g,j+1,n)
   k.label(membraneParts[j],pins[j],j+1===n?gold:mint)
@@ -941,6 +947,25 @@ function membrane(k,[n],s){
  k.tick(t=>water.position.set(.067*sin(t*tau),.048*cos(2*t*tau),.059*sin(t*tau)))
 }
 
+
+// Close the two cut faces of each scale arc. Keep the cap normals sharp
+// and reuse the exact rim coordinates, including at the moving end.
+function dialArc(radius,tube,steps,angle){
+ const arc=new T.TorusGeometry(radius,tube,8,steps,angle)
+ const caps=[0,1].map(end=>{
+  const cap=new T.CircleGeometry(tube,8).rotateX(end?-PI/2:PI/2)
+  cap.translate(radius,0,0).rotateZ(end*angle)
+  for(let j=0;j<=8;j++){
+   const ring=(end?8-j:j)*(steps+1)+end*steps
+   cap.attributes.position.copyAt(j+1,arc.attributes.position,ring)
+  }
+  return cap
+ })
+ const joined=mergeGeometries([arc,...caps])
+ arc.setIndex(joined.index)
+ for(const [name,attribute] of Object.entries(joined.attributes))arc.setAttribute(name,attribute)
+ return arc
+}
 
 // Both the tilted ball-and-stick model and the axial Newman projection
 // derive from the same three front and three rear C–H directions.
@@ -966,7 +991,7 @@ function ethane(k,[a],s){
   '两只金环标出用来读角的一对键。每小格为 10°，现在是 '+a+'°，属于'+torsionState(a)+'。拖动橙色端点可看完一个 120° 周期。')
  // Thin track extends beyond all front and rear spokes. Read the marked end
  // to distinguish torsion 0° from a full equivalent 120° turn.
- const rail=k.mesh(new T.TorusGeometry(1.67,.024,8,72,tau/3),slate,[0,0,.111],dial)
+ const rail=k.mesh(dialArc(1.67,.024,72,tau/3),slate,[0,0,.111],dial)
  rail.rotation.z=polar
  const setAngle=(x,y)=>{
   const u=Math.atan2(y-.031,x-1.839)
@@ -976,7 +1001,7 @@ function ethane(k,[a],s){
  // Mark only the swept part of the scale. The two gold rings identify
  // which pair of otherwise equivalent bonds defines the displayed angle.
  if(a>0){
-  k.mesh(new T.TorusGeometry(1.585,.023,8,a/2,rad),luminous(k,gold),[0,0,.071],dial).rotation.z=polar
+  k.mesh(dialArc(1.585,.023,a/2,rad),luminous(k,gold),[0,0,.071],dial).rotation.z=polar
  }
  for(let j=0;j<=12;j++){
   const angle=polar+j*PI/18
@@ -1025,12 +1050,14 @@ function ethane(k,[a],s){
     k.label('后端 H · 橙色',[ux,uy,uz],gold,scene)
     setAngle.planeZ=projection.position.z
     k.dragXY(o,setAngle);k.dragXY(bond,setAngle)
-    badge(k,[x*L,y*L,.011],.179,projection)
+    // Leave the two rings on opposite outer faces of the projection.
+    // Even at peak expansion neither intersects its spoke or the dial.
+    badge(k,[x*L,y*L,-.095],.179,projection)
     k.label(a+'° · '+torsionState(a),[x*L,y*L,.1],gold,chart)
    }
    if(front&&i===0){
     k.label('前端 H · 青色',[ux,uy,uz],mint,scene)
-    badge(k,[x*L,y*L,.011],.15,projection)
+    badge(k,[x*L,y*L,.095],.15,projection)
    }
   }
  }

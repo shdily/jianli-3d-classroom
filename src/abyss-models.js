@@ -139,6 +139,20 @@ function capsule(ctx){
  band(cabin,[0,0,.029],.867,.044,silver,80)
  box(cabin,[0,-.5,-.095],[1.4,.105,.787],slate)
  box(cabin,[0,-.384,-.025],[1.287,.174,.586],night)
+ // A console pedestal bears on the flat front of the seat plinth. Its
+ // inclined face follows the rear skin of the removable display exactly.
+ const pitch=.459
+ const consoleEdge=t=>[-.458+t*sin(pitch)+.057*cos(pitch),-.309+t*cos(pitch)-.057*sin(pitch)]
+ const pedestal=new T.Shape()
+ pedestal.moveTo(-.268,-.334)
+ pedestal.lineTo(-.303,-.334)
+ pedestal.bezierCurveTo(-.331,-.334,-.337,-.267,...consoleEdge(.105))
+ pedestal.lineTo(...consoleEdge(-.105))
+ pedestal.bezierCurveTo(-.421,-.446,-.352,-.425,-.309,-.425)
+ pedestal.lineTo(-.268,-.425)
+ pedestal.closePath()
+ const stand=new T.ExtrudeGeometry(pedestal,{depth:.43,bevelEnabled:false,curveSegments:20})
+ stand.translate(0,0,-.215).rotateY(PI/2)
  for(const side of [-1,1]){
   const x=side*.326
   const seat=part(k.group([0,0,0],cabin),'舱内座椅',[side*.26,0,1],'座椅和安全带布置在耐压舱内，前方留出观测与控制空间。')
@@ -153,17 +167,17 @@ function capsule(ctx){
   box(seat,[x,.425,-.072],[.239,.16,.037],steel,.018)
   box(seat,[x,-.23,.058],[.474,.136,.483],blue,.036)
   box(seat,[x,-.178,.092],[.385,.081,.32],steel,.032)
-  box(cabin,[x,-.207,.321],[.526,.12,.156],night)
+  mesh(cabin,stand,night,[x,0,0])
   const panel=k.group([x,-.309,.458],cabin)
   part(panel,'舱内显示控制台',front,'在驾驶席前方汇集观测与仪器信息。屏幕图案仅用于标识显示区。')
-  panel.rotation.x=-.459
+  panel.rotation.x=-pitch
   box(panel,[0,0,0],[.533,.287,.114],slate)
-  box(panel,[0,0,.061],[.468,.233,.022],night,.011)
-  box(panel,[-side*.051,.01,.079],[.283,.16,.016],glass,.004)
+  box(panel,[0,0,.068],[.468,.233,.022],night,.011)
+  box(panel,[-side*.051,.01,.087],[.283,.16,.016],glass,.004)
   for(let i=0;i<6;i++){
    const w=.029+.081*(.5+.5*sin(i*4.683))
-   box(panel,[-side*.066-.094+.038*i,.068-w/2,.089],[.017,w,.01],i===3?redLed:led,0)
-   box(panel,[.164*side+(i%2)*.039*side,.071-.061*Math.floor(i/2),.088],[.024,.026,.014],i%2?led:orange,0)
+   box(panel,[-side*.066-.094+.038*i,.068-w/2,.1],[.017,w,.01],i===3?redLed:led,0)
+   box(panel,[.164*side+(i%2)*.039*side,.071-.061*Math.floor(i/2),.086],[.024,.026,.014],i%2?led:orange,0)
   }
   rod(cabin,[side*.578,-.192,.169],[side*.604,.041,.286],.027,silver)
   orb(cabin,[side*.604,.041,.286],.052,night)
@@ -179,8 +193,25 @@ function capsule(ctx){
    cabin.add(fitting)
   }
  }
+ // Form the top of each hanger from one complete facet of the 80 × 10
+ // hoop. The base stays on the flat top of the overhead annunciator.
+ for(const side of [-1,1]){
+  const hanger=new T.BoxGeometry(),p=hanger.attributes.position
+  for(let j=0;j<p.count;j++){
+   const right=p.getX(j)>0,forward=p.getZ(j)>0
+   if(p.getY(j)>0){
+    const a=(right===(side>0)?3:2)*turn/80,b=forward?4*turn/10:PI
+    const r=.826+.067*cos(b)
+    p.setXYZ(j,side*r*sin(a),r*cos(a),.152+.067*sin(b))
+   }else p.setXYZ(j,side*.15+(right?.036:-.036),.704,forward?.222:.183)
+  }
+  hanger.computeVertexNormals()
+  mesh(cabin,hanger,steel,[0,0,0])
+ }
  box(cabin,[0,.653,.228],[.661,.102,.15],night)
- box(cabin,[0,.654,.312],[.574,.039,.028],light)
+ box(cabin,[0,.654,.317],[.574,.039,.028],light)
+ const rail=new T.Shape([[-.315,.59],[.315,.59],[.303,.602],[-.303,.602]].map(p=>new T.Vector2(...p)))
+ mesh(cabin,new T.ExtrudeGeometry(rail,{depth:.076,bevelEnabled:false}),steel,[0,0,.192])
  for(let j=0;j<9;j++)box(cabin,[-.286+.071*j,.579,.23],[.049,.022,.057],j%4===0?redLed:steel,0)
  const hatch=mount('顶部舱口',[0,1.103,.021],[0,.494,0])
  part(axle(hatch,[0,0,0],.438,.187,night,62,Y),'舱口承座',up,'承座连接顶部舱口和耐压球壳。舱口的局部受力需单独验证。')

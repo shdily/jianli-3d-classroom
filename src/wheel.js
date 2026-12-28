@@ -87,6 +87,7 @@ function strut(p,q,r){
   .translate(mid.x,mid.y,mid.z)
 }
 export function wheel(k,[a,T0],step){
+ k.grounded=true
  const {group,rod,ball,cyl,soft,mesh,label,glow,tick,mat,basic}=k
  const {sleeve,text}=workshop(k)
  const r=a*.225,x=-2.19,y=.16,z=.24

@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {pipeTone} from './music.js'
 import {studyPart as part} from './study-part.js'
 
@@ -59,6 +60,51 @@ function saddle(radius,back){
  })
  const path=new T.Shape([...arc,new T.Vector2(arc[16].x,-back),new T.Vector2(arc[0].x,-back)])
  return new T.ExtrudeGeometry(path,{depth:.184,bevelEnabled:false}).translate(0,0,-.092).rotateX(-pi/2)
+}
+
+// Keep the rail's rounded edges, replacing just the two large flat faces
+// with matching drilled plates. All four rails share the finished geometry.
+function drilledRail(spacing,depth){
+ const width=4.58,height=.238,fillet=.025,r=.0255,z=depth/2
+ const rim=new RoundedBoxGeometry(width,height,depth,2,fillet).deleteAttribute('uv')
+ const vertices=rim.attributes.position,edges=[]
+ for(let i=0;i<vertices.count;i+=3){
+  const plane=vertices.getZ(i)
+  if(Math.abs(Math.abs(plane)-z)<1e-7&&vertices.getZ(i+1)===plane&&vertices.getZ(i+2)===plane)continue
+  edges.push(i,i+1,i+2)
+ }
+ rim.setIndex(edges)
+ const x=width/2-fillet,y=height/2-fillet
+ const plate=new T.Shape([[-x,-y],[x,-y],[x,y],[-x,y]].map(p=>new T.Vector2(...p)))
+ const bore=new T.LatheGeometry([new T.Vector2(r,z),new T.Vector2(r,-z)],16)
+  .rotateX(pi/2).deleteAttribute('uv')
+ const walls=[]
+ for(let i=-4;i<=4;i++){
+  const offset=i*spacing
+  plate.holes.push(new T.Path(Array.from({length:16},(_,j)=>{
+   const a=j*turn/16
+   return new T.Vector2(offset+r*Math.sin(a),-r*Math.cos(a))
+  })))
+  walls.push(bore.clone().translate(offset,0,0))
+ }
+ const face=new T.ShapeGeometry(plate).translate(0,0,z).deleteAttribute('uv')
+ return mergeGeometries([mergeVertices(rim),face,face.clone().rotateY(pi),...walls])
+}
+
+// Brass surrounds a real recess. The dark floor terminates below the face,
+// leaving four bright slot walls visible when the frame is viewed obliquely.
+function screwHead(){
+ const shape=new T.Shape()
+ shape.absarc(0,0,.043,0,turn,false)
+ shape.holes.push(new T.Path([[-.021,-.0045],[.021,-.0045],[.021,.0045],[-.021,.0045]].map(p=>new T.Vector2(...p))))
+ const g=new T.ExtrudeGeometry(shape,{depth:.016,bevelEnabled:false,curveSegments:12})
+  .translate(0,0,-.008).deleteAttribute('uv')
+ const {normal,position}=g.attributes
+ for(let i=0;i<normal.count;i++){
+  const x=position.getX(i),y=position.getY(i)
+  if(Math.abs(normal.getZ(i))<.01&&Math.hypot(x,y)>.04)normal.setXYZ(i,x/.043,y/.043,0)
+ }
+ return mergeVertices(g)
 }
 
 function batchRails(frame,seat){
@@ -157,10 +203,11 @@ export function panpipes(k,[pipe,mode],step){
  }
  const frame=part(k.group(),'束带与横梁','前后两组横梁固定音管，让八个开口排在同一高度。沿横梁横向比较各管，封底位置越低，空气柱越长。')
  const middle=(xAt(1)+xAt(8))/2,back=outer+.016,seat=saddle(outer,back)
+ const depth=.097,rail=drilledRail(spacing,depth),head=screwHead(),face=back+depth
  for(const y of [.99,.39]){
   for(const sign of [1,-1]){
    const z=sign*back
-   k.soft([4.58,.238,.097],navy,[middle,y,z+sign*.0485],frame,.025)
+   k.mesh(rail,navy,[middle,y,z+sign*depth/2],frame)
    for(const dy of [-.081,.081])k.box([4.46,.024,.011],brass,[middle,y+dy,z+sign*.1025],frame)
    for(let i=1;i<=8;i++){
     k.mesh(seat,wood,[xAt(i),y,0],frame).rotation.y=sign===1?0:pi
@@ -172,10 +219,10 @@ export function panpipes(k,[pipe,mode],step){
   }
   for(let i=0;i<=8;i++){
    const x=xAt(i)+spacing/2
-   k.rod([x,y,-back],[x,y,back],.024,brass,frame)
+   k.rod([x,y,-face],[x,y,face],.024,brass,frame)
    for(const sign of [-1,1]){
-    k.rod([x,y,sign*(back+.097)],[x,y,sign*(back+.113)],.043,brass,frame)
-    k.box([.042,.009,.004],navy,[x,y,sign*(back+.115)],frame).rotation.z=.64
+    k.mesh(head,brass,[x,y,sign*(face+.008)],frame).rotation.z=.64
+    k.box([.042,.009,.012],navy,[x,y,sign*(face+.006)],frame).rotation.z=.64
    }
   }
  }

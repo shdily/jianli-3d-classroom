@@ -554,15 +554,40 @@ function dryparcel(k,[t,h],step){
  studyPart(markers,'气块内标点','观察气块内部各点的间距。上升时外界气压降低，同一团空气膨胀，标点随之分散。点数只用于示意。')
  k.dragXY(parcel,(_,Y)=>({1:clamp(Math.round((Y-y(0))/.4515)*500,500,3000)}))
  const tempY=value=>floor+.27+(value+20)*.056
- const support=[k.soft([.86,3.23,.236],midnight,[2.078,.046,0]),
-  k.soft([1.044,.106,.578],slate,[2.078,soil+.086,0],undefined,.037),
-  k.soft([.347,2.989,.049],slate,[1.978,.083,-.127],undefined,.018)]
+ const stemX=1.978,stemZ=.16,stemR=.108,bulbR=.154
+ const start=tempY(-20),footY=start-.215,landY=soil+.039,front=stemZ-bulbR
+ // Machine a vertical channel into the raised scale plate. The arc
+ // follows the stem and the adjacent flat carries the graduations.
+ const grooveR=stemR+.004,tickR=.015,lip=Math.asin(tickR/grooveR)
+ const profile=new T.Shape()
+ profile.moveTo(-.147,-front)
+ profile.lineTo(-.147,tickR-stemZ)
+ profile.absarc(0,-stemZ,grooveR,PI-lip,lip,true)
+ profile.lineTo(.405,tickR-stemZ)
+ profile.lineTo(.405,-front)
+ profile.closePath()
+ const channel=new T.ExtrudeGeometry(profile,{depth:tempY(30)-start+.08,curveSegments:16,bevelEnabled:false})
+ channel.rotateX(-PI/2)
+ const support=[k.soft([.86,1.661-footY,.236],midnight,[2.078,(1.661+footY)/2,front-.118]),
+  k.soft([1.044,footY-landY,.578],slate,[2.078,(footY+landY)/2,0],undefined,.037),
+  k.soft([.347,2.989,.049],slate,[stemX,.083,front-.236-.0245],undefined,.018),
+  k.mesh(channel,midnight,[stemX,start-tickR,0])]
  studyPart(support,'温标支架','右侧底座和背板固定温标。气块上升时，用同一把尺读出红柱顶端的起止温度，初温减去末温就是降温量。')
- const scale=[k.box([.025,2.826,.044],slate,[2.146,tempY(5),.135])]
- const meter=named(k.cyl(.108,.108,1,red,[1.978,0,.16]),'temperature')
- studyPart([meter,k.ball(.154,red,[1.978,tempY(-20)-.061,.16])],'气块温度柱','柱顶指示气块此刻的温度。点选柱身改初温，比较同一抬升高度下的降温量。')
+ const scale=[k.box([.025,2.83,.044],slate,[2.146,tempY(5),stemZ-tickR+.022])]
+ const meter=named(k.cyl(stemR,stemR,1,red,[stemX,0,stemZ]),'temperature')
+ // The bulb rests on the foot. Its round shoulder ends in a short neck
+ // with the same 64 radial stations as the moving red column.
+ const shoulder=PI-Math.asin(stemR/bulbR),neck=start-footY-tickR
+ const contour=[]
+ for(let i=0;i<=22;i++){
+  const a=i<=14?i*PI/28:lerp(PI/2,shoulder,(i-14)/8)
+  contour.push(new T.Vector2(bulbR*sin(a),neck*(1-cos(a))/(1-cos(shoulder))))
+ }
+ contour.push(new T.Vector2(stemR,start-footY))
+ const bulb=k.mesh(new T.LatheGeometry(contour,64),red,[stemX,footY,stemZ])
+ studyPart([meter,bulb],'气块温度柱','柱顶指示气块此刻的温度。点选柱身改初温，比较同一抬升高度下的降温量。')
  k.bind(meter,0,cycle(t,12,30,6))
- for(let j=-20;j<=30;j+=2)scale.push(k.rod([2.146,tempY(j),.146],[j%10?2.243:2.351,tempY(j),.146],.015,j===0?gold:cream))
+ for(let j=-20;j<=30;j+=2)scale.push(k.rod([2.146+.0125,tempY(j),stemZ],[j%10?2.243:2.351,tempY(j),stemZ],tickR,j===0?gold:cream))
  studyPart(scale,'摄氏温标','金色刻度为 0 °C，相邻小格相差 2 °C。气块降到零度以下仍可继续冷却。')
  studyPart(k.ring(.56,.014,teal,[x,y(h),0]),'抬升终点环','圆环位于预设的终点高度。气块中心到达圆环时，读出温度柱显示的末温。')
  const tag=label(k,'',[0,.298,0],teal,19,-41,parcel)
@@ -696,9 +721,26 @@ function tideline(k,[height,slope],step){
  studyPart(side,'滩面斜边','斜边贴着滩面，从原水边连到最终水边。沿斜坡量出的长度大于所求的水平距离。')
  const b=k.group([xmax-.313,y(Math.min(crest,xmax-.313)),-.51])
  studyPart(b,'坡度调节伞','点选遮阳伞改变滩面坡度。保持水位升幅相同，比较缓滩和陡滩的水边位移。')
- k.rod([0,-.1,0],[0,.839,0],.032,slate,b)
- k.cyl(.053,.072,.067,midnight,[0,.52,0],b)
- k.cyl(.061,.085,.075,slate,[0,.03,0],b)
+ // The beach still slopes under the umbrella at 5%. Machine the sole
+ // against that surface while keeping the socket and mast vertical.
+ const seat=.036,mastR=.032
+ const sole=new T.CylinderGeometry(.074,.085,seat,64)
+ const vertices=sole.attributes.position
+ for(let i=0;i<vertices.count;i++){
+  if(vertices.getY(i)>=0)continue
+  const sandY=y(Math.min(crest,b.position.x+vertices.getX(i)))
+  vertices.setY(i,sandY-b.position.y-seat/2)
+ }
+ sole.computeVertexNormals()
+ const ferrule=(lo,hi,r0,r1,color)=>{
+  const bore=mastR+.0005
+  const section=[[bore,lo],[r0,lo],[r1,hi],[bore,hi],[bore,lo]]
+  k.mesh(new T.LatheGeometry(section.map(p=>new T.Vector2(...p)),64),color,[0,0,0],b)
+ }
+ k.cyl(mastR,mastR,.839-seat,slate,[0,(.839+seat)/2,0],b)
+ ferrule(.4865,.5535,.072,.053,midnight)
+ k.mesh(sole,slate,[0,seat/2,0],b)
+ ferrule(seat,.0675,.074,.061,slate)
  const cloth=new T.CylinderGeometry(.037,.488,.24,1,1,true,0,PI/4)
  const fabric=[red,cream].map(color=>{const m=k.mat(color);m.side=T.DoubleSide;return m})
  for(let i=0;i<8;i++){

@@ -678,7 +678,18 @@ function spinmoment(k,[rf,w],step){
   sliders.push(slide)
  }
  studyPart(radiusTicks,'离轴距离刻度','以轴心为起点，两侧相邻刻线相差 0.1 m。将配重中心与刻线对照，读出当前半径。')
- studyPart(k.soft([.096,.094,1.046],gold,[0,-.175,1.527],rotor,.027),'转角指示条','指示条固定在盘上，跟着转台扫过静止的外圈刻度。它走过一周，转角就增加 2π 弧度。')
+ const index=studyPart(k.group(O,rotor),'转角指示条','指示条固定在盘上，跟着转台扫过静止的外圈刻度。它走过一周，转角就增加 2π 弧度。')
+ // The strip bridges the concentric ribs on three feet. Its outboard
+ // elbow clears the edge of the rotor and drops to the stationary scale.
+ k.soft([.096,.06,1.206],gold,[0,-.158,1.607],index,.016)
+ const feet=[1.085,1.511,1.926,2.1765]
+ copies(index,new RoundedBoxGeometry(.061,.032,.062,1,.004),brass,feet,(o,r)=>{
+  const neck=r===feet[3]
+  o.position.set(0,neck?-.297:-.204,r)
+  o.scale.set(1,neck?.218/.032:1,neck?.036/.062:1)
+ })
+ const tip=new T.Shape([[-.041,2.156],[.041,2.156],[.041,2.202],[0,2.289],[-.041,2.202]].map(p=>new T.Vector2(...p)))
+ k.mesh(new T.ExtrudeGeometry(tip,{depth:.021,bevelEnabled:false}),gold,[0,-.406,0],index).rotation.x=PI/2
  const rad=k.label('r = 1 m',[0,.607,0],coral,sliders[1])
  k.label('转轴',[0,1.536,0],teal)
  const rate=k.label('ω',[1.561,-.548,1.712],blue)
@@ -850,25 +861,42 @@ function beats(k,[f,g],step){
  }
  studyPart(housing,'拍频仪面板','左侧同步显示两列波的相对相位，右侧记录合振幅，便于把相量的朝向和曲线的起伏对起来。')
  const clock=k.group(center)
+ const faceZ=.02625+.0945/2
+ // Each bezel seats on the dial face. The outer return wraps around
+ // the plate with a small radial clearance, instead of cutting into it.
+ const bezel=(profile,m)=>k.mesh(turned(profile,100).rotateX(PI/2).deleteAttribute('uv'),m,O,clock)
  studyPart([
   disc(k,1.351,.0945,dark,[0,0,.02625],clock,96),
-  rim(k,1.343,.045,silver,[0,0,.071],clock),
-  rim(k,R,.017,gray,[0,0,.088],clock)
+  bezel([[1.302,faceZ],[1.354,faceZ],[1.354,.037],[1.362,.031],[1.379,.043],
+   [1.388,.065],[1.385,.087],[1.37,.107],[1.343,.116],[1.321,.11],[1.307,.095],[1.302,faceZ]],silver),
+  bezel([[R-.017,faceZ],[R+.017,faceZ],[R+.017,.091],[R+.014,.098],[R+.009,.103],
+   [R,.105],[R-.009,.103],[R-.014,.098],[R-.017,.091],[R-.017,faceZ]],gray)
  ],'相量盘','在以平均频率旋转的参考系中，两根等长的相量沿相反方向等速转动。内圈半径代表单列波的单位振幅。')
  const ticks=[],graduations=[]
  for(let i=0;i<60;i++){
   const q=i*tau/60
-  if(i%5===0)graduations.push(k.rod(polar(1.123,q,.092),polar(1.275,q,.092),.014,goldM,clock))
-  else ticks.push([polar(1.19,q,.092),polar(1.275,q,.092)])
+  if(i%5===0)graduations.push(k.rod(polar(1.123,q,faceZ+.014),polar(1.275,q,faceZ+.014),.014,goldM,clock))
+  else ticks.push([polar(1.19,q,faceZ+.001),polar(1.275,q,faceZ+.001)])
  }
  graduations.push(segments(k,ticks,snow,.821,clock))
  studyPart(graduations,'相位刻度','一周分成 60 格，每格对应 6°。两根指针相隔 30 格时反向，等振幅信号恰好相消。')
  // At every envelope peak the two cones align. Leave clearance for both
  // cone radii and seat the hands on the same spindle above the dial.
  const pointers=[],shaft=.06,arm=.042,firstZ=.2,gap=2*2.6*arm+.012
- const faceZ=.02625+.0945/2,capZ=firstZ+gap+.051
+ const capZ=firstZ+gap+.051
  const spindle=disc(k,shaft,capZ-faceZ,silver,[0,0,(faceZ+capZ)/2],clock)
- const collar=turned([[.062,-.047],[.108,-.047],[.123,-.034],[.123,.034],[.108,.047],[.062,.047],[.062,-.047]],32).rotateX(PI/2)
+ // Leave .003 between each spacer and its moving collars. Mill a
+ // flat at x=.096 to meet the whole end face of the hand shaft.
+ const stop=turned([[.062,-.5],[.086,-.5],[.092,-.434],[.092,.434],[.086,.5],[.062,.5],[.062,-.5]],32)
+ const spacers=copies(clock,stop.rotateX(PI/2),silver,[[faceZ,firstZ-.05],[firstZ+.05,firstZ+gap-.05]],(o,[lo,hi])=>{
+  o.position.z=(lo+hi)/2;o.scale.z=hi-lo
+ })
+ const flat=.096,bevel=.003,angle=Math.acos((flat-bevel)/.12)
+ const body=new T.Shape().absarc(0,0,.12,angle,tau-angle,false)
+ body.closePath()
+ body.holes.push(new T.Path().absarc(0,0,.065,0,tau,true))
+ const collar=new T.ExtrudeGeometry(body,{depth:.088,bevelSize:bevel,bevelThickness:bevel,bevelSegments:1,curveSegments:16})
+ collar.translate(0,0,-.044).deleteAttribute('uv')
  const handTip=new T.SphereGeometry(.054,16,10)
  for(let i=0;i<2;i++){
   const color=i?gold:aqua,z=firstZ+i*gap
@@ -876,12 +904,12 @@ function beats(k,[f,g],step){
   if(i)studyPart(hand,'高频相量','频率为 '+g+' Hz 的信号比平均频率快 '+rate/2+' Hz。在盘面上，它相对平均相位逆时针转动。')
   else studyPart(hand,'低频相量','频率为 '+f+' Hz 的信号比平均频率慢 '+rate/2+' Hz。在盘面上，它相对平均相位顺时针转动。')
   k.mesh(collar,i?goldM:casing,O,hand)
-  k.arrow([.096,0,0],[R,0,0],paint(k,color,.311),arm,hand)
+  k.arrow([flat,0,0],[R,0,0],paint(k,color,.311),arm,hand)
   k.mesh(handTip,k.basic(color),[R,0,0],hand)
   k.bind(hand,i,i?next(g,224,228):next(f,220,223))
   pointers.push(hand)
  }
- studyPart([spindle,dialPins(k)([0,0,capZ+.032],.12,cream,clock)],'相量共用轴心','两根指针共用一个转轴。沿轴看两者的夹角，就能判断这两列波是相互增强还是相互抵消。')
+ studyPart([spindle,spacers,dialPins(k)([0,0,capZ+.032],.12,cream,clock)],'相量共用轴心','两根指针共用一个转轴。沿轴看两者的夹角，就能判断这两列波是相互增强还是相互抵消。')
  const graph=k.group()
  const screen=[k.soft([3.996,2.682,.086],dark,[1.423,.067,.022],graph,.041)]
  for(const side of [-1,1])screen.push(

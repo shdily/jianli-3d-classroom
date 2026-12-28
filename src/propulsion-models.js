@@ -217,20 +217,30 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  piece(hotShell,'核心机机匣',[0,1,0],'机匣围绕压气机、燃烧室与涡轮的外侧。剖视时切去一段扇区，便于辨认核心流路。')
  if(!preview)studyPart(hotShell,hotShell.userData.part,hotShell.userData.assemblyNote)
  // Smooth inlet lip and layered fan case with a replaceable wear liner.
- shell(intake,silver,[[-2.53,1.76],[-2.69,1.75],[-2.79,1.72],[-2.85,1.67],[-2.86,1.615],[-2.82,1.56],[-2.71,1.534],[-2.52,1.524]],0,TAU)
- band(intake,pearl,-2.835,1.679,.016,.004)
- band(intake,steel,-2.62,1.753,.012)
- const wear=shell(intake,dark,[[-2.52,1.515],[-2.375,1.512],[-1.89,1.51],[-1.89,1.514],[-1.98,1.517],[-2.52,1.518]],0,TAU)
+ const lip=[[-2.85,1.67],[-2.79,1.72],[-2.69,1.75],[-2.53,1.76]]
+ const lining=[[-2.52,1.515],[-2.375,1.512],[-1.89,1.51]]
+ const fanCase=[lip.at(-1),[-2.48,1.77],[-2.07,1.753],[-1.98,1.724]]
+ const foreSeat=[-2.52,1.518],aftSeat=[-1.98,1.517]
+ shell(intake,silver,[...lip.slice().reverse(),[-2.86,1.615],[-2.82,1.56],[-2.71,1.534],lining[0]],0,TAU)
+ trim(intake,pearl,lip,-2.835,.016,.004)
+ trim(intake,steel,lip,-2.62,.012,.008)
+ const wear=shell(intake,dark,[...lining,[-1.89,1.514],aftSeat,foreSeat],0,TAU)
  wear.name='风扇耐磨衬层'
- const linerParts=[wear,band(intake,teal,-2.492,1.51,.029,.004),
-  band(intake,blue,-2.423,1.511,.026,.003),
+ // Both inner stripes stand proud towards the bore. Keep their bevels
+ // upstream of the leading ends of the longitudinal liner strips.
+ const linerParts=[wear,trim(intake,teal,lining,-2.497,.029,-.004),
+  trim(intake,blue,lining,-2.46,.026,-.003),
   row(intake,-2.39,1.513,new T.BoxGeometry(.102,.007,.009),steel,166)]
  if(!preview)studyPart(linerParts,'风扇耐磨衬层','沿进气口内壁看深色衬层。衬层固定在机匣上，和叶尖之间留有窄缝。低压轴带动风扇时，叶尖能贴近内壁转动而不碰到它。')
- shell(intake,deep,[[-2.54,1.519],[-2.54,1.76],[-2.48,1.77],[-2.07,1.753],[-1.98,1.724],[-1.98,1.517]],0,TAU)
- band(intake,blue,-2.367,1.768,.168,.012)
- band(intake,teal,-2.504,1.771,.024,.008)
- band(intake,silver,-2.205,1.763,.031)
- row(intake,-2.13,1.76,new T.BoxGeometry(.053,.011,.014),titanium,90)
+ // A shallow relief between the two liner seats avoids coincident
+ // faces. The inlet roll and casing meet at their common outer edge.
+ shell(intake,deep,[...fanCase,aftSeat,[-1.99,1.52],[-2.51,1.521],foreSeat,[-2.52,1.752]],0,TAU)
+ trim(intake,blue,fanCase,-2.367,.168,.012)
+ trim(intake,teal,fanCase,-2.504,.024,.008)
+ trim(intake,silver,fanCase,-2.205,.031,.008)
+ const ribAngle=Math.atan2(fanCase[2][1]-fanCase[1][1],fanCase[2][0]-fanCase[1][0])
+ const intakeRib=new T.BoxGeometry(.053,.011,.014).rotateZ(ribAngle)
+ row(intake,-2.13,radiusAt(fanCase,-2.13)+.0035,intakeRib,titanium,90)
  const nacelle=[[-1.979,1.727],[-1.76,1.737],[-1.22,1.692],[-.6,1.61],[.14,1.52],[.72,1.397],[.76,1.358]]
  const bypassWall=[[-1.979,1.517],[-1.89,1.514],[-1.872,1.506],[-1.396,1.506],[-1.13,1.482],[.25,1.404],[.76,1.358]]
  shell(coldShell,pearl,[...nacelle,...bypassWall.slice(0,-1).reverse()],a,d,blue).name='外涵道壁'

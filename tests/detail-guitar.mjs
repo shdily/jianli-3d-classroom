@@ -62,6 +62,46 @@ function tunerJoints(get){
   }
  }
 }
+function neckJoints(get){
+ const neck=get('琴颈与指板'),blank=get('neck-blank'),finger=get('fingerboard')
+ const stock=get('headstock-body'),veneer=get('headstock-face'),rim=get('侧板与背板'),board=get('soundboard')
+ assert.equal(blank.parent,neck)
+ const ray=new T.Raycaster()
+ function face(part,x,y,z,dx,dz){
+  ray.set(neck.localToWorld(vec(x,y,z)),vec(dx,0,dz).transformDirection(neck.matrixWorld))
+  const hit=ray.intersectObject(part,true)[0]
+  assert(hit,'琴颈接面缺失 '+part.name)
+  return neck.worldToLocal(hit.point)
+ }
+ // Compare opposing surfaces rather than the bounding boxes. The neck
+ // has a curved heel, a narrowing bed and a full rectangular head joint.
+ for(let i=-10;i<=10;i++){
+  const y=i*.023
+  for(let j=0;j<=21;j++){
+   const z=.082+.01*j
+   near(face(blank,2.2,y,z,-1,0).x,face(j===21?veneer:stock,2,y,z,1,0).x)
+  }
+  for(const z of [.057,.104,.203,.279]){
+   near(face(blank,-.5,i*.027,z,1,0).x,face(z>.256?board:rim,.5,i*.027,z,-1,0).x)
+  }
+  for(const x of [-.154,-.112,0,.21,1,1.9,2.015,2.075,2.118]){
+   const lateral=x<1.91?i*.027:y
+   near(face(blank,x,lateral,.38,0,-1).z,face(finger,x,lateral,0,0,1).z)
+  }
+ }
+ // The separate UV and normal islands must form one closed solid.
+ const g=blank.geometry,edges=new Map()
+ const points=Array.from({length:g.attributes.position.count},(_,i)=>vertex(blank,i).toArray().join(','))
+ for(let i=0;i<g.index.count;i+=3)for(let j=0;j<3;j++){
+  const a=points[g.index.getX(i+j)],b=points[g.index.getX(i+(j+1)%3)]
+  assert.notEqual(a,b)
+  const edge=a<b?a+'|'+b:b+'|'+a
+  const pair=edges.get(edge)||[0,0]
+  pair[Number(a<b)]++
+  edges.set(edge,pair)
+ }
+ for(const pair of edges.values())assert.deepEqual(pair,[1,1],'琴颈截面有开口或重叠')
+}
 function hardware(root,get){
  const timber=get('面板与音孔').parent
  const ray=new T.Raycaster()
@@ -156,6 +196,7 @@ for(let fret=0;fret<=12;fret++)for(const tension of [48,64,80]){
  k.root.updateMatrixWorld(true)
  const get=name=>{const node=k.root.getObjectByName(name);assert(node,name);return node}
  if(!fret&&tension===64)hardware(k.root,get)
+ if(fret===0||fret===6||fret===12)neckJoints(get)
  if(fret===0||fret===6||fret===12)tunerJoints(get)
  const length=.65/2**(fret/12),frequency=110*.65/length*Math.sqrt(tension/64)
  const tone=stringTone(fret,tension)

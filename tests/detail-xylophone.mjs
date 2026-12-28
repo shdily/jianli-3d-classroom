@@ -39,6 +39,38 @@ function checkMalletJoint(k,head){
  }
 }
 
+// Inspect both separated parts. The cord must run through each cushion,
+// with space between its skin and the inner wall all the way to both ends.
+function checkThreading(k){
+ const parts=studyParts(k,{id:'xylophone'})
+ const cords=parts.find(p=>p.name==='支承绳').nodes.filter(o=>o.name==='wood-cord')
+ const pads=parts.find(p=>p.name==='两排软支点').nodes.filter(o=>o.name==='wood-support')
+ assert.equal(cords.length,2)
+ assert.equal(pads.length,16)
+ const distance=(o,p,d,far=.06)=>new T.Raycaster(p,d,0,far).intersectObject(o,false)[0]?.distance
+ for(const pad of pads){
+  const centre=coords(pad),cord=cords.find(o=>o.scale.z*centre.z>0)
+  for(const side of [-1,1]){
+   const axis=new T.Vector3(side,0,0)
+   const start=centre.clone().addScaledVector(axis,-.3)
+   assert.equal(distance(pad,start,axis,.6),undefined,'blocked cord bore')
+   start.y+=.025
+   near(distance(pad,start,axis,.6),.06)
+  }
+  for(const x of [-.239,-.12,0,.12,.239]){
+   const p=centre.clone()
+   p.x+=x
+   for(let j=0;j<16;j++){
+    const a=j*Math.PI/8,d=new T.Vector3(0,Math.cos(a),Math.sin(a))
+    const bore=distance(pad,p,d)
+    const radius=.03-distance(cord,p.clone().addScaledVector(d,.03),d.negate())
+    assert(radius>.0165&&radius<.01801,'missing or twisted cord in cushion')
+    assert(bore-radius>.0015&&bore-radius<.0041,'cord to bore clearance')
+   }
+  }
+ }
+}
+
 function mounting(root,boards){
  const named=name=>root.getObjectByName(name)
  const pins=named('wood-pins'),rack=named('wood-rack')
@@ -128,7 +160,7 @@ for(let bar=1;bar<=8;bar++)for(let force=1;force<=3;force++){
   const {root}=k
   root.updateMatrixWorld(true)
   const boards=Array.from({length:8},(_,i)=>root.getObjectByName('wood-bar-'+(i+1)))
-  if(!meshes)mounting(root,boards)
+  if(!meshes){mounting(root,boards);checkThreading(k)}
   const head=root.getObjectByName('wood-mallet'),body=boards[bar-1],origin=coords(body)
   assert.equal(k.controls.get(head.parent).value,bar)
   assert.deepEqual(boards.map(o=>k.controls.get(o.parent).value),[1,2,3,4,5,6,7,8])

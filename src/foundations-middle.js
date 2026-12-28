@@ -96,9 +96,9 @@ function equation(k,[n,x],step){
  k.soft([1.977,.052,1.151],brassM,[0,.119,0],post,.03)
  for(const sign of [-1,1])for(const z of [-.37,.37])k.cyl(.14,.155,.152,copper,[sign*.851,-.146,z],post)
  k.cyl(.196,.426,.374,blue,[0,.319,0],post)
- k.cyl(.123,.182,1.923,edge,[0,1.409,0],post)
- k.cyl(.124,.117,1.734,brassM,[0,1.457,-.071],post)
- for(const h of [.484,.539,2.297,2.349])k.cyl(.205,.205,.039,brassM,[0,h,0],post)
+ k.cyl(.123,.182,1.71,edge,[0,1.3025,0],post)
+ k.cyl(.124,.117,1.5425,brassM,[0,1.36125,-.071],post)
+ for(const h of [.484,.539,2.1055,2.1575])k.cyl(.205,.205,.039,brassM,[0,h,0],post)
  const pivot=[0,.818,0],beam=name(k.group(pivot),'beam',{delta})
  studyPart(beam,'等臂横梁','两盘到转轴的距离相等。哪边下沉，哪边表示的数就大，横梁水平表示两边相等。')
  k.soft([3.725,.186,.22],edge,O,beam,.052)
@@ -107,7 +107,29 @@ function equation(k,[n,x],step){
   k.cyl(0,.066,.158,copper,[0,.772,.08],beam)],'平衡指针','指针跟着横梁一起转。试填一个数，看指针是否对准中线，就能检验等式是否成立。')
  for(const [r,h,z,m] of [[.259,.315,.004,blue],[.208,.082,.184,brassM],[.145,.068,.231,edge],[.06,.045,.273,brassM]])axisDisc(k,[0,0,z],r,h,m,beam)
  axisDisc(k,[0,0,-.177],.167,.047,brassM,beam)
- axisDisc(k,[0,pivot[1]-post.position.y,-.225],.081,.049,edge,post)
+ const axleY=pivot[1]-post.position.y
+ const bearing=axisDisc(k,[0,axleY,-.225],.081,.049,edge,post)
+ // A rear web carries the fixed bearing while the beam hub swings clear
+ // of the shelf. Match the web to the actual facets under the bearing.
+ const shelf=new T.Shape()
+ shelf.absarc(0,-.02,.098,PI,tau,false)
+ shelf.lineTo(.098,.256)
+ shelf.quadraticCurveTo(.098,.274,.08,.274)
+ shelf.lineTo(-.08,.274)
+ shelf.quadraticCurveTo(-.098,.274,-.098,.256)
+ shelf.closePath()
+ const ledge=new T.ExtrudeGeometry(shelf,{depth:.045,bevelSize:.005,bevelThickness:.005,bevelSegments:2,curveSegments:6})
+ name(k.mesh(ledge,blue,[0,2.182,0],post),'bearing-shelf').rotation.x=-PI/2
+ const web=new T.Shape()
+ web.moveTo(-.078,2.232-axleY)
+ const {radiusTop,radialSegments}=bearing.geometry.parameters
+ for(let i=-10;i<=10;i++){
+  const a=tau*i/radialSegments
+  web.lineTo(radiusTop*sin(a),-radiusTop*cos(a))
+ }
+ web.lineTo(.078,2.232-axleY)
+ web.closePath()
+ name(k.mesh(new T.ExtrudeGeometry(web,{depth:.036,bevelEnabled:false}),brassM,[0,axleY,-.244],post),'bearing-web')
  const gauge=k.group(pivot)
  studyPart(gauge,'平衡刻度','中央刻线给出平衡位置。看指针偏向哪一侧可以比较大小，不能按偏转格数直接求差。')
  const arc=Array.from({length:49},(_,i)=>point(.941,PI/2-.49+.98*i/48,-.097))
@@ -224,17 +246,21 @@ function triangle(k,[a,b],step){
   const l=max(half+.472,2.36)
   studyPart(name(k.rod([-l,h/2,0],[l,h/2,0],.022,satin(k,slate)),'parallel'),'过 C 的平行线','过顶点 C 作底边的平行线。把两个底角移到 C 旁边，就能沿这条直线拼成平角。')
   for(const y of [-h/2,h/2]){
-   const cx=y<0?0:r[0]>.01?-.853:.853
+   const cx=y<0?0:r[0]>.01?-.853:.853,z=y<0?.038:.019
    for(const dx of [-.048,.048]){
     const x=cx+dx
-    studyPart([k.rod([x-.076,y-.107,.038],[x+.015,y,.038],.012,teal),
-     k.rod([x-.076,y+.107,.038],[x+.015,y,.038],.012,teal)],'平行标记','上下两处相同的双箭头表示两条线平行，凭这个条件才能用内错角相等。')
+    studyPart([k.rod([x-.076,y-.107,z],[x+.015,y,z],.012,teal),
+     k.rod([x-.076,y+.107,z],[x+.015,y,z],.012,teal)],'平行标记','上下两处相同的双箭头表示两条线平行，凭这个条件才能用内错角相等。')
    }
   }
  }
  const sectors=[]
  const starts=[0,PI-B,PI+A],spans=[A,B,PI-A-B]
  const seat=satin(k,brass),inlay=k.basic(white)
+ // The annular plates land on the same ledge at A, B and C. The bore
+ // fits the pin and opens out at the front to clear the rounded button.
+ const ledge=new T.LatheGeometry([[.052,-.009],[.125,-.009],[.136,-.005],
+  [.136,.009],[.064,.009],[.052,-.002],[.052,-.009]].map(p=>new T.Vector2(...p)),64)
  for(let i=0;i<3;i++){
   const $=name(k.group(on(hubs[i],.078)),'sector',{i,start:starts[i],span:spans[i],radius})
   studyPart($,['底角 A','底角 B','顶角 C'][i],[
@@ -268,6 +294,7 @@ function triangle(k,[a,b],step){
   axisDisc(k,[0,0,-.132],.052,.213,seat,cap)
   axisDisc(k,[0,0,-.242],.083,.029,navy,cap)
   axisDisc(k,[0,0,-.261],.047,.014,seat,cap)
+  name(k.mesh(ledge,seat,[0,0,-.045],cap),'sector-seat').rotation.x=PI/2
   if(i<2)studyPart(cap,'底角调节点','两个底端圆点分别调节 A 和 B。角片移走后，圆点仍标出原来两个底角的顶点。')
   else studyPart(cap,'拼角顶点 C','两个底角移到这里后，三个角共用同一顶点，相邻的边重合，最外侧两边方向相反。')
   if(i<2)k.bind(cap,i,next(i?b:a,i?35:30,80,5))

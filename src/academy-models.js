@@ -228,8 +228,20 @@ function centripetal(k,[radius,v],step){
  k.soft([.252,.118,.31],metal,[0,.104,0],train)
  const tire=new T.LatheGeometry([[.028,-.028],[.073,-.028],[.084,-.019],
   [.084,.019],[.073,.028],[.028,.028]].map(p=>new T.Vector2(...p)),32)
+ // The two transverse axles terminate at the four steering pivots. A
+ // spherical end fits a blind socket, leaving the hub free to yaw and roll.
+ const endAngle=PI-Math.asin(.014/.018)
+ const end=seq(12,t=>new T.Vector2(.018*sin(endAngle*(1-t)),.178+.018*cos(endAngle*(1-t))))
+ const axle=new T.LatheGeometry([...end.slice().reverse().map(p=>new T.Vector2(p.x,-p.y)),...end],24)
+ const hub=new T.LatheGeometry([[.021,-.032],[.026,-.032],[.028,-.028],
+  [.028,.028],[.026,.032],[0,.032],...seq(8,t=>[.019*sin(t*PI/2),.019*cos(t*PI/2)]),
+  [.021,-.032]].map(p=>new T.Vector2(...p)),32)
  const front=k.basic('#fff3ac'),rear=k.basic(coral),wheels=[],lights=[],axles=[]
- for(const z of [-.185,.185])axles.push(k.rod([-.178,-.067,z],[.178,-.067,z],.014,metal,train))
+ for(const z of [-.185,.185]){
+  const shaft=k.mesh(axle,metal,[0,-.067,z],train)
+  shaft.rotation.z=PI/2
+  axles.push(shaft)
+ }
  studyPart(axles,'前后车轴','俯视车底的两根横轴，它们始终平行于半径指示线。车轴随车转过多少度，垂直于它的速度箭头也转过多少度。')
  for(const d of [-1,1]){
   lights.push(k.rod([d*.095,.031,-.26],[d*.095,.031,-.316],.022,front,train))
@@ -239,8 +251,8 @@ function centripetal(k,[radius,v],step){
    // Each spindle points at the same turn centre. Outer wheels travel farther.
    knuckle.rotation.y=-atan2(z,r+x)
    k.mesh(tire,ink,O,wheel).rotation.z=PI/2
-   k.rod([-.032,0,0],[.032,0,0],.0295,stone,wheel)
-   k.box([.005,.013,.036],brass,[d*.033,0,.006],wheel)
+   k.mesh(hub,stone,O,wheel).rotation.z=-d*PI/2
+   k.box([.005,.013,.036],brass,[d*.0345,0,.006],wheel)
    wheels.push([wheel,hypot(r+x,z)])
   }
  }
@@ -430,16 +442,30 @@ function standing(k,[L,n],step){
  studyPart(dock(k,w+.66,1.07,-1.47),'弦架底座','底座支承两端的弦架。弦长 L 取两个固定点之间的水平距离，不含底座伸出的部分。')
  const x=u=>w*(u-.5)
  const spindle=enamel(k,orange),bolt=new T.CylinderGeometry(.045,.045,.026,6)
+ // The saddle follows the bottom 20 facets of the barrel. A flat on
+ // the inboard side gives the string fitting a full circular seat.
+ const radius=.104,flat=radius*cos(PI/8),axis=.194
+ const barrel=new T.CylinderGeometry(radius,radius,.436,64).rotateX(PI/2)
+ const skin=barrel.attributes.position
+ for(let i=0;i<skin.count;i++)if(skin.getX(i)<-flat)skin.setX(i,-flat)
+ barrel.computeVertexNormals()
+ const saddle=new T.Shape()
+ saddle.moveTo(-.064,-.148)
+ for(let j=-10;j<=10;j++)saddle.lineTo(radius*sin(j*turn/64),-radius*cos(j*turn/64))
+ saddle.lineTo(.064,-.148)
+ saddle.closePath()
+ const cradle=new T.ExtrudeGeometry(saddle,{depth:.336,bevelEnabled:false}).translate(0,0,-.168)
  for(const s of [-1,1]){
   const peg=k.group([w*s/2,0,0])
-  const offset=.194*s
-  k.soft([.286,.082,.64],ink,[offset,-1.434,0],peg,.018)
-  k.soft([.18,1.5,.39],metal,[offset,-.67,0],peg,.025)
-  k.cyl(.104,.104,.436,spindle,[offset,0,0],peg).rotation.x=PI/2
-  k.rod([s*.045,0,0],[offset,0,0],.032,stone,peg)
+  const offset=axis*s
+  k.soft([.286,.082,.64],ink,[.148*s,-1.434,0],peg,.018)
+  k.soft([.18,1.245,.39],metal,[offset,-.7705,0],peg,.025)
+  k.mesh(barrel,spindle,[offset,0,0],peg).rotation.y=s<0?PI:0
+  k.rod([s*.045,0,0],[s*(axis-flat),0,0],.032,stone,peg)
+  k.mesh(cradle,metal,[offset,0,0],peg)
   for(const d of [-1,1]){
-   k.mesh(bolt,stone,[offset,0,.23*d],peg).rotation.x=PI/2
-   k.mesh(bolt,stone,[offset,-1.381,.257*d],peg)
+   k.mesh(bolt,stone,[offset,0,.231*d],peg).rotation.x=PI/2
+   k.mesh(bolt,stone,[offset,-1.38,.257*d],peg)
   }
   if(s<0)studyPart(peg,'弦长调节端','左端是位移始终为零的波节。点选这里改变弦长，保持 n 不变，弦越长，波长越长。')
   else studyPart(peg,'谐波选择端','右端同样固定。点选这里切换谐波序号 n，观察两端之间能容纳几个半波长。')

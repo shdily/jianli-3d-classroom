@@ -79,6 +79,59 @@ function checkStrap(ring,skin){
  joins++
 }
 
+// Measure where the actual facets meet, halfway between two lathe
+// samples. Inlet trim sits outside the case but inside the wear liner.
+function checkInlet(intake){
+ const [lip,white,steel,liner,teal,blue,fins,wall,wide,front,aft,ribs]=intake.children
+ const seat=(part,point,sign)=>{
+  const n=V(0,point.y,point.z).normalize().multiplyScalar(sign)
+  const ray=new T.Raycaster(point.clone().addScaledVector(n,.06),n.negate(),0,.12)
+  const hit=ray.intersectObject(part,false)[0]
+  assert(hit,'进气口支承面缺失')
+  return hit.distance-.06
+ }
+ const point=(mesh,i)=>V().fromBufferAttribute(mesh.geometry.attributes.position,i).applyMatrix4(mesh.matrixWorld)
+ // Both sides of the rolled lip close on the next skin. The liner
+ // backing meets the housing at its front and rear seats.
+ const shared=(mesh,other)=>geometryPoints(mesh).filter(v=>geometryPoints(other).some(w=>v.distanceTo(w)<1e-6))
+ function geometryPoints(mesh){
+  return mesh.geometry.parameters.points.slice(0,-1).map((_,i)=>point(mesh,i))
+ }
+ assert.equal(shared(lip,wall).length,1)
+ assert.equal(shared(lip,liner).length,1)
+ assert.equal(shared(wall,liner).length,2)
+ for(const [wallPart,sign,bands] of [[lip,1,[white,steel]],[liner,-1,[teal,blue]],[wall,1,[wide,front,aft]]]){
+  for(const band of bands){
+   const {points,segments}=band.geometry.parameters
+   assert.equal(segments,wallPart.geometry.parameters.segments)
+   for(let j=0;j<points.length;j++){
+    const mid=point(band,j).lerp(point(band,j+points.length),.5)
+    const h=seat(wallPart,mid,sign)
+    if(j===0||j===points.length-1)near(h,0)
+    else assert(h>.002,'进气口箍带埋入支承面')
+   }
+  }
+ }
+ // The two trim rings must end before the first strip of the liner.
+ assert(range(teal).max.x<range(blue).min.x)
+ const strip=new T.Matrix4()
+ fins.getMatrixAt(0,strip)
+ assert(range(blue).max.x<range(fins).min.x+strip.elements[12])
+ assert.equal(ribs.count,90)
+ for(let i=0;i<ribs.count;i++){
+  const m=matrix(ribs,i),p=ribs.geometry.attributes.position
+  // Test both edges of the sloped foot, not just its centre.
+  const normal=ribs.geometry.attributes.normal
+  let corners=0
+  for(let j=0;j<p.count;j++)if(normal.getY(j)<-.99){
+   const h=seat(wall,V().fromBufferAttribute(p,j).applyMatrix4(m),1)
+   assert(h<-.0005&&h>-.003,'进气机匣纵肋悬空或埋入过深')
+   corners++
+  }
+  assert.equal(corners,4)
+ }
+}
+
 // Check the complete blade skins against the actual cut in the nacelle.
 // A shaft centreline or a vane's instance origin misses the swept tips.
 function checkStators(rows,wall){
@@ -119,6 +172,7 @@ for(const cut of cuts){
  const snapshot=()=>[cold,hot,...all('机匣螺钉座'),e.high,e.low].flatMap(o=>o.matrixWorld.toArray())
  const pose=(t,u)=>{e.split(u);e.advanceAt(t);k.root.updateMatrixWorld(true)}
  pose(0,0)
+ checkInlet(e.components[0])
  const initial=snapshot()
  for(const [name,parent,n] of [['外涵道箍带','外涵道壁',7],['压气机箍带','压气机外壁',8],
   ['燃烧室内箍','燃烧室内衬',6],['燃烧室外箍','燃烧室外壁',6],['涡轮机匣连接环','涡轮机匣外壁',5]]){
@@ -128,6 +182,7 @@ for(const cut of cuts){
  for(let i=0;i<=8;i++){
   const u=1-Math.abs(1-i/4)
   pose(i*.57,u)
+  if(cut===174&&(i===2||i===4||i===8))checkInlet(e.components[0])
   near(e.high.rotation.x,-1.642*i*.57);near(e.low.rotation.x,-1.07*i*.57)
   near(hot.scale.y,1+.21*u);near(cold.position.x,-.31*u)
   bolts(cold,[get('外涵道壁')]);bolts(hot,all('涡轮机匣连接环'))

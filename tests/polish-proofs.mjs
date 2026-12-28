@@ -200,4 +200,76 @@ for(const diameter of [2,5])for(const laps of [1,2])for(let s=0;s<4;s++){
  }
  dispose(k.root)
 }
+// The origin is the most crowded point of the two Riemann panels.
+// Cast through the actual stepped profile, not its enclosing box.
+for(const [L,n] of [[1,2],[2,4],[3,16],[1,16]])for(let s=0;s<4;s++){
+ const k=makeKit(),groups=new Map()
+ proofsModels.riemannpair(k,[L,n],s)
+ k.root.traverse(o=>{
+  const name=o.userData.assembly?.name
+  if(!name)return
+  if(!groups.has(name))groups.set(name,[])
+  groups.get(name).push(o)
+ })
+ builds++
+ let initial
+ for(const t of [0,.05,.1,.175,.23,.5,.83,1,.175,0]){
+  for(const update of k.ticks)update(t)
+  k.root.updateMatrixWorld(true)
+  frames++
+  for(const j of [0,1]){
+   const deck=groups.get('上下和对照底座')[j].children[0]
+   const [bar,ticks]=groups.get('积分区间')[j].children
+   const zero=world(deck.parent)
+   const height=(obj,x,z,sign=-1)=>{
+    const ray=new T.Raycaster(new T.Vector3(x,zero.y-sign,z),new T.Vector3(0,sign,0))
+    const hit=ray.intersectObject(obj)[0]
+    assert(hit,'缺少支承面')
+    return hit.point.y
+   }
+   const clears=node=>{
+    const b=new T.Box3().setFromObject(node,true)
+    for(const z of [b.min.z,(b.min.z+b.max.z)/2,b.max.z]){
+     const floor=height(deck,Math.max(zero.x,b.min.x),z)
+     assert(b.min.y-floor>.017,'曲线或标记插入底座')
+    }
+   }
+   if(s){
+    const cursor=groups.get('同步比较点')[j]
+    near(world(cursor).x,zero.x+2.867*t)
+    near(world(cursor).y,zero.y+2.73*t*t)
+    clears(cursor)
+   }
+   if(t!==0)continue
+   clears(groups.get('被积函数曲线')[j])
+   clears(groups.get(j?'右端采样点':'左端采样点')[0])
+   // The higher shelf still supports the full depth of each block.
+   for(let i=1-j;i<n;i++){
+    const panel=k.root.getObjectByName('rectangle-'+j+'-'+i)
+    const b=bounds(panel)
+    for(const z of [b.min.z,b.max.z])near(height(deck,world(panel).x,z),b.min.y)
+   }
+   // Check all three seating facets at both ends and in the middle.
+   for(const u of [.005,.5,.995])for(const dz of [-.025,-.01,.011]){
+    const x=zero.x+2.867*u,z=world(bar).z+dz
+    near(height(bar,x,z,1),height(deck,x,z))
+   }
+   const marks=ticks.geometry.attributes.position
+   assert.equal(marks.count,2*(n+1))
+   for(let i=0;i<marks.count;i++){
+    const p=ticks.localToWorld(new T.Vector3().fromBufferAttribute(marks,i))
+    near(p.x,zero.x+2.867*Math.floor(i/2)/n)
+    const ray=new T.Raycaster(p,new T.Vector3(0,0,-1))
+    near(ray.intersectObject(deck)[0]?.distance,.001)
+   }
+  }
+  if(t===0){
+   const state=[]
+   k.root.traverse(o=>state.push(o.visible,...o.matrixWorld.elements))
+   if(initial)assert.deepEqual(state,initial)
+   else initial=state
+  }
+ }
+ dispose(k.root)
+}
 console.log('七组拼接与运动通过',{builds,frames,picks})

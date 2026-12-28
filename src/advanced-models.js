@@ -242,30 +242,58 @@ function incline(k,[degrees,m],step){
  k.tick(t=>{if(step===3)slide.position.x=1.12*(2*t*t-1)})
 }
 
+// Four individually selectable rails meet at the corner bisectors. The
+// oval section leaves a positive inner bend radius even on the tight turn.
+function plateRail(half,corner){
+ const bend=corner-.018,straight=half-corner,steps=4,sides=12
+ const geo=new T.CylinderGeometry(.018,.018,2*straight,sides,2*steps+1,true).rotateX(PI/2)
+ geo.scale(1,.022/.018,1)
+ const {position,normal}=geo.attributes
+ for(let i=0;i<position.count;i++){
+  const j=Math.floor(i/(sides+1)),side=j<=steps?1:-1
+  const angle=side*(steps-min(j,2*steps+1-j))*PI/(4*steps)
+  const radius=bend+position.getX(i),nx=normal.getX(i)
+  position.setXYZ(i,radius*cos(angle)-bend,position.getY(i),side*straight+radius*sin(angle))
+  normal.setXYZ(i,nx*cos(angle),normal.getY(i),nx*sin(angle))
+ }
+ return geo
+}
+
 function capacitor(k,[A,d],step){
  const {side,pf}=calc.capacitor(A,d),size=side*.207,y=d*.29
  k.view([.47,.31,.73,.44][step],[.34,.83,.16,.38][step],.99)
  const arrows=[],terminals=[],edges=[],field=k.basic(oLabel),ink=k.basic(white),thickness=.113
  const contact=enamel(k,'#ffd27e',.083,.72),insulator=k.mat('#173746')
- // Each terminal opens outwards. Its collar and well remain entirely on
- // the far side of the plate, even at the smallest separation.
- const socket=new T.LatheGeometry([[.078,.025],[.078,.097],[.068,.109],[.044,.109],
-  [.038,.103],[.038,.025],[.078,.025]].map(([r,h])=>new T.Vector2(r,h)),24)
+ // A blind brass socket bears directly on the outer plate. Its stem
+ // passes through the insulating ferrule with radial clearance.
+ const turn=profile=>new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),64)
+ const socket=turn([[0,0],[.062,0],[.062,.036],[.073,.04],[.078,.046],
+  [.078,.097],[.068,.109],[.044,.109],[.038,.103],[.038,.041],[.032,.035],[0,.035]])
+ const collar=turn([[.063,0],[.129,0],[.134,.004],[.126,.023],[.111,.035],
+  [.067,.035],[.063,.031],[.063,0]])
+ const cornerRadius=.042,rail=plateRail(size/2,cornerRadius)
  for(const s of [-1,1]){
   const col=s>0?pink:cyan,board=k.group([0,s*(y+thickness/2),0])
   if(s>0)studyPart(board,'正极板','上板带正电。点选板面可同步改变两板的正对面积。保持板间距不变，正对面积加倍，电容也加倍。')
   else studyPart(board,'负极板','下板带负电，电荷量的绝对值与上板相等。点选下板可调节板间距。保持面积不变，间距加倍，电容减半。')
-  const slab=k.soft([size,thickness,size],k.mat(s>0?'#ff3065':'#166ffd',s>0?.38:.72,.36,.21),O,board,.042)
+  const slab=k.soft([size,thickness,size],k.mat(s>0?'#ff3065':'#166ffd',s>0?.38:.72,.36,.21),O,board,cornerRadius)
   k.bind?.(slab,s>0?0:1,s>0?cycle(A,100,400,50):cycle(d,1,4))
   const post=k.group([0,s*thickness/2,-size*.38],slab)
   terminals.push(post)
   if(s<0)post.rotation.x=PI
-  k.cyl(.111,.134,.038,insulator,[0,.016,0],post)
+  k.mesh(collar,insulator,O,post)
   k.mesh(socket,contact,O,post)
   const segments=[],surface=s*(thickness/2+.002)
+  // Stop the two grid lines crossing the ferrule at its outer edge.
+  const z=post.position.z,clearance=.134
   for(let i=-2;i<=2;i++){
    const u=i*size/5,h=size/2-.027
-   segments.push([[-h,surface,u],[h,surface,u]],[[u,surface,-h],[u,surface,h]])
+   if(abs(u-z)<clearance){
+    const x=Math.sqrt(clearance**2-(u-z)**2)
+    segments.push([[-h,surface,u],[-x,surface,u]],[[x,surface,u],[h,surface,u]])
+   }else segments.push([[-h,surface,u],[h,surface,u]])
+   if(i===0)segments.push([[u,surface,-h],[u,surface,z-clearance]],[[u,surface,z+clearance],[u,surface,h]])
+   else segments.push([[u,surface,-h],[u,surface,h]])
   }
   studyPart(ruling(k,segments,col,.5,board),'正对面积网格','两板正对部分的面积 A 只算一次。面积从平方厘米换成平方米要除以一万。')
   // An inlaid cross has one continuous outline on either face.
@@ -275,9 +303,11 @@ function capacitor(k,[A,d],step){
   const stamp=new T.ExtrudeGeometry(new T.Shape(outline.map(([a,b])=>new T.Vector2(a*.02,b*.02))),
    {depth:thickness-.002,bevelEnabled:false}).center().rotateX(PI/2)
   for(const e of [-1,1]){
-   const h=size/2-.022
-   edges.push(k.rod([h*e,0,-h],[h*e,0,h],.022,edge,board),
-    k.rod([-h,0,h*e],[h,0,h*e],.022,edge,board))
+   const h=size/2-.018
+   const side=k.mesh(rail,edge,[h*e,0,0],board),end=k.mesh(rail,edge,[0,0,h*e],board)
+   side.rotation.y=e<0?PI:0
+   end.rotation.y=-e*PI/2
+   edges.push(side,end)
    for(const t of [-1,1]){
     const corner=[size*.39*e,0,size*.39*t]
     signs.push(k.mesh(stamp,ink,corner,slab))

@@ -150,7 +150,55 @@ checks.ethane=({k,n,one,all})=>{
  }
  const rings=chart.children.flatMap(o=>o.children.filter(c=>c.geometry?.type==='TorusGeometry'&&c.geometry.parameters.radius<.25))
  assert.equal(rings.length,2)
- return t=>{for(const ring of rings)close(ring.scale.x,1+.046*Math.sin(t*2*Math.PI))}
+ // Look into both cut ends of the fixed rail and the swept orange arc.
+ const arcs=rail.parent.children.filter(o=>o.geometry?.type==='TorusGeometry')
+ assert.equal(arcs.length,n?2:1)
+ for(const arc of arcs)for(const end of [0,1]){
+  const {radius,tube,arc:extent}=arc.geometry.parameters,a=extent*end
+  const inward=v(-Math.sin(a),Math.cos(a),0).multiplyScalar(end?-1:1)
+  const start=v(radius*Math.cos(a),radius*Math.sin(a),tube*.31).addScaledVector(inward,-.01)
+  const ray=new Raycaster(arc.localToWorld(start),inward.transformDirection(arc.matrixWorld),0,.02)
+  const hit=ray.intersectObject(arc)[0]
+  assert(hit,'二面角弧尺端口未封闭')
+  close(hit.distance,.01)
+ }
+ return t=>{for(const ring of rings){
+  close(ring.scale.x,1+.046*Math.sin(t*2*Math.PI))
+  const [bond,atom]=ring.parent.children
+  close(ring.position.x,atom.position.x);close(ring.position.y,atom.position.y)
+  const {radius,tube}=ring.geometry.parameters
+  assert((radius-tube)*ring.scale.x>atom.geometry.parameters.radius)
+  const a=box(ring),b=box(bond)
+  assert(a.min.z>b.max.z+.01||b.min.z>a.max.z+.01,'纽曼投影端点金环穿入键杆')
+ }}
+}
+checks.membrane=({k,n,parts})=>{
+ const [ring]=parts('膜区标记'),items=[]
+ k.root.traverse(o=>{
+  if(!o.isInstancedMesh)return
+  for(let i=0;i<o.count;i++){
+   const m=matrix(o,i),p=v().setFromMatrixPosition(m),s=v().setFromMatrixScale(m)
+   // Unit sphere or unit cylinder. Use an enclosing radius so the
+   // clearance covers every face, including between the sampled vertices.
+   const r=o.geometry.type==='CylinderGeometry'?Math.hypot(s.x,s.y/2):Math.max(s.x,s.y,s.z)
+   items.push({o,i,p,r})
+  }
+ })
+ return ()=>{
+  const {radius,tube}=ring.geometry.parameters,scale=ring.scale.x
+  const enclosed=new Set(),d=v()
+  for(const {o,i,p,r} of items){
+   d.copy(p).applyMatrix4(o.matrixWorld).sub(ring.position)
+   const radial=Math.hypot(d.x,d.y)
+   assert(Math.hypot(radial-radius*scale,d.z)>tube*scale+r+.01,'呼吸金环穿入磷脂或水分子')
+   if(radial+r>=(radius-tube)*scale||Math.abs(d.z)>.3)continue
+   if(o.name==='water-O'||o.name==='polar-heads')enclosed.add(o.name)
+   if(o.name==='tail-beads-1'&&i%9===8)enclosed.add(i<o.count/2?'下层尾端':'上层尾端')
+  }
+  for(const name of [['water-O'],['polar-heads'],['下层尾端','上层尾端']][n-1]){
+   assert(enclosed.has(name),'标记应对准'+name)
+  }
+ }
 }
 checks.bcc=({all,one,parts})=>{
  const corners=all('corner'),center=points(one('center'))
@@ -173,6 +221,7 @@ const restore=geometryCanvas()
 try{
  const ranges={butterfly:[1,4],molarmass:[1,4],vsepr:[2,6],isomers:[1,3],ethane:[0,120,10],bcc:[250,400,25],octa:[1,5]}
  ranges.bean=[1,5]
+ ranges.membrane=[1,3]
  for(const [id,[lo,hi,step=1]] of Object.entries(ranges))for(let n=lo;n<=hi;n+=step)for(let s=0;s<4;s++){
   const k=makeKit(),all=name=>k.root.getObjectsByProperty('name',name)
   const parts=name=>{const result=[];k.root.traverse(o=>{if(o.userData.assembly?.name===name)result.push(o)});return result}

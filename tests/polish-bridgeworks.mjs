@@ -85,6 +85,24 @@ const checks={
   const screen=bounds(parts.接收屏与边框[0]),carrier=bounds(parts.光具滑座[8])
   close(screen.min.x,bounds(parts.明暗干涉条纹[0]).max.x)
   assert(screen.max.x<carrier.min.x&&screen.min.y>bounds(parts.光学导轨[6]).max.y)
+  if(!t){
+   const frame=parts.接收屏与边框,strip=parts.明暗干涉条纹[0]
+   // The strip's front edge is flush with the rim, but there must not
+   // be a second surface at the same depth across the stripes.
+   for(const y of [-1.535,0,1.535])for(const z of [-.982,0,.982]){
+    const start=world(strip).add(new T.Vector3(-.2,y,z))
+    const ray=new T.Raycaster(start,new T.Vector3(1,0,0))
+    const plate=ray.intersectObject(frame[0],true)[0]
+    close(plate.distance-ray.intersectObject(strip)[0].distance,.026)
+   }
+   const post=frame.find(o=>o.geometry.parameters?.radiusTop===.073)
+   const seat=frame.find(o=>o.geometry.type==='BoxGeometry'&&o.position.y===-.731)
+   for(let i=0;i<post.geometry.parameters.radialSegments;i++){
+    const top=new T.Vector3().fromBufferAttribute(post.geometry.attributes.position,i).applyMatrix4(post.matrixWorld)
+    const probe=new T.Raycaster(top.clone().add(new T.Vector3(0,-.01,0)),new T.Vector3(0,1,0))
+    close(probe.intersectObject(seat)[0].point.distanceTo(top),0)
+   }
+  }
   const slit=parts.双缝挡板.slice(0,3).map(bounds)
   for(const i of [0,1]){
    const gap=slit[i+1].min.y-slit[i].max.y
@@ -93,6 +111,30 @@ const checks={
    const dot=parts[i?'上缝到屏的光路':'下缝到屏的光路'][1]
    close(world(dot).y,from*(1-t)+(.122+.256*nm*.001/d)*t)
    assert(bounds(dot).max.x<screen.min.x)
+  }
+ },
+ polarizer(parts,[input,angle],t){
+  if(t)return
+  for(const meter of [parts.入射光强表,parts.透射光强表]){
+   const level=meter===parts.入射光强表?input:input*Math.cos(angle*Math.PI/180)**2
+   const bands=meter.filter(o=>o.geometry.parameters?.radius===1.036)
+   assert.equal(bands.length,level>.0001?2:0)
+   for(const band of bands){
+    const {arc,radius}=band.geometry.parameters
+    close(arc,Math.PI*level/10)
+    if(level===20)continue
+    // Probe both ends along the tangent, across the centre and both
+    // edges of the illuminated band, on each side of the meter.
+    for(const phi of [0,arc])for(const off of [-.017,0,.017]){
+     const x=Math.cos(phi),y=Math.sin(phi)
+     const center=new T.Vector3(x,y,0).multiplyScalar(radius+off).applyMatrix4(band.matrixWorld)
+     const inward=new T.Vector3(-y,x,0).multiplyScalar(phi?-1:1).transformDirection(band.matrixWorld)
+     const ray=new T.Raycaster(center.clone().addScaledVector(inward,-.01),inward,0,.02)
+     const [hit]=ray.intersectObject(band,false)
+     assert(hit,'光强亮弧端面开口')
+     close(hit.distance,.01)
+    }
+   }
   }
  },
  doppler(parts,[f,v],t){

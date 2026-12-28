@@ -122,6 +122,31 @@ function parcel({get,part},temp,h){
  const ring=body.children.find(o=>o.geometry.type==='TorusGeometry').geometry.parameters
  const bulb=part('气块温度柱')[1]
  const top=box(bulb).max.y,minY=box(body).min.y
+ const [back,foot,brace,channel]=part('温标支架'),[zero,...ticks]=part('摄氏温标')
+ near(box(foot).min.y,land.max.y)
+ near(box(foot).max.y,box(back).min.y)
+ near(box(foot).max.y,box(bulb).min.y)
+ near(box(back).min.z,box(brace).max.z)
+ near(box(back).max.z,box(bulb).min.z)
+ near(box(back).max.z,box(channel).min.z)
+ near(box(channel).max.z,box(zero).min.z)
+ near(top,box(tube).min.y)
+ const neck=bulb.geometry.attributes.position
+ let rim=0
+ for(let i=0;i<neck.count;i++){
+  const p=bulb.localToWorld(new T.Vector3().fromBufferAttribute(neck,i))
+  if(Math.abs(p.y-top)>1e-6)continue
+  near(Math.hypot(p.x-tube.position.x,p.z-tube.position.z),tube.geometry.parameters.radiusBottom)
+  rim++
+ }
+ assert(rim>=tube.geometry.parameters.radialSegments)
+ for(const [i,tick] of ticks.entries()){
+  near(box(tick).min.x,box(zero).max.x)
+  near(box(tick).min.z,box(channel).max.z)
+  near(tick.position.z,tube.position.z)
+  near(tick.position.y,top+i*.112)
+ }
+ const ray=new T.Raycaster()
  clearance('soil',minY-land.max.y,.02)
  for(const mark of part('抬升高度尺').slice(2)){
   const b=box(mark)
@@ -131,6 +156,21 @@ function parcel({get,part},temp,h){
   near(body.position.y,-1.215+.000903*h*t)
   const end=tube.position.y+tube.scale.y/2
   near(end,-1.295+.056*(temp-.0098*h*t+20))
+  near(tube.position.y-tube.scale.y/2,top)
+  // Probe the actual round stem and the inside of the curved guide,
+  // including the two lips near the changing height of the reading.
+  for(const angle of [-1.35,-1.06,-.44,0,.44,1.06,1.35]){
+   const d=new T.Vector3(Math.sin(angle),0,-Math.cos(angle))
+   const p=new T.Vector3(tube.position.x,end-.01,tube.position.z)
+   ray.set(p,d)
+   const seat=ray.intersectObject(channel)[0]
+   ray.set(p.addScaledVector(d,.3),d.clone().negate())
+   const stem=ray.intersectObject(tube)[0]
+   assert(seat&&stem,'温度柱缺少弧形配合面')
+   const gap=seat.point.sub(stem.point).dot(d)
+   clearance('stemFit',gap,.0038)
+   assert(gap<.0042,'温度柱偏离导槽')
+  }
   clearance('reading',end-top,.05)
   clearance('hoop',target.geometry.parameters.radius-target.geometry.parameters.tube-(ring.radius+ring.tube)*body.scale.x,.02)
   if(t===1)near(body.position.y,target.position.y)
@@ -184,6 +224,30 @@ function shore({get,part},h,slope){
  assert.equal(panels.length,8)
  assert.equal(new Set(panels.map(o=>o.geometry)).size,1)
  for(const [i,cloth] of panels.entries())near(cloth.rotation.y,i*Math.PI/4)
+ const [mast,collar,sole,socket]=umbrella.children
+ near(box(mast).min.y,box(sole).max.y)
+ near(box(socket).min.y,box(sole).max.y)
+ const terrain=[...part('均匀滩坡'),...part('陆侧干滩').filter(o=>o.geometry.type==='BoxGeometry')]
+ const ray=new T.Raycaster()
+ for(let i=0;i<16;i++){
+  const a=i*Math.PI/8,d=new T.Vector3(Math.sin(a),0,Math.cos(a))
+  const p=umbrella.position.clone().addScaledVector(d,.079)
+  ray.set(p.clone().setY(3),new T.Vector3(0,-1,0))
+  const land=ray.intersectObjects(terrain,false)[0]
+  ray.set(p.clone().setY(-3),new T.Vector3(0,1,0))
+  const contact=ray.intersectObject(sole)[0]
+  assert(land&&contact,'伞座底面或滩面缺口')
+  near(contact.point.y,land.point.y)
+  for(const ring of [socket,collar]){
+   const center=box(ring).getCenter(new T.Vector3())
+   ray.set(center,d)
+   const bore=ray.intersectObject(ring)[0]
+   ray.set(center.addScaledVector(d,.1),d.clone().negate())
+   const pole=ray.intersectObject(mast)[0]
+   assert(bore&&pole,'伞杆或套筒内壁缺口')
+   near(bore.point.sub(pole.point).dot(d),.0005)
+  }
+ }
  const tide=get('tide'),edge=get('shore'),lines=part('水面标线')
  return [part('剖面水平底座'),t=>{
   const x=edge.position.x,y=edge.position.y-.016

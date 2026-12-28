@@ -1,6 +1,6 @@
 // node tests/polish-math.mjs
 import assert from 'node:assert/strict'
-import {Box3,Raycaster,Vector3} from 'three'
+import {Box3,Matrix4,Raycaster,Vector3} from 'three'
 import {mathModels} from '../src/math-models.js'
 import {makeKit,dispose} from '../src/primitives.js'
 
@@ -12,10 +12,54 @@ const bounds=o=>new Box3().setFromObject(o,true)
 const vectors={
  cone:[[1,1],[1,12],[8,1],[8,12],[3,5]],
  circle:[[1,8],[3,24],[8,64]],fraction:[[2,1],[5,3],[12,12]],place:[[10],[24],[49]],
- array:[[2,2],[5,7],[7,8]],box:[[1,1,1],[4,3,3],[9,7,7]],angle:[[5],[90],[180]],
+ array:[[2,2],[5,7],[7,8]],box:[[1,1,1],[1,1,2],[4,3,3],[9,7,7]],angle:[[5],[90],[180]],
+ net:[[1,0],[3,55],[8,90]],
  pythagoras:[[1,8],[3,4],[8,1],[8,8]],line:[[-3,-3],[2,1],[3,3]],parabola:[[-3,-3],[1,-2],[3,3]]
 }
 let frames=0,builds=0,beadGap=Infinity,rayGap=Infinity
+let layerError=0,ringGap=Infinity
+function checkCursor(cursor,tile){
+ const ring=cursor.children.find(o=>o.geometry.type==='TorusGeometry')
+ const toTile=tile.matrixWorld.clone().invert().multiply(ring.matrixWorld)
+ const p=ring.geometry.attributes.position,q=new Vector3()
+ tile.geometry.computeBoundingBox()
+ const side=Math.sign(toTile.elements[13])
+ for(let i=0;i<p.count;i++){
+  q.fromBufferAttribute(p,i).applyMatrix4(toTile)
+  const gap=side*q.y-tile.geometry.boundingBox.max.y
+  assert(gap>.04)
+  ringGap=Math.min(ringGap,gap)
+ }
+}
+function checkLayerScale(rail,rows){
+ const bars=rail.getObjectByName('layer-ruler'),ticks=rail.getObjectByName('layer-stops')
+ assert.equal(bars.count,2*rows.length-1)
+ assert.equal(ticks.count,2*rows.length)
+ const transform=new Matrix4()
+ function extent(batch,i){
+  batch.getMatrixAt(i,transform)
+  transform.premultiply(batch.matrixWorld)
+  const p=batch.geometry.attributes.position
+  return new Box3().setFromBufferAttribute(p).applyMatrix4(transform)
+ }
+ let sum=0,previous
+ for(const [i,row] of rows.entries()){
+  const block=bounds(row),bar=extent(bars,2*i)
+  for(const [j,edge] of ['min','max'].entries()){
+   const tick=extent(ticks,2*i+j).getCenter(new Vector3())
+   layerError=Math.max(layerError,Math.abs(bar[edge].y-block[edge].y))
+   near(bar[edge].y,block[edge].y);near(tick.y,block[edge].y)
+  }
+  if(previous){
+   const gap=extent(bars,2*i-1)
+   near(gap.min.y,previous.max.y);near(gap.max.y,bar.min.y)
+   assert(gap.max.y>gap.min.y&&gap.max.x-gap.min.x<bar.max.x-bar.min.x)
+  }
+  sum+=bar.max.y-bar.min.y
+  previous=bar
+ }
+ near(sum,rows.length*rows[0].userData.pitch)
+}
 for(const [id,params] of Object.entries(vectors))for(const v of params)for(let step=0;step<4;step++){
  const [a,b]=v,k=makeKit(),nodes=[]
  mathModels[id](k,v,step);builds++
@@ -102,6 +146,8 @@ for(const [id,params] of Object.entries(vectors))for(const v of params)for(let s
   }
   if(id==='box'){
    const layer=named('voxel-layer')[0],rails=named('dimension-rail')
+   if(step===0)checkCursor(named('测量光标')[0],named('voxel-layer').at(-1))
+   if(step===2&&v[2]>1)checkLayerScale(rails[2],named('voxel-layer'))
    for(const i of [0,1]){
     const rail=rails[i].children[0]
     near(rail.geometry.parameters.height,v[i]*layer.userData.pitch)
@@ -109,6 +155,11 @@ for(const [id,params] of Object.entries(vectors))for(const v of params)for(let s
    }
    for(const cursor of named('测量光标'))for(const g of rails)
     assert(world(cursor).distanceTo(world(g.children.find(o=>o.isGroup)))>.17)
+  }
+  if(id==='net'&&(step!==1||b===0)){
+   const cursors=named('测量光标')
+   assert.equal(cursors.length,2)
+   for(const cursor of cursors)checkCursor(cursor,cursor.parent.getObjectByName('cube-face'))
   }
   if(id==='angle'){
    const ray=named('moving-ray')[0],gap=bounds(ray).min.z-bounds(parts('起始射线')[0]).max.z
@@ -155,3 +206,4 @@ for(const [id,params] of Object.entries(vectors))for(const v of params)for(let s
  dispose(k.root)
 }
 console.log('数学模型动态接合与复位',{lessons:Object.keys(vectors).length,builds,frames,beadGap,rayGap})
+console.log('分层高度尺与面板光标',{layerError,ringGap})

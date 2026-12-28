@@ -37,6 +37,61 @@ function verify(id,v,step,inspect){
 }
 try{
  for(let step=0;step<4;step++){
+  for(const area of [100,400])for(const gap of [1,4]){
+   verify('capacitor',[area,gap],step,(k,one,all)=>{
+    const posts=all('接线柱'),rails=all('极板边框')
+    assert.equal(posts.length,2)
+    assert.equal(rails.length,8)
+    for(const post of posts){
+     const slab=post.parent,board=slab.parent,[collar,metal]=post.children
+     const origin=global(post),s=Math.sign(origin.y)
+     near(origin.y,s*(gap*.29+.113))
+     // Raycast the plate alone, then look into the open jack. Its blind
+     // end must be conducting, not the top of a solid insulating disk.
+     const ray=new Raycaster(origin.clone().add(new Vector3(.01,s,0)),new Vector3(0,-s,0))
+     near(ray.intersectObject(slab,false)[0].distance,1)
+     const floor=ray.intersectObject(post)[0]
+     assert.equal(floor.object,metal)
+     near(floor.distance,1-.035)
+     for(const part of [collar,metal])near(s>0?box(part).min.y:box(part).max.y,origin.y)
+     // Probe both walls from the middle of the annular clearance.
+     for(const h of [.001,.018,.03])for(const d of [-1,1]){
+      ray.set(origin.clone().add(new Vector3(.0625,s*h,0)),new Vector3(d,0,0))
+      const hit=ray.intersectObject(post)[0]
+      assert.equal(hit.object,d<0?metal:collar)
+      near(hit.distance,.0005)
+     }
+     const grid=all('正对面积网格').find(o=>o.parent===board)
+     for(let i=0;i<grid.geometry.attributes.position.count;i+=2){
+      const a=vertex(grid,i).sub(origin),b=vertex(grid,i+1).sub(origin)
+      const dx=Math.max(0,Math.min(a.x,b.x),-Math.max(a.x,b.x))
+      const dz=Math.max(0,Math.min(a.z,b.z),-Math.max(a.z,b.z))
+      assert(Math.hypot(dx,dz)>=.134-1e-6)
+     }
+     // At each diagonal, both adjoining rails must share the entire
+     // section, including the inside of the bend, with no exposed caps.
+     const rim=rails.filter(o=>o.parent===board)
+     assert.equal(rim.length,4)
+     for(const rail of rim){
+      const {openEnded,radialSegments:n}=rail.geometry.parameters
+      assert(openEnded&&n>=12)
+      for(const j of [0,rail.geometry.attributes.position.count-n-1]){
+       const p=vertex(rail,j)
+       near(Math.abs(p.x),Math.abs(p.z))
+       const ends=rim.filter(o=>o!==rail).flatMap(o=>[0,o.geometry.attributes.position.count-n-1].map(q=>[o,q]))
+       const mate=ends.find(([o,q])=>vertex(o,q).distanceTo(p)<1e-6)
+       assert(mate)
+       for(let i=0;i<n;i++)near(vertex(rail,j+i).distanceTo(vertex(mate[0],mate[1]+i)),0)
+      }
+     }
+    }
+    return ()=>posts.map(post=>{
+     const y=global(post).y
+     near(Math.abs(y),gap*.29+.113)
+     return y
+    })
+   })
+  }
   for(const m of [1,4])for(const stiffness of [4,36]){
    verify('spring',[m,stiffness],step,(k,one)=>{
     const block=one('振动滑块'),base=one('弹簧固定座')

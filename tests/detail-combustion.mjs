@@ -52,12 +52,63 @@ function run(id,params,step,count,prepare){
  }finally{dispose(k.root)}
 }
 
+// Probe the plate on its own, as in the exploded view. Every washer must
+// sit between a blind pocket and the raised rim, around a real through hole.
+function checkWheel(fly,arm,dial){
+ const [wheel,rim,...trim]=fly.children.filter(o=>o.userData.assembly?.name==='曲柄转盘')
+ const bolts=fly.children.filter(o=>o.userData.part==='轮毂螺钉')
+ const washers=fly.children.filter(o=>o.userData.part==='轮毂平垫圈')
+ assert.equal(trim.length,12)
+ assert.equal(bolts.length,6)
+ assert.equal(washers.length,6)
+ const face=bounds(wheel).max.z,ray=new T.Raycaster()
+ ray.layers.enableAll()
+ near(bounds(arm.children[0]).min.z,face)
+ near(bounds(rim).min.z,face)
+ const {radius,tube,tubularSegments}=rim.geometry.parameters
+ const lip=(radius-tube)*cos(PI/tubularSegments)
+ const down=new T.Vector3(0,0,-1),mid=pos(wheel).z
+ for(const [i,bolt] of bolts.entries()){
+  const disk=trim[2*i],bead=trim[2*i+1],washer=washers[i]
+  const center=pos(bolt).setZ(mid),seat=pos(disk).setZ(mid)
+  near(center.distanceTo(pos(washer).setZ(mid)),0)
+  near(bounds(washer).min.z,face)
+  near(bounds(washer).max.z,bolt.localToWorld(new T.Vector3()).z)
+  assert(bounds(bolt).min.z>bounds(dial.children[1]).max.z+.01)
+  const boreDirection=new T.Vector3(cos(PI/24),sin(PI/24),0)
+  ray.set(center,boreDirection)
+  const bore=ray.intersectObject(wheel)[0].distance
+  const extent=o=>{
+   const p=o.geometry.attributes.position
+   let outer=0
+   for(let j=0;j<p.count;j++){
+    if(o===bolt&&p.getZ(j)>=0)continue
+    outer=Math.max(outer,hypot(p.getX(j),p.getY(j))*o.scale.x)
+   }
+   return outer
+  }
+  assert(bore>extent(bolt)+.0005&&bore<.0195)
+  ray.set(center.clone().add(new T.Vector3(.002,.004,.2)),down)
+  assert.equal(ray.intersectObject(wheel).length,0,'螺杆通孔封堵')
+  const outer=extent(washer)
+  assert(center.distanceTo(pos(wheel))+outer<lip-.006,'垫圈侵入轮缘')
+  assert(center.distanceTo(seat)>outer+disk.geometry.parameters.radiusTop+.005)
+  ray.set(seat.clone().add(new T.Vector3(.003,.002,.2)),down)
+  const hits=ray.intersectObject(wheel)
+  near(hits[0].point.z,bounds(disk).min.z)
+  near(hits.at(-1).point.z,bounds(wheel).min.z)
+  near(bounds(bead).min.z,bounds(disk).max.z)
+  assert(bounds(bead).max.z<face-.002)
+ }
+}
+
 // Both journals must meet the rear faces of the moving rod bosses
 // through a full revolution, even for the shortest rod and longest throw.
 for(let r=30;r<=50;r+=5)for(let l=120;l<=180;l+=10)for(let step=0;step<4;step++){
  run('crank',[r,l],step,24,({rod,fly,slide,rig,scale},part,get)=>{
   const big=part('曲柄销与连杆大头'),small=part('活塞销与连杆小头')
   const lower=get('偏心销轴'),upper=get('滑块销轴')
+  checkWheel(fly,part('曲柄'),part('曲柄角度盘'))
   near(bounds(lower).min.z,bounds(get('偏心销座')).max.z)
   near(bounds(upper).min.z,bounds(get('滑块本体')).max.z)
   const guide=part('导轨与支座')
