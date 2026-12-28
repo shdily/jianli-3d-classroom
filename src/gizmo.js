@@ -15,7 +15,7 @@ export function makeGizmo(host,stage){
   for(const node of [circle,line])node.style.setProperty('--axis',color)
   circle.className=text?'positive':'negative';host.append(line,circle)
   circle.onclick=()=>{
-   stage.change([yaw,pitch,1]);stage.onUse()
+   stage.change([yaw,pitch,stage.inspection?1:stage.k?.pose[2]??1]);stage.onUse()
   }
   return {n:new Vector3(...normal),v:new Vector3(),line,circle}
  })

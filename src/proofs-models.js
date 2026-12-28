@@ -650,6 +650,7 @@ function pointdistance(k,[x,y],s){
 }
 
 function binocube(k,[a,b],s){
+ k.frameTimes=[s===2||s===3?0:1]
  k.view(.626,.423,.88)
  const unit=2.947/(a+b),half=unit*(a+b)/2
  const groups=[[],[],[],[]],nodes=[],insideDots=[]

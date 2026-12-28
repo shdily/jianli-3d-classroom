@@ -109,6 +109,9 @@ for(let sum=4;sum<=8;sum++)for(const diff of [-2,0,2])for(let s=0;s<4;s++){
   if(s){
    const pin=find('intersection'),control=k.controls.get(pin)
    assert.deepEqual(control.project(...pin.position.toArray()),{0:sum,1:diff})
+   const dial=bounds(pin)
+   assert(dial.min.z>bounds(second.children[0]).max.z+.007)
+   assert(dial.max.z<bounds(light).min.z-.007)
    for(const j of [0,1]){
     const [a,b]=[first,second].map(g=>g.children[j])
     const gap=Math.abs(a.position.z-b.position.z)-a.geometry.parameters.radiusTop-b.geometry.parameters.radiusTop

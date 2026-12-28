@@ -270,6 +270,7 @@ function fraction(k,[n,count],step){
  })
 }
 function circle(k,[r,n],step){
+ if(step===1)k.frameTimes=[0,.725,1]
  const R=1.562,d=PI/n,h=.207,m=n/2,half=R*cos(d)/2,s=R*sin(d)
  const geo=sliceMesh(R,n,h),edge=sliceEdge(R,n,h)
  const materials=[enamel(k,jade,.097),enamel(k,orange,.145)]

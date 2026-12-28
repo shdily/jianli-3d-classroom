@@ -84,6 +84,7 @@ function engraving(k,items,color,parent){
  return k.mesh(geo,k.basic(color),undefined,parent)
 }
 function equation(k,[n,x],step){
+ if(step===1)k.frameTimes=[0,.395,.79]
  k.view(.164,.184,1.035)
  const brassM=satin(k,brass,.122,.61),copper=satin(k,orange,.089,.51),edge=satin(k,navy,.084,.49),blue=satin(k,teal)
  const trial=step===0||step===3,half=(n-3)/2
@@ -358,11 +359,11 @@ function system(k,[sum,diff],step){
    axisDisc(k,on(tip,front),.061,.069,boss,g)
    ring(k,on(tip,front+.032),.055,.014,paint,g)
   }
-  k.dragXY(g,(u,v)=>drag(...read(u,v)))
+  k.dragXY(g,Object.assign((u,v)=>drag(...read(u,v)),{planeZ:front}))
  }
  line(a,b,teal,'sum',(u,v)=>({0:clamp(round(u+v),4,8)}))
  k.label('x + y = '+sum,mix(a,b,.108),teal)
- const p=xy(x,y,.059)
+ const p=xy(x,y,.181)
  if(step===0){
   k.label('和保持不变',mix(a,b,.79),navy)
  }else{
@@ -370,7 +371,10 @@ function system(k,[sum,diff],step){
   k.label('x − y = '+diff,mix(c,d,.918),orange)
   if(step>=2){
    const guide=end=>{
-    const parts=dotted(k,on(p,.17),on(end,.17),.012,navy)
+    // Start outside the pulsing halo at its largest radius.
+    const length=hypot(end[0]-p[0],end[1]-p[1])
+    const start=mix(p,end,.23/length)
+    const parts=dotted(k,on(start,.17),on(end,.17),.012,navy,undefined,max(1,round((length-.23)/.14)))
     parts.push(axisDisc(k,on(end,.045),.019,.253,steel),
      axisDisc(k,on(end,.17),.04,.025,boss))
     return parts
@@ -378,7 +382,12 @@ function system(k,[sum,diff],step){
    studyPart(guide(xy(x,0)),'横坐标引线','沿竖直虚线把交点投到横轴上。上下移动不会改变横坐标，落点的读数就是 x。')
    if(step===3)studyPart(guide(xy(0,y)),'纵坐标引线','沿水平虚线把交点投到纵轴上。左右移动不会改变纵坐标，落点的读数就是 y。')
   }
-  const cross=name(knob(k,p,.119,ruby),'intersection',{x,y})
+  // The dial sits between the front guide (z <= .151) and the moving
+  // reading light (z >= .207), clear of both for every pair of slopes.
+  const cross=name(k.group(p),'intersection',{x,y})
+  ring(k,O,.116,.012,satin(k,navy),cross)
+  axisDisc(k,O,.104,.022,satin(k,ruby,.155),cross)
+  axisDisc(k,[0,0,.014],.034,.006,boss,cross)
   studyPart(cross,'两直线交点','交点同时落在两条直线上。把它的两个坐标代回两个方程，可以分别核对和与差。')
   const readIntersection=(u,v)=>{
    const [cx,cy]=read(u,v)

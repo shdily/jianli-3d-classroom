@@ -6,6 +6,7 @@ import {dispose,makeKit} from './primitives.js'
 import {handLabel,layoutLabels,obstacles} from './label-layout.js'
 import {makeGizmo} from './gizmo.js'
 import {facePoint,lessonBack} from './model-faces.js'
+import {lessonFrame} from './bench-framing.js'
 
 const clamp=(v,m,M)=>Math.max(m,Math.min(v,M))
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -63,6 +64,7 @@ export class Stage {
   this.models[course.id](k,values,step)
   if(this.k){this.scene.remove(this.k.root);dispose(this.k.root)}
   this.k=k;this.scene.add(k.root)
+  this.frame=null
   this.backLabels=null
   this.labelObstacles=null
   this.showMarkers(k.labels)
@@ -135,8 +137,11 @@ export class Stage {
   c.position.set(radius*Math.sin(angle)*Math.cos(el),radius*Math.sin(el),radius*Math.cos(angle)*Math.cos(el)).add(goal)
   c.lookAt(goal)
   const available=this.dock?Math.max(h*.47,h-this.dock-58):h-22
-  const fh=Math.max((this.course.id==='sine'?4.51:4.92)*h/available,(this.course.id==='sine'?9.14:8.5)*h/w)/z
-  const height=fh
+  if(!this.frame)this.frame=lessonFrame(k,radius,this.u)
+  else{k.ticks.forEach(fn=>fn(this.u));k.flush?.()}
+  const sine=this.course.id==='sine'
+  const height=Math.max(sine?4.51:4.92,(sine?9.14:8.5)*available/w,
+   this.frame(yaw,pitch,w/available)*k.pose[2])*h/available/z
   c.fov=2*Math.atan(height/(2*radius))*180/Math.PI
   c.aspect=w/h
   c.setViewOffset(w,h,-this.pan[0],(this.dock?(this.dock-48)*.5:0)-this.pan[1],w,h)
@@ -146,8 +151,6 @@ export class Stage {
    const pct=Math.round(100*z/this.k.pose[2])+'%'
    if(this.zoomLabel.textContent!==pct)this.zoomLabel.textContent=pct
   }
-  k.ticks.forEach(fn=>fn(this.u))
-  k.flush?.()
   this.footprint(k,t,this.u,el,this.theme)
   this.renderer.render(this.scene,c)
   this.labels.hidden=!this.showLabels
@@ -216,6 +219,9 @@ export class Stage {
  bind(){
   const el=this.canvas,map=this.pointers
   const ray=new T.Raycaster();ray.layers.enable(1)
+  // A decorative line on the back of a ruler must not intercept a drag
+  // a whole model unit away on its front handle.
+  ray.params.Line.threshold=.025
   const setRay=e=>{
    const rect=el.getBoundingClientRect()
    ray.setFromCamera({x:(e.clientX-rect.left)*2/rect.width-1,y:1-(e.clientY-rect.top)*2/rect.height},this.camera)

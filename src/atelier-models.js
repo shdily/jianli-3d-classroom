@@ -177,6 +177,9 @@ function markers(k,r,c){
  }
 }
 function weathercock(k,[i],s){
+ // Seven equally spaced tracers wrap twice, so one is just before the
+ // end of its path a moment before the first seventh of a half-cycle.
+ k.frameTimes=[0,1/14-.0001]
  k.view([.19,-.39,.37,.0][s],[.57,.412,.46,.77][s],.99)
  k.grounded=true
  const angle=(i-1)*PI/2

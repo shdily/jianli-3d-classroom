@@ -821,6 +821,8 @@ function barSocket(radius){
 
 function inertia(k,[r,m],step){
  const {I,energy}=calc.inertia(r,m),R=1.14*r
+ const tip=Math.hypot(2.613+.047,.12)
+ k.frameRings=[[tip,.106],[tip,-.106],[R+.269,.295],[R+.269,-.221]]
  k.view([.38,.13,-.28,.11][step],[.55,.91,.49,.99][step],1.06)
  const g=k.group()
  const base=k.group([0,-.953,0])

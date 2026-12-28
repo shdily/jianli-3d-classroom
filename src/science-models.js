@@ -1189,6 +1189,7 @@ function molecule(k,parent,kind,step,count,parts,reactant=false){
  }
 }
 function molecules(k,[n],step,isWater){
+ if(step!==1)k.frameTimes=step===3?[0,.1,.25,.6,.75]:[0,.25,.75]
  const {group,label,tick,view}=k
  const parts=moleculeParts(k)
  const scale=(isWater?1.86:1.71)*(n>1?.48:1)

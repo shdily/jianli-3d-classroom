@@ -316,6 +316,7 @@ function clock(k,[h,m],step){
 // The wings share one local profile. A rigid half-turn about the vertical axis
 // places the measuring points on their reflected locations.
 function mirror(k,[a,b],step){
+ if(step===3)k.frameTimes=[0,.3,.426,.55,.8]
  k.view(0,0,1.041)
  const profile=new T.Shape()
  profile.moveTo(.066,.184)

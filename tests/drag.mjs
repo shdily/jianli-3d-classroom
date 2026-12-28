@@ -37,23 +37,28 @@ try{
   await input('#timeline',step)
   const viewport=()=>p.evaluate(()=>{
    const el=document.querySelector('#viewport'),o=document.querySelector('.dock')
-   const {x,y,width,height}=el.querySelector('canvas').getBoundingClientRect()
-   return {w:el.clientWidth,h:el.clientHeight,x,y,width,height,dock:o.offsetHeight+parseFloat(getComputedStyle(o).bottom)}
+   const canvas=el.querySelector('canvas')
+   const {x,y,width,height}=canvas.getBoundingClientRect()
+   // Rotation now changes the field of view. Read the lens actually sent to
+   // WebGL, but reconstruct the camera pose and hit locations independently.
+   const gl=canvas.getContext('webgl2'),program=gl.getParameter(gl.CURRENT_PROGRAM)
+   const matrix=gl.getUniform(program,gl.getUniformLocation(program,'projectionMatrix'))
+   if(matrix[11]!==-1||!(matrix[5]>0))throw Error('Missing perspective projection')
+   return {w:el.clientWidth,h:el.clientHeight,x,y,width,height,scale:matrix[5],dock:o.offsetHeight+parseFloat(getComputedStyle(o).bottom)}
   })
   const {w,h,x,y}=await viewport()
   const origin=[x+Math.floor(.148*w),y+Math.floor(.196*h)]
   await p.mouse.move(...origin);await p.mouse.down()
   await p.mouse.move(origin[0]+dx,origin[1]+dy);await p.mouse.up();await turn()
-  const [yaw,pitch,zoom]=[pose[0]-dx*.008,pose[1]+dy*.008,pose[2]]
-  const camera=new PerspectiveCamera(),wheel=id==='sine'
+  const [yaw,pitch]=[pose[0]-dx*.008,pose[1]+dy*.008]
+  const camera=new PerspectiveCamera()
   // Explanatory text wraps differently on each chapter, changing the canvas
   // height. Sample its new bounds before each pointer move.
   return (a,b,c=0)=>async()=>{
-   const {w,h,x,y,width:canvasWidth,height:canvasHeight,dock}=await viewport()
-   const height=Math.max((wheel?4.51:4.92)*h/Math.max(.47*h,h-dock-58),(wheel?9.14:8.5)*h/w)/zoom
+   const {w,h,x,y,width:canvasWidth,height:canvasHeight,dock,scale}=await viewport()
    camera.position.setFromSphericalCoords(14.7,Math.PI/2-pitch,yaw)
    camera.lookAt(0,0,0)
-   camera.fov=360*Math.atan(height/29.4)/Math.PI
+   camera.fov=360*Math.atan(1/scale)/Math.PI
    camera.setViewOffset(w,h,0,(dock-48)*.5,w,h);camera.updateProjectionMatrix();camera.updateMatrixWorld()
    const pt=new Vector3(a,b,c).project(camera)
    return [x+canvasWidth*(1+pt.x)*.5,y+canvasHeight*(1-pt.y)*.5]
@@ -90,7 +95,7 @@ try{
   await verify('vertex '+dx,[-2,2],xy(1,-2),xy(0,-1),xy(-2,2))
   const at=(id,pose,step=0)=>start(id,step,dx,dy,pose)
   pt=await at('angle',[.178,.178,1.202])
-  const ray=a=>pt(...polar(2.568,a,-1.137,.076))
+  const ray=a=>pt(...polar(2.55,a,-1.137,.256))
   await verify('angle '+dx,[140],ray(65),ray(90),ray(140))
   pt=await at('logscale',[.061,.101,1.071],3000)
   const ruler=(v,slider=false)=>pt(3.061*(Math.log10(v)-1),slider?.917:-.961,slider?.145:.185)
@@ -125,9 +130,9 @@ try{
   await verify('area '+dx,[6,3,3],shift(2),shift(3))
   pt=await at('system',[0,0,1.02],1000)
   const system=(x,y,z=0)=>pt((x-3.5)*3.704/9,(y-3.5)*3.704/9,z)
-  await verify('intersection '+dx,[8,-2],system(4,2,.059),system(3,5,.059))
-  await verify('sum '+dx,[4,-2],system(6,2),system(2,2))
-  await verify('difference '+dx,[4,0],system(3,5),system(3,3))
+  await verify('intersection '+dx,[8,-2],system(4,2,.181),system(3,5,.181))
+  await verify('sum '+dx,[4,-2],system(6,2,.016),system(2,2,.016))
+  await verify('difference '+dx,[4,0],system(3,5,.109),system(3,3,.109))
   pt=await at('inverse',[0,0,1.016])
   const hyperbola=(x,y,z=0)=>pt((x-3.22)*3.704/7.14,(y-2.82)*3.704/7.14,z)
   await verify('inverse point '+dx,[6,4],hyperbola(2,3,.074),hyperbola(4,1.5,.074))

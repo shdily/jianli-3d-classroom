@@ -452,6 +452,7 @@ function saddle(k,[x,y],step){
 function torus(k,[R,r],step){
  const {volume}=calc.torus(R,r)
  const s=2.56/(R+r),a=R*s,b=r*s
+ k.frameRings=[[a+b+.026,0],[a,b+.026],[a,-b-.026]]
  k.view([.46,.77,.09,.29][step],[.56,.38,.99,.57][step],1.04)
  // Rotating the local XY torus by −π/2 makes the world Y axis the rotation axis.
  const rows=48,cols=128

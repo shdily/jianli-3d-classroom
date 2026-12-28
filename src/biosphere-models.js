@@ -126,6 +126,7 @@ function wing(k,g,hind){
  return w
 }
 function butterfly(k,[n],s){
+ k.frameTimes=[0,1/12,1/4]
  k.view([.12,-.19,.088,.04][s],[.238,.161,.112,.097][s],1.038)
  const loc=[[-2.964,-.52,0],[-1.37,-.236,0],[.142,.095,0],[2.32,.141,0]]
  const stageNotes=[
