@@ -90,9 +90,9 @@ const high=()=>import(/* webpackChunkName: "free-extra-high" */ './free/high-lab
 const college=()=>import(/* webpackChunkName: "free-extra-college" */ './free/college-lab-inquiries.js')
 const supplements={
  p:primary,pipes:primary,rgb:primary,shadow:primary,
- m:middle,float:middle,hoist:middle,belt:middle,
- h:high,collision:high,fringe:high,elastic:high,
- u:college,polar:college,transient:college,sampling:college
+ m:middle,float:middle,hoist:middle,belt:middle,swing:middle,
+ h:high,collision:high,fringe:high,elastic:high,launch:high,
+ u:college,polar:college,transient:college,sampling:college,string:college
 }
 export async function loadBench(key){
  const [[{lab},{investigations}],more]=await Promise.all([benches[key].load(),supplements[key]?.()])
