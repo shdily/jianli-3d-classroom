@@ -520,17 +520,23 @@ function digitalEarth(k,r){
    void main(){
     vec3 N=normalize(n);
     float edge=pow(1.-max(0.,dot(N,normalize(eye))),2.1);
-    float light=.48+.52*dot(N,normalize(vec3(-.5,.55,.74)));
+    vec3 sun=normalize(vec3(-.5,.55,.74));
+    float light=clamp(.48+.52*dot(N,sun),.0,1.);
     float land=texture2D(mask,st).r;
+    float coast=fwidth(land);
     vec2 grid=st*vec2(24.,12.);
     vec2 dd=abs(fract(grid+.5)-.5)/max(fwidth(grid),vec2(.0001));
-    float line=1.-smoothstep(.0,.8,min(dd.x,dd.y));
+    float line=max((1.-smoothstep(.0,.8,dd.x))*(1.-smoothstep(.08,.4,fwidth(grid.x))),
+                   1.-smoothstep(.0,.8,dd.y));
+    float equator=1.-smoothstep(.0,1.25,abs(st.y-.5)/max(fwidth(st.y),.0001));
     vec2 cell=(fract(grid*8.)-.5);
-    float dots=1.-smoothstep(.19,.37,length(cell));
+    float dots=mix(1.-smoothstep(.19,.37,length(cell)),.28,smoothstep(.24,.75,length(fwidth(grid*8.))));
     vec3 ink=mix(vec3(.003,.022,.16),vec3(.018,.14,.8),light*light);
+    float glint=pow(max(0.,dot(N,normalize(sun+normalize(eye)))),54.);
+    ink+=vec3(.09,.22,.32)*glint;
     vec3 terrain=mix(vec3(.02,.24,.56),vec3(.035,.89,.73),light);
     vec3 hue=mix(ink,terrain*(.68+.32*dots),land);
-    hue+=vec3(.24,.72,1.)*(.27*line+.55*edge+.25*land*(1.-land));
+    hue+=vec3(.24,.72,1.)*(.24*line+.55*edge+.16*equator+.14*min(1.,coast)*light);
     gl_FragColor=vec4(hue,1.);
     #include <colorspace_fragment>
    }`
@@ -542,6 +548,39 @@ function digitalEarth(k,r){
  studyPart([planet,lens(k,new T.SphereGeometry(1.035*r,80,56),'#17afff',.94)],
   '地球与经纬网','把地球看成球对称天体。经纬网帮助辨认方向，计算引力时用卫星到地心的距离。')
  k.glow(O,'#227bff',r*3.3)
+}
+// The last cross-section moves with the satellite. Restore the old column
+// before seeking in either direction, retaining one immutable index buffer.
+function orbitTrail(k,R){
+ const n=240,sides=8,thickness=.025
+ const geo=new T.TorusGeometry(R,thickness,sides,n),index=[]
+ for(let i=0;i<n;i++)for(let j=0;j<sides;j++){
+  const a=j*(n+1)+i,b=a+n+1
+  index.push(a,a+1,b,b,a+1,b+1)
+ }
+ geo.setIndex(index)
+ const track=k.mesh(geo,k.basic('#ff891e'))
+ track.rotation.x=-PI/2
+ studyPart(track,'已飞过的轨道弧','这段弧从出发点延伸到卫星当前位置。走完一整圈的时间就是卫星的轨道周期。')
+ const position=geo.attributes.position
+ position.setUsage(T.DynamicDrawUsage)
+ function column(i,t){
+  const x=cos(tau*t),y=sin(tau*t)
+  for(let j=0;j<=sides;j++){
+   const angle=tau*j/sides,r=R+thickness*cos(angle)
+   position.setXYZ(j*(n+1)+i,r*x,r*y,thickness*sin(angle))
+  }
+ }
+ let end=0
+ geo.setDrawRange(0,0)
+ return t=>{
+  const next=Math.ceil(t*n)
+  if(end&&next!==end)column(end,end/n)
+  if(next)column(next,t)
+  position.needsUpdate=true
+  geo.setDrawRange(0,next*sides*6)
+  end=next
+ }
 }
 function orbit(k,[r],step){
  const {speed,period}=calc.orbit(r),R=2.32,earth=R*6371/r
@@ -565,26 +604,55 @@ function orbit(k,[r],step){
  k.soft([.39,.182,.389],foil,O,sat,.026)
  k.cyl(.15,.15,.082,deep,[0,.183,0],sat)
  k.cyl(.065,.124,.043,silver,[0,.243,0],sat)
- const dish=k.mesh(new T.SphereGeometry(.163,28,10,0,tau,PI*.58,PI*.42),foil,[0,.422,0],sat)
- dish.material.side=T.DoubleSide
- studyPart([dish,k.rod([0,.28,0],[0,.469,0],.014,silver,sat),spark(k,[0,.482,0],amber,.029,sat)],
+ // Recessed mounting flange beneath the bus and a raised dish on its neck.
+ const mount=[[.072,-.154],[.072,-.191],[.127,-.191],[.127,-.171],[.107,-.17],[.107,-.154]]
+ k.mesh(new T.LatheGeometry(mount.map(v=>new T.Vector2(...v)),32),silver,O,sat)
+ k.rod([0,-.154,0],[0,-.172,0],.071,deep,sat)
+ const dishY=.33,feedY=.482
+ const bowl=sample(9,u=>{
+  const x=.158*u
+  return new T.Vector2(x,dishY+x*x/(4*(feedY-dishY)))
+ })
+ const dish=k.mesh(new T.LatheGeometry([...bowl.slice().reverse(),...bowl.map(v=>new T.Vector2(v.x,v.y-.009))],32),foil,O,sat)
+ const lip=k.mesh(new T.TorusGeometry(.158,.007,6,32),silver,[0,bowl.at(-1).y-.004,0],sat)
+ lip.rotation.x=-PI/2
+ studyPart([dish,lip,k.rod([0,.26,0],[0,.327,0],.04,foil,sat),
+  k.rod([0,.325,0],[0,.469,0],.012,silver,sat),spark(k,[0,feedY,0],amber,.029,sat)],
   '卫星天线','反射面和馈源表示卫星的通信部件。本课只计算卫星绕地球的运动，不模拟天线指向控制。')
  const panels=part('太阳能帆板','舱体两侧的太阳能帆板用于供电。计算轨道时把整颗卫星视作质点，忽略帆板的尺寸。')
+ // Keep the wings and their hinges below the orbit trace and velocity vector.
+ const panelY=-.09,back=panelY-.019,braces=[]
  for(const d of [-1,1]){
-  panels(k.rod([0,0,.15*d],[0,0,.64*d],.034,foil,sat),
-   k.soft([.418,.035,.51],silver,[0,0,.556*d],sat,.015),
-   k.box([.391,.041,.484],panel,[0,0,.556*d],sat))
+  braces.push([[0,panelY,.17*d],[0,panelY,.318*d],.027])
+  panels(k.rod([0,panelY,.215*d],[0,panelY,.272*d],.049,silver,sat),
+   k.soft([.418,.035,.51],silver,[0,panelY,.556*d],sat,.012),
+   k.box([.391,.014,.484],panel,[0,panelY+.021,.556*d],sat))
   for(let i=0;i<=8;i++){
    const z=d*(.314+i*.0605)
-   rails.push([[-.194,.022,z],[.194,.022,z]])
+   rails.push([[-.194,panelY+.03,z],[.194,panelY+.03,z]])
   }
-  for(let i=-2;i<=2;i++)rails.push([[.097*i,.022,d*.314],[.097*i,.022,d*.798]])
-  panels(k.rod([.205,.024,.315*d],[.205,.024,.795*d],.008,foil,sat),k.ball(.025,k.basic(ice),[0,.021,.82*d],sat))
+  for(let i=-2;i<=2;i++)rails.push([[.097*i,panelY+.03,d*.314],[.097*i,panelY+.03,d*.798]])
+  for(const s of [-1,1]){
+   braces.push([[s*.201,panelY+.019,.315*d],[s*.201,panelY+.019,.795*d],.008],
+    [[0,back,.309*d],[s*.176,back,.576*d],.009])
+   rails.push([[s*.176,back,.576*d],[0,back,.79*d]])
+  }
+  panels(k.ball(.025,k.basic(ice),[0,panelY,.82*d],sat))
  }
- panels(ruling(k,rails,'#77deff',.88,sat))
- // The track is the arc actually covered since t=0, not a second orbit.
- const trail=k.tube(sample(160,u=>[R*cos(u*tau),0,-R*sin(u*tau)]),.025,k.basic('#ff891e'))
- studyPart(trail,'已飞过的轨道弧','这段弧从出发点延伸到卫星当前位置。走完一整圈的时间就是卫星的轨道周期。')
+ const spars=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,12),foil,braces.length)
+ const pose=new T.Object3D(),axis=new T.Vector3()
+ for(const [i,[a,b,radius]] of braces.entries()){
+  pose.position.fromArray(a)
+  axis.fromArray(b).sub(pose.position)
+  pose.position.addScaledVector(axis,.5)
+  pose.scale.set(radius,axis.length(),radius)
+  pose.quaternion.setFromUnitVectors(up,axis.normalize())
+  pose.updateMatrix()
+  spars.setMatrixAt(i,pose.matrix)
+ }
+ sat.add(spars)
+ panels(spars,ruling(k,rails,'#77deff',.88,sat))
+ const trail=orbitTrail(k,R)
  const distance=part('地心到卫星的半径','从地心量到卫星是 '+r+' km。减去地球半径 6371 km，才是卫星离地面的高度。')
  const radius=distance(k.rod(O,[R,0,0],.012,k.basic(ivory,.82),radial))
  if(step===0){
@@ -608,7 +676,7 @@ function orbit(k,[r],step){
  if(step===2)k.label('v ≈ '+round(speed)+' km/s',[R,.04,-1.3],ice,radial)
  k.tick(t=>{
   radial.rotation.y=tau*t
-  trail.geometry.setDrawRange(0,Math.floor(t*trail.geometry.index.count/3)*3)
+  trail(t)
  })
 }
 function field(k,[q,r],step){
@@ -674,21 +742,32 @@ function flow(k,[ratio,m],step){
  const {volumeRate,velocity}=calc.flow(ratio,m)
  const R=ratio*.614,W=4.95
  k.view([-.46,.18,.68,-.32][step],[.32,.18,.23,.25][step],1.052)
- const tube=lens(k,new T.CylinderGeometry(R,R,W,88,1,true),'#168a95',.77,k.root,[16,15])
- tube.rotation.z=PI/2;choose(k,tube,0,cycle(ratio,.5,2,.25))
- studyPart(tube,'圆管内壁','圆管半径是参考值的 '+ratio+' 倍。管壁固定，紧贴管壁的液体相对管壁静止。')
+ const tube=choose(k,k.group(),0,cycle(ratio,.5,2,.25))
+ const wall=.042,run=W-2*.195
+ lens(k,new T.CylinderGeometry(R,R,run,88,1,true),'#168a95',.64,tube,[16,15]).rotation.z=PI/2
+ lens(k,new T.CylinderGeometry(R+wall,R+wall,run,88,1,true),'#72d5df',.28,tube).rotation.z=PI/2
+ studyPart(tube,'圆管内壁','圆管内半径是参考值的 '+ratio+' 倍。透明外层显示壁厚。管壁固定，紧贴管壁的液体相对管壁静止。')
  const base=part('水平管支架','两端支架把圆管托在同一高度。这样比较压差时，两端的重力势能差为零。')
  const pedestal=k.soft([5.478,.139,1.586],k.mat('#27333d',1,.56,.34),[0,-1.477,0])
  base(choose(k,pedestal,1,cycle(m,1,3)))
+ // A curved saddle bears on the end sleeve, leaving the bore unobstructed.
+ const seat=new T.Shape(),arc=.48
+ seat.absarc(0,0,R+.122,-PI/2-arc,-PI/2+arc,false)
+ seat.absarc(0,0,R+.077,-PI/2+arc,-PI/2-arc,true)
+ seat.closePath()
+ const saddle=new T.ExtrudeGeometry(seat,{steps:1,depth:.072,bevelEnabled:false,curveSegments:12})
  for(const d of [-1,1]){
-  const x=2.313*d
-  base(k.cyl(.163,.243,1.418-R,'#536471',[x,-(1.418+R)/2,0]),
+  const x=2.328*d
+  const cradle=k.mesh(saddle,'#829694',[x-.036,0,0])
+  cradle.rotation.y=PI/2
+  base(cradle,k.cyl(.098,.2,1.358-R-.105,'#536471',[x,-(1.358+R+.105)/2,0]),
    k.cyl(.258,.28,.066,'#829694',[x,-1.383,0]),
    k.rod([d*2.556,-1.448,.796],[d*1.749,-1.448,.796],.018,d===1?'#08c2aa':'#ff7623'))
  }
  // A local pressure-difference gauge is calibrated in multiples of Δp₀.
  const pressure=part('压差表与引压管','两根细管分别连到圆管两端。表针指示两端压强之差是基准压差的多少倍。')
  const dial=pressure(k.group([0,-1.37,.853]))
+ k.soft([.316,.087,.069],'#536471',[0,-.087,-.062],dial,.013)
  k.cyl(.341,.341,.11,'#20333a',O,dial).rotation.x=PI/2
  k.ring(.342,.032,'#a6bdb6',[0,0,.068],dial).rotation.x=0
  const tickPoint=(v,d)=>[d*cos((1.196-v*.348)*PI),d*sin((1.196-v*.348)*PI),.074]
@@ -697,39 +776,67 @@ function flow(k,[ratio,m],step){
  ruling(k,graduations,ivory,.96,dial)
  k.rod([0,0,.068],tickPoint(m,.246),.019,'#fa7417',dial);k.ball(.038,peach,[0,0,.068],dial)
  choose(k,dial,1,cycle(m,1,3))
- for(const d of [-1,1])pressure(k.tube([[d*2.291,-R*.74,R*.67],[d*2.291,-1.269,.798],[d*1.481,-1.37,.831],[d*.323,-1.37,.831]],.019,'#74868b'))
  const chrome=k.mat('#8cb8e8',1,.73,.19),shell=k.mat('#11335e',1,.52,.27)
+ for(const d of [-1,1]){
+  const tap=h=>[d*2.348,-.8*(R+h),.6*(R+h)]
+  pressure(k.rod(tap(.074),tap(.144),.044,chrome),
+   k.tube([tap(.132),tap(.208),[d*2.263,-1.289,.862],[d*2.046,-1.37,.863],[d*1.49,-1.37,.854],[d*.383,-1.37,.854]],.019,'#74868b'),
+   k.rod([d*.331,-1.37,.854],[d*.414,-1.37,.854],.044,chrome))
+ }
+ // Matching cylindrical bores continue through the stepped inlet and outlet.
+ const flange=new T.LatheGeometry([[0,.041],[0,-.195],[.078,-.195],[.078,-.016],[.091,-.005],
+  [.091,.027],[.077,.041],[0,.041]].map(([h,x])=>new T.Vector2(R+h,x)),88)
+ const bands=[[.015,.013,.041],[.078,.018,-.06],[.055,.018,-.199],[wall,.012,-.294]]
+  .map(([offset,thickness,dx])=>[new T.TorusGeometry(R+offset,thickness,8,80),dx])
+ const bolt=new T.CylinderGeometry(.014,.014,.013,6)
+ const fastener=new T.Object3D()
  for(const side of [-1,1]){
   const x=side*W/2,color=side===-1?'#f1702d':'#00b099'
   const port=side<0?part('高压入口','液体从左端流入。管长和黏度不变时，提高入口压强而保持出口压强不变，会增大流量。'):
    part('低压出口','液体从右端流出。稳态下液体不可压缩，每秒流出的体积与入口处相同。')
-  const collar=k.mesh(new T.CylinderGeometry(R+.078,R+.078,.24,84,1,true),shell,[x-side*.075,0,0])
-  collar.rotation.z=PI/2;choose(k,collar,0,cycle(ratio,.5,2,.25))
-  port(collar,rim(k,R+.042,x+side*.036,chrome,.052),
-   rim(k,R+.078,x-side*.06,k.basic(color),.023),rim(k,R+.055,x-side*.199,chrome,.031),
-   rim(k,R*.99,x-side*.294,k.basic(color,.85),.012),ruler(k,x+.041*side,R+.045,color))
+  const collar=k.mesh(flange,shell,[x,0,0])
+  collar.rotation.z=-side*PI/2;choose(k,collar,0,cycle(ratio,.5,2,.25))
+  const finishes=[chrome,k.basic(color),chrome,k.basic(color,.85)]
+  port(collar,ruler(k,x+.043*side,R+.072,color))
+  for(const [i,[geometry,dx]] of bands.entries()){
+   const band=k.mesh(geometry,finishes[i],[x+side*dx,0,0])
+   band.rotation.y=PI/2
+   port(band)
+  }
   const screws=[]
+  const bolts=new T.InstancedMesh(bolt,chrome,16)
+  k.root.add(bolts);port(bolts)
+  fastener.rotation.z=PI/2
   for(let j=0;j<16;j++){
    const angle=j*PI/8
-   screws.push([[x+.09*side,(R+.045)*cos(angle),(R+.045)*sin(angle)],color,8])
+   const y=(R+.048)*cos(angle),z=(R+.048)*sin(angle)
+   fastener.position.set(x+.047*side,y,z)
+   fastener.updateMatrix()
+   bolts.setMatrixAt(j,fastener.matrix)
+   screws.push([[x+.055*side,y,z],color,8])
   }
   lights(k,screws,k.root,port)
  }
- const runners=[],rails=[],tracers=[]
+ const runners=[],rails=[],tracers=[],colors=[]
  for(const [r,n,c] of [[0,1,'#ffb432'],[.45,6,'#ffe06e'],[.71,9,'#28ffdb'],[.9,12,'#5a9aff']]){
+  const hue=new T.Color(c).toArray()
   for(let i=0;i<n;i++){
    const y=R*r*cos(i*tau/n),z=R*r*sin(i*tau/n)
    rails.push([[-W/2,y,z],[W/2,y,z]])
+   colors.push(...hue,...hue)
    for(let j=0;j<3;j++){
     runners.push({y,z,speed:1-r*r,offset:(i*.112+j/3)%1})
     for(let f=0;f<4;f++)tracers.push([O,c,(r?15:23)*(1-f*.199)])
    }
   }
  }
- studyPart(ruling(k,rails,'#22888a',.36),'轴向流线','直线沿管轴方向排列。充分发展层流中，不同半径处的液体沿平行流线运动。')
+ const streams=ruling(k,rails,'#ffffff',.28)
+ streams.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ streams.material.vertexColors=true
+ studyPart(streams,'轴向流线','同一半径层的流线和粒子颜色相同。充分发展层流中，不同半径处的液体沿平行流线运动。')
  const motion=part('示踪粒子','同一段时间里，靠近管轴的标记走得更远。动画以中心流速为基准，不能靠粒子数读出流量。')
  const dots=lights(k,tracers,k.root,motion)
- const grains=new T.InstancedMesh(new T.SphereGeometry(.034,9,6),enamel(k,'#00736c',.067,.24),runners.length)
+ const grains=new T.InstancedMesh(new T.SphereGeometry(min(.034,.08*R),9,6),enamel(k,'#00736c',.067,.24),runners.length)
  grains.frustumCulled=false;k.root.add(grains);motion(grains)
  const grainMatrix=new T.Matrix4()
  if(step===1||step===3){
@@ -737,7 +844,8 @@ function flow(k,[ratio,m],step){
   const curve=sample(42,t=>new T.Vector2(R*t,.28+1.39*(1-t*t)))
   const profileSurface=lens(k,new T.LatheGeometry(curve,48),'#ff455a',.64,k.root,[12,5])
   profileSurface.rotation.z=-PI/2
-  studyPart([profileSurface,k.tube(sample(50,t=>profile(2*t-1)),.022,k.basic('#ff947a'))],
+  studyPart([profileSurface,k.tube(sample(50,t=>profile(2*t-1)),.022,k.basic('#ff947a')),
+   rim(k,R,.28,k.basic('#ff947a',.84),.012)],
    '流速分布面','沿管径剖开分布面得到抛物线。管轴处的流速最大，截面平均流速为最大值的一半。')
   const speeds=part('各层流速','箭头长度表示同一截面上各处流速的相对大小。观察从管轴向两侧逐渐变短的箭头。')
   for(let j=-3;j<=3;j++)speeds(k.arrow([.28,j/4*R,0],profile(j/4),k.basic('#ff967f'),.017))

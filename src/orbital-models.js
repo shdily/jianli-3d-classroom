@@ -2,6 +2,7 @@
 // trusses, solar cells, airlocks and a crew tender. No external meshes.
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {fastenerKit,markPiece as piece} from './fasteners.js'
 import {texture} from './primitives.js'
 import {ringDynamics} from './orbital.js'
@@ -35,12 +36,14 @@ function batch(host,palette,geom){
   bags.get(id).push(new T.Matrix4().compose(V(where),q||new T.Quaternion(),size?V(size):ALL))
  }
  const box=(where,size,finish,q,round=false)=>push(round?'rounded':'box',finish,where,size,q)
- const pipe=(start,end,r,finish)=>{
+ const pipe=(start,end,r,finish,enclosed=false)=>{
   const vec=V(end).sub(V(start)),h=vec.length()
   if(h<.00001)return
   const m=V(start).lerp(V(end),.5)
-  push('pipe',finish,m.toArray(),[r,r,h],new T.Quaternion().setFromUnitVectors(zUp,vec.normalize()))
+  push(enclosed?'web':'pipe',finish,m.toArray(),[r,r,h],new T.Quaternion().setFromUnitVectors(zUp,vec.normalize()))
  }
+ // Both ends of a lattice web are buried in larger chords or shoes.
+ const web=(start,end,r,finish)=>pipe(start,end,r,finish,true)
  const cylinder=(x,y,z,r,len,finish,q)=>push('cylinder',finish,[x,y,z],[r,r,len],q)
  const put=()=>{
   for(const [id,matrices] of bags){
@@ -50,10 +53,12 @@ function batch(host,palette,geom){
    obj.name=id;host.add(obj)
   }
  }
- return {box,pipe,cylinder,put,push}
+ return {box,pipe,web,cylinder,put,push}
 }
 function buildGeometries(){
  return {box:new T.BoxGeometry(1,1,1),rounded:new RoundedBoxGeometry(1,1,1,1,.12),
+ pin:new T.CylinderGeometry(1,1,1,12).rotateX(PI/2),
+ web:new T.CylinderGeometry(1,1,1,6,1,true).rotateX(PI/2),
  pipe:new T.CylinderGeometry(1,1,1,6).rotateX(PI/2),cylinder:new T.CylinderGeometry(1,1,1,32).rotateX(PI/2)}
 }
 function section(ri,ro,depth,arc,bevel=.013){
@@ -61,11 +66,23 @@ function section(ri,ro,depth,arc,bevel=.013){
  a.absarc(0,0,ro,-arc/2,arc/2,false)
  a.absarc(0,0,ri,arc/2,-arc/2,true)
  a.closePath()
- const g=new T.ExtrudeGeometry(a,{depth:depth-2*bevel,curveSegments:arc>PI?48:4,bevelEnabled:bevel>0,bevelThickness:bevel,bevelSize:bevel,bevelSegments:1})
+ // Three samples each circular arc at twice curveSegments. Keep the
+ // chord error bounded even for the wider auxiliary-ring segments.
+ const curveSegments=Math.ceil(arc/(4*Math.acos(1-.00056/ro)))
+ const g=new T.ExtrudeGeometry(a,{depth:depth-2*bevel,curveSegments,bevelEnabled:bevel>0,bevelThickness:bevel,bevelSize:bevel,bevelSegments:1})
  return g.translate(0,0,-depth/2+bevel)
 }
 function ring(k,parent,finish,r,w,z){
- return k.mesh(new T.TorusGeometry(r,w,8,144),finish,[0,0,z],parent)
+ const around=12*Math.ceil(12*Math.sqrt(r/1.958))
+ const sides=Math.max(6,Math.ceil(PI/Math.acos(1-.00224/w)))
+ return k.mesh(new T.TorusGeometry(r,w,sides,around),finish,[0,0,z],parent)
+}
+// Close the bore with a full turn, avoiding the two almost coplanar
+// radial end faces of a 359.99 degree extrusion.
+function sleeve(k,parent,finish,ri,ro,start,end,segments=64){
+ const rim=[[ri,start],[ro,start],[ro,end],[ri,end],[ri,start]]
+ const g=new T.LatheGeometry(rim.map(p=>new T.Vector2(...p)),segments).rotateX(PI/2)
+ return k.mesh(g,finish,zero,parent)
 }
 function stamp(k,parent,p,words,width,height,angle=0){
  const map=texture(384,90,ctx=>{
@@ -80,7 +97,11 @@ function housingRing(k,host,m,geos,small=false){
  const B=batch(host,m,geos)
  // Recessed graphite rim under freestanding white hull plates.
  const annular=(r,h,d,z,mat,n=C,len=.944,phase=0,bevel=.008)=>{
-  const shape=section(r-h*.5,r+h*.5,d,TAU*len/n,bevel)
+  // Account for the outward bevel on both radial ends at the tightest
+  // (inner) corner. Leave the graphite expansion joint visible.
+  const inner=r-h*.5
+  const limit=TAU/n-2*Math.atan2(bevel+.003,inner-bevel)
+  const shape=section(inner,r+h*.5,d,Math.min(TAU*len/n,limit),bevel)
   const o=new T.InstancedMesh(shape,m[mat],n),matrix=new T.Matrix4()
   for(let i=0;i<n;i++)o.setMatrixAt(i,matrix.makeRotationZ(i*TAU/n+phase).setPosition(0,0,z))
   if(mat==='dark')piece(o,small?'辅助环舱段':'居住环舱段',[1,0,0],'沿圆周重复布置的弧形舱段。半径和角速度共同决定所需的向心加速度。示意分段不代表独立密封的舱室。')
@@ -97,7 +118,7 @@ function housingRing(k,host,m,geos,small=false){
  annular(R-.126,.06,.036,.176,'titanium',C,.938)
  annular(R+.008,.214,.076,.231,small?'amber':'lapis',C/4,.107)
  annular(R+.008,.204,.039,.278,'tile',C/4,.097)
- for(const [r,w,z,finish] of [[1.533,.029,-.135,'titanium'],[1.536,.018,.091,'amber'],[1.577,.01,.152,'cyan'],[1.906,.024,-.172,'lapis'],[1.956,.017,-.082,'titanium'],[1.958,.015,.039,'teal']]){
+ for(const [r,w,z,finish] of [[1.533,.029,-.135,'titanium'],[1.536,.018,.091,'amber'],[1.577,.01,.14,'cyan'],[1.906,.024,-.172,'lapis'],[1.956,.017,-.082,'titanium'],[1.958,.015,.092,'teal']]){
   ring(k,host,m[finish],r,w,z)
  }
  for(let i=0;i<C;i++){
@@ -107,8 +128,8 @@ function housingRing(k,host,m,geos,small=false){
    const u=a+j*angle/8.3
    const viewQ=qAngles(0,0,u)
    B.box(pos(u,1.659,.2),[.033,.043,.014],(i+j)%4?'cyan':'ice',viewQ)
-   B.box(pos(u,1.967,0),[.012,.054,.127],(j+i)%3?'visor':'dark',viewQ)
-   B.box(pos(u,1.978,-.018),[.009,.026,.057],(i+j)%2?'cyan':'teal',viewQ)
+   B.box(pos(u,1.961,0),[.016,.054,.127],(j+i)%3?'visor':'dark',viewQ)
+   B.box(pos(u,1.9735,-.018),[.009,.026,.057],(i+j)%2?'cyan':'teal',viewQ)
    if(i%4!==0)B.box(pos(u,R+.014,.237),[.082,.012,.009],j===-3?'red':Math.abs(j)===2?'gray':'tile',viewQ)
   }
   const t=a+angle/2
@@ -118,6 +139,14 @@ function housingRing(k,host,m,geos,small=false){
   for(let j=-2;j<=2;j++){
    const q=a+j*(small?.036:.022)
    B.box(pos(q,R,-.265),[.12,.019,.011],j===0?'amber':'titanium',qAngles(0,0,q))
+  }
+  // Narrow recessed web under the front lock and a recessed aft bridge.
+  B.box(pos(t,R,-.042),[.311,.011,.347],'carbon',qAngles(0,0,t))
+  B.box(pos(t,R,-.221),[.253,.043,.019],'titanium',qAngles(0,0,t))
+  for(const side of [-1,1]){
+   const u=t+side*.049
+   B.box(pos(t,R+side*.086,-.236),[.039,.032,.011],'amber',qAngles(0,0,t))
+   B.box(pos(u,1.878,-.23),[.037,.067,.022],'dark',qAngles(0,0,u))
   }
   B.box(pos(t,R,.174),[.307,.025,.085],'carbon',qAngles(0,0,t))
   B.box(pos(t,R,.224),[.117,.036,.03],i%3===1?'amber':'titanium',qAngles(0,0,t))
@@ -133,17 +162,23 @@ function housingRing(k,host,m,geos,small=false){
   const trans=(r,v=0,z=0)=>[r*cos(a)-v*sin(a),r*sin(a)+v*cos(a),z]
   const seat=small?.504:.455
   B.pipe(trans(seat,0,-.042),trans(1.546,0,-.042),.068,'tile')
+  // Web diagonals terminate on the chord centrelines. The front fork
+  // and aft tie run to saddle plates on the actual curved inner wall.
   for(const v of [-1,1]){
-   for(const z of [-.104,.086])B.pipe(trans(seat,v*.099,z),trans(1.518,v*.135,z),.018,'titanium')
-   for(let j=1;j<8;j++){
-    const u=.351+j*.149
-    B.pipe(trans(u,v*(.097+.004*j),j%2?-.1:.087),trans(u+.149,v*(.101+.004*j),j%2?.087:-.1),.01,'gray')
-   }
-   B.pipe(trans(1.047,v*.134,.022),trans(1.545,v*.336,.096),.017,'white')
+   const joint=(j,z)=>trans(seat+(1.532-seat)*j/8,v*(.099+.036*j/8),z)
+   for(const z of [-.119,.086])B.pipe(joint(0,z),joint(8,z),.018,'titanium')
+   for(let j=0;j<8;j++)B.web(joint(j,j%2?.086:-.119),joint(j+1,j%2?-.119:.086),.01,'gray')
+   const foot=a+.206*v
+   for(const z of [-.119,.086])B.web(joint(5,z),pos(foot,1.521,z),.016,z>0?'white':'titanium')
+   B.box(pos(foot,1.529,-.017),[.049,.092,.25],'gray',qAngles(0,0,foot))
+   B.box(pos(foot,1.519,.112),[.028,.058,.018],'amber',qAngles(0,0,foot))
+   B.web(joint(2,-.119),joint(2,.086),.015,'lapis')
   }
   for(const r of [.584,1.19,1.47]){
-   B.box(trans(r,0,0),[.116,.298,.207],r===.584?'lapis':'tile',rot,true)
-   B.box(trans(r,0,.114),[.051,.234,.029],r>1?'amber':'dark',rot)
+   B.box(trans(r,0,-.016),[.116,.312,.25],r===.584?'lapis':'tile',rot,true)
+   B.box(trans(r,0,.1235),[.051,.234,.029],r>1?'amber':'dark',rot)
+   B.box(trans(r,0,-.15),[.061,.246,.018],'dark',rot)
+   for(const v of [-1,1])B.box(trans(r,v*.093,-.164),[.036,.038,.01],'amber',rot)
   }
   B.pipe(trans(seat,0,.064),trans(1.49,0,.064),.012,'teal')
   B.box(trans(.856,0,.065),[.276,.146,.055],'white',rot)
@@ -153,13 +188,80 @@ function housingRing(k,host,m,geos,small=false){
  // Use bored collars rather than rotating a solid cylinder through the
  // stationary pressure stack. The second ring is drawn at a smaller scale.
  const bore=small?.471:.431
- for(const [z,width,h,color] of [[-.163,.105,.12,'dark'],[.004,.073,.351,'white'],[.127,.084,.04,'lapis'],[.198,.068,.1,'titanium'],[.251,.059,.047,'amber']]){
-  const collar=k.mesh(section(bore,bore+width,h,TAU-.0001,0),m[color],[0,0,z],host)
+ for(const [start,end,width,color] of [[-.223,-.103,.105,'dark'],[-.103,.107,.073,'white'],[.107,.147,.084,'lapis'],[.147,.228,.068,'titanium'],[.228,.2745,.059,'amber']]){
+  const collar=sleeve(k,host,m[color],bore,bore+width,start,end,96)
   collar.name='回转套环'
  }
  B.put()
 }
 
+const tilt=-.223,hingeY=.507,pinRadius=.017
+const pivotY=.612-hingeY*cos(tilt),pivotZ=-hingeY*sin(tilt)
+const bearingAngle=Math.atan2(pivotZ-.054,pivotY-.078)-tilt
+// The two handed backsheet assemblies have different wiring runs. Bake
+// each once while retaining a selectable group for every complete panel.
+function panelFrame(geos,m,sign){
+ const parts=[]
+ function add(shape,where,size,finish,q=new T.Quaternion()){
+  const g=geos[shape].clone().applyMatrix4(new T.Matrix4().compose(V(where),q,V(size)))
+  const colors=new Float32Array(g.attributes.position.count*3)
+  for(let i=0;i<colors.length;i+=3)m[finish].color.toArray(colors,i)
+  g.setAttribute('color',new T.BufferAttribute(colors,3))
+  parts.push(g)
+ }
+ const box=(size,c,x,y,z)=>add('box',[x,y,z],size,c)
+ const rod=(a,b,r,c)=>{
+  const v=V(b).sub(V(a))
+  add('pipe',V(a).lerp(V(b),.5).toArray(),[r,r,v.length()],c,new T.Quaternion().setFromUnitVectors(zUp,v.normalize()))
+ }
+ box([.655,.932,.034],'dark',0,0,-.005)
+ for(const s of [-1,1]){
+  box([.022,.976,.045],'foil',.3385*s,0,0)
+  box([.655,.022,.045],'amber',0,.477*s,0)
+  box([.026,.932,.018],'gray',s*.238,0,-.031)
+  box([.65,.029,.021],'tile',0,s*.236,-.0505)
+ }
+ box([.014,.932,.012],'tile',0,0,.021)
+ for(const s of [-1,1])box([.3205,.009,.012],'gray',s*.16725,0,.021)
+ box([.094,.932,.018],'titanium',0,0,-.031)
+ const y=-sign*hingeY
+ box([.184,.143,.049],'carbon',0,-sign*.339,-.0645)
+ box([.109,.056,.012],'amber',0,-sign*.339,-.095)
+ // A paired service loop returns to the pivot without piercing the
+ // photovoltaic face. Cradles sit outside the two fork contacts.
+ add('pin',[0,y,0],[pinRadius,pinRadius,.212],'dark',qAngles(bearingAngle,PI/2,0))
+ for(const s of [-1,1]){
+  box([.031,.031,.037],'foil',s*.083,-sign*.5035,0)
+  add('pipe',[s*.111,y,0],[.022,.022,.01],'titanium',qAngles(0,PI/2,0))
+  const a=[s*.051,-sign*.41,-.069],b=[s*.083,-sign*.451,-.065],c=[s*.083,y,-.053]
+  rod(a,b,.009,'bronze');rod(b,c,.009,'bronze');rod(c,[s*.083,y,-.018],.009,'bronze')
+ }
+ const full=mergeGeometries(parts)
+ for(const g of parts)g.dispose()
+ return full
+}
+
+// The tilted wing can be much taller in a rear three-quarter view than
+// in the initial view. Measure its unrotated envelope once, then project
+// just its eight corners. No mesh traversal during orbit or playback.
+function wingHeight(panels){
+ panels.updateWorldMatrix(true,true)
+ const box=new T.Box3().setFromObject(panels),corners=[]
+ for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])
+  for(const z of [box.min.z,box.max.z])corners.push(panels.worldToLocal(new T.Vector3(x,y,z)))
+ const view=new T.Matrix4(),p=new T.Vector3()
+ return (camera,distance)=>{
+  if(!panels.visible)return 0
+  panels.updateWorldMatrix(true,false)
+  view.multiplyMatrices(camera.matrixWorldInverse,panels.matrixWorld)
+  let slope=0
+  for(const v of corners){
+   p.copy(v).applyMatrix4(view)
+   slope=Math.max(slope,Math.max(Math.abs(p.y),Math.abs(p.x)/camera.aspect)/-p.z)
+  }
+  return 2*distance*slope/.958
+ }
+}
 function solarWings(k,host,m,geos){
  const B=batch(host,m,geos)
  const screw=fastenerKit(k,m.titanium,m.amber)
@@ -177,43 +279,45 @@ function solarWings(k,host,m,geos){
  })
  const surface=new T.MeshStandardMaterial({color:0xffffff,map:panel,roughness:.32,metalness:.21,side:T.DoubleSide})
  const powerSkin=new T.PlaneGeometry(.655,.932)
+ const frames=[panelFrame(geos,m,-1),panelFrame(geos,m,1)]
+ const backing=new T.MeshStandardMaterial({vertexColors:true,metalness:.48,roughness:.31})
+ // A clear central passage lets the complete boom slide aft over the
+ // pressure stack when the user separates the assemblies.
+ sleeve(k,host,m.titanium,.349,.436,-.089,.089)
+ sleeve(k,host,m.foil,.349,.413,-.108,-.089)
+ sleeve(k,host,m.lapis,.349,.413,.089,.108)
  for(const side of [-1,1]){
   for(const v of [-1,1]){
-   B.pipe([0,.078*v,.054],[side*4.058,.078*v,.054],.023,'titanium')
-   B.pipe([0,.078*v,-.054],[side*4.058,.078*v,-.054],.02,'tile')
+   B.pipe([side*.412,.078*v,.054],[side*4.058,.078*v,.054],.023,'titanium')
+   B.pipe([side*.412,.078*v,-.054],[side*4.058,.078*v,-.054],.02,'tile')
   }
-  for(let i=0;i<26;i++){
-   const x=.155*i+.014,y=i%2?.079:-.079
-   B.pipe([x*side,y,.057],[(x+.155)*side,-y,.057],.013,'white')
-   B.pipe([x*side,y,-.051],[x*side,-y,.059],.009,'gray')
+  for(let i=0;i<24;i++){
+   const x=.151*i+.422,y=i%2?.078:-.078
+   B.web([x*side,y,.054],[(x+.151)*side,-y,.054],.013,'white')
+   B.web([x*side,y,-.054],[x*side,-y,.054],.009,'gray')
+   B.web([x*side,-y,-.054],[(x+.151)*side,y,-.054],.01,'titanium')
   }
   for(let i=0;i<4;i++){
    const x=side*(1.464+i*.716)
    for(let sign of [-1,1]){
     const g=piece(k.group([x,sign*.612,0],host),'太阳电池板',[0,sign,0],'单块蓝色板面代表电池阵列。光伏单元把部分入射光能转化为电能，框架和桁架承担支承作用。')
-    g.rotation.x=-.223
+    g.rotation.x=tilt
     const skin=k.mesh(powerSkin,surface,[0,0,.015],g)
     skin.renderOrder=1
-    k.box([.682,.959,.028],m.dark,[0,0,-.008],g)
-    for(let e of [-1,1]){
-     k.box([.022,.975,.045],m.foil,[.336*e,0,0],g)
-     k.box([.68,.022,.045],m.amber,[0,.476*e,0],g)
-    }
-    k.box([.014,.93,.012],m.tile,[0,0,.021],g)
-    k.box([.625,.009,.012],m.gray,[0,0,.022],g)
-    // The backsheet has a junction box, short reinforcing rails and a
-    // service lead. The photovoltaic face remains unobstructed.
-    k.box([.094,.922,.018],m.titanium,[0,0,-.029],g)
+    k.mesh(frames[sign>0?1:0],backing,zero,g)
+    const y=sign*pivotY,z=sign*pivotZ
+    // The fork bears on the pin from the inboard side. Its open seat
+    // allows a panel to lift off along its existing selection axis.
+    const length=Math.hypot(y-sign*.078,z-sign*.054)
+    const dy=(y-sign*.078)/length,dz=(z-sign*.054)/length
     for(const hand of [-1,1]){
-     k.box([.026,.931,.018],m.gray,[hand*.238,0,-.027],g)
-     k.box([.639,.029,.021],m.tile,[0,hand*.276,-.033],g)
+     const u=x+.048*hand
+     const seat=d=>[u,y-d*dy,z-d*dz]
+     B.pipe([u,sign*.078,sign*.054],seat(pinRadius+.018),.014,'foil')
+     B.pipe(seat(pinRadius+.018),seat(pinRadius),.019,'amber')
     }
-    k.box([.184,.143,.049],m.carbon,[0,-sign*.313,-.044],g)
-    k.box([.109,.056,.012],m.amber,[0,-sign*.313,-.075],g)
-    k.rod([0,-sign*.381,-.049],[0,-sign*.481,-.016],.016,m.bronze,g)
-    B.pipe([x,0,0],[x,sign*.234,.13*sign],.032,'foil')
    }
-   B.box([x,0,.034],[.091,.228,.152],'white',null,true)
+   B.box([x,0,.012],[.091,.19,.196],'white',null,true)
    for(let sign of [-1,1])screw(host,[x,.065*sign,.11],.021,[0,0,1],'太阳翼支座')
   }
   for(const x of [.566,1.019,3.947]){
@@ -225,18 +329,41 @@ function solarWings(k,host,m,geos){
  }
  B.put()
 }
-function pressureStack(k,host,m,geos){
+function pressureStack(k,host,m,geos,relative){
  const screw=fastenerKit(k,m.gray,m.amber)
  const B=batch(host,m,geos)
  for(const [z,r,h,c] of [
   [-1.926,.19,.21,'dark'],[-1.82,.234,.086,'amber'],[-1.612,.244,.38,'gray'],[-1.43,.285,.133,'carbon'],
   [-1.206,.331,.332,'white'],[-1.041,.346,.07,'dark'],[-.815,.323,.42,'tile'],[-.693,.351,.046,'teal'],
-  [-.48,.29,.121,'carbon'],[-.268,.271,.392,'white'],[.293,.264,.887,'titanium'],[.732,.364,.141,'dark'],
+  [-.57275,.277,.0645,'titanium'],[-.48,.29,.121,'carbon'],[-.268,.271,.392,'white'],[.293,.264,.887,'titanium'],[.732,.364,.141,'dark'],
   [.791,.372,.044,'amber'],[.905,.353,.22,'tile'],[1.01,.35,.074,'lapis'],
   [1.265,.30,.48,'white'],[1.5,.318,.104,'carbon'],[1.562,.322,.027,'cyan'],[1.665,.307,.196,'tile'],
   [1.79,.284,.069,'titanium'],[1.836,.234,.08,'bronze'],[1.88,.256,.035,'amber'],[1.922,.231,.055,'carbon'],
   [1.947,.19,.02,'visor'],[1.956,.129,.024,'cyan'],[1.973,.106,.025,'dark']
  ])B.cylinder(0,0,z,r,h,c)
+ // Fixed journal lands are sized to the displayed bores. End shoulders
+ // carry the journals on the narrower stack and remain inside the bores
+ // for the entire axial separation, including the smallest lesson ring.
+ function journal(inner,outer,start,end){
+  const h=.021
+  B.cylinder(0,0,start+h/2,outer,h,'dark')
+  sleeve(k,host,m.gray,inner,outer,start+h,end-h)
+  B.cylinder(0,0,end-h/2,outer,h,'dark')
+ }
+ journal(.272,.431*relative-.009,-.067,.463)
+ journal(.352,.471*.785-.009,-.864,-.471)
+ journal(.332,.34,-1.537,-1.313)
+ // Alignment shoes are staggered relative to the opposite docking face.
+ // The model illustrates the interface, not an active capture sequence.
+ sleeve(k,host,m.titanium,.138,.182,1.957,1.973)
+ for(let i=0;i<3;i++){
+  const a=i*TAU/3
+  B.box(pos(a,.16,1.98),[.029,.082,.014],'amber',qAngles(0,0,a))
+  for(const s of [-1,1]){
+   const t=a+s*.43
+   B.box(pos(t,.16,1.978),[.021,.024,.01],'dark',qAngles(0,0,t))
+  }
+ }
  for(let j=0;j<14;j++){
   const a=j*TAU/14,rot=qAngles(0,0,a)
   B.box(pos(a,.343,1.264),[.088,.104,.371],j%4?'white':'titanium',rot,true)
@@ -257,6 +384,12 @@ function pressureStack(k,host,m,geos){
    B.cylinder(.786*s,0,z,r*.78,.052,'visor',q)
    B.cylinder(.813*s,0,z,r*.58,.009,'cyan',q)
    B.box([s*.54,0,z+.134],[.128,.089,.038],'lapis')
+   for(let j=0;j<8;j++){
+    const a=j*TAU/8
+    B.box([s*.691,.9*r*cos(a),z+.9*r*sin(a)],[.104,.015,.019],j%2?'tile':'titanium',qAngles(a))
+    const y=.817*r*cos(a),h=z+.817*r*sin(a)
+    B.pipe([s*.7555,y,h],[s*.7785,y,h],.009,j%2?'amber':'dark')
+   }
   }
  }
  for(const s of [-1,1]){
@@ -288,6 +421,8 @@ function tender(k,host,m,geos){
  }
  for(let i=0;i<6;i++){
   const a=i*TAU/6
+  B.box(pos(a,.152,-.011),[.029,.053,.091],i%2?'amber':'titanium',qAngles(0,0,a))
+  B.box(pos(a,.198,.197),[.017,.063,.165],'titanium',qAngles(0,0,a).multiply(qAngles(0,Math.atan(.16/.412))))
   B.box(pos(a,.273,.637),[.122,.103,.311],i%2?'white':'titanium',qAngles(0,0,a),true)
   B.cylinder(.155*cos(a),.155*sin(a),.97,.062,.123,'carbon')
   B.cylinder(.155*cos(a),.155*sin(a),1.029,.047,.01,'teal')
@@ -316,10 +451,11 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
  const hub=add('中央轴舱',0),panels=add('太阳翼',-1.426),shuttle=add('接驳飞船',2.046)
  housingRing(k,hull,m,geos)
  housingRing(k,buffer,m,geos,true)
- pressureStack(k,hub,m,geos)
- solarWings(k,panels,m,geos)
- tender(k,shuttle,m,geos)
  const relative=.705+.295*radius/100
+ pressureStack(k,hub,m,geos,relative)
+ solarWings(k,panels,m,geos)
+ const fitHeight=preview?wingHeight(panels):null
+ tender(k,shuttle,m,geos)
  hull.scale.set(relative,relative,1)
  buffer.scale.set(.785,.785,.71)
  panels.rotation.z=.029
@@ -370,7 +506,7 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
   if(preview)shuttle.position.z=2.046+spread*1.208+(mode==='shell'?.39*(1+.941*sin(t*.66)):0)
  }
  k.tick(t=>advanceAt(16*(step+t)))
- return {center:base,low:hull,high:buffer,split,advanceAt,setMode,components:[hull,buffer,hub,panels,shuttle],actual}
+ return {center:base,low:hull,high:buffer,split,advanceAt,setMode,fitHeight,components:[hull,buffer,hub,panels,shuttle],actual}
 }
 export const orbitalModels={station:orbitalCampus}
 

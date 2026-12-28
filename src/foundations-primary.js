@@ -15,6 +15,11 @@ const next=(x,low,high,d=1)=>x>=high?low:x+d
 const named=(o,name)=>{o.name=name;return o}
 const range=n=>Array.from({length:n},(_,i)=>i)
 const center=(i,n,d)=>(i-(n-1)/2)*d
+// Revolve one cross section per part. Repeated wheels and cells can then
+// share a single mesh without filling the bores with overlapping cylinders.
+function turned(profile,segments=20){
+ return new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),segments)
+}
 function toys(k){
  const models=new Map(),paints=new Map()
  const cached=(key,fn)=>{if(!models.has(key))models.set(key,fn());return models.get(key)}
@@ -120,13 +125,25 @@ function regroup(k,[a,b],step){
 
 function share(k,[n,d],step){
  k.view([-.201,-.123,-.053,.169][step],[.54,.666,.603,.59][step],1.033)
- const {tile,block,disk,puck,copies}=toys(k),[q,r]=cropShare(n,d)
+ const {tile,block,puck,copies}=toys(k),[q,r]=cropShare(n,d)
  const cols=Math.ceil(Math.sqrt(q)),rows=Math.ceil(q/cols),pitch=.454,w=pitch*d+1.026,spacing=1.467
  const scene=k.group([0,-.183,0]),vehicles=[],crates=[]
  scene.scale.setScalar(min(7.13/(cols*w),5.001/(rows*spacing+1.01),1.576))
  const crateShape=block(.407,.402,.455,.04)
+ const axial=points=>turned(points).rotateX(PI/2)
+ const tyre=axial([[.107,-.068],[.159,-.068],[.176,-.051],[.176,.051],[.159,.068],[.107,.068],[.107,-.068]])
+ const rim=axial([[.044,-.07],[.082,-.07],[.089,-.076],[.107,-.076],[.107,.076],[.089,.076],[.082,.07],[.044,.07],[.044,-.07]])
+ const axle=axial([[0,-.493],[.038,-.493],[.044,-.487],[.044,.487],[.038,.493],[0,.493]])
+ const mount=new T.Shape()
+ mount.moveTo(-.098,.06);mount.lineTo(-.077,-.027)
+ mount.quadraticCurveTo(0,-.124,.077,-.027)
+ mount.lineTo(.098,.06);mount.closePath()
+ const bore=new T.Path()
+ bore.absarc(0,0,.047,0,2*PI,true)
+ mount.holes.push(bore)
+ const bearing=new T.ExtrudeGeometry(mount,{depth:.414,bevelEnabled:false,curveSegments:8}).translate(0,0,-.207)
  const cargo=(p,i,x,loose=false)=>{
-  const group=named(k.group([x,.51,0],p),'cargo-'+i)
+  const group=named(k.group([x,loose?.51:.513,0],p),'cargo-'+i)
   if(loose)studyPart(group,'剩余货箱','装满所有能装满的车以后，数一数留在台上的箱子。这个数就是除法里的余数。')
   else studyPart(group,'整车货箱','每辆车上的箱数都一样。用装满的车数乘每车的箱数，就能算出已经装车的货箱总数。')
   k.mesh(crateShape,loose?papaya:orange,[0,0,0],group)
@@ -143,20 +160,22 @@ function share(k,[n,d],step){
   vehicles.push(truck)
   k.bind(truck,1,next(d,2,5))
   const left=-deck/2-.033
-  tile([deck+.607,.163,.706],ink,[0,.082,0],truck,.071)
-  tile([deck+.62,.174,.61],i===0?mint:aqua,[0,.202,0],truck,.061)
-  tile([deck+.04,.06,.519],milk,[dx,.279,0],truck,.019)
-  tile([.522,.524,.582],milk,[left,.417,0],truck,.122)
+  named(tile([deck+.607,.09,.598],ink,[0,.105,0],truck,.038),'chassis')
+  tile([deck+.62,.139,.61],i===0?mint:aqua,[0,.2195,0],truck,.038)
+  named(tile([deck+.04,.02,.519],milk,[dx,.299,0],truck,.009),'load-bed')
+  tile([.522,.39,.582],milk,[left,.484,0],truck,.088)
   // A clear windshield and a pair of eyes distinguish the cab from the cargo.
   tile([.337,.216,.061],ink,[left-.026,.473,.274],truck,.031)
+  tile([.334,.169,.028],slate,[left,.495,-.294],truck,.013)
   for(const sign of [-1,1])puck(.038,.023,white,[left-.026+sign*.079,.482,.311],truck)
   tile([.376,.081,.437],pine,[left,.671,0],truck)
   tile([.114,.081,.092],cherry,[left-.07,.752,0],truck,.034)
-  const wheels=[]
-  for(const side of [-1,1])for(const end of [-1,1])wheels.push([end*(deck/2+.061),0,side*.323])
-  copies(disk(.176,.138),dark,wheels,truck)
-  copies(disk(.096,.148),cloud,wheels,truck)
-  copies(disk(.047,.16),pine,wheels,truck)
+  const shafts=[-1,1].map(side=>[side*(deck/2+.061),0,0])
+  const wheels=shafts.flatMap(([x])=>[[x,0,-.405],[x,0,.405]])
+  named(copies(bearing,slate,shafts,truck),'axle-saddles')
+  named(copies(axle,pine,shafts,truck),'axles')
+  named(copies(tyre,dark,wheels,truck),'tyres')
+  named(copies(rim,cloud,wheels,truck),'wheel-rims')
   for(const j of range(d))cargo(truck,i*d+j,dx+center(j,d,pitch))
  }
  const drop=named(k.group([0,0,(rows-1)*spacing/2+.858],scene),'remaining')
@@ -176,7 +195,7 @@ function share(k,[n,d],step){
    const move=step===0?i<d:step===1?i>=d&&i<q*d:step===2?i>=q*d:false
    const phase=step===0?i/d:step===1?(i-d)/max((q-1)*d,1):step===2?(i-q*d)/max(r,1):i/n
    const t=ease((u-phase*.53)*2.427)
-   g.position.y=.51+(move?.379*(1-t):0)
+   g.position.y=(i<q*d?.513:.51)+(move?.379*(1-t):0)
   }
   for(const [i,o] of vehicles.entries())o.position.y=step===3||step===1&&q===1?.095*sin(PI*clamp(3*u-i*2/q)):0
   drop.position.y=step===2?.096*sin(PI*u):0
@@ -419,10 +438,25 @@ function area(k,[a,h,d],step){
 
 function ratio(k,[n,r],step){
  k.view([.123,.051,-.02,.081][step],[.818,.991,.833,.902][step],1.068)
- const {tile,disk,block,copies}=toys(k),[a,b]=mixRatio(n,r)
+ const {tile,disk,copies}=toys(k),[a,b]=mixRatio(n,r)
  const cols=a%4===0?4:3,rows=a/cols,pitch=.432,w=cols*pitch+.333,depth=rows*pitch+.293
  const packs=[],world=named(k.group([0,-.18,0]),'supply')
  world.scale.setScalar(min(6.989/((r+1)*w+.64),4.21/(depth+.802),1.389))
+ // Each cradle has a real opening around the flat negative end. A single
+ // raised cross avoids overlapping the two top faces of the old strokes.
+ const socket=turned([[.167,0],[.191,0],[.191,.047],[.184,.054],[.167,.054],[.167,0]])
+ const cap=turned([[0,0],[.165,0],[.165,.059],[.153,.071],[0,.071]])
+ const button=turned([[0,0],[.078,0],[.078,.043],[.071,.05],[0,.05]],16)
+ const negative=new T.CylinderGeometry(.149,.149,.03,20)
+ const insulator=new T.CylinderGeometry(.146,.146,.036,20)
+ const cross=new T.Shape()
+ const arm=.049,bar=.012
+ cross.moveTo(-arm,bar)
+ for(const [x,y] of [[-bar,bar],[-bar,arm],[bar,arm],[bar,bar],[arm,bar],[arm,-bar],
+  [bar,-bar],[bar,-arm],[-bar,-arm],[-bar,-bar],[-arm,-bar]])cross.lineTo(x,y)
+ cross.closePath()
+ const plus=new T.ExtrudeGeometry(cross,{depth:.009,bevelEnabled:false}).rotateX(-PI/2)
+ const dash=new T.CylinderGeometry(.164,.164,.022,4,1,true,-.324,.648)
  for(let i=0;i<r+1;i++){
   const side=i?1:-1,c=i?orange:aqua,light=i?papaya:mint,edge=i?ochre:pine
   const g=named(k.group([0,0,0],world),'pack-'+i)
@@ -433,18 +467,19 @@ function ratio(k,[n,r],step){
   packs.push(g)
   tile([w-.093,.283,depth],edge,[0,-.106,0],g,.123)
   tile([w-.166,.151,depth-.076],milk,[0,.029,0],g,.069)
-  tile([w-.27,.094,depth-.181],slate,[0,.109,0],g,.044)
+  named(tile([w-.27,.094,depth-.181],slate,[0,.109,0],g,.044),'cell-bed')
   const pts=range(a).map(j=>[center(j%cols,cols,pitch),center(Math.floor(j/cols),rows,pitch)])
   const at=y=>pts.map(([x,z])=>[x,y,z])
-  const bases=copies(disk(.186,.069,true),ink,at(.171),g)
-  const cells=named(copies(disk(.163,.464,true),c,at(.412),g),'batteries-'+i)
+  named(copies(socket,ink,at(.156),g),'cell-sockets')
+  const bases=named(copies(negative,rim,at(.171),g),'negative-ends')
+  const cells=named(copies(disk(.163,.379,true),c,at(.3755),g),'batteries-'+i)
   cells.userData.count=a
   const batteries=[bases,cells,
-   copies(disk(.165,.074,true),light,at(.598),g),
-   copies(disk(.146,.038,true),milk,at(.655),g),
-   copies(disk(.078,.052,true),edge,at(.697),g),
-   copies(block(.084,.009,.017,.004),white,at(.726),g),
-   copies(block(.017,.009,.084,.004),white,at(.726),g)]
+   named(copies(dash,white,at(.262),g),'negative-marks'),
+   named(copies(cap,light,at(.565),g),'cell-collars'),
+   named(copies(insulator,milk,at(.654),g),'insulating-discs'),
+   named(copies(button,edge,at(.672),g),'positive-ends'),
+   named(copies(plus,white,at(.722),g),'positive-marks')]
   if(i===0)studyPart(batteries,'甲队电池','从上方看，每个加号对应一节电池。数一排有几节，再乘排数，就能核对甲队这一份。')
   else studyPart(batteries,'乙队电池','乙队每盘的电池数都和甲队那一盘相同。用每盘的节数乘乙队的盘数，就得到乙队的电池总数。')
   // The repeated equal trays are the "parts" of a ratio. Their contents are

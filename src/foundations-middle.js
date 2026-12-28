@@ -104,50 +104,70 @@ function equation(k,[n,x],step){
  studyPart([k.rod([0,0,.08],[0,.768,.08],.027,copper,beam),
   k.cyl(0,.066,.158,copper,[0,.772,.08],beam)],'平衡指针','指针跟着横梁一起转。试填一个数，看指针是否对准中线，就能检验等式是否成立。')
  for(const [r,h,z,m] of [[.259,.315,.004,blue],[.208,.082,.184,brassM],[.145,.068,.231,edge],[.06,.045,.273,brassM]])axisDisc(k,[0,0,z],r,h,m,beam)
+ axisDisc(k,[0,0,-.177],.167,.047,brassM,beam)
+ axisDisc(k,[0,pivot[1]-post.position.y,-.225],.081,.049,edge,post)
  const gauge=k.group(pivot)
  studyPart(gauge,'平衡刻度','中央刻线给出平衡位置。看指针偏向哪一侧可以比较大小，不能按偏转格数直接求差。')
  const arc=Array.from({length:49},(_,i)=>point(.941,PI/2-.49+.98*i/48,-.097))
  k.tube(arc,.052,edge,gauge)
+ // The scale is fixed to the rear of the pivot, clear of the swinging pointer.
+ for(const sign of [-1,1]){
+  const [x,y]=point(.941,PI/2+sign*.443)
+  name(k.rod([0,0,-.226],[x,y,-.226],.021,edge,gauge),'scale-stay')
+  k.rod([x,y,-.226],[x,y,-.11],.024,brassM,gauge)
+ }
  for(let j=-6;j<=6;j++){
   const q=PI/2+j*.061
   k.rod(point(j%3?.906:.851,q,-.032),point(.992,q,-.032),j===0?.021:.013,k.basic(j===0?teal:j%3?slate:gold),gauge)
  }
- const trays=[],removed=[]
+ const trays=[],removed=[],surface=.0105
  for(const sign of [-1,1]){
   const left=sign<0,center=[sign*1.784,0,0]
   const tray=name(k.group(center,beam),'pan',{sign})
   studyPart(tray,left?'左托盘':'右托盘',left?'左盘承载等号左边的量。把盒子表示的数与盘中另外的砝码数相加，得到左边的总数。':'右盘承载等号右边的量。解方程时，左边减去多少或分成几份，右边也要做同样的操作。')
   trays.push(tray)
   axisDisc(k,O,.104,.324,brassM,tray)
-  axisDisc(k,[0,0,.172],.07,.036,blue,tray)
-  const floor=k.group([0,-1.728,0],tray)
-  for(const q of [PI/2,PI+PI/11,-PI/11]){
-   const anchor=[.882*cos(q),0,-.882*sin(q)]
-   k.rod([0,1.642,0],anchor,.017,brassM,floor)
-   k.ball(.041,copper,anchor,floor)
+  // A fork straddles the beam. The pan, its sling and all its contents
+  // counter-rotate together about the same pin even at maximum deflection.
+  for(const side of [-1,1]){
+   axisDisc(k,[0,0,side*.18],.07,.036,blue,tray)
+   name(k.rod([0,-.073,side*.139],[0,-.197,side*.139],.022,brassM,tray),'pan-fork')
+  }
+  name(axisDisc(k,[0,-.197,0],.032,.328,copper,tray),'hanger-pin')
+  name(k.cyl(.079,.123,.086,brassM,[0,-.218,0],tray),'sling-cap')
+  const floor=name(k.group([0,-1.728,0],tray),'pan-frame')
+  // Rigid uprights keep the wire shoulders above both the box lids and
+  // the largest stacks. Straight lines to the pivot would cut the loads.
+  for(const q of [PI/2,PI+PI/8,-PI/8]){
+   const spoke=(r,y)=>[r*cos(q),y,-r*sin(q)]
+   const anchor=spoke(.888,.012),elbow=spoke(.888,.962)
+   name(k.rod(anchor,elbow,.017,brassM,floor),'sling-upright')
+   name(k.rod(elbow,spoke(.096,1.489),.017,brassM,floor),'sling-shoulder')
+   k.cyl(.032,.032,.073,copper,elbow,floor)
+   k.cyl(.046,.052,.052,copper,anchor,floor)
   }
   k.cyl(.923,.799,.111,brassM,[0,-.054,0],floor)
   k.cyl(.814,.589,.143,edge,[0,-.171,0],floor)
   k.ring(.902,.031,brassM,O,floor)
-  k.cyl(.845,.845,.017,slate,[0,.002,0],floor)
-  const set=k.group([0,.028,-.123],floor)
+  name(k.cyl(.845,.845,.017,slate,[0,surface-.0085,0],floor),'pan-liner')
+  const set=k.group([0,surface,-.123],floor)
   if(left)studyPart(set,'未知数盒',step===2?'把两只等值的盒子平分成两组。取其中一组，只剩一只盒子，表示一个 x。':'每盒表示同样的未知量 x。两盒合起来表示 2x，试数时两盒要同时换成同一个数。')
   else studyPart(set,'单位砝码',step===2?'每个小砝码代表一个单位。右边也只取原来两组中的一组，数出这一组就得到 x。':'每个小砝码代表一个单位。前面的三个砝码移走后，留下的两摞一样多，分别对应左边的两只盒子。')
   const slots=step===2?[0]:[-1,1]
   function stack(g,number,m,index){
    for(let j=0;j<number;j++){
-    const unit=name(k.group([0,.057+j*.115,0],g),'unit',{sign,index})
+    const unit=name(k.group([0,.048+j*.115,0],g),'unit',{sign,index})
     k.cyl(.197,.214,.096,m,O,unit)
-    k.cyl(.209,.211,.019,brassM,[0,.051,0],unit)
-    if(j===number-1)k.ring(.153,.011,edge,[0,.062,0],unit)
+    k.cyl(.209,.197,.019,brassM,[0,.0575,0],unit)
+    if(j===number-1)k.ring(.153,.011,edge,[0,.077,0],unit)
    }
   }
   for(const index of slots){
    const load=k.group([index*.336,0,0],set)
    if(!left){stack(load,half,copper,index);continue}
    name(load,'box',{count:trial?x:half})
-   k.soft([.505,.76,.508],blue,[0,.385,0],load,.055)
-   k.soft([.531,.118,.53],edge,[0,.73,0],load,.025)
+   k.soft([.505,.6445,.508],blue,[0,.32225,0],load,.055)
+   k.soft([.531,.118,.53],edge,[0,.7325,0],load,.025)
    k.soft([.54,.029,.538],brassM,[0,.659,0],load,.014)
    k.soft([.355,.433,.028],edge,[0,.377,.254],load,.031)
    engraving(k,[[trial?x:'x',0,.376,.272,.243]],white,load)
@@ -155,7 +175,7 @@ function equation(k,[n,x],step){
   }
   if(!left)k.bind(set,0,next(n,9,19,2))
   if(step!==2){
-   const extras=name(k.group([0,.028,.466],floor),'extras',{sign})
+   const extras=name(k.group([0,surface,.466],floor),'extras',{sign})
    studyPart(extras,'两盘各三个砝码','左盘的三个砝码表示加上的 3，右盘也找出三个。两边同时减去相同的数量，等量关系保持不变。')
    stack(extras,3,satin(k,step===1?ruby:gold),2)
    if(!left)k.bind(extras,0,next(n,9,19,2))
@@ -172,7 +192,7 @@ function equation(k,[n,x],step){
   trays.forEach(tray=>tray.rotation.z=-angle)
   if(step===1)for(const extra of removed){
    const u=ease(t/.79)
-   extra.position.set(extra.userData.sign*1.293*u,.028+1.025*u+.299*sin(PI*u),.466+.357*sin(PI*u))
+   extra.position.set(extra.userData.sign*1.293*u,surface+1.025*u+.299*sin(PI*u),.466+.357*sin(PI*u))
   }
  }
  animate(0);k.tick(animate)

@@ -172,71 +172,120 @@ function ear(k,[n],s){
   k.bind?.(g,0,j+1)
   return g
  })
+ // Join the open canal to the oblique tympanic annulus, not a plane at
+ // constant x. The longitudinal folds use the same surface as the wall.
+ const tilt=.49,ct=cos(tilt),st=sin(tilt),rim=.492
+ const canalPoint=(t,y,z)=>{
+  const f=t*t*(3-2*t)
+  return [-3.343+1.833*t+f*(rim*z*st-.012*ct),
+   .14+.045*f+(.536-.044*t)*y,(.536*(1-f)+rim*ct*f)*z+f*.012*st]
+ }
  const wall=shell('#d06646',.427,1.14)
  wall.side=T.DoubleSide
- k.mesh(new T.CylinderGeometry(.451,.541,1.82,48,1,true),wall,[-2.44,.14,0],nodes[0]).rotation.z=-PI/2
+ const canalGeo=new T.CylinderGeometry(1,1,1,48,12,true)
+ const skin=canalGeo.attributes.position
+ for(let i=0;i<skin.count;i++)skin.setXYZ(i,...canalPoint(skin.getY(i)+.5,skin.getX(i),skin.getZ(i)))
+ canalGeo.computeVertexNormals()
+ k.mesh(canalGeo,wall,[0,0,0],nodes[0])
  k.ring(.536,.05,tones[0],[-3.343,.14,0],nodes[0]).rotation.set(0,PI/2,0)
  const canal=k.mat('#b75035',.42,.01,.47)
  for(let j=0;j<6;j++){
   const a=j*tau/6
   const line=arc(20,t=>{
-   const r=.536-.088*t
-   return [-3.342+1.773*t,.14+r*cos(a+.038*sin(7*t+j)),r*sin(a+.038*sin(7*t+j))]
+   const phi=a+.038*sin(7*t+j)
+   return canalPoint(t,cos(phi),sin(phi))
   })
   k.tube(line,.008,canal,nodes[0])
  }
  const membrane=k.group(stations[1],nodes[1])
- membrane.rotation.y=.49
- k.cyl(.504,.504,.058,k.mat(tones[1],.79),[0,0,0],membrane).rotation.z=PI/2
- k.ring(.492,.022,ivory,[0,0,0],membrane).rotation.set(0,PI/2,0)
- const fibers=k.mat('#f4b573',1,.02,.51)
- for(let i=0;i<16;i++)k.rod([-.039,-.029,0],[-.039,.477*cos(i*tau/16),.477*sin(i*tau/16)],.006,fibers,membrane)
+ membrane.rotation.y=tilt
+ k.ring(rim,.023,ivory,[0,0,0],membrane).rotation.set(0,PI/2,0)
+ // Scaling about the rim varies only the depth of this shallow cone.
+ const drum=k.group([0,0,0],membrane),depth=.076
+ const cone=new T.ConeGeometry(rim,depth,64,1,true).rotateZ(-PI/2).translate(depth/2,0,0)
+ k.mesh(cone,k.mat(tones[1],.79),[0,0,0],drum)
+ const spokes=new T.CylinderGeometry(.004,.007,Math.hypot(rim,depth),7)
+ spokes.rotateZ(Math.atan2(depth,rim)).translate(depth/2-.003,rim/2,0)
+ const radii=Array.from({length:16},(_,i)=>[[0,0,0],1,[tau*i/16,0,0]])
+ batch(k,spokes,k.mat('#f4b573',1,.02,.51),radii,drum)
  const bones=k.group([0,0,0],nodes[2]),bone=k.mat('#eebf7b',1,.13,.26)
- k.tube([[-1.46,.149,0],[-1.28,.53,0],[-1.17,.82,0]],.083,bone,bones)
+ const atDrum=d=>[stations[1][0]+ct*(depth+d),stations[1][1],-st*(depth+d)]
+ k.tube([atDrum(.061),[-1.345,.41,-.029],[-1.28,.53,0],[-1.17,.82,0]],.059,bone,bones)
+ specks(k,[[atDrum(.038),[.043,.064,.05],[0,tilt,0]]],bone,bones)
  k.ball(.162,bone,[-1.17,.82,0],bones)
  k.tube([[-1.03,.79,0],[-.825,.74,0],[-.67,.4,0],[-.42,.34,0]],.107,bone,bones)
  k.ball(.161,bone,[-.878,.71,0],bones)
  egg(k,[-1.265,.564,0],[.108,.188,.119],bone,bones).rotation.z=-.295
  egg(k,[-.692,.439,0],[.143,.117,.109],bone,bones).rotation.z=-.324
- for(const v of [-1,1])k.tube([[-.44,.34,0],[-.25,.34+v*.132,0],[-.062,.34+v*.152,0]],.047,bone,bones)
- k.rod([-.062,.14,0],[-.062,.54,0],.069,bone,bones)
+ for(const v of [-1,1])k.tube([[-.44,.34,0],[-.283,.34+v*.119,v*.029],[-.151,.34+v*.137,v*.013],[-.076,.34+v*.131,0]],.039,bone,bones)
+ // The stirrup's thin oval footplate seats inside the fixed window.
+ const plate=k.cyl(.19,.19,.042,bone,[-.062,.34,0],bones)
+ plate.rotation.z=-PI/2;plate.scale.z=.53
  const coil=arc(116,t=>{
   const r=1.052-.92*t,a=PI*.88-5*PI*t
   return [1.202+r*cos(a),-.048+r*sin(a),-.24+.72*t]
  })
  const cochlea=nodes[3]
- k.tube([[-.052,.34,0],[.086,.34,-.076],coil[0]],.147,tones[3],cochlea)
- k.tube(coil,.154,luminous(k,tones[3],.15,.18),cochlea)
- k.tube(coil.map(([x,y,z])=>[x,y,z+.144]),.024,'#94edbf',cochlea)
+ const socket=k.mesh(new T.TorusGeometry(.224,.026,8,40),k.mat('#94edbf'),[-.061,.34,0],cochlea)
+ socket.rotation.y=PI/2;socket.scale.x=.61
+ const lining=k.mat(tones[3])
+ lining.side=T.DoubleSide
+ const inlet=k.mesh(new T.CylinderGeometry(.224,.212,.119,40,1,true),lining,[-.0015,.34,0],cochlea)
+ inlet.rotation.z=PI/2;inlet.scale.z=.61
+ const chamber=k.mesh(new T.SphereGeometry(1,24,12),tones[3],[.094,.34,-.012],cochlea)
+ chamber.scale.set(.109,.235,.17)
+ k.tube([[.079,.34,-.04],[.169,.33,-.14],coil[0]],.123,tones[3],cochlea)
+ const spiral=k.tube(coil,.154,luminous(k,tones[3],.15,.18),cochlea)
+ const front=t=>.144-.05*t**5
+ const surface=spiral.geometry.attributes,p=new T.Vector3(),normal=new T.Vector3()
+ for(let i=0;i<surface.position.count;i++){
+  const shrink=.144-front(surface.uv.getX(i))
+  p.fromBufferAttribute(surface.position,i).addScaledVector(normal.fromBufferAttribute(surface.normal,i),-shrink)
+  surface.position.setXYZ(i,p.x,p.y,p.z)
+ }
+ spiral.geometry.computeVertexNormals()
+ const edge=coil.map(([x,y,z],i)=>[x,y,z+front(i/116)])
+ k.tube(edge,.024,'#94edbf',cochlea)
+ specks(k,[[coil.at(-1),.107]],spiral.material,cochlea)
  const ridges=[]
  for(let i=1;i<114;i+=2){
   const [x,y,z]=coil[i]
   const p=from(coil[i+1]).sub(from(coil[i-1])).normalize()
   const v=new T.Vector3(-p.y,p.x,0).normalize()
-  ridges.push([[x+.088*v.x,y+.088*v.y,z+.122],[.014,.035,.026],[0,0,Math.atan2(v.y,v.x)-PI/2]])
+  const r=front(i/116)
+  ridges.push([[x+.61*r*v.x,y+.61*r*v.y,z+.85*r],[.014,.035,.026],[0,0,Math.atan2(v.y,v.x)-PI/2]])
  }
  specks(k,ridges,k.mat('#139579',1,.06,.323),cochlea)
  // Gather the nerve fibres behind the spiral rather than leaving their
  // proximal ends floating in space on a rear view.
  const bundle=[1.14,.15,-.37]
  k.tube([coil[93], [1.2,.15,.046],bundle],.082,tones[4],nodes[4])
- egg(k,bundle,[.109,.134,.107],tones[4],nodes[4])
- for(let j=0;j<5;j++){
-  k.tube([[1.14,.06+j*.045,-.37],[1.97,.04-j*.055,-.52],[2.39,-.476+j*.062,-.19],[3.31,-.949+j*.075,0]],.035,luminous(k,tones[4]),nodes[4])
+ egg(k,bundle,[.109,.164,.107],tones[4],nodes[4])
+ const nerve=[[1.14,.15,-.37],[1.97,-.07,-.52],[2.39,-.352,-.19],[3.31,-.799,0]]
+ const tips=[]
+ for(let j=-2;j<=2;j++){
+  const strand=nerve.map(([x,y,z],i)=>[x,y+j*(i?.08:.068),z+j*.016])
+  k.tube(strand,.029,luminous(k,tones[4]),nodes[4])
+  tips.push([strand.at(-1),.029])
  }
+ specks(k,tips,k.mat(tones[4]),nodes[4])
  for(let i=0;i<3;i++){
   const wave=k.ring(.27,.023,luminous(k,cyan),[-3,.14,0],nodes[0])
   wave.userData.helper=true
   wave.rotation.set(0,PI/2,0)
-  k.tick(t=>wave.position.x=-3.32+1.765*((i+4*t)%3)/3)
+  k.tick(t=>{
+   const u=((i+4*t)%3)/3,f=u*u*(3-2*u)
+   wave.rotation.set(0,PI/2+tilt*f,0)
+   wave.position.set(-3.32+1.714*u,.14+.045*f,0)
+  })
  }
  k.tick(t=>{
-  const v=.045*sin(tau*6*t)
-  membrane.position.x=stations[1][0]+v
-  bones.position.x=.46*v
+  const v=.0207*sin(tau*6*t)
+  drum.scale.x=1+v/depth
+  bones.position.set(ct*v,0,-st*v)
  })
- if(s>=2)pulse(k,coil,mint,.069)
- if(s===3)pulse(k,[[1.14,.13,-.36],[1.93,-.046,-.53],[2.39,-.334,-.19],[3.31,-.813,0]],gold)
+ if(s>=2)pulse(k,edge,mint,.069)
+ if(s===3)pulse(k,nerve,gold)
  hoop(k,stations[n-1], [.63,.582,.555,1.276,.318][n-1])
  const picks=[...new Set([n-1,s,Math.min(4,s+1)])]
  if(picks.length===1)picks.push((s+1)%5)
@@ -251,43 +300,70 @@ function elbow(k,[deg],s){
  forearm.userData.assembly={name:'前臂与腕部',note:'腕部绕肘关节画弧，肘到腕的距离不随屈肘角改变。'}
  const bone=k.mat('#f0c68b',1,.08,.37),tendon=k.mat('#ffd49f',1,.13,.42)
  const humerus=part(k.group([0,0,0],elbow),'上臂骨','上臂保持不动。比较前臂转过的角度和两段骨之间的夹角。')
- k.rod([-2.58,0,0],[0,0,0],.161,bone,humerus)
+ k.rod([-2.58,0,0],[-.117,0,0],.147,bone,humerus)
  egg(k,[-2.56,0,0],[.239,.297,.233],bone,humerus)
- for(const z of [-.135,.135]){
-  k.rod([0,z*.54,z],[2.27,z*.54,z],.084,bone,forearm)
-  egg(k,[2.26,z*.54,z],[.145,.134,.109],bone,forearm)
+ const joint=part(k.group([0,0,0],elbow),'肘关节','模型把肘看作铰链的转轴。以伸直为 0°，转过的角度和两段骨之间的夹角相加为 180°。')
+ const cartilage=k.mat('#ffe9be',1,.04,.41)
+ // Keep the articular surfaces on the fixed hinge. The curved end of the
+ // ulna and the rounded radial head sweep just outside them in separate planes.
+ egg(k,[-.127,0,0],[.184,.157,.176],bone,humerus)
+ k.rod([0,0,-.204],[0,0,.204],.159,ink,joint)
+ for(const z of [-.14,.14]){
+  k.mesh(new T.CylinderGeometry(.189,.189,.119,32),cartilage,[0,0,z],joint).rotation.x=PI/2
+  const head=k.mesh(new T.SphereGeometry(1,20,12),bone,[0,0,z*1.39],humerus)
+  head.scale.set(.166,.166,.051)
  }
- const joint=k.ball(.246,ink,[0,0,0],elbow)
- joint.userData.assembly={name:'肘关节',note:'模型把肘看作铰链的转轴。以伸直为 0°，转过的角度和两段骨之间的夹角相加为 180°。'}
+ const hinge=.257,ulnaZ=-.144
+ k.tube(arc(17,t=>[hinge*sin(1.274*t),-hinge*cos(1.274*t),ulnaZ]),.063,bone,forearm)
+ k.rod([.243,-.079,ulnaZ],[2.27,-.062,-.135],.079,bone,forearm)
+ k.rod([.279,.078,.142],[2.27,.076,.135],.078,bone,forearm)
+ // Wider radius at the wrist and a broader ulna at the elbow.
+ const ends=new T.SphereGeometry(1,16,10)
+ batch(k,ends,bone,[
+  [[0,-hinge,ulnaZ],[.071,.065,.079]],
+  [[.305,-.079,ulnaZ],[.112,.098,.086]],
+  [[.276,.078,.142],[.088,.109,.098]],
+  [[.458,.124,.153],[.105,.074,.08]],
+  [[2.26,-.062,-.135],[.138,.105,.091]],
+  [[2.241,.076,.135],[.158,.149,.114]]
+ ],forearm)
  const wrist=k.ball(.191,luminous(k,mint),[2.38,0,0],forearm)
  wrist.name='wrist'
  const drag=(x,y)=>({0:clamp(Math.round(Math.atan2(Math.max(0,y-Y),x)*36/PI)*5,0,120)})
  k.dragXY?.(wrist,drag);k.dragXY?.(forearm,drag)
+ // Re-use one meridian on the entire spindle, including the rear face.
+ const meridian=arc(19,t=>new T.Vector3(.996*cos(.17+(PI-.34)*t),.996*sin(.17+(PI-.34)*t),0))
+ const strand=new T.TubeGeometry(new T.CatmullRomCurve3(meridian),21,.015,5)
+ const fibres=Array.from({length:12},(_,i)=>[[0,0,0],1,[tau*i/12,0,0]])
+ const filament=k.basic('#ffddaf',.57)
  function muscle(start,end,r,c,type){
   const u=from(start),v=from(end)
-  const base=k.group(u.clone().lerp(v,.5),elbow)
-  base.userData.assembly={name:type===1?'肱二头肌':'肱三头肌',note:type===1?'屈肌收缩，经肌腱牵拉前臂。':'主动伸肘时，这组伸肌通过肌腱牵动前臂。'}
+  const assembly=part(k.group([0,0,0],elbow),type===1?'肱二头肌':'肱三头肌',type===1?'屈肌收缩，经肌腱牵拉前臂的桡骨。':'主动伸肘时，肱三头肌通过肌腱牵拉尺骨的鹰嘴。')
+  const base=k.group(u.clone().lerp(v,.5),assembly)
   base.quaternion.setFromUnitVectors(new T.Vector3(1,0,0),v.clone().sub(u).normalize())
   const body=egg(k,[0,0,0],[u.distanceTo(v)*.449,r,r*.74],luminous(k,c,.19,.13),base)
-  for(let i=-2;i<=2;i++)k.tube(arc(12,t=>[(t-.5)*.86,i*.236*sin(t*PI),.689*sin(t*PI)*sqrt(1-(i*.24)**2)]),.014,k.basic('#ffddaf',.55),body)
+  batch(k,strand,filament,fibres,body)
   k.tick(t=>body.material.emissiveIntensity=(s===type?.16+.32*sin(tau*t)**2:.075))
   if(s===type)measure(k,[end,start].map(([x,y])=>[x,y,.55]),{parent:elbow})
-  k.rod(start,end,.054,tendon,elbow).userData.assembly=base.userData.assembly
+  const sign=type===1?1:-1
+  k.tube([[-2.551,.203*sign,.114*sign],start,u.clone().lerp(v,.21).toArray()],.052,tendon,assembly)
+  k.rod(u.clone().lerp(v,.82),end,.054,tendon,assembly)
   return base
  }
- const attachment=[.49*cos(a)-.102*sin(a),.49*sin(a)+.102*cos(a),.135]
- const end=[-.32-.25*sin(a/2),.45+.22*sin(a/2),.12]
- const flexor=muscle([-2.55,.236,.111],end,.25+.122*sin(a/2),coral,1)
- k.rod(end,attachment,.052,tendon,elbow).userData.assembly=flexor.userData.assembly
- const extensor=muscle([-2.55,-.247,-.097],[-.24,-.326,-.129],.31-.072*sin(a/2),cyan,2)
- const curved=arc(18,t=>[.302*sin(a*t),-.302*cos(a*t),-.131])
- const tail=a?k.tube([[-.24,-.326,-.129],...curved],.042,tendon,elbow):k.rod([-.24,-.326,-.129],curved[0],.042,tendon,elbow)
- tail.userData.assembly=extensor.userData.assembly
- k.rod([0,-.296,-.131],[0,0,-.13],.069,bone,forearm)
+ const follow=p=>from(p).applyQuaternion(forearm.quaternion).toArray()
+ const attachment=follow([.458,.161,.171]),bend=sin(a/2)
+ const end=[-.66-.314*bend,.524+.166*bend,.18]
+ const flexor=muscle([-2.407,.345,.179],end,.25+.115*bend,coral,1)
+ k.rod(end,attachment,.048,tendon,flexor.parent)
+ const exit=[-.46+.208*bend,-.47,-.157]
+ const extensor=muscle([-2.412,-.361,-.169],exit,.282-.062*bend,cyan,2)
+ const tail=[exit,[-.18,-.372,ulnaZ],[0,-.329,ulnaZ]]
+ if(a)tail.push(...arc(Math.max(1,Math.ceil(a*10)),t=>[.329*sin(a*t),-.329*cos(a*t),ulnaZ]).slice(1))
+ k.tube(tail,.042,tendon,extensor.parent)
  const angles=part(k.group([0,0,0],elbow),'角度示意','橙色弧线表示从伸直位置转过的角度，最后一步的绿色弧线表示两段骨之间的夹角。')
  if(a>0){
-  k.tube(arc(51,t=>[1.15*cos(a*t),1.15*sin(a*t),.23]),.019,luminous(k,gold),angles)
-  for(let i=0;i<7;i++)k.rod([.196+i*.151,0,.216],[.277+i*.151,0,.216],.013,gold,angles)
+  k.tube(arc(51,t=>[1.15*cos(a*t),1.15*sin(a*t),.31]),.019,luminous(k,gold),angles)
+  for(let i=0;i<7;i++)k.rod([.196+i*.151,0,.303],[.277+i*.151,0,.303],.013,gold,angles)
  }
  if(s===3)k.tube(arc(51,t=>[.79*cos(a+(PI-a)*t),.79*sin(a+(PI-a)*t),.41]),.022,luminous(k,mint),angles)
  if(s===0)measure(k,[[-2.56,0,.57],[0,0,.57],[2.38*cos(a),2.38*sin(a),.57]],{parent:elbow})

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {studyPart as part} from './study-part.js'
 import {round} from './courses.js'
 import {latitude,longitude,terms,sunLat,zone,hour,local,shadowLength,arrivals,boundaries,driven,reactions,lift} from './atlas.js'
@@ -442,9 +443,28 @@ function plates(k,[m,v],s){
 }
 
 
-// Equal-module external spur gears. Sample each involute from the base
-// circle to the addendum circle, with a short radial root below the base.
-// The tooth angle at the pitch circle is exactly half the circular pitch.
+// Revolve a radial section (radius, axial position) around the Z axis.
+// The bore and both faces remain visible when the assembly is turned over.
+function turned(section,segments=72){
+ return new T.LatheGeometry(section.map(([r,z])=>new T.Vector2(r,z)),segments).rotateX(PI/2)
+}
+function bore(shape,x,y,r){
+ const hole=new T.Path()
+ hole.absarc(x,y,r,0,tau,true)
+ shape.holes.push(hole)
+}
+function plate(shape,depth,curveSegments=16){
+ return new T.ExtrudeGeometry(shape,{depth,steps:1,curveSegments,bevelEnabled:false}).translate(0,0,-depth/2)
+}
+function lens(k,p,r,depth,c,parent){
+ const point=k.mesh(new T.SphereGeometry(r,20,10),led(k,c,.64),p,parent)
+ point.scale.z=depth/r
+ k.glow([0,0,0],c,r*5,point)
+ return point
+}
+
+// Equal-module external spur gears. Split the involute at its exact pitch
+// point, sampling by roll angle rather than radius near the base circle.
 const moduleSize=.105
 function toothWheel(k,z,x,c,name){
  const rp=z*moduleSize/2,base=rp*cos(20*rad),tip=rp+moduleSize,root=rp-1.25*moduleSize
@@ -454,38 +474,65 @@ function toothWheel(k,z,x,c,name){
  const half=r=>PI/(2*z)+inv(20*rad)-inv(Math.acos(base/Math.max(base,r)))
  const points=[]
  const add=(r,a)=>points.push(new T.Vector2(r*cos(a),r*sin(a)))
- const flank=range(7).map(i=>base+(tip-base)*i/6)
+ const roll=Math.tan(20*rad),end=sqrt((tip/base)**2-1)
+ const flank=range(13).map(i=>i===6?rp:base*Math.hypot(1,i<6?roll*i/6:roll+(end-roll)*(i-6)/6))
+ const relief=Math.min(.013,.7*(base-root))
  for(const j of range(z)){
   const angle=j*tau/z
-  add(root,angle-half(base))
+  const start=angle-half(base),finish=angle+half(base)
+  add(root,start-relief/root)
+  add(root+.293*relief,start-.293*relief/root)
+  add(root+relief,start)
   for(const r of flank)add(r,angle-half(r))
   add(tip,angle)
   for(const r of flank.slice().reverse())add(r,angle+half(r))
-  add(root,angle+half(base))
+  add(root+relief,finish)
+  add(root+.293*relief,finish+.293*relief/root)
+  add(root,finish+relief/root)
   add(root,angle+PI/z)
  }
- const outline=new T.Shape(points),hole=new T.Path()
+ const outline=new T.Shape(points)
  const inner=.618*rp
- hole.absarc(0,0,inner,0,tau,true);outline.holes.push(hole)
- const geometry=new T.ExtrudeGeometry(outline,{steps:1,depth:.403,bevelEnabled:false,curveSegments:42})
- const teeth=named(k.mesh(geometry,k.mat(c,1,.46,.281),[0,0,-.202],gear),'teeth')
+ bore(outline,0,0,inner)
+ const geometry=plate(outline,.403,48)
+ const teeth=named(k.mesh(geometry,k.mat(c,1,.46,.281),[0,0,0],gear),'teeth')
  part(teeth,driver?'主动轮齿圈':'从动轮齿圈',driver?'左轮每转一圈有十八个齿经过啮合处。点选左轮改变输入转速。':'右轮的齿依次受到左轮推动。点选右轮改变齿数，比较它每分钟转过的圈数。')
+ // The flared ends of a spoke share the polygonal arcs of the hub and
+ // rim. There is no solid bar extending through the shaft.
+ const arc=(r,n)=>range(2*n+1).map(i=>new T.Vector2(r*cos((i-n)*tau/96),r*sin((i-n)*tau/96)))
+ const rimArc=arc(inner,Math.ceil(Math.asin(.104/inner)*96/tau))
+ const hubArc=arc(.31,6)
+ const spoke=plate(new T.Shape([...rimArc,...hubArc.reverse()]),.24)
+ const washer=turned([[.028,-.009],[.053,-.009],[.057,-.005],[.057,.005],[.049,.009],[.028,.009],[.028,-.009]],12)
+ const boltHead=new T.CylinderGeometry(.028,.028,.029,6).rotateX(PI/2)
+ const pair=(geometry,d)=>mergeGeometries([geometry.clone().translate(0,0,d),geometry.clone().rotateY(PI).translate(0,0,-d)])
+ const seats=pair(washer,.2105),heads=pair(boltHead,.216)
  for(const j of range(6)){
   const a=j*tau/6,g=k.group([0,0,0],gear)
   part(g,'轮辐','轮辐连接中心轮毂和外侧齿圈。同一个轮上的各部分一起转过相同的角度。')
   g.rotation.z=a
-  k.soft([inner,.16+.023*rp,.24],c,[inner*.5,0,0],g)
-  const bolt=[.733*rp*cos(a),.733*rp*sin(a),.207]
-  const seat=disk(k,.057,.021,ink,bolt,gear)
-  if(j)part([seat,disk(k,.028,.025,fog,[bolt[0],bolt[1],.224],gear)],'轮辐连接件','标出轮辐与齿圈相接的位置。比较传动比时，要数外缘的齿，不能数连接件。')
+  k.mesh(spoke,c,[0,0,0],g)
+  const bx=.762*rp*cos(a),by=.762*rp*sin(a)
+  const fasteners=[]
+  if(j)fasteners.push(k.mesh(seats,ink,[bx,by,0],gear),k.mesh(heads,fog,[bx,by,0],gear))
   else{
-   const index=named(light(k,[bolt[0],bolt[1],.248],.082,cream,gear),'index')
+   const back=k.mesh(washer,ink,[bx,by,-.2105],gear)
+   back.rotation.y=PI
+   fasteners.push(back,k.mesh(boltHead,fog,[bx,by,-.216],gear))
+   const seat=k.mesh(washer,ink,[bx,by,.2105],gear)
+   const index=named(lens(k,[bx,by,.249],.07,.0343,cream,gear),'index')
    part([seat,index],driver?'主动轮计圈点':'从动轮计圈点',driver?'跟着左轮亮点看，亮点绕轴心一周就记一圈。再与右轮亮点比较转向。':'从同一侧观察，右轮亮点与左轮亮点转向相反。比较相同时间里两点各走几圈。')
   }
+  part(fasteners,'轮辐连接件','两面都能看到轮辐与齿圈的连接位置。比较传动比时，要数外缘的齿，不能数连接件。')
  }
- for(const side of [-1,1])part(rim(k,.664*rp,.018,ink,[0,0,side*.201],gear),'齿圈内缘标线','标线沿齿圈内缘分布。观察时把它和外侧经过轮齿的节圆区分开。')
- part([disk(k,.31,.58,ink,[0,0,0],gear),disk(k,.26,.621,c,[0,0,0],gear)],'轮毂','轮毂位于中央，将轴和轮辐连接起来，使同一齿轮的各部分同步转动。')
- part([disk(k,.17,.737,steel,[0,0,0],gear),disk(k,.109,.769,ink,[0,0,0],gear)],'齿轮轴','两根平行轴确定齿轮的转动中心。右轮齿数改变时，模型也会调整轴间距。')
+ const mark=new T.TorusGeometry(.664*rp,.016,8,96)
+ for(const side of [-1,1])part(k.mesh(mark,ink,[0,0,side*.208],gear),'齿圈内缘标线','标线沿齿圈内缘分布。观察时把它和外侧经过轮齿的节圆区分开。')
+ const hub=turned([[.255,-.281],[.285,-.281],[.31,-.256],[.31,.256],[.285,.281],[.255,.281],[.255,-.281]],96)
+ const boss=turned([[.17,-.313],[.234,-.313],[.255,-.292],[.255,.292],[.234,.313],[.17,.313],[.17,-.313]],96)
+ part([k.mesh(hub,ink,[0,0,0],gear),k.mesh(boss,c,[0,0,0],gear)],'轮毂','轮毂位于中央，将轴和轮辐连接起来，使同一齿轮的各部分同步转动。')
+ const shaft=turned([[.109,-.368],[.154,-.368],[.17,-.352],[.17,.352],[.154,.368],[.109,.368],[.109,-.368]],96)
+ const pin=new T.CylinderGeometry(.109,.109,.769,96).rotateX(PI/2)
+ part([k.mesh(shaft,steel,[0,0,0],gear),k.mesh(pin,ink,[0,0,0],gear)],'齿轮轴','两根平行轴确定齿轮的转动中心。右轮齿数改变时，模型也会调整轴间距。')
  return gear
 }
 function gears(k,[z,n],s){
@@ -499,51 +546,109 @@ function gears(k,[z,n],s){
   b.rotation.z=PI+PI/z-a.rotation.z*18/z
  })
  if(s===1||s===2){
-  part([rim(k,left,.012,k.basic(ice),[-right,0,.213]),rim(k,right,.012,k.basic(amber),[left,0,.213])],'啮合节圆','两个节圆相切，可以看作沿彼此滚动而不打滑。齿距相同，齿数越多，节圆越大。')
+  const pitch=(r,x,z,color)=>k.mesh(new T.TorusGeometry(r,.012,8,144),k.basic(color),[x,0,z])
+  part([pitch(left,-right,.218,ice),pitch(right,left,.244,amber)],'啮合节圆','从正面看，两个节圆相切，可以看作沿彼此滚动而不打滑。齿距相同，齿数越多，节圆越大。')
  }
  k.label('18 齿 · '+n+' 转/分',[-right,.25,.34],ice)
  k.label(z+' 齿 · '+driven(z,n)+' 转/分',[left,.25,.34],amber)
 }
 
+function sheave(k,spin,R,ropeRadius){
+ const body=new T.Shape(range(96).map(i=>new T.Vector2(.552*cos(i*tau/96),.552*sin(i*tau/96))))
+ bore(body,0,0,.181)
+ const bush=turned([[.076,-.1135],[.101,-.1135],[.101,.1135],[.076,.1135],[.076,-.1135]],24)
+ const bushes=[]
+ for(const i of range(6)){
+  const x=.329*cos(i*tau/6),y=.329*sin(i*tau/6)
+  bore(body,x,y,.101)
+  bushes.push(bush.clone().translate(x,y,0))
+ }
+ k.mesh(mergeGeometries(bushes),ink,[0,0,0],spin)
+ k.mesh(plate(body,.227,12),teal,[0,0,0],spin)
+ const boss=turned([[.133,-.151],[.169,-.151],[.181,-.138],[.181,.138],[.169,.151],[.133,.151],[.133,-.151]],24)
+ k.mesh(boss,steel,[0,0,0],spin)
+
+ // Give the round rope a slightly larger circular seat, tangent at the
+ // pitch radius minus the rope radius. The two flanks open out at 60°.
+ const seat=.046,base=R-ropeRadius
+ // Intersect neighbouring tangents. Inscribed chords would cut into the
+ // rope on either side of the central point of contact.
+ const tangent=seat/cos(PI/36)
+ const flare=seat*sin(PI/3)+(.686-base-seat/2)/sqrt(3)
+ const cheek=[[.552,.1135],[.566,.1135],[.587,.139],[.593,.142],
+  [.67,.142],[.691,.122],[.691,.096],[.686,flare]]
+ for(let i=6;i>0;i--){
+  const a=(i-.5)*PI/18
+  cheek.push([base+seat-tangent*cos(a),tangent*sin(a)])
+ }
+ const back=cheek.map(([r,z])=>[r,-z])
+ const channel=turned([...back,[base,0],...cheek.reverse(),back[0]],96)
+ part(k.mesh(channel,ink,[0,0,0],spin),'绳槽挡边','从侧面看，两侧挡边之间有一道圆底槽。绳子贴着槽底绕过轮子下半圈，挡边限制绳子向两侧滑出。')
+ const trim=new T.TorusGeometry(R*.75,.017,8,80)
+ for(const sign of [-1,1])k.mesh(trim,fog,[0,0,sign*.124],spin)
+ const point=lens(k,[0,R*.75,.167],.052,.026,amber,spin)
+ part(point,'轮体转动标记','亮点随轮体绕轴转动。以轮心为参照，看到的是转动，以地面为参照还要加上升高。')
+}
+
+function hanger(k,wheel){
+ const side=new T.Shape()
+ const join=Math.acos(.075/.184)
+ side.absarc(0,0,.184,-join,PI+join,false)
+ side.lineTo(-.064,-.223);side.lineTo(-.083,-.702)
+ side.lineTo(.083,-.702);side.lineTo(.064,-.223)
+ bore(side,0,0,.132)
+ const link=plate(side,.074,20)
+ const shaft=[disk(k,.13,.58,steel,[0,0,0],wheel)]
+ const head=new T.CylinderGeometry(.062,.062,.022,6).rotateX(PI/2)
+ for(const sign of [-1,1]){
+  const z=sign*.253
+  const arm=k.mesh(link,steel,[0,0,z],wheel)
+  const foot=k.soft([.242,.0595,.148],steel,[0,-.73175,z],wheel,.011)
+  part([arm,foot],'吊架','两侧吊架上端套在轴上，底脚连着重物箱。轮轴上升多少，箱子就升高多少。')
+  shaft.push(disk(k,.148,.034,ink,[0,0,sign*.307],wheel),k.mesh(head,fog,[0,0,sign*.335],wheel))
+ }
+ part(shaft,'滑轮轴','轴穿过轮心和两侧吊架，轴端的挡头限制它左右窜动。轮体绕轴转动，轴和重物一起上升。')
+}
+
 function pulley(k,[w,h],s){
  k.view([.34,-.18,.1,.0][s],[.09,.12,.046,.03][s],1.06)
- const R=.639,scale=.033,anchor=1.659,y=-.653,end=-.065
+ const R=.639,ropeRadius=.043,scale=.033,anchor=1.659,y=-.653,end=-.065
  const wheel=named(k.group([0,y,0]),'wheel')
  const spin=named(k.group([0,0,0],wheel),'spin')
  part(spin,'动滑轮轮体','绳子带动轮体绕轴旋转，轮心又和重物一起上升。观察轮心和轮缘运动的区别。')
- disk(k,R-.025,.227,teal,[0,0,0],spin)
- for(const z of [-.141,.141]){
-  part(rim(k,R-.015,.046,ink,[0,0,z],spin),'绳槽挡边','两侧挡边把绳子留在轮缘的槽里，绳子沿着滑轮下半圈绕过。')
-  rim(k,R*.75,.022,fog,[0,0,z],spin)
-  for(const i of range(6)){
-   const a=i*tau/6
-   disk(k,.101,.041,ink,[.329*cos(a),.329*sin(a),z],spin)
-  }
- }
- part(light(k,[0,R*.746,.17],.058,amber,spin),'轮体转动标记','亮点随轮体绕轴转动。以轮心为参照，看到的是转动，以地面为参照还要加上升高。')
- part(disk(k,.16,.622,steel,[0,0,0],wheel),'滑轮轴','轴连接轮体与吊架，提升时和重物一起上升，轮体可以绕它转动。')
- for(const z of [-.253,.253]){
-  part([k.soft([.124,.872,.074],steel,[0,-.42,z],wheel),disk(k,.122,.046,ink,[0,0,z*1.285],wheel)],'吊架','吊架把重物挂在滑轮轴下方，使重物和轮心在提升过程中移动相同的距离。')
- }
+ sheave(k,spin,R,ropeRadius)
+ hanger(k,wheel)
  const weight=named(k.group([0,-1.016,0],wheel),'weight')
  part(weight,'重物箱','点选箱子改变物重。忽略滑轮重力，匀速提升时，两段绳的拉力之和等于物重。')
  k.bind(weight,0,w===120?40:w+20)
  k.soft([1.084,.509,.801],orange,[0,0,0],weight)
  for(const side of [-1,1])k.soft([.095,.541,.827],ink,[side*.332,0,0],weight)
- const support=k.soft([1.292,.121,.8],ink,[-R,anchor+.103,0])
- const bolts=[-1,1].map(sign=>k.cyl(.052,.052,.101,steel,[-R+sign*.443,anchor+.028,0]))
- part([support,...bolts,k.cyl(.124,.106,.174,orange,[-R,anchor,0])],'绳端固定座','左端绳头固定在支座上。轮心上升时，这一端的位置保持不变。')
+ const support=k.soft([1.292,.121,.8],ink,[-R,anchor+.1605,0])
+ const bolts=[]
+ const screw=new T.CylinderGeometry(.06,.06,.043,6)
+ for(const sign of [-1,1]){
+  const x=-R+sign*.443
+  bolts.push(k.cyl(.078,.078,.021,steel,[x,anchor+.0895,0]),
+   k.mesh(screw,fog,[x,anchor+.0575,0]),k.mesh(screw,steel,[x,anchor+.2425,0]))
+ }
+ part([support,...bolts,k.cyl(.088,.144,.075,orange,[-R,anchor+.0625,0]),
+  k.cyl(.088,.088,.025,steel,[-R,anchor+.0125,0])],'绳端固定座','左端绳头固定在支座上。轮心上升时，这一端的位置保持不变。')
  const rope=led(k,amber,.19)
- part(k.tube(range(33).map(i=>[-R*cos(i*PI/32),-R*sin(i*PI/32),0]),.043,rope,wheel),'绕轮绳段','这段绳始终绕过半个轮周，弧长不变。比较绳长变化时，只需看两侧直绳。')
- const l=named(k.cyl(.043,.043,1,rope,[-R,0,0]),'fixed-rope')
- const r=named(k.cyl(.043,.043,1,rope,[R,0,0]),'free-rope')
+ // The two open cylinders and the exact half torus share the same 32
+ // cross-section vertices at each join, with vertical tangents.
+ const arc=new T.TorusGeometry(R,ropeRadius,32,48,PI).rotateZ(PI)
+ part(k.mesh(arc,rope,[0,0,0],wheel),'绕轮绳段','这段绳始终绕过半个轮周，弧长不变。比较绳长变化时，只需看两侧直绳。')
+ const strand=new T.CylinderGeometry(ropeRadius,ropeRadius,1,32,1,true)
+ const l=named(k.mesh(strand,rope,[-R,0,0]),'fixed-rope')
+ const r=named(k.mesh(strand,rope,[R,0,0]),'free-rope')
  part(l,'固定端绳段','左侧绳段向上拉滑轮。上端固定，轮心升高多少，这段绳就缩短多少。')
  part(r,'自由端绳段','右侧绳段的拉力和左侧相等。左侧缩短多少，右侧就要加长多少。')
  const handle=named(k.group([R,end,0]),'handle')
  part(handle,'自由端拉柄','点选拉柄改变提升高度。拉柄既要跟上轮心，又要补足右侧增长的绳长。')
  k.bind(handle,1,h===25?5:h+5)
- k.soft([.497,.122,.369],ink,[0,0,0],handle)
- k.cyl(.087,.087,.164,teal,[0,0,0],handle)
+ k.soft([.497,.122,.369],ink,[0,.096,0],handle)
+ k.cyl(.074,.105,.035,teal,[0,.0175,0],handle)
+ k.cyl(.087,.087,.024,teal,[0,.169,0],handle)
  part(k.arrow([.41,-.229,0],[.41,.353,0],sea,.047,handle),'拉力箭头','沿箭头竖直向上拉。在这个理想模型里，匀速提升所需的力只有物重的一半。')
  k.tick(t=>{
   // Constant rope length. A point on the left rim is momentarily at rest.

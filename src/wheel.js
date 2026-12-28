@@ -56,6 +56,26 @@ function timedCurve(k,point,slope,duration,radius,colour,trace=false){
  return {mesh,update}
 }
 const front=(obj)=>{obj.rotation.x=PI/2;return obj}
+// Repeated fittings stay in their own assembly, with transforms relative
+// to the moving rim, the upright cabin, or the fixed support as appropriate.
+function fittings(geometry,material,parent,points){
+ const item=new T.InstancedMesh(geometry,material,points.length),m=new T.Matrix4()
+ points.forEach(([x,y,z,angle=0],i)=>item.setMatrixAt(i,m.makeRotationZ(angle).setPosition(x,y,z)))
+ parent.add(item)
+ return item
+}
+const around=(n,r,z)=>Array.from({length:n},(_,i)=>{
+ const a=i*tau/n
+ return [r*Math.cos(a),r*Math.sin(a),z,a]
+})
+const turned=(section,n)=>new T.LatheGeometry(section.map(([r,z])=>new T.Vector2(r,z)),n).rotateX(PI/2)
+function strut(p,q,r){
+ const a=new T.Vector3(...p),b=new T.Vector3(...q)
+ const axis=b.clone().sub(a).normalize(),mid=a.clone().lerp(b,.5)
+ return new T.CylinderGeometry(r,r,a.distanceTo(b),10)
+  .applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),axis))
+  .translate(mid.x,mid.y,mid.z)
+}
 export function wheel(k,[a,T0],step){
  const {group,rod,ball,cyl,soft,mesh,label,glow,tick,mat,basic}=k
  const {sleeve,text}=workshop(k)
@@ -65,25 +85,35 @@ export function wheel(k,[a,T0],step){
  const red=mat('#ff421b',1,.32,.24),cyan=mat('#08b4aa',1,.36,.22),orchid=mat('#fdae2f',1,.38,.19)
  const glass=mat('#0c3941',1,.69,.13),neon=basic('#47fff6'),purple=basic('#ffcf70'),coral=basic('#ff8252'),ice=basic('#d5f1ff')
  red.emissive.set('#c21e01');cyan.emissive.set('#004664');orchid.emissive.set('#9e3f00')
- const frontRing=(r,w,m,pos,group)=>mesh(new T.TorusGeometry(r,w,8,100),m,pos,group)
+ const circles=new Map()
+ function frontRing(radius,width,material,pos,parent){
+  const key=radius+'/'+width
+  if(!circles.has(key))circles.set(key,new T.TorusGeometry(radius,width,8,120))
+  return mesh(circles.get(key),material,pos,parent)
+ }
  // Place the paired trestles behind the wheel. The rotating truss and
  // the upright cabins occupy separate depth intervals for every radius.
- const supports=[],braces=[],feet=[],bearings=[],borders=[]
+ const supports=[],braces=[],feet=[],bearings=[],borders=[],shoes=[],studs=[]
  const ground=y-10*.225,planes=[-.354,-.128]
  for(const dz of [-.887,-.575]){
   for(const u of [-1,1]){
-   const bottom=[x+u*.88,ground+.218,z+dz],top=[x+u*.112,y-.199,z+dz]
+   const bottom=[x+u*.88,ground+.227,z+dz],top=[x+u*.112,y-.199,z+dz]
    supports.push(rod(bottom,top,.08,blue))
    supports.push(rod([bottom[0],bottom[1],bottom[2]+.08],[top[0],top[1],top[2]+.08],.012,neon))
    feet.push(soft([.29,.159,.26],carbon,[bottom[0],ground+.0795,bottom[2]],undefined,.028))
    feet.push(soft([.299,.034,.27],purple,[bottom[0],ground+.176,bottom[2]],undefined,.014))
-   for(const side of [-1,1])feet.push(cyl(.019,.023,.027,white,[bottom[0]+side*.115,ground+.2065,bottom[2]],undefined,8))
+   shoes.push([bottom[0],ground+.234,bottom[2]])
+   for(const side of [-1,1])for(const end of [-1,1])
+    studs.push([bottom[0]+side*.107,ground+.2065,bottom[2]+end*.091])
    braces.push(rod([bottom[0]-u*.072,bottom[1],bottom[2]],[x,-1.214,z+dz],.026,white))
   }
   braces.push(rod([x-.539,-1.214,z+dz],[x+.539,-1.214,z+dz],.039,white))
   bearings.push(sleeve('z',.105,.233,.126,carbon,[0,0,dz],hub))
   bearings.push(frontRing(.198,.012,neon,[0,0,dz+.075],hub))
  }
+ feet.push(fittings(new T.CylinderGeometry(.095,.109,.082,10),blue,k.root,shoes))
+ feet.push(fittings(new T.CylinderGeometry(.019,.023,.027,6),white,k.root,studs))
+ for(const u of [-1,1])braces.push(rod([x+u*.582,-1.214,z-.887],[x+u*.582,-1.214,z-.575],.032,blue))
  studyPart(supports,'人字支架','前后两副支架把轮轴固定在离地 10 m 处，改变半径时轮心高度保持不变。')
  studyPart(braces,'支架横撑与斜撑','横撑连接两侧支腿，斜撑把下部围成三角形。观察它们与转动辐条的相对位置。')
  studyPart(feet,'地脚与紧固件','支腿通过地脚固定在基座上。换成不同的转动周期时，地脚仍留在原位。')
@@ -102,19 +132,48 @@ export function wheel(k,[a,T0],step){
  const cabins=[],N=12
  const spokes=[],lacing=[],pins=[],windows=[],roofs=[],ordinary=[],redBody=[],outline=[]
  const porthole=mat('#7f2420'),lamps=[basic('#ffaf48'),basic('#ffe4a9'),basic('#6dfaf2')]
+ const spokeEnd=r-.035,spokeShape=new T.CylinderGeometry(.015,.015,spokeEnd-.207,12)
+ const joints=around(N,0,0),pitch=tau/N
+ const trim=.036/(2*r*Math.sin(pitch/2))
+ for(const [j,dz] of planes.entries()){
+  const depth=dz+(j?-.017:.017)
+  const lace=strut([r*.41,0,depth],[r*.84*Math.cos(pitch),r*.84*Math.sin(pitch),depth],.009)
+  const chord=t=>[r+r*(Math.cos(pitch)-1)*t,r*Math.sin(pitch)*t,dz+(planes[1-j]-dz)*t]
+  const diagonal=strut(chord(trim),chord(1-trim),.012)
+  lacing.push(fittings(lace,purple,rim,joints),fittings(diagonal,blue,rim,joints))
+ }
+ const crossing=new T.SphereGeometry(.02,10,7).translate(r*(1+Math.cos(pitch))/2,r*Math.sin(pitch)/2,-.241)
+ lacing.push(fittings(crossing,white,rim,joints))
+ // Stepped ties seat in the inner hoops. Leave the centre of each bay open.
+ const tie=turned([[0,-.095],[.022,-.095],[.022,-.078],[.012,-.071],
+  [.012,.071],[.022,.078],[.022,.095],[0,.095]],12)
+ lacing.push(fittings(tie,white,rim,around(N,r*.84,-.241)))
+ // The pin joins the cabin at z=0. The rotating sleeve stops short of the
+ // cabin back and has a continuous bore, including under both shoulders.
+ const shoulder=turned([[.022,-.421],[.039,-.421],[.055,-.41],[.055,-.304],[.031,-.29],
+  [.031,-.192],[.055,-.178],[.055,-.044],[.041,-.031],[.041,-.006],[.022,-.006],[.022,-.421]],20)
+ pins.push(fittings(shoulder,blue,rim,around(N,r,0)))
+ pins.push(fittings(strut([0,0,-.445],[0,0,0],.021),white,rim,around(N,r,0)))
+ const nut=turned([[.0235,-.441],[.036,-.441],[.04,-.437],[.04,-.421],[.0235,-.421],[.0235,-.441]],8)
+ pins.push(fittings(nut,orchid,rim,around(N,r,0)))
+ // One stamped yoke carries the pivot down to the sill. Window posts
+ // seat inside the rounded edges of the roof and sill at all four corners.
+ const yoke=new T.Shape()
+ yoke.absarc(0,0,.076,0,PI,false)
+ for(const [u,v] of [[-.121,-.113],[-.084,-.113],[-.032,-.069],[.032,-.069],[.084,-.113],[.121,-.113]])yoke.lineTo(u,v)
+ yoke.closePath()
+ const yokeShape=new T.ExtrudeGeometry(yoke,{depth:.012,bevelEnabled:false,curveSegments:12})
+ const postShape=new T.CylinderGeometry(.009,.009,.23,8)
+ const corners=[-1,1].flatMap(side=>[.052,.31].map(depth=>[side*.155,.013,depth]))
  for(let i=0;i<N;i++){
   const b=i*tau/N,px=r*Math.cos(b),py=r*Math.sin(b)
   for(const [j,dz] of planes.entries()){
-   const offset=dz+(j?-.046:.046),next=b+tau/N
-   const spoke=rod([.207*Math.cos(b),.207*Math.sin(b),offset],[px,py,offset],.015,i===0?coral:i%3?white:cyan,rim)
+   const mid=(spokeEnd+.207)/2,offset=dz+(j?-.017:.017)
+   const spoke=mesh(spokeShape,i===0?coral:i%3?white:cyan,[mid*Math.cos(b),mid*Math.sin(b),offset],rim)
+   spoke.rotation.z=b-PI/2
    if(i)spokes.push(spoke)
    else studyPart(spoke,'观测舱半径','这根辐条指向红舱。它从水平位置转过角 θ 时，舱心相对轮心的高度是 '+a+' sin θ 米。')
-   lacing.push(rod([px*.41,py*.41,offset],[r*.86*Math.cos(next),r*.86*Math.sin(next),offset],.009,purple,rim))
-   lacing.push(rod([px,py,dz],[r*Math.cos(next),r*Math.sin(next),planes[1-j]],.012,blue,rim))
   }
-  lacing.push(ball(.02,white,[(px+r*Math.cos(b+tau/N))/2,(py+r*Math.sin(b+tau/N))/2,(planes[0]+planes[1])/2],rim))
-  pins.push(rod([px,py,-.411],[px,py,0],.021,white,rim))
-  pins.push(sleeve('z',.022,.049,.048,blue,[px,py,-.024],rim))
   const g=group([px,py,0],rim)
   cabins.push(g)
   if(i===0)g.name='observed-cabin'
@@ -123,14 +182,12 @@ export function wheel(k,[a,T0],step){
   // The pivot is on the back wall. Separating sill, glass and roof
   // leaves a continuous front window instead of burying it in the body.
   const body=i?ordinary:redBody
-  body.push(front(cyl(.076,.076,.012,carbon,[0,0,.006],g)))
+  body.push(mesh(yokeShape,carbon,[0,0,0],g))
   body.push(soft([.322,.073,.322],m,[0,-.1105,.173],g,.034))
   windows.push(soft([.301,.165,.337],i===0?porthole:glass,[0,.0085,.1805],g,.027))
   body.push(soft([.312,.02,.326],m,[0,.101,.175],g,.01))
-  for(const s of [-1,1]){
-   windows.push(soft([.103,.086,.014],lamps[i===0?0:i%3===1?1:2],[s*.065,.013,.356],g,.007))
-   windows.push(rod([s*.16,.111,.32],[s*.16,-.074,.32],.009,white,g))
-  }
+  for(const s of [-1,1])windows.push(soft([.103,.086,.014],lamps[i===0?0:i%3===1?1:2],[s*.065,.013,.356],g,.007))
+  windows.push(fittings(postShape,white,g,corners))
   roofs.push(soft([.33,.041,.357],i===0?coral:m,[0,.1315,.18],g,.02))
   body.push(soft([.192,.017,.015],i===0?coral:neon,[0,-.101,.3415],g,.006))
   if(i===0){
@@ -148,24 +205,37 @@ export function wheel(k,[a,T0],step){
  studyPart(ordinary,'其余座舱','这些舱与红舱共用一个转动周期。起始位置不同，到达最高点的时刻也不同。')
  studyPart(windows,'舱窗与窗柱','把窗柱作为竖直方向的参照。轮架转过半圈时，座舱的位置变了，窗柱依旧竖直。')
  studyPart(roofs,'水平舱顶','模型让每个座舱相对轮架反向转过同样的角度，保持顶棚水平，忽略实际摆动。')
+ // Each outer rail ends inside the shoulder wall, clear of the pin bore.
+ function span(radius,width){
+  const cut=Math.asin(.025/(radius-width))
+  return new T.TorusGeometry(radius,width,8,10,pitch-2*cut).rotateZ(cut)
+ }
+ const outer=span(r,.045),stripe=span(r+.011,.011)
  for(const [j,dz] of planes.entries()){
-  outline.push(frontRing(r,.045,j?blue:orchid,[0,0,dz],rim))
-  outline.push(frontRing(r+.011,.011,j?neon:purple,[0,0,dz+(j?.055:-.055)],rim))
+  outline.push(fittings(outer,j?blue:orchid,rim,around(N,0,dz)))
+  outline.push(fittings(stripe,j?neon:purple,rim,around(N,0,dz+(j?.05:-.05))))
   outline.push(frontRing(.84*r,.027,cyan,[0,0,dz],rim))
   outline.push(frontRing(.79*r,.009,neon,[0,0,dz],rim))
  }
  studyPart(outline,'双层轮缘','最外圈的座舱转轴距轮心 '+a+' m。半径越大，座舱中心上下运动的幅度就越大。')
  const ledGeo=new T.SphereGeometry(.018,7,5)
- const leds=new T.InstancedMesh(ledGeo,ice,72);rim.add(leds)
- for(let i=0;i<72;i++){const th=i*tau/72;leds.setMatrixAt(i,new T.Matrix4().makeTranslation(.84*r*Math.cos(th),.84*r*Math.sin(th),planes[1]+.045))}
+ const leds=fittings(ledGeo,ice,rim,around(72,.84*r,planes[1]+.038))
  studyPart(leds,'轮缘分度灯','一圈有 72 个等距灯点，每隔 5° 一点。从起点转到最高处，红舱走过 18 个灯距。')
- bearings.push(rod([0,0,-.983],[0,0,.148],.101,blue,hub))
+ // The shaft and its rear stop are fixed to the trestles. The separate
+ // wheel boss rotates in front of the nearer bearing, not through it.
+ const axle=turned([[0,-1.033],[.072,-1.033],[.087,-1.018],[.087,-1.002],
+  [.13,-1.002],[.13,-.984],[.101,-.984],[.101,.148],[0,.148]],48)
+ const flange=turned([[.105,-.984],[.191,-.984],[.209,-.965],[.209,-.95],[.105,-.95],[.105,-.984]],48)
+ bearings.push(mesh(axle,blue,[0,0,0],hub),mesh(flange,white,[0,0,0],hub))
+ const stud=new T.CylinderGeometry(.017,.021,.022,6).rotateX(-PI/2)
+ bearings.push(fittings(stud,carbon,hub,around(6,.162,-.995)))
  studyPart(bearings,'轮轴与轴承','主轴穿过支架上的两只轴承。轮心固定在离地 10 m 处，正弦曲线的中线也在这一高度。')
  const boss=sleeve('z',.105,.211,.38,blue,[0,0,-.24],rim)
  const cover=front(cyl(.148,.148,.062,white,[0,0,.179],hub))
- const cap=frontRing(.11,.013,purple,[0,0,.223],hub)
+ const cap=frontRing(.11,.013,purple,[0,0,.219],hub)
+ const socket=mesh(turned([[.046,.21],[.084,.21],[.077,.242],[.046,.242],[.046,.21]],36),blue,[0,0,0],hub)
  const centre=ball(.074,neon,[0,0,.284],hub)
- studyPart([boss,cover,cap,centre],'轮毂与中心灯','辐条汇到轮毂。中心灯与红舱等高时，红舱可能正在上升，也可能正在下降。')
+ studyPart([boss,cover,cap,socket,centre],'轮毂与中心灯','辐条汇到轮毂。中心灯与红舱等高时，红舱可能正在上升，也可能正在下降。')
  glow([0,0,.284],'#66daff',.54,hub)
  // The independent axis is real model time; the player speed only affects the demonstration.
  const start=.012,end=3.95,duration=90,scaleX=(end-start)/duration

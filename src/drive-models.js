@@ -52,12 +52,13 @@ function paints(){
 // by a cut, so the outer shell, laminations and bearing bores retain thickness.
 function sleeve(inner,outer,x1,x2,a=0,sweep=tau,bevel=.015,count=72){
  const b=Math.min(bevel,(outer-inner)*.37,(x2-x1)*.36)
- const section=[[x1+b,inner],[x2-b,inner],[x2,inner+b],[x2,outer-b],
+ const section=!b?[[x1,inner],[x2,inner],[x2,outer],[x1,outer]]:
+               [[x1+b,inner],[x2-b,inner],[x2,inner+b],[x2,outer-b],
                 [x2-b,outer],[x1+b,outer],[x1,outer-b],[x1,inner+b]]
  const pts=[],indices=[]
- const N=Math.max(6,Math.ceil(count*sweep/tau))
- for(let j=0;j<8;j++){
-  const [x0,r0]=section[j],[x1,r1]=section[(j+1)%8]
+ const N=Math.max(6,Math.ceil(count*sweep/tau)),sides=section.length
+ for(let j=0;j<sides;j++){
+  const [x0,r0]=section[j],[x1,r1]=section[(j+1)%sides]
   const start=pts.length/3
   for(let i=0;i<=N;i++){
    const angle=a+sweep*i/N
@@ -71,7 +72,7 @@ function sleeve(inner,outer,x1,x2,a=0,sweep=tau,bevel=.015,count=72){
   for(const ang of [a,a+sweep]){
    const start=pts.length/3
    for(const [x,r] of section)pts.push(...point(x,r,ang))
-   for(let j=1;j<7;j++)indices.push(...(ang===a?[start,start+j+1,start+j]:[start,start+j,start+j+1]))
+   for(let j=1;j<sides-1;j++)indices.push(...(ang===a?[start,start+j+1,start+j]:[start,start+j,start+j+1]))
   }
  }
  const geometry=new T.BufferGeometry()
@@ -171,46 +172,62 @@ function flange(k,p,m,x1,x2,outer,inner,holes,r){
  return k.mesh(extrude(shape,x2-x1),m,[x1,0,0],p)
 }
 function fittings(k,m){
- const ring=(p,c,x1,x2,r,inner=.001,a=0,sweep=tau,edge=.015)=>k.mesh(sleeve(inner,r,x1,x2,a,sweep,edge),c,[0,0,0],p)
+ const ring=(p,c,x1,x2,r,inner=.001,a=0,sweep=tau,edge=.015)=>k.mesh(sleeve(inner,r,x1,x2,a,sweep,edge,r<.25?36:r<.6?48:72),c,[0,0,0],p)
  const band=(p,c,x,r,w,t=.014)=>ring(p,c,x-w/2,x+w/2,r,r-t,0,tau,.004)
  const bolts=(p,x,r,n,side,offset,size,name,note,length=.163)=>joint(p,m,radial(n,r,x,offset),size,length,side,name,note)
  return {ring,band,bolts}
 }
 
-function winding(k,m,p,n,alpha){
- // Each rounded turn consists of two axial runs and semicircular end turns.
- // Distribute turns along a tooth's radial depth, with alternating varnish.
- const positions=Array.from({length:n},(_,j)=>[0,0,0,alpha+j*tau/18])
- const ends=[-2.299,-.123]
- for(let i=0;i<8;i++){
-  const R=.761+.0417*i,w=.101+.0037*i
-  const path=[]
-  for(let j=0;j<=10;j++){
-   const a=j*PI/10
-   path.push(new T.Vector3(ends[1]+w*sin(a),R,w*cos(a)))
+function winding(m,p,at){
+ // One conductor per tooth. The return leg climbs one wire pitch; both
+ // ends turn axially out of the slot into crimp ferrules at the front.
+ const r=i=>.775+.0313*i,w=i=>.102+.00345*i,front=-.123,rear=-2.299
+ const pts=[],faces=[[],[]],sides=9,wire=.0148,bend=.036
+ let varnish=1
+ function section(x,y,z,dx,dz){
+  const start=pts.length/3
+  for(let j=0;j<sides;j++){
+   const a=tau*j/sides,h=wire*cos(a)
+   pts.push(x-dz*h,y+wire*sin(a),z+dx*h)
+   if(!start)continue
+   const u=start+j,v=start+(j+1)%sides
+   faces[varnish].push(u-sides,u,v-sides,v-sides,u,v)
   }
-  for(let j=0;j<=10;j++){
-   const a=j*PI/10
-   path.push(new T.Vector3(ends[0]-w*sin(a),R,-w*cos(a)))
-  }
-  // Explicit linear long sides prevent bulging across the air gap.
-  const rings=path.map((v,j)=>{
-   const tangent=path[(j+1)%path.length].clone().sub(path[(j+path.length-1)%path.length]).normalize()
-   const cross=new T.Vector3(-tangent.z,0,tangent.x)
-   return Array.from({length:9},(_,l)=>{
-    const a=tau*l/9
-    return [v.x+.0205*cos(a)*cross.x,v.y+.0205*sin(a),v.z+.0205*cos(a)*cross.z]
-   })
-  })
-  const geo=new T.BufferGeometry(),indices=[]
-  geo.setAttribute('position',new T.Float32BufferAttribute(rings.flat(2),3))
-  for(let j=0;j<rings.length;j++)for(let l=0;l<9;l++){
-   const u=j*9+l,v=j*9+(l+1)%9,w=((j+1)%rings.length)*9+l,t=((j+1)%rings.length)*9+(l+1)%9
-   indices.push(u,w,v,v,w,t)
-  }
-  geo.setIndex(indices);geo.computeVertexNormals()
-  row(p,geo,i%3?m.copper:m.turn,positions)
  }
+ function tail(i,d,j){
+  const a=PI*j/8
+  section(front+w(i)+bend*(1-cos(a)),r(i),d*bend*sin(a),d*sin(a),cos(a))
+ }
+ section(.084,r(0),-bend,-1,0)
+ for(let j=4;j>=0;j--)tail(0,-1,j)
+ for(let i=0;i<8;i++){
+  varnish=+(i%3===0)
+  for(let j=1;j<=4;j++){
+   const a=PI*j/8
+   section(front+w(i)*cos(a),r(i),w(i)*sin(a),-sin(a),cos(a))
+  }
+  for(let j=0;j<=8;j++){
+   const a=PI*j/8
+   section(rear-w(i)*sin(a),r(i),w(i)*cos(a),-cos(a),-sin(a))
+  }
+  for(let j=-4;j<=0;j++){
+   const a=PI*j/8
+   section(front+w(i+1)*cos(a),r(i+1),w(i+1)*sin(a),-sin(a),cos(a))
+  }
+ }
+ for(let j=1;j<=4;j++)tail(8,1,j)
+ section(.084,r(8),bend,1,0)
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(pts,3))
+ geo.setIndex(faces.flat());geo.computeVertexNormals()
+ geo.addGroup(0,faces[0].length,0);geo.addGroup(faces[0].length,faces[1].length,1)
+ row(p,geo,[m.copper,m.turn],at).name='连续定子绕组'
+ const ends=at.flatMap(([,,,a])=>[-1,1].map(d=>{
+  const y=r(d>0?8:0),z=d*bend
+  return [0,y*cos(a)-z*sin(a),y*sin(a)+z*cos(a),a]
+ }))
+ row(p,sleeve(.001,.021,.084,.128,0,tau,.004,12),m.bronze,ends).name='绕组端头'
+ row(p,sleeve(.015,.024,.062,.084,0,tau,.003,12),m.insulator,ends)
 }
 
 function stator(k,m,casing,teeth,coils,cap){
@@ -233,15 +250,17 @@ function stator(k,m,casing,teeth,coils,cap){
   sector(owner,-2.588,-2.53,.688,1.235,m.steel,a,len)
   sector(owner,.154,.209,.688,1.22,m.steel,a,len)
  }
- sector(teeth,-2.31,-.123,1.059,1.174,m.steel)
- row(teeth,sleeve(1.054,1.172,-.012,.012,begin,arc,.003,52),m.silver,Array.from({length:43},(_,i)=>[-2.281+i*.05,0,0]))
+ sector(teeth,-2.31,-.123,1.068,1.174,m.steel)
+ row(teeth,sleeve(1.054,1.068,-.012,.012,begin,arc,0),m.silver,Array.from({length:43},(_,i)=>[-2.281+i*.05,0,0]))
  ring(casing,m.aluminium,-2.583,-2.439,1.297,1.171)
  const slots=10,alpha=PI*1.5-(slots-1)*PI/18
  const at=Array.from({length:slots},(_,j)=>[0,0,0,alpha+tau*j/18])
  row(teeth,sleeve(.692,.748,-2.299,-.123,-.148,.296,.009,86),m.steel2,at)
- row(teeth,sleeve(.703,1.093,-2.305,-.119,-.064,.128,.011,130),m.steel,at)
- row(coils,sleeve(.742,1.086,-2.31,-.111,-.088,.176,.014,80),m.insulator,at)
- winding(k,m,coils,slots,alpha)
+ row(teeth,sleeve(.748,1.054,-2.299,-.123,-.064,.128,.006),m.steel,at)
+ // Thin slot liners sit on the tooth flanks, leaving room for the copper.
+ const flanks=at.flatMap(([,,,a])=>[[0,0,0,a],[0,0,0,a-.156]])
+ row(coils,sleeve(.748,1.052,-2.31,-.111,.064,.028,.005),m.insulator,flanks)
+ winding(m,coils,at)
  for(const a of [begin,begin+arc]){
   for(const [r,c,depth] of [[1.211,m.blue,.041],[1.158,m.bright,.012]]){
    const line=k.soft([2.63,.045,depth],c,point(-1.21,r,a),casing)
@@ -254,48 +273,59 @@ function stator(k,m,casing,teeth,coils,cap){
 function rotor(k,m,arm,shaft,bearings,endcap){
  const rollers=[]
  const {ring,band}=fittings(k,m)
- ring(shaft,m.steel,-3.116,1.264,.177)
- for(const x of [-2.992,-2.583,-.133,.207,1.128])ring(shaft,m.bright,x-.062,x+.062,.201)
- ring(arm,m.graphite,-2.303,-.109,.574,.178)
+ ring(shaft,m.steel,-3.116,1.264,.177,.046).name='转轴轴身'
+ for(const [x1,x2] of [[-3.054,-2.93],[-2.575,-2.405],[-.023,.038],[.077,.178],[.368,.601]])
+  ring(shaft,m.bright,x1,x2,.201,.177)
+ for(const [x1,x2] of [[-3.086,-3.068],[1.208,1.226]])ring(shaft,m.graphite,x1,x2,.046,.006)
+ ring(arm,m.graphite,-2.281,-.147,.566,.177)
  const stack=Array.from({length:39},(_,i)=>[-2.234+.0538*i,0,0])
- row(arm,sleeve(.563,.588,-.014,.014,0,tau,.005,48),m.steel,stack)
+ row(arm,sleeve(.566,.588,-.014,.014,0,tau,0,48),m.steel,stack)
  for(const j of [0,1]){
   const offset=j*PI/4
-  row(arm,sleeve(.564,.633,-2.224,-.18,-.291,.582,.018,76),j?m.tealEdge:m.redEdge,radial(4,0,0,offset))
-  row(arm,sleeve(.577,.646,-2.181,-.214,-.245,.49,.014,76),j?m.teal:m.red,radial(4,0,0,offset))
-  row(arm,rounded(1.751,.012,.021,.005),j?m.bright:m.gold,radial(4,.646,-1.191,offset))
-  for(const a of [-.151,.151])row(arm,rounded(.317,.013,.017,.005),j?m.tealEdge:m.redEdge,radial(4,.646,-1.989,offset+a))
+  row(arm,sleeve(.588,.633,-2.224,-.18,-.291,.582,.012,76),j?m.tealEdge:m.redEdge,radial(4,0,0,offset))
+  row(arm,sleeve(.633,.646,-2.181,-.214,-.245,.49,.005,76),j?m.teal:m.red,radial(4,0,0,offset))
+  row(arm,rounded(.401,.009,.021,.004),j?m.bright:m.gold,[-1.931,-1.232,-.522].flatMap(x=>radial(4,.650,x,offset)))
+  row(arm,rounded(.317,.009,.017,.004),j?m.tealEdge:m.redEdge,[-.151,.151].flatMap(a=>radial(4,.65,-1.989,offset+a)))
  }
- for(const x of [-2.288,-1.64,-.805,-.143]){
-  band(arm,m.steel2,x,.657,.063,.034)
-  band(arm,m.silver,x,.662,.019)
+ for(const [x,seat] of [[-2.32,.637],[-1.64,.646],[-.805,.646],[-.108,.637]]){
+  ring(arm,m.steel2,x-.0315,x+.0315,.656,seat)
+  band(arm,m.silver,x,.663,.019,.007)
  }
  for(const [x,d] of [[-2.32,-1],[-.108,1]]){
   const loc=radial(8,.48,x+.039*d,PI/8)
-  mark(flange(k,arm,m.aluminium,x-.039,x+.039,.637,.187,loc,.024),'转子端板',[d,0,0],'端板夹持转子铁芯。周向孔与紧固件一一对应。')
+  const plate=mark(flange(k,arm,m.aluminium,x-.039,x+.039,.637,.187,loc,.024),'转子端板',[d,0,0],'端板夹持转子铁芯。周向孔与紧固件一一对应。')
+  const face=d>0?.078:0
+  // Carry the raised hub and stiffening webs with each removable end plate.
+  ring(plate,m.steel2,d>0?face:-.046,d>0?face+.046:0,.249,.187)
+  row(plate,rounded(.032,.302,.05,.01),m.aluminium,radial(8,.399,face+d*.016)).name='端板加强筋'
+  ring(shaft,m.silver,x-.039-(d<0?.046:0),x+.039+(d>0?.046:0),.187,.177)
   joint(arm,m,loc,.035,.16,d,d<0?'转子后端板':'转子前端板','穿过端板，与转子端部的螺纹孔配合。图中省略内部螺纹孔的具体结构。')
  }
  for(const x of [-2.67,.273]){
   const out=[Math.sign(x),0,0]
-  mark(ring(bearings,m.graphite,x-.123,x+.123,.424,.341),'轴承外圈',out,'安装在端盖或壳体内侧，支承滚动体。')
+  const race=mark(ring(bearings,m.graphite,x-.123,x+.123,.408,.341),'轴承外圈',out,'安装在端盖或壳体内侧，支承滚动体。')
+  for(const side of [-1,1])band(race,m.steel2,x+side*.0795,.424,.087,.016)
   mark(ring(shaft,m.silver,x-.095,x+.095,.239,.177),'轴承内圈',out,'内圈装在转子轴上，示意随轴一起转动。')
   const balls=mark(row(bearings,new T.SphereGeometry(.051,14,9),m.bright,radial(15,.29,x)),'轴承钢球',out,'滚动体沿内、外滚道之间的环形路径公转。动画省略保持架和球的自转。')
   rollers.push(balls)
-  mark(band(bearings,m.aluminium,x,.435,.072,.019),'轴承外圈定位环',out,'在壳体内给轴承外圈提供轴向定位。')
+  mark(band(bearings,m.aluminium,x,.424,.072,.016),'轴承外圈定位环',out,'在壳体内给轴承外圈提供轴向定位。')
  }
  const endHoles=radial(12,1.233,-2.777,.03)
  mark(flange(k,endcap,m.aluminium,-2.777,-2.589,1.298,.426,endHoles,.034),'电机端盖法兰',[-1,0,0],'螺栓穿过周边通孔，把端盖法兰压向机壳的配合面。')
- ring(endcap,m.deep,-2.823,-2.632,1.187,.514)
- ring(endcap,m.aluminium,-2.876,-2.834,.584,.423)
- ring(endcap,m.graphite,-2.954,-2.825,.447,.259)
- ring(endcap,m.deep,-3.12,-2.956,.337,.205)
- row(endcap,rounded(.131,.733,.096,.031),m.aluminium,radial(12,.864,-2.816,PI/12))
+ // Seat the rear boss on the cover face. Break its spokes at the two
+ // annular ribs so the machined edges remain visible from oblique views.
+ ring(endcap,m.deep,-2.823,-2.777,1.167,.426)
+ ring(endcap,m.aluminium,-2.876,-2.823,.584,.363)
+ ring(endcap,m.graphite,-2.954,-2.876,.447,.259)
+ ring(endcap,m.deep,-3.102,-2.954,.337,.205)
+ for(const [a,b] of [[.584,.728],[.756,1.024],[1.052,1.16]])
+  row(endcap,rounded(.053,b-a,.096,.013),m.aluminium,radial(12,(a+b)/2,-2.8495,PI/12))
  joint(endcap,m,endHoles,.05,.301,-1,'端盖','穿过端盖法兰，旋入机壳端部的螺纹连接处，靠预紧力夹持端盖。')
  ring(endcap,m.blue,-3.154,-3.102,.328,.205)
- for(const r of [.756,1.052])band(endcap,m.steel2,-2.841,r,.046,.028)
- row(endcap,rounded(.042,.172,.047,.011),m.bright,radial(12,.951,-2.878,PI/12))
- band(endcap,m.gold,-2.891,.522,.037,.027)
- row(endcap,rounded(.045,.078,.052,.01),m.silver,radial(24,.39,-2.961))
+ for(const r of [.756,1.052])band(endcap,m.steel2,-2.8495,r,.053,.028)
+ row(endcap,rounded(.026,.172,.047,.009),m.bright,radial(12,.89,-2.889,PI/12))
+ band(endcap,m.gold,-2.8945,.522,.037,.027)
+ row(endcap,rounded(.03,.078,.052,.009),m.silver,radial(24,.39,-2.969))
  return rollers
 }
 
@@ -319,58 +349,103 @@ function spur(k,parent,m,teeth,R,depth,bore,body){
  })
  const shape=new T.Shape(pts),hole=new T.Path()
  hole.absarc(0,0,bore,0,tau,true);shape.holes.push(hole)
- const geometry=new T.ExtrudeGeometry(shape,{depth,steps:1,bevelEnabled:false,curveSegments:32})
+ const geometry=new T.ExtrudeGeometry(shape,{depth,steps:1,bevelEnabled:false,curveSegments:36})
  geometry.applyMatrix4(transform)
  const rim=k.mesh(geometry,body,[.846-depth/2,0,0],parent)
  rim.name='tooth-profile'
  rim.userData.teeth=teeth;rim.userData.pitchRadius=R
 }
 
-function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio){
+// Illustrative longitudinal splines. Build the shaft and socket from the
+// same profile so they can slide axially without losing angular alignment.
+function coupling(k,m,shaft,hub,label,start,end,seat,stop,inner,outer,root,tip,angle=0){
+ const pitch=tau/12
+ const contour=(gap=0)=>{
+  const pts=[]
+  repeat(12,i=>{
+   for(const [a,r] of [[-.5,root],[-.28,root],[-.19,tip],[.19,tip],[.28,root]]){
+    const t=i*pitch+a*pitch
+    pts.push(new T.Vector2((r+gap)*cos(t),(r+gap)*sin(t)))
+   }
+  })
+  return pts
+ }
+ const round=r=>Array.from({length:36},(_,j)=>new T.Vector2(r*cos(j*tau/36),r*sin(j*tau/36)))
+ const male=new T.Shape(contour()),female=new T.Shape(round(outer))
+ male.holes.push(new T.Path(round(inner).reverse()))
+ female.holes.push(new T.Path(contour(.0015).reverse()))
+ k.mesh(extrude(male,end-start),m.bright,[start,0,0],shaft).name=label+'外花键'
+ const socket=k.mesh(extrude(female,stop-seat),m.steel2,[seat,0,0],hub)
+ socket.name=label+'内花键';socket.rotation.x=-angle
+}
+
+function gaiter(){
+ // Continuous bellows with a cylindrical seat for the clamp at either end.
+ const profile=[[.04,.203],[.093,.203]]
+ for(let i=0;i<6;i++){
+  const x=.133+i*.081,r=.239-i*.011
+  profile.push([x-.011,r-.004],[x,r],[x+.011,r-.004])
+  if(i<5)profile.push([x+.035,r-.04],[x+.046,r-.04])
+ }
+ profile.push([.578,.149],[.63,.149],[.63,.106],[.538,.106],[.217,.187],[.04,.187],[.04,.203])
+ const geo=new T.LatheGeometry(profile.map(([x,r])=>new T.Vector2(r,x)),36)
+ return geo.rotateZ(-PI/2)
+}
+
+function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio,shaft){
  const {ring,band,bolts}=fittings(k,m)
  const A=D/(1+ratio),B=D-A
- spur(k,small,m,18,A,.444,.204,m.input)
- spur(k,large,m,18*ratio,B,.406,.747*B,m.aluminium)
+ spur(k,small,m,18,A,.444,.222,m.input)
+ spur(k,large,m,18*ratio,B,.406,.833*B,m.aluminium)
  ring(small,m.graphite,.601,1.119,.222,.204)
- band(small,m.bronze,1.12,.221,.047,.017)
+ band(small,m.bronze,1.131,.221,.024,.017)
+ coupling(k,m,shaft,small,'输入轴',.601,1.216,.601,1.143,.177,.204,.184,.197,phase)
  // Angular witness marks turn with their wheel, one mark per revolution.
  const witness=(p,x,r,w,c)=>k.mesh(rounded(.012,w,.051,.006),c,[x,r,0],p)
- witness(small,1.075,A*.879,.118*A,m.graphite)
- witness(large,1.057,B*.869,.073*B,m.deep)
- ring(large,m.steel,.705,.985,.824*B,.31)
+ witness(small,1.074,A*.8,.065*A,m.graphite)
+ witness(large,1.055,B*.88,.073*B,m.deep)
+ ring(large,m.steel,.746,.982,.746*B,.41)
  ring(large,m.tealEdge,.649,1.061,.833*B,.746*B)
- band(large,m.gold,1.06,.827*B,.015,.028)
- band(large,m.teal,1.059,.767*B,.014,.019)
- ring(large,m.graphite,.715,.98,.728*B,.378*B)
- row(large,rounded(.11,.448*B,.107,.024),m.steel,radial(8,.554*B,1.032))
+ band(large,m.gold,1.0685,.827*B,.015,.028)
+ band(large,m.teal,1.068,.767*B,.014,.019)
+ ring(large,m.graphite,.982,1.002,.492*B,.41)
+ row(large,rounded(.074,.216*B,.107,.017),m.steel,radial(8,.605*B,1.066))
  const seats=radial(16,.599*B,1.029,PI/16)
  mark(flange(k,large,m.deep,.982,1.029,.718*B,.492*B,seats,.033),'齿轮连接法兰',[1,0,0],'用周向紧固件将大轮的轮辐盘与差速器壳连接。法兰与大轮一起旋转。')
- mark(ring(differential,m.steel2,.658,.746,.667*B,.447),'差速器背部法兰',[-1,0,0],'位于轮辐盘背面，为连接紧固件提供支撑。')
+ const rear=mark(ring(differential,m.steel2,.658,.746,.667*B,.447),'差速器背部法兰',[-1,0,0],'位于轮辐盘背面，为连接紧固件提供支撑。')
+ const span=.655*B-.484
+ row(rear,rounded(.054,span,.074,.014),m.steel,radial(8,.484+span/2,.631,phase+PI+PI/(18*ratio))).name='背部法兰筋'
  joint(large,m,seats,.041,.349,1,'从动轮连接','穿过连接法兰和轮辐盘，与差速器壳背部法兰的螺纹连接，保持两者共同转动。')
- for(const x of [.625,1.085])ring(differential,m.steel2,x-.081,x+.078,.484,.191)
- ring(differential,m.blue,1.093,1.489,.461,.194)
+ ring(differential,m.steel2,.544,.658,.484,.191)
+ ring(differential,m.graphite,.658,.746,.447,.191)
+ ring(differential,m.steel2,.746,1.002,.41,.191)
+ ring(differential,m.steel2,1.002,1.093,.484,.191)
+ ring(differential,m.blue,1.093,1.455,.461,.194)
  ring(differential,m.steel2,1.455,1.585,.374,.194)
- row(differential,rounded(.437,.074,.088,.023),m.bright,radial(8,.437,1.278,PI/8))
- band(differential,m.gold,1.473,.468,.055,.035)
+ row(differential,rounded(.362,.016,.088,.007),m.bright,radial(8,.469,1.274,PI/8))
+ band(differential,m.gold,1.4825,.468,.055,.094)
  bolts(differential,1.585,.296,8,1,.13,.043,'差速器壳盖','轴向紧固件使壳盖和壳体贴合。图中未展开内侧差速齿轮。',.201)
- for(const [x1,x2] of [[-2.178,.661],[1.527,3.317]]){
+ const bellows=gaiter(),spline=rounded(.12,.023,.018,.005)
+ for(const [x1,x2] of [[-2.178,.702],[1.303,3.317]]){
   const side=x1>0,base=side?1.694:-.109,dir=side?1:-1
   const half=mark(k.group([0,0,0],axles),side?'右半轴组件':'左半轴组件',[dir,0,0],'花键端与配合的内花键相接，轴段传递转矩。左右只区分画面中的位置。')
-  mark(ring(half,m.silver,x1,x2,.106),'半轴轴杆',[dir,0,0],'轴杆将转矩传往车轮侧，图中截去车轮及另一端的万向节。')
-  mark(ring(half,m.steel,base-.205,base+.203,.187,.09),'内侧万向节壳体',[dir,0,0],'容纳万向节机构，允许两段轴成角度传递转矩。内部运动副未展开。')
+  const rod=mark(ring(half,m.silver,x1,x2,.106,.036),'半轴轴杆',[dir,0,0],'轴杆将转矩传往车轮侧，图中截去车轮及另一端的万向节。')
+  if(side)coupling(k,m,rod,differential,'右半轴',1.303,1.489,1.305,1.476,.106,.194,.126,.151)
+  else coupling(k,m,rod,differential,'左半轴',.24,.702,.546,.701,.106,.191,.126,.151)
+  mark(ring(half,m.steel,base-.205,base+.203,.187,.106),'内侧万向节壳体',[dir,0,0],'容纳万向节机构，允许两段轴成角度传递转矩。内部运动副未展开。')
   const boot=mark(k.group([0,0,0],half),'半轴防尘套',[dir,0,0],'波纹结构允许弯曲，并帮助阻挡污染物和保持润滑脂。')
-  for(let j=0;j<6;j++){
-   const x=base+(j*.083+.135)*dir
-   ring(boot,m.wire,x-.042,x+.042,.239-j*.011,.093,0,tau,.029)
-  }
-  for(const dx of [.067,.602])mark(band(half,m.bright,base+dir*dx,dx<.1?.223:.169,.044,.058),'防尘套卡箍',[dir,0,0],'位于防尘套两端，保持套口贴合轴段。')
+  k.mesh(bellows,m.wire,[base,0,0],boot).rotation.y=side?0:PI
+  for(const dx of [.067,.602])mark(band(half,m.bright,base+dir*dx,dx<.1?.223:.169,.044,.02),'防尘套卡箍',[dir,0,0],'位于防尘套两端，保持套口贴合轴段。')
   const outer=side?3.071:-1.955
   const stripe=k.mesh(rounded(side?.439:.983,.015,.036,.006),m.tealEdge,[side?2.621:-1.267,.104,0],half)
   stripe.rotation.x=.036
-  ring(half,m.steel2,outer-.124,outer+.12,.139,.085)
-  row(half,rounded(.339,.027,.018,.005),m.bright,radial(18,.139,outer))
-  ring(half,m.graphite,outer-.046,outer+.044,.179,.133)
-  band(half,m.gold,outer,.182,.026,.016)
+  ring(rod,m.steel2,outer-.167,outer+.167,.139,.106)
+  row(rod,spline,m.bright,[-1,1].flatMap(d=>radial(18,.15,outer+d*.104))).name='轮端花键'
+  ring(rod,m.graphite,outer-.044,outer+.044,.179,.139)
+  band(rod,m.gold,outer,.182,.026,.003)
+  const tip=side?x2:x1
+  band(rod,m.steel2,tip-dir*.026,.036,.024,.029)
+  band(rod,m.bright,tip-dir*.022,.123,.044,.017)
  }
  enclosure(k,m,caseBack,cover)
 }
@@ -411,32 +486,49 @@ function enclosure(k,m,back,cover){
   if(clearance)for(const [,y,z] of holes)bore(shape,y,z,.031)
   return k.mesh(extrude(shape,x2-x1),c,[x1,0,0],parent)
  }
- plate(back,.348,.514,m.graphite,.256,.211)
- plate(back,.412,.57,m.aluminium,a-.062,b-.062,true,false,.014)
- plate(cover,.582,.636,m.deep,a-.021,b-.021,true,false,.012)
- plate(cover,1.149,1.193,m.aluminium,a-.027,b-.027,true,false,.016)
+ plate(back,.348,.514,m.graphite,.426,.211).name='后箱体孔板'
+ plate(back,.425,.512,m.aluminium,a,b,true,false,.023)
+ // The motor-side pilot reaches the front lip of the motor. On the back
+ // face, leave the two bores clear for the outer race and sliding splines.
+ const input=k.group(C,back),output=k.group(O,back)
+ ring(input,m.aluminium,.209,.348,.501,.426).name='输入端轴承座'
+ ring(input,m.steel2,.209,.235,.733,.501)
+ row(input,rounded(.113,.204,.055,.012),m.aluminium,radial(10,.603,.2915))
+ ring(output,m.aluminium,.239,.348,.34,.211)
+ ring(output,m.steel2,.239,.514,.211,.156).name='左半轴孔衬套'
+ band(output,m.blue,.267,.346,.026,.006)
+ const web=radial(12,0,0,.135)
+ for(const short of [true,false]){
+  const span=short?.42:.9
+  const ribs=web.filter(([,,,t])=>(cos(t-phase-PI)>.8)===short)
+  row(output,rounded(.088,span,.064,.014),m.aluminium,ribs.map(([,,,t])=>[...point(.304,.34+span/2,t),t]))
+ }
+ plate(cover,.582,.636,m.deep,a,b,true,false,.02)
+ plate(cover,1.149,1.193,m.aluminium,a,b,true,false,.02)
  mark(plate(cover,.514,1.239,m.aluminium,.601,1.305,true),'减速器围壳',front,'围壳包围一对外啮合齿轮，齿轮啮合区的空腔连通。')
  mark(plate(cover,1.239,1.258,m.deep,.601,1.305,true,true),'箱盖密封垫',front,'示意箱盖和围壳接合平面之间的密封边界。通孔为箱盖螺栓留出位置。')
  mark(plate(cover,1.258,1.358,m.steel,.207,.501,false,true),'减速器箱盖板',front,'箱盖通过边缘法兰与围壳贴合，两个轴孔与电机轴、差速器轴线对齐。')
  joint(cover,m,holes,.046,.219,1,'减速器箱盖','圆周上的六角头紧固件穿过盖板与密封垫，将箱壳接合面夹紧。')
+ // A single raised face avoids two coincident disks where the lobes meet.
+ plate(cover,1.358,1.391,m.aluminium,.313,.552,false,false,-.139)
  for(const [center,radius] of [[C,a],[O,b]]){
   const p=k.group([0,center[1],center[2]],cover),large=center===O
-  ring(p,m.aluminium,1.356,1.391,radius-.139,large?.486:.203)
-  const ribs=radial(large?12:8,.594*radius,1.393,.16).filter(([,y,z])=>{
+  const start=large?.552:.313,end=.8*radius
+  const ribs=radial(large?12:8,(start+end)/2,1.424,.16).filter(([,y,z])=>{
    const other=large?C:O
    return Math.hypot(y+center[1]-other[1],z+center[2]-other[2])>(large?.74:1.332)
   })
-  row(p,rounded(.128,radius*.495,.085,.018),m.aluminium,ribs)
+  row(p,rounded(.066,end-start,.085,.016),m.aluminium,ribs)
   if(large){
    // The shoulder must clear the rotating cap bolts. Its opening also
    // passes over the wider rubber gaiter when the cover is pulled off.
-   ring(p,m.aluminium,1.316,1.645,.552,.487)
-   band(p,m.blue,1.493,.56,.067)
+   ring(p,m.aluminium,1.358,1.645,.552,.487)
+   band(p,m.blue,1.493,.56,.067,.008)
    ring(p,m.aluminium,1.645,1.691,.551,.253)
    ring(p,m.graphite,1.691,1.729,.343,.253)
   }else{
-   ring(p,m.aluminium,1.356,1.486,.313,.207)
-   mark(ring(p,m.deep,1.426,1.529,.301),'输入轴盖帽',front,'封闭输入轴一侧的外部开口，省略密封及固定细节。')
+   ring(p,m.aluminium,1.358,1.465,.313,.207)
+   mark(ring(p,m.deep,1.465,1.529,.301),'输入轴盖帽',front,'封闭输入轴一侧的外部开口，省略密封及固定细节。')
   }
  }
 }
@@ -445,7 +537,7 @@ function supports(k,m,parent){
  // Two independently selectable feet. Local +x of a fastener array points
  // downwards after the quarter turn, hence both parts leave the seat below.
  for(const x of [-2.131,-.471]){
-  const anchor=k.group([x,-1.426,-.379],parent)
+  const anchor=k.group([x,-1.512,-.379],parent)
   anchor.rotation.z=-PI/2
   const seats=[[-.064,-.133,-.176],[-.064,.133,-.176],[-.064,-.133,.176],[-.064,.133,.176]]
   const base=mark(k.group([0,0,0],anchor),'电机安装支座',[1,0,0],'支座连接机壳与外部承载结构，承受支承反力及驱动反转矩。省略车身侧的连接件。')
@@ -464,7 +556,9 @@ function supports(k,m,parent){
 
 function plugs(k,m,p){
  // Orange leads terminate at the edge of the model, clear of the cut face.
- k.soft([1.328,.243,.736],m.graphite,[-1.676,1.601,-.697],p,.058)
+ // Feet land on the casing between adjacent fins, above the stator yoke.
+ for(const gap of [1.5,8.5])k.soft([.063,.069,.155],m.steel2,[-2.354+gap*.143,1.553,-.517],p,.008)
+ k.soft([1.328,.1035,.736],m.graphite,[-1.676,1.63875,-.697],p,.025)
  const lid=mark(k.group([0,0,0],p),'接线座上盖',[0,1,0],'封闭接线座的顶部。示意图省略电气绝缘及内部导体的连接细节。')
  k.soft([1.397,.083,.771],m.aluminium,[-1.676,1.732,-.697],lid,.037)
  const top=k.group([0,0,0],p),seats=[]
@@ -474,13 +568,13 @@ function plugs(k,m,p){
  for(let i=0;i<3;i++){
   const x=-1.249-.326*i
   const lead=mark(k.group([0,0,0],p),'电机相线组件',[0,.6,.8],'橙色表示带绝缘护套的电机引线。另一端通往画面以外的逆变器。')
-  k.soft([.272,.248,.21],m.black,[x,1.59,-.298],lead,.044)
-  k.rod([x,1.59,-.269],[x,1.59,-.076],.105,m.amber,lead)
-  k.rod([x,1.59,-.119],[x,1.59,-.055],.108,m.wire,lead)
-  const y=1.578-.121*i,z=.612-.143*i
-  k.tube([[x,1.59,-.059],[x-.041,1.543,.088],[x-.258,y,z-.081],[-2.563,y,z],[-2.934,y-.067,z],[-3.113,y-.329,z]],.055,m.amber,lead)
-  k.rod([-3.108,y-.319,z],[-3.179,y-.465,z],.068,m.graphite,lead)
-  k.rod([-3.141,y-.395,z],[-3.163,y-.436,z],.071,m.gold,lead)
+  k.soft([.272,.142,.166],m.black,[x,1.658,-.286],lead,.032)
+  k.rod([x,1.658,-.203],[x,1.658,-.119],.078,m.amber,lead)
+  k.rod([x,1.658,-.119],[x,1.658,-.055],.082,m.wire,lead)
+  const y=1.6-.083*i,z=.652-.142*i
+  k.tube([[x,1.658,-.055],[x-.041,1.604,.088],[x-.258,y,z-.081],[-2.563,y,z],[-2.934,y-.033,z],[-3.113,y-.17,z]],.055,m.amber,lead)
+  k.rod([-3.108,y-.16,z],[-3.179,y-.306,z],.068,m.graphite,lead)
+  k.rod([-3.141,y-.228,z],[-3.163,y-.273,z],.071,m.gold,lead)
  }
  for(const x of [-2.228,-1.955,-1.676,-1.398,-1.123])k.soft([.062,.049,.422],m.aluminium,[x,1.779,-.673],lid,.014)
 }
@@ -503,7 +597,7 @@ export function buildDrive(k,values=[3000,3],step=0,preview=false){
  const caseOuter=part('电机壳体',C,sleeveTravel,'motor-shell')
  const cap=part('电机壳体',C,sleeveTravel,'motor-cover')
  const lid=part('电机壳体',C,[-1.28,0,0],'rear-cover')
- const terminals=part('高压接线座',origin,[-.68,.43,0])
+ const terminals=part('高压接线座',[0,.108,0],[-.68,.43,0])
  const iron=part('定子铁芯',C,sleeveTravel)
  const windings=part('定子绕组',C,sleeveTravel)
  const arm=part('永磁转子',C,fixed,'rotor')
@@ -517,7 +611,7 @@ export function buildDrive(k,values=[3000,3],step=0,preview=false){
  const cover=part('减速器外壳',origin,[1.727,0,0],'gear-cover')
  stator(k,m,caseOuter,iron,windings,cap)
  const rollers=rotor(k,m,arm,shaft,bearings,lid)
- reducer(k,m,pinion,driven,differential,axles,caseBack,cover,ratio)
+ reducer(k,m,pinion,driven,differential,axles,caseBack,cover,ratio,shaft)
  plugs(k,m,terminals)
  supports(k,m,caseOuter)
  const flow=k.group(),dots=[]
@@ -570,7 +664,7 @@ export function buildDrive(k,values=[3000,3],step=0,preview=false){
   for(const {p,location,shift} of explode){
    p.position.set(location[0]+shift[0]*u,location[1]+shift[1]*u,location[2]+shift[2]*u)
   }
-  axles.children[0].position.x=-.36*u
+  axles.children[0].position.x=-.45*u
   axles.children[1].position.x=1.17*u
  }
  function advanceAt(seconds){

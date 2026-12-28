@@ -435,47 +435,86 @@ function hyperbola(k,[a,c],step){
  })
 }
 
+// Keep copies under the owning part so both picking and disassembly follow it.
+function copies(parent,geometry,material,indices,place){
+ const batch=new T.InstancedMesh(geometry,material,indices.length),dummy=new T.Object3D()
+ indices.forEach((i,j)=>{
+  place(dummy,i)
+  dummy.updateMatrix()
+  batch.setMatrixAt(j,dummy.matrix)
+ })
+ parent.add(batch)
+ return batch
+}
+function turned(profile,n=48){
+ return new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),n)
+}
 function spinmoment(k,[rf,w],step){
  k.view(.227,.641,1.049)
  const m=paint(k,navy,.068,.58),silver=paint(k,steel,.087,.691),brass=paint(k,gold,.146,.617)
  const deck=paint(k,blue,.087,.42),radius=2.003
  const base=studyPart(k.group(),'固定支座','支座托住转台，提供静止的参照。计算转动惯量时只计随轴旋转的部分和配重。')
  k.cyl(1.549,1.707,.238,m,[0,-1.076,0],base)
+ // Underside spindle retainer and three feet on the same support plane.
+ k.cyl(.599,.542,.064,silver,[0,-1.225,0],base)
+ k.cyl(.341,.313,.042,m,[0,-1.275,0],base)
+ k.mesh(new T.CylinderGeometry(.166,.166,.052,6),brass,[0,-1.315,0],base)
+ const foot=turned([[.172,-.092],[.198,-.074],[.21,.002],[.169,.002],[.15,-.069],[.172,-.092]],24)
+ for(let i=0;i<3;i++){
+  const a=(i+.25)*tau/3,x=1.337*cos(a),z=1.337*sin(a)
+  k.cyl(.24,.216,.077,silver,[x,-1.232,z],base)
+  k.mesh(foot,m,[x,-1.27,z],base)
+ }
  k.ring(1.611,.039,brass,[0,-.978,0],base)
  k.cyl(.986,1.434,.25,silver,[0,-.836,0],base)
  k.cyl(2.379,2.273,.278,m,[0,-.593,0],base)
  k.ring(2.301,.041,paint(k,aqua),[0,-.655,0],base)
  k.ring(2.349,.031,brass,[0,-.444,0],base)
- const dialTicks=[]
- for(let i=0;i<72;i++){
-  const q=tau*i/72
-  const point=r=>[r*cos(q),-.444,r*sin(q)]
-  dialTicks.push(k.rod(point(i%6===0?2.159:2.237),point(2.321),i%6===0?.017:.01,i%6===0?gold:snow,base))
- }
+ const dialTicks=[false,true].map(major=>{
+  const len=major?.146:.078
+  const marks=Array.from({length:72},(_,i)=>i).filter(i=>(i%6===0)===major)
+  return copies(base,new T.BoxGeometry(len,.016,major?.032:.018),major?brass:k.mat(snow),marks,(o,i)=>{
+   const q=tau*i/72,r=2.309-len/2
+   o.position.set(r*cos(q),-.447,r*sin(q))
+   o.rotation.y=-q
+  })
+ })
  studyPart(dialTicks,'固定角度刻度','外圈一周分为 72 格，每小格 5°。比较相同时间内转台扫过的格数，可以判断角速度的变化。')
  k.bind(base,1,next(w,1,4))
  const rotor=named(k.group(),'rotor',{radius})
  studyPart(rotor,'转台盘体','转台与两块配重一起旋转。除配重外，转台各部分绕竖直轴的转动惯量合计为 1 kg·m²。')
+ k.cyl(.417,.417,.013,silver,[0,-.4475,0],rotor)
  k.cyl(2.126,2.147,.158,deck,[0,-.362,0],rotor)
  k.cyl(2.067,2.101,.074,m,[0,-.257,0],rotor)
  for(const r of [.721,1.228,1.748,2.046])k.ring(r,r>2?.023:.011,steel,[0,-.217,0],rotor)
- const screws=[]
+ const screws=[],head=new T.CylinderGeometry(.046,.051,.041,16)
  for(let i=0;i<12;i++){
   const q=(i+.5)*tau/12,x=1.893*cos(q),z=1.893*sin(q)
-  const screw=k.cyl(.046,.051,.041,silver,[x,-.196,z],rotor)
-  const slot=k.soft([.061,.012,.015],navy,[x,-.172,z],rotor,.005)
+  const screw=k.mesh(head,silver,[x,-.202,z],rotor)
+  const slot=k.box([.061,.009,.015],navy,[x,-.18,z],rotor)
   slot.rotation.y=q
   screws.push(screw,slot)
  }
  studyPart(screws,'盘面固定螺钉','这一圈螺钉随盘面一起转动，离轴距离保持不变，可以和沿导轨移动的配重对照。')
+ const railY=-.036,railZ=.158
  const guides=[
-  k.soft([4.121,.128,.516],silver,[0,-.185,0],rotor,.051),
-  k.soft([4.081,.036,.267],navy,[0,-.121,0],rotor,.015)
+  k.soft([4.65,.117,.516],silver,[0,-.165,0],rotor,.029),
+  k.box([4.55,.012,.208],navy,[0,-.104,0],rotor)
  ]
- for(const z of [-.166,.166])guides.push(k.rod([-2.04,-.08,z],[2.04,-.08,z],.046,brass,rotor))
+ // A shaft pair ends in two fixed saddles on either side of the hub.
+ for(const sign of [-1,1]){
+  for(const z of [-railZ,railZ])
+   guides.push(k.rod([sign*.427,railY,z],[sign*2.283,railY,z],.034,brass,rotor))
+  for(const r of [.427,2.283]){
+   const x=sign*r
+   guides.push(k.soft([.092,.19,.473],m,[x,-.019,0],rotor,.021))
+   for(const z of [-railZ,railZ])
+    guides.push(k.rod([x,.075,z],[x,.091,z],.031,silver,rotor))
+  }
+ }
  studyPart(guides,'径向滑轨','导轨沿直径布置，约束配重相对盘面沿径向移动。径向速度对绕轴角动量的贡献为零。')
  const centre=studyPart(k.group([0,0,0],rotor),'中心轴毂','轴毂与盘面一起转动。两块配重到轴心的距离相同，读半径时要从轴心量到配重中心。')
- k.cyl(.308,.372,.257,silver,[0,-.063,0],centre)
+ k.cyl(.308,.372,.291,silver,[0,-.08,0],centre)
  k.cyl(.261,.286,.088,m,[0,.094,0],centre)
  k.cyl(.14,.14,.147,brass,[0,.188,0],centre)
  k.ring(.146,.027,cream,[0,.247,0],centre)
@@ -485,17 +524,23 @@ function spinmoment(k,[rf,w],step){
  ],'竖直转轴方向','竖直箭头标出转轴方向。系统所受外力矩沿该轴的分量为零，绕轴角动量守恒。')
  k.bind(centre,1,next(w,1,4))
  const sliders=[],radiusTicks=[]
+ const bushing=turned([[.038,-.202],[.059,-.202],[.064,-.197],[.064,-.167],[.059,-.16],
+  [.059,.16],[.064,.167],[.064,.197],[.059,.202],[.038,.202],[.038,-.202]],24)
  for(const sign of [-1,1]){
   const color=paint(k,sign<0?amber:coral,.139,.37)
   for(let j=3;j<=10;j++){
    const x=sign*j*radius/10
-   radiusTicks.push(k.rod([x,-.197,-.269],[x,-.197,j%5===0?-.48:-.37],.013,j%5===0?gold:steel,rotor))
+   radiusTicks.push(k.rod([x,-.211,-.269],[x,-.211,j%5===0?-.48:-.37],.013,j%5===0?gold:steel,rotor))
   }
   const slide=named(k.group(O,rotor),'weight',{sign})
   studyPart(slide,'对称配重','两块配重各视为 1 kg 的质点，始终分列轴心两侧。半径为 r 时，它们合计贡献 2mr² 的转动惯量。')
-  k.soft([.444,.229,.619],silver,[0,.039,0],slide,.051)
-  k.cyl(.269,.282,.389,color,[0,.309,0],slide)
-  for(const y of [.158,.446])k.ring(.264,.021,brass,[0,y,0],slide)
+  for(const z of [-railZ,railZ])k.mesh(bushing,silver,[0,railY,z],slide).rotation.z=PI/2
+  k.soft([.444,.146,.619],silver,[0,.092,0],slide,.032)
+  // A moving index follows the mass centre and clears all scale engravings.
+  k.box([.035,.172,.044],color,[0,-.051,-.288],slide)
+  k.box([.035,.025,.205],color,[0,-.136,-.368],slide)
+  k.cyl(.269,.282,.343,color,[0,.33,0],slide)
+  for(const y of [.19,.446])k.ring(.264,.021,brass,[0,y,0],slide)
   k.cyl(.207,.231,.047,m,[0,.512,0],slide)
   k.cyl(.103,.104,.053,silver,[0,.549,0],slide)
   k.soft([.151,.012,.037],navy,[0,.577,0],slide,.004)
@@ -503,7 +548,7 @@ function spinmoment(k,[rf,w],step){
   sliders.push(slide)
  }
  studyPart(radiusTicks,'离轴距离刻度','以轴心为起点，两侧相邻刻线相差 0.1 m。将配重中心与刻线对照，读出当前半径。')
- studyPart(k.soft([.096,.079,.91],gold,[0,-.146,1.465],rotor,.027),'转角指示条','指示条固定在盘上，跟着转台扫过静止的外圈刻度。它走过一周，转角就增加 2π 弧度。')
+ studyPart(k.soft([.096,.094,1.046],gold,[0,-.175,1.527],rotor,.027),'转角指示条','指示条固定在盘上，跟着转台扫过静止的外圈刻度。它走过一周，转角就增加 2π 弧度。')
  const rad=k.label('r = 1 m',[0,.607,0],coral,sliders[1])
  k.label('转轴',[0,1.536,0],teal)
  const rate=k.label('ω',[1.561,-.548,1.712],blue)
@@ -519,13 +564,21 @@ function rolling(k,[R,v],step){
  k.view(.025,.047,1.018)
  const s=1.795,r=s*R,ground=-1.474,steelM=paint(k,steel,.104,.668),brass=paint(k,gold,.114,.596),dark=paint(k,navy),accent=paint(k,teal,.146)
  const road=studyPart(k.group([0,ground,0]),'固定路面','路面是静止的参照。无滑动时，轮胎此刻与路面接触的质点相对地面的速度为零。')
- k.soft([7.177,.224,1.123],dark,[0,-.127,0],road,.047)
+ k.soft([7.177,.202,1.123],dark,[0,-.14,0],road,.035)
  k.soft([7.066,.043,1.067],gray,[0,-.0215,0],road,.018)
- const roadMarks=[]
- for(let i=-17;i<=17;i++){
-  const x=s*i*.11
-  roadMarks.push(k.rod([x,.008,.477],[x,.008,i%5===0?.146:.289],.012,i%5===0?gold:steel,road))
-  if(i%5===0)roadMarks.push(k.soft([.075,.112,.02],gold,[x,-.123,.566],road,.008))
+ for(const x of [-3.165,0,3.165]){
+  k.soft([.453,.069,.973],steelM,[x,-.272,0],road,.021)
+  for(const z of [-.358,.358])k.cyl(.097,.085,.049,dark,[x,-.329,z],road)
+ }
+ const graduations=Array.from({length:35},(_,i)=>i-17)
+ const roadMarks=[false,true].map(major=>{
+  const len=major?.331:.188
+  return copies(road,new T.BoxGeometry(.023,.011,len),major?brass:steelM,
+   graduations.filter(i=>(i%5===0)===major),(o,i)=>o.position.set(s*i*.11,.004,.477-len/2))
+ })
+ for(const side of [-1,1]){
+  roadMarks.push(copies(road,new T.BoxGeometry(.075,.112,.02),brass,
+   graduations.filter(i=>i%5===0),(o,i)=>o.position.set(s*i*.11,-.135,side*.567)))
  }
  studyPart(roadMarks,'位移刻度','路面每小格代表 0.11 米。沿刻度比较轮心的起点和终点，这半秒共向右移动 '+v*.5+' 米。')
  k.bind(road,1,next(v,1,4))
@@ -534,31 +587,50 @@ function rolling(k,[R,v],step){
  studyPart(wheel,'轮胎与胎纹','轮胎外缘到轮心的距离是 R。纯滚动时轮缘转过的弧长等于轮心前进的距离，因此 v = R|ω|。')
  // Build in units of R. The outside radius of the tire is exactly R.
  wheel.scale.setScalar(r)
- rim(k,.867,.133,dark,O,wheel)
- studyPart([
-  rim(k,.804,.074,brass,[0,0,.046],wheel),
-  rim(k,.768,.035,steelM,[0,0,.112],wheel),
-  disc(k,.732,.065,k.mat('#6adfd0',.17,.33,.208),O,wheel)
- ],'轮辋与轮盘','轮盘和轮胎以相同的角速度转动。各点相对轮心的速率与离轴距离成正比。')
+ // Crown bands have the same rolling radius. Shoulder markings are inboard
+ // of both contact circles and never serve as a second rolling surface.
+ const tire=turned([[.817,-.092],[.846,-.126],[.884,-.137],[.942,-.123],[.989,-.09],
+  [1,-.078],[1,-.019],[.981,-.012],[.981,.012],[1,.019],[1,.078],[.989,.09],
+  [.942,.123],[.884,.137],[.846,.126],[.817,.092],[.817,-.092]],144)
+ k.mesh(tire,dark,O,wheel).rotation.x=PI/2
+ const rimBody=studyPart(k.group(O,wheel),'轮辋与轮盘','轮盘和轮胎以相同的角速度转动。各点相对轮心的速率与离轴距离成正比。')
+ k.mesh(turned([[.722,-.082],[.735,-.111],[.801,-.111],[.819,-.095],
+  [.819,.095],[.801,.111],[.735,.111],[.722,.082],[.722,-.082]],84),brass,O,rimBody).rotation.x=PI/2
+ const flange=new T.TorusGeometry(.768,.025,8,84)
+ for(const side of [-1,1])k.mesh(flange,steelM,[0,0,.113*side],rimBody)
+ disc(k,.728,.065,k.mat('#6adfd0',.17,.33,.208),O,rimBody)
+ const pin=new T.CylinderGeometry(.047,.047,.221,16)
  for(let j=0;j<8;j++){
   const g=k.group(O,wheel);g.rotation.z=j*PI/4
   studyPart(g,'径向轮辐','相邻轮辐相隔 45°。跟随金色轮辐可以看出车轮向右滚动时，轮体正绕轮心顺时针转动。')
-  k.soft([.629,.109,.113],j===0?brass:accent,[.456,0,.056],g,.039)
-  k.rod([.276,0,.117],[.701,0,.117],.013,cream,g)
-  disc(k,.047,.053,steelM,[.663,0,.132],g,18)
+  k.soft([.629,.109,.171],j===0?brass:accent,[.456,0,0],g,.031)
+  for(const z of [-.089,.089])k.rod([.276,0,z],[.612,0,z],.013,cream,g)
+  k.mesh(pin,steelM,[.663,0,0],g).rotation.x=PI/2
  }
- for(let j=0;j<40;j++){
-  const q=j*tau/40
-  k.rod(polar(.884,q,.132),polar(.953,q+.022,.101),.012,j%5===0?gold:gray,wheel)
+ const stripe=new T.CylinderGeometry(.011,.011,hypot(.942*cos(.022)-.884,.942*sin(.022),.014),8)
+ const positions=Array.from({length:40},(_,i)=>i),rubber=k.mat(gray)
+ for(const side of [-1,1])for(const major of [false,true]){
+  copies(wheel,stripe,major?brass:rubber,positions.filter(i=>(i%5===0)===major),(o,i)=>{
+   const q=(i+.5)*tau/40+(i===0?.019:i===39?-.019:0)
+   const a=new T.Vector3(...polar(.884,q,.137*side)),b=new T.Vector3(...polar(.942,q+.022,.123*side))
+   o.position.lerpVectors(a,b,.5)
+   o.quaternion.setFromUnitVectors(up,b.sub(a).normalize())
+  })
  }
- studyPart([
-  disc(k,.238,.277,steelM,O,wheel),
-  disc(k,.19,.047,dark,[0,0,.146],wheel),
-  disc(k,.097,.091,brass,[0,0,.194],wheel,6)
- ],'轮毂与轴心','轮毂中心就是轮心。这里到转轴的距离为零，所以轮心相对地面的速度只有平移分量。')
+ const axle=studyPart(k.group(O,wheel),'轮毂与轴心','轮毂中心就是轮心。这里到转轴的距离为零，所以轮心相对地面的速度只有平移分量。')
+ disc(k,.238,.277,steelM,O,axle)
+ const bearing=new T.CylinderGeometry(.19,.19,.047,48)
+ const washer=new T.CylinderGeometry(.126,.126,.023,32)
+ const nut=new T.CylinderGeometry(.097,.097,.056,6)
+ for(const side of [-1,1]){
+  k.mesh(bearing,dark,[0,0,.158*side],axle).rotation.x=PI/2
+  k.mesh(washer,steelM,[0,0,.19*side],axle).rotation.x=PI/2
+  k.mesh(nut,brass,[0,0,.227*side],axle).rotation.x=PI/2
+ }
  studyPart(jewel(k,[.855,0,.159],.073,coral,wheel),'随轮标记点','这个点固定在轮上，略靠轮缘内侧。它随轮心向右平移，又绕轮心转动，离地高度不断变化。')
  k.bind(wheel,0,next(R,.3,.8,.1))
- const V=.254*v,z=.407
+ // The ground-contact badge and arrowheads belong in front of the scale.
+ const V=.254*v,z=.705
  const vector=(x,y,dx,color)=>k.arrow([x,y,z],[x+dx,y,z],color,min(.039,V*.129),dolly)
  studyPart([
   vector(0,0,V,paint(k,blue,.201)),

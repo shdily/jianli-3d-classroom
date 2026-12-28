@@ -88,7 +88,7 @@ function components(kit){
  const rounded=roundedBoxes()
  k.soft=(size,m,p,g,r=.055)=>k.mesh(geometry('soft'+[...size,r],()=>rounded(size,r)),m,p,g)
  k.box=(size,m,p,g)=>k.mesh(geometry('box'+size,()=>new T.BoxGeometry(...size)),m,p,g)
- const cyl=(g,p,r,h,m,axis='y',n=48,r2=r)=>{
+ const cyl=(g,p,r,h,m,axis='y',n=r<.045?16:r<.12?28:r<.26?40:48,r2=r)=>{
   const geom=geometry('c'+[r,h,n,r2],()=>new T.CylinderGeometry(r,r2,h,n))
   const o=k.mesh(geom,m,p,g)
   if(axis==='x')o.rotation.z=-PI/2
@@ -96,7 +96,10 @@ function components(kit){
   return o
  }
  const rim=(g,p,r,w,m,axis='x')=>{
-  const geo=geometry('r'+[r,w],()=>new T.TorusGeometry(r,w,8,64))
+  // Keep the large flywheel lips smooth. The many smaller rings are
+  // sampled in proportion to their circumference, in multiples of four.
+  const steps=r<.12?24:r<.24?32:r<.45?48:64
+  const geo=geometry('r'+[r,w],()=>new T.TorusGeometry(r,w,8,steps))
   const o=k.mesh(geo,m,p,g)
   if(axis==='x')o.rotation.y=PI/2
   if(axis==='y')o.rotation.x=PI/2
@@ -112,7 +115,9 @@ function components(kit){
  }
  const circular=(g,x,y,z,r,n,size,m)=>repeat(g,new T.BoxGeometry(...size),m,n,t=>new T.Matrix4().makeRotationX(t).setPosition(x,y+r*cos(t),z+r*sin(t)))
  const palette=finish(k)
- const screw=fastenerKit(k,palette.alloy,palette.gun)
+ // Eighteen positions around each bolt, three per hexagonal socket face.
+ // All ten turns of the original helical thread are retained.
+ const screw=fastenerKit(k,palette.alloy,palette.gun,.75)
  const annulus=(parent,pos,inner,outer,height,mat,gap=0)=>{
   const h=height/2
   const edge=[[inner,-h],[outer-.004,-h],[outer,-h+.004],[outer,h-.004],[outer-.004,h],[inner,h],[inner,-h]]
@@ -127,6 +132,54 @@ function components(kit){
   return studyPart(o,id,parts[id])
  }
  return {k,geometry,...palette,cyl,rim,repeat,circular,screw,group,annulus}
+}
+
+// The two half skirts meet on the Z axis. At either side of the wrist
+// pin the bore continues inwards as a boss, leaving the centre for the rod.
+function skirtGeometry(){
+ const points=[],index=[],inner=.316,outer=.393,bore=.084,boss=.111
+ const strip=(a,b,flip)=>{
+  const start=points.length/3
+  for(let i=0;i<a.length;i++){
+   points.push(...a[i],...b[i])
+   if(i===0)continue
+   const j=start+2*i
+   if(flip)index.push(j-2,j-1,j,j-1,j+1,j)
+   else index.push(j-2,j,j-1,j-1,j,j+1)
+  }
+ }
+ for(const side of [-1,1]){
+  const arc=(r,hole)=>{
+   const a=Math.asin(hole/r),edge=PI/2-a
+   const xs=[]
+   for(let j=-30;j<=30;j++){
+    const z=Math.abs(j)<=16?hole*sin(j*PI/32):Math.sign(j)*r*sin(a+edge*(Math.abs(j)-16)/14)
+    const x=side*Math.sqrt(Math.max(0,r*r-z*z))
+    const y=Math.abs(j)>=16?0:hole*cos(j*PI/32)
+    xs.push([x,y,z])
+   }
+   return xs
+  }
+  const inside=arc(inner,boss),outside=arc(outer,bore)
+  for(const sign of [-1,1]){
+   const edge=sign<0?-.1585:.117
+   const end=arc=>arc.map(([x,,z])=>[x,edge,z])
+   const flank=arc=>arc.map(([x,y,z])=>[x,sign*y,z])
+   const reverse=side*sign>0
+   strip(flank(outside),end(outside),reverse)
+   strip(flank(inside),end(inside),!reverse)
+   strip(end(outside),end(inside),reverse)
+   const hole=flank(outside).slice(14,47),hub=flank(inside).slice(14,47)
+   const face=arc=>arc.map(([,y,z])=>[side*.107,y,z])
+   strip(hole,face(hole),!reverse)
+   strip(face(hole),face(hub),!reverse)
+   strip(face(hub),hub,!reverse)
+  }
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(points,3))
+ g.setIndex(index);g.computeVertexNormals()
+ return g
 }
 
 function powertrain(c,base){
@@ -151,7 +204,9 @@ function powertrain(c,base){
    const cheek=k.group([tx,0,0],pair)
    // Counterweights are opposite each eccentric journal.
    const s=new T.Shape()
-   s.moveTo(-.155,.429);s.quadraticCurveTo(-.151,.601,0,.604);s.quadraticCurveTo(.158,.601,.158,.429)
+   // Keep the crown of the web below the lower edge of the half liner
+   // throughout its sweep, including the outboard bevel of each cheek.
+   s.moveTo(-.155,.429);s.quadraticCurveTo(-.151,.568,0,.576);s.quadraticCurveTo(.158,.568,.158,.429)
    s.lineTo(.208,.011);s.lineTo(.331,-.297);s.quadraticCurveTo(0,-.524,-.331,-.297);s.lineTo(-.211,.004);s.closePath()
    const plate=k.mesh(c.geometry('cheek',()=>new T.ExtrudeGeometry(s,{depth:.124,bevelThickness:.013,bevelSize:.012,bevelSegments:3})),c.slate,[0,0,0],cheek)
    plate.rotation.y=PI/2;plate.position.x=-.062
@@ -166,14 +221,18 @@ function powertrain(c,base){
     for(const z of [-.135,.135])rim(cheek,[xx,-.228,z],.068,.006,chrome)
    }
    cyl(cheek,[0,cr,0],.124,.16,bronze,'x')
-   rim(pair,[side*.188,cr,0],.124,.012,brass)
+   // The flat thrust face starts 0.001 beyond the rotating rod bearing
+   // and ends at the journal shoulder. A round bead would enter its bore.
+   const face=c.annulus(pair,[side*.19,cr,0],.122,.135,.012,brass)
+   face.rotation.z=PI/2
+   face.name='曲柄销止推面'
   }
   const tag=(kind)=>String(i+1)+' 号缸'+kind
   const piston=piece(group('活塞与活塞环',base,[x,0,0]),tag('活塞体'),[0,1,0],parts.活塞与活塞环)
   // A hollow skirt allows the connecting rod to swing about the wrist
   // pin. The crown remains closed above the small end.
-  c.annulus(piston,[0,-.01,0],.316,.393,.297,steel)
-  c.annulus(piston,[0,.116,0],.316,.396,.049,chrome)
+  k.mesh(c.geometry('skirt',skirtGeometry),steel,origin,piston).name='活塞裙与销座'
+  c.annulus(piston,[0,.12875,0],.316,.396,.0235,chrome)
   for(const [y,r,len,m] of [[.185,.371,.098,gun],[.247,.399,.038,white],[.269,.366,.008,dark],[.275,.291,.009,alloy]]){
    cyl(piston,[0,y,0],r,len,m)
   }
@@ -186,9 +245,9 @@ function powertrain(c,base){
   const wrist=c.annulus(piston,[0,0,0],.046,.081,.789,brass)
   wrist.rotation.z=PI/2
   piece(wrist,tag('活塞销'),[1,0,0],'穿过活塞和连杆小头，轴线与曲轴平行。连杆能绕这根销摆动，活塞仍沿气缸轴线移动。')
-  for(const side of [-1,1])rim(piston,[side*.388,0,0],.091,.009,dark)
+  for(const side of [-1,1])rim(piston,[side*.389,0,0],.094,.008,dark)
   for(const t of [-.15,-.127])rim(piston,[0,t,0],.387,.009,white,'y')
-  for(const [y,mat] of [[.119,c.slate],[.095,chrome],[.083,white]])rim(piston,[0,y,0],.396,.0055,mat,'y')
+  for(const [y,mat] of [[.125,c.slate],[.108,chrome],[.093,white]])rim(piston,[0,y,0],.393,.0055,mat,'y')
   // Small oil return drillings are shaded inserts on this teaching section.
   for(let n=0;n<10;n++){
    const ang=TAU*n/10
@@ -202,8 +261,8 @@ function powertrain(c,base){
   piece(bearing,tag('连杆轴瓦示意环'),[1,0,0],'位于曲柄销和连杆大头之间。用整环示意滑动配合，省略上下两片之间的接缝。')
   c.annulus(rod,[0,link,0],.082,.135,.187,alloy).rotation.z=PI/2
   const outline=new T.Shape()
-  outline.moveTo(-.113,.121);outline.lineTo(-.063,.293);outline.lineTo(-.051,.913);outline.lineTo(-.08,1)
-  outline.lineTo(.08,1);outline.lineTo(.051,.913);outline.lineTo(.063,.293);outline.lineTo(.113,.121);outline.closePath()
+  outline.moveTo(-.113,.173);outline.lineTo(-.063,.293);outline.lineTo(-.051,.875);outline.lineTo(-.078,.932)
+  outline.lineTo(.078,.932);outline.lineTo(.051,.875);outline.lineTo(.063,.293);outline.lineTo(.113,.173);outline.closePath()
   k.mesh(c.geometry('rod',()=>new T.ExtrudeGeometry(outline,{depth:.12,bevelThickness:.013,bevelSize:.011,bevelSegments:3})),bronze,[0,0,-.06],rod)
   for(const s of [-1,1]){
    k.soft([.082,.686,.017],c.bronzeLine,[0,.562,s*.075],rod,.008)
@@ -211,8 +270,10 @@ function powertrain(c,base){
   }
   for(let side of [-1,1]){
    k.soft([.033,.792,.161],brass,[.078*side,.558,0],rod,.014)
-   k.soft([.147,.163,.124],brass,[0,.011,.186*side],rod,.025)
-   screw(rod,[0,.092,.196*side],.043,[0,1,0],tag('连杆盖'),gun,false,'连接连杆体与大头盖，预紧使两者夹紧。这里用简化的轴瓦和盖板表示配合位置。')
+   k.soft([.147,.163,.1],brass,[0,.011,.201*side],rod,.025)
+   // Seat the heads on the cap side. At about 33° after top dead centre
+   // top-facing heads would sweep through the lower edge of the sleeve.
+   screw(rod,[0,-.0705,.201*side],.043,[0,-1,0],tag('连杆盖'),gun,false,'连接连杆体与大头盖，预紧使两者夹紧。这里用简化的轴瓦和盖板表示配合位置。')
   }
   for(const s of [-1,1])rim(rod,[s*.178,0,0],.179,.008,chrome)
   piece(k.soft([.221,.044,.248],alloy,[0,-.178,0],rod,.012),tag('连杆盖示意件'),[0,-1,0],'连杆大头分合面的下侧。此处用单独的盖板示意，实际曲柄销周围的轮廓随发动机设计而异。')
@@ -238,6 +299,32 @@ function powertrain(c,base){
  }
  return {shaft,cycles}
 }
+// The split casting withdraws rearwards, so the five seats must be open
+// towards +Z. These arcs have exactly the pitch and phase of the bearings.
+function bearingSeat(c,parent,x,end){
+ const depth=end?.201:.137,front=end?.5015:.081
+ const seat=c.geometry('main-seat'+depth,()=>{
+  const s=new T.Shape()
+  s.moveTo(-front,.183)
+  for(let i=0;i<=28;i++)s.lineTo(.183*sin(i*PI/28),.183*cos(i*PI/28))
+  s.lineTo(-front,-.183)
+  s.lineTo(-front,-.284)
+  s.quadraticCurveTo(-front,-.332,.031-front,-.332)
+  s.lineTo(.352,-.332);s.lineTo(.721,-.174);s.lineTo(.721,.26)
+  s.lineTo(.418,.441);s.lineTo(-front,.441);s.closePath()
+  const g=new T.ExtrudeGeometry(s,{depth,bevelEnabled:false,curveSegments:4})
+  g.translate(0,0,-depth/2)
+  return g
+ })
+ const web=c.k.mesh(seat,end?c.gun:c.dark,[x,cy,0],parent)
+ web.rotation.y=PI/2
+ web.name='主轴承座剖面'
+ for(const dy of [-.252,.252]){
+  c.cyl(parent,[x,cy+dy,front+.008],.052,.016,c.steel,'z',20)
+  c.cyl(parent,[x,cy+dy,front+.023],.035,.014,c.gun,'z',6)
+ }
+}
+
 function casting(c,base){
  const {k,cyl,rim,white,dark,black,graphite,steel,gun,alloy,tint,crimson,red,blue,bronze,chrome,brass,group,screw}=c
  const body=piece(group('气缸体',base),'缸体剖视件',[0,0,-1],parts.气缸体)
@@ -248,7 +335,7 @@ function casting(c,base){
  // around the swept volume of the big ends and crank counterweights.
  k.soft([4.404,1.133,.318],gun,[0,.154,-.605],body,.074)
  k.soft([4.448,1.367,.168],dark,[0,-1.096,-.805],body,.063)
- const shell=new T.CylinderGeometry(.434,.434,1.282,54,1,true,PI/2,PI)
+ const shell=new T.CylinderGeometry(.434,.434,1.2805,54,1,true,PI/2,PI)
  const liner=new T.CylinderGeometry(.42,.42,1.26,54,1,true,PI/2,PI)
  for(const y of [-1.625,-.495])k.soft([4.371,.079,.079],gun,[0,y,-.89],body,.021)
  for(const y of [-.309,.511])k.soft([4.292,.048,.063],steel,[0,y,-.767],body,.018)
@@ -269,8 +356,15 @@ function casting(c,base){
   }
   rim(body,[x,-.157,-.841],.139,.018,steel,'z')
   cyl(body,[x,-.157,-.867],.071,.031,gun,'z',6)
-  k.mesh(shell,dark,[x,.088,0],body)
-  piece(k.mesh(liner,tint,[x,.088,0],body),String(i+1)+' 号缸套剖面',[0,1,0],'活塞环沿缸套内表面往复滑动，观察环与缸壁的相对位置。这里只保留后半圆。')
+  k.mesh(shell,dark,[x,.08725,0],body)
+  const sleeve=piece(k.mesh(liner,tint,[x,.088,0],body),String(i+1)+' 号缸套剖面',[0,1,0],'活塞环沿缸套内表面往复滑动，观察环与缸壁的相对位置。这里只保留后半圆。')
+  for(const sign of [-1,1]){
+   const lip=c.geometry('bore-edge'+sign,()=>{
+    const h=sign===1?.0095:-.011
+    return new T.LatheGeometry([[.42,0],[.42,h*.52],[.424,h],[.434,h]].map(([r,y])=>new T.Vector2(r,y)),54,PI/2,PI)
+   })
+   k.mesh(lip,alloy,[0,sign*.63,0],sleeve).name=sign>0?'缸套上口':'缸套下口'
+  }
   for(let s of [-1,1]){
    const edge=x+s*.431
    k.box([.026,1.283,.067],alloy,[edge,.09,.014],body)
@@ -291,10 +385,9 @@ function casting(c,base){
   for(const y of [-.48,.039,.57])cyl(body,[x,y,.127],.027,.031,gun,'z',10)
   k.soft([.069,1.41,.104],alloy,[x,.008,.727],lid,.02)
   for(const y of [.544,-.341])screw(lid,[x,y,.779],.044,[0,0,1],'剖示面固定')
-  if(i===0||i===4){
-   k.soft([.201,.664,1.137],gun,[x,-1.097,-.067],body,.041)
-   k.soft([.199,1.34,1.298],dark,[x,.014,.014],body,.062)
-  }
+  const end=i===0||i===4
+  bearingSeat(c,body,x,end)
+  if(end)k.soft([.199,1.34,1.298],dark,[x,.014,.014],body,.062)
  }
  for(let sign of [-1,1]){
   const z=sign*.697
@@ -378,7 +471,7 @@ function twinCam(c,base){
    rim(valve,[0,1.295,0],.079,.008,chrome,'y')
    cyl(assembly,[x,1.014,z],.086,.038,steel)
    cyl(assembly,[x,1.034,z],.067,.013,gun)
-   const spring=piece(k.mesh(c.geometry('spring',()=>new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:65},(_,j)=>new T.Vector3(.061*cos(TAU*j/16),j/64,.061*sin(TAU*j/16)))),130,.0104,10)),brass,origin,assembly),desc+'门弹簧',[0,1,0],'气门被压下时弹簧缩短。凸轮转离高点后，弹簧推动气门回到关闭位置。')
+   const spring=piece(k.mesh(c.geometry('spring',()=>new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:65},(_,j)=>new T.Vector3(.061*cos(TAU*j/16),j/64,.061*sin(TAU*j/16)))),88,.0104,8)),brass,origin,assembly),desc+'门弹簧',[0,1,0],'气门被压下时弹簧缩短。凸轮转离高点后，弹簧推动气门回到关闭位置。')
    studyPart(spring,'气门弹簧',spring.userData.assemblyNote)
    keepers.push(spring)
    spring.position.set(x,1.021,z)

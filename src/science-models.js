@@ -256,7 +256,7 @@ function moon(k,[i],step){
 
 function speed(k,[v,seconds],step){
  const {box,soft,rod,cyl,group,mat,label,view,tick}=k
- const length=5.35,L=-length/2,s=.9
+ const length=5.35,L=-length/2,s=.9,baseY=-.67,radius=.164,lane=.459
  view([.43,.08,-.17,.31][step],[.35,.93,.27,.28][step],1.08)
  const track=node=>part(node,'直线跑道','小车沿跑道向同一方向匀速行驶。跑道的显示比例随总路程调整。')
  track(soft([6.88,.26,1.74],mat('#0c1c45',1,.59,.23),[0,-.8,0]))
@@ -264,30 +264,62 @@ function speed(k,[v,seconds],step){
  const stripes=[],edge=node=>part(node,'跑道边线','两条边线都平行于小车的运动方向。数经过的秒数时，要看横跨跑道的刻线。')
  for(const z of [-.78,.78]){
   edge(rod([-3.4,-.63,z],[3.4,-.63,z],.023,k.basic('#29edff')))
+  stripes.push([[0,baseY+.0085,z],[6.73,.017,.074]])
   for(let x=-3.3;x<=3.3;x+=.274)stripes.push([[x,-.688,z*1.103],[.133,.053,.051],[0,0,0]])
  }
  edge(batch(k,new T.BoxGeometry(),k.basic('#6eabff'),stripes))
- for(let j=0;j<=seconds;j++){
+ // The transverse markings are flush inserts in the two running strips.
+ // Leave each insert its own interval so no two upper faces overlap.
+ const lanes=[],halfMark=.014,paint=[.028,.014,1.39]
+ const roadY=baseY+paint[1],deck=baseY+paint[1]/2,stud=new T.SphereGeometry(.043,16,10)
+ for(let j=0;j<=seconds+1;j++){
   const x=L+j*length/seconds
+  const from=j?L+(j-1)*length/seconds+halfMark:-3.365,to=j>seconds?3.365:x-halfMark
+  for(const z of [-lane,lane])lanes.push([[(from+to)/2,deck,z],[to-from,paint[1],.173]])
+  if(j>seconds)break
   const mark=node=>part(node,'整秒位置刻线','从 0 秒开始，每隔 1 秒画一条刻线。'+(seconds+1)+' 条刻线之间有 '+seconds+' 段，每段长 '+v+' 米。')
-  mark(box([.028,.013,1.39],j===0||j===seconds?ivory:mint,[x,-.662,0]))
-  mark(k.ball(.043,j===seconds?gold:mint,[x,-.61,.76]))
+  mark(box(paint,j===0||j===seconds?ivory:mint,[x,deck,0]))
+  mark(k.mesh(stud,j===seconds?gold:mint,[x,-.61,.76]))
  }
+ track(batch(k,new T.BoxGeometry(),mat('#233963',1,.46,.32),lanes))
  const car=part(group(),'车身','匀速行驶时，经过相同的时间，车身沿直线移动的距离相同。'),wheels=[]
- soft([1.12,.32,.79],luminous(k,'#ff4249',.12,.46),[0,.25,0],car,.115)
- soft([1.17,.078,.79],mat('#131e36',1,.62,.18),[0,.159,0],car)
- soft([.17,.019,.73],k.basic(yellow),[.389,.395,0],car)
+ const axles=[-.345,.345],metal=mat('#97bacc',1,.77,.22)
+ const sill=new T.Shape([[-.585,.207],[-.585,.132],[-.52,.074],[.52,.074],[.585,.132],[.585,.207]].map(p=>new T.Vector2(...p)))
+ for(const x of axles){
+  const hole=new T.Path()
+  hole.absarc(x,radius,.03,0,tau,true)
+  sill.holes.push(hole)
+  cyl(.028,.028,.805,metal,[x,radius,0],car).rotation.x=PI/2
+ }
+ k.mesh(new T.ExtrudeGeometry(sill,{depth:.76,bevelEnabled:false}),mat('#131e36',1,.62,.18),[0,0,-.38],car)
+ const frame=[]
+ for(const sign of [-1,1]){
+  frame.push([[0,.056,sign*.226],[.99,.036,.057]])
+  frame.push([[sign*.345,.056,0],[.073,.036,.395]])
+ }
+ batch(k,new T.BoxGeometry(),mat('#365276',1,.72,.25),frame,car)
+ soft([1.12,.203,.79],luminous(k,'#ff4249',.12,.46),[0,.3085,0],car,.076)
+ soft([.17,.019,.66],k.basic(yellow),[.389,.411,0],car)
  soft([.62,.29,.61],mat('#0477b1',1,.6,.15),[-.07,.49,0],car,.114)
  soft([.56,.052,.6],luminous(k,'#ff4f24'),[-.07,.636,0],car)
+ // Side pointers keep the reference at the car centre even when its
+ // nose and tail cover different second marks.
+ const pointer=new T.Shape([[-.053,.19],[.053,.19],[0,.034]].map(p=>new T.Vector2(...p)))
+ const pointers=new T.ExtrudeGeometry(pointer,{depth:.204,bevelEnabled:false})
+ const tyre=new T.LatheGeometry([[.104,-.0565],[.143,-.0565],[.158,-.048],[radius,-.034],
+  [radius,.034],[.158,.048],[.143,.0565],[.104,.0565]].map(p=>new T.Vector2(...p)),64)
+ const rim=new T.TorusGeometry(.104,.013,8,48),rimLight=k.basic(pale),spokeLight=k.basic(ivory)
+ const spokeGeometry=new T.BoxGeometry()
  for(const z of [-1,1]){
-  for(const x of [-.345,.345]){
-   const w=part(group([x,.164,z*.459],car),'车轮','转过的角度乘以轮半径，等于无滑动时车前进的距离。')
-   cyl(.043,.043,.042,shade,[0,0,-z*.059],w).rotation.x=PI/2
-   cyl(.164,.164,.113,slate,[0,0,0],w).rotation.x=PI/2
-   cyl(.108,.108,.122,shade,[0,0,0],w).rotation.x=PI/2
-   k.ring(.104,.013,k.basic(pale),[0,0,z*.061],w).rotation.x=0
-   const spokes=arc(3,t=>[[0,0,z*.066],[.165,.014,.008],[0,0,t*PI]]).slice(0,-1)
-   batch(k,new T.BoxGeometry(),k.basic(ivory),spokes,w)
+  k.mesh(pointers,gold,[0,0,z<0?-.584:.38],car)
+  for(const x of axles){
+   const w=part(group([x,radius,z*lane],car),'车轮','转过的角度乘以轮半径，等于无滑动时车前进的距离。')
+   k.mesh(tyre,slate,[0,0,0],w).rotation.x=PI/2
+   cyl(.104,.104,.118,shade,[0,0,z*.0025],w).rotation.x=PI/2
+   k.mesh(rim,rimLight,[0,0,z*.0615],w)
+   const spokes=arc(6,t=>[[.06*cos(t*tau),.06*sin(t*tau),z*.066],[.068,.014,.009],[0,0,t*tau]]).slice(0,-1)
+   batch(k,spokeGeometry,spokeLight,spokes,w)
+   cyl(.034,.034,.022,metal,[0,0,z*.0725],w).rotation.x=PI/2
    wheels.push(w)
   }
   box([.029,.22,.02],shade,[-.07,.495,z*.306],car)
@@ -302,9 +334,10 @@ function speed(k,[v,seconds],step){
  }
  tick(t=>{
   const f=step===3?1:t*range
-  car.position.set(L+length*f,-.656,0)
-  for(const w of wheels)w.rotation.z=-length*f/.164
-  trace.position.set(L+length*f/2,-.6,.734);trace.scale.y=length*f
+  car.position.set(L+length*f,roadY,0)
+  for(const w of wheels)w.rotation.z=-length*f/radius
+  trace.position.set(L+length*f/2,-.6,.644)
+  trace.visible=f>0;trace.scale.y=f>0?length*f:1
  })
  part(k.arrow([L,.53,-s],[L+length*range,.53,-s],gold,.032),step===0?'一秒的路程':'全程箭头',
   step===0?'从起点到下一条刻线，小车用 1 秒走了 '+v+' 米。箭头指向前进方向。':
@@ -384,41 +417,87 @@ function lever(k,[a,b],step){
  const stand=part(k.group(),'支架与底座','前后两侧的三角支架把支点固定在同一高度。')
  const beam=part(k.group(),'带刻度横杆','横杆的每大格代表 10 cm。竖直力的力臂沿水平方向从转轴量起。')
  const axle=part(k.group(),'支点转轴','水平杆可绕轴转动。左右两侧的力矩大小相同、方向相反时，横杆保持平衡。')
- soft([2.31,.18,1.3],k.mat('#1335a0',1,.63,.21),[0,-1.55,0],stand)
- soft([2.27,.035,1.32],k.basic('#00ceff'),[0,-1.545,0],stand)
+ const steel=k.mat('#94abc9',1,.74,.23),blue=k.mat('#1335a0',1,.63,.21)
+ for(const side of [-1,1])soft([2.31,.0725,1.3],blue,[0,-1.55+side*.05375,0],stand,.027)
+ soft([2.27,.035,1.32],k.basic('#00ceff'),[0,-1.55,0],stand,.014)
  soft([2.12,.083,1.2],gold,[0,-1.42,0],stand)
+ const pucks=[],feet=[]
+ const annulus=(outer,inner,depth)=>{
+  const shape=new T.Shape(),hole=new T.Path()
+  shape.absarc(0,0,outer,0,tau)
+  hole.absarc(0,0,inner,0,tau,true)
+  shape.holes.push(hole)
+  return new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:20})
+ }
+ const bearing=annulus(.204,.113,.226)
  for(const z of [-.41,.41]){
-  for(const x of [-.75,.75])rod([x,-1.4,z],[0,.36,z],.069,shade,stand)
+  // The A-frame ends in the outside of each bearing, clear of the shaft.
+  k.mesh(bearing,blue,[0,.36,z-.113],stand)
+  for(const x of [-.72,.72]){
+   const start=[x,-1.34,z],end=[0,.36,z]
+   rod(start,xyz(end,start,.19/Math.hypot(x,1.7)),.069,shade,stand)
+   pucks.push([[x,-1.3545,z]])
+   feet.push([[x,-1.661,z]])
+  }
   rod([-.39,-.57,z],[.39,-.57,z],.034,gold,stand)
  }
+ batch(k,new T.CylinderGeometry(.099,.119,.048,24),steel,pucks,stand)
+ batch(k,new T.CylinderGeometry(.125,.113,.042,24),k.mat(slate),feet,stand)
  // Bore the beam around its shaft. Scale marks and retainers face both sides.
  const profile=new T.Shape([[-3.225,-.145],[3.225,-.145],[3.225,.145],[-3.225,.145]].map(p=>new T.Vector2(...p)))
  const bore=new T.Path();bore.absarc(0,0,.124,0,tau,true);profile.holes.push(bore)
- k.mesh(new T.ExtrudeGeometry(profile,{depth:.42,bevelEnabled:false}),k.mat('#164ea9',1,.65,.19),[0,.36,-.21],beam)
+ k.mesh(new T.ExtrudeGeometry(profile,{depth:.42,bevelEnabled:false,curveSegments:20}),k.mat('#164ea9',1,.65,.19),[0,.36,-.21],beam)
+ k.mesh(annulus(.124,.112,.454),steel,[0,.36,-.227],beam)
  rod([-3.17,.52,0],[3.17,.52,0],.015,gold,beam)
- rod([0,.36,-.57],[0,.36,.57],.11,gold,axle)
+ cyl(.11,.11,1.08,gold,[0,.36,0],axle).rotation.x=PI/2
+ const marks=[],bolts=[],rim=new T.TorusGeometry(.199,.015,8,48),cyan=k.basic('#15d7ff')
  for(const side of [-1,1]){
-  const z=side*.224
-  rod([-3.13,.251,z],[3.13,.251,z],.011,k.basic('#00c6ff'),beam)
-  k.ring(.205,.021,k.basic('#15d7ff'),[0,.36,side*.581],axle).rotation.x=0
-  rod([0,.36,side*.57],[0,.36,side*.602],.144,slate,axle)
+  const z=side*.213
+  k.box([6.26,.022,.006],cyan,[0,.251,z],beam)
+  cyl(.2,.2,.044,shade,[0,.36,side*.562],axle).rotation.x=PI/2
+  k.mesh(rim,cyan,[0,.36,side*.58],axle)
+  rod([0,.36,side*.584],[0,.36,side*.602],.128,slate,axle)
+  for(let i=0;i<6;i++){
+   const angle=tau*i/6
+   bolts.push([[.16*cos(angle),.36+.16*sin(angle),side*.59],1,[PI/2,0,0]])
+  }
   for(let j=-5;j<=5;j++){
    const x=.58*j
-   if(j)rod([x,.215,z],[x,.5,z],.015,ivory,beam)
-   if(j<5)for(let t=1;t<5;t++)rod([x+.116*t,.399,z],[x+.116*t,.49,z],.007,ivory,beam)
+   if(j)marks.push([[x,.382,z],[.03,.236,.006]])
+   if(j<5)for(let t=1;t<5;t++){
+    const p=x+.116*t,low=Math.abs(p)<.12?.432:.399
+    marks.push([[p,(.49+low)/2,z],[.014,.49-low,.006]])
+   }
   }
  }
+ batch(k,new T.BoxGeometry(),k.basic(ivory),marks,beam)
+ batch(k,new T.CylinderGeometry(.013,.013,.012,6),steel,bolts,axle)
+ // The curved seat touches the inside of the hanging ring at y=.631.
+ // A notch clears the longitudinal brass rail so both feet sit on the beam.
+ const seat=new T.Shape()
+ seat.moveTo(-.091,.505)
+ seat.lineTo(-.091,.54)
+ seat.absarc(0,.54,.091,PI,0,true)
+ for(const [x,y] of [[.091,.505],[.019,.505],[.019,.54],[-.019,.54],[-.019,.505]])seat.lineTo(x,y)
+ seat.closePath()
+ const shoe=new T.ExtrudeGeometry(seat,{depth:.102,bevelEnabled:false})
+ const link=new T.TorusGeometry(.064,.013,12,40),band=new T.TorusGeometry(.315,.013,8,56)
  for(const [x,force,color,l] of [[-.58*a,2,gold,a],[.58*b,2*a/b,mint,b]]){
   const c=luminous(k,x<0?'#ff9914':'#00cecb',.28,.68)
   const weight=part(k.group(),x<0?'左侧挂块':'右侧挂块',x<0?'向下的力固定为 2 N，力臂为 '+10*a+' cm。':'右侧力臂为 '+10*b+' cm，挂得越远，平衡所需的力越小。')
   const hanger=k.ring(.327,.026,c,[x,.33,0],weight)
   hanger.rotation.set(0,PI/2,0);hanger.name='挂环'
-  rod([x,.003,0],[x,-.415,0],.027,ivory,weight)
-  cyl(.13,.22,.13,c,[x,-.476,0],weight)
-  cyl(.286,.305,.44,c,[x,-.755,0],weight)
+  k.mesh(shoe,steel,[x-.051,0,0],weight).rotation.y=PI/2
+  k.mesh(link,steel,[x,-.022,0],weight)
+  rod([x,-.094,0],[x,-.4115,0],.027,ivory,weight)
+  for(const y of [-.118,-.394])cyl(.042,.042,.035,steel,[x,y,0],weight)
+  cyl(.13,.22,.116,c,[x,-.4695,0],weight)
+  cyl(.286,.305,.305,c,[x,-.745,0],weight)
+  cyl(.305,.268,.026,c,[x,-.9755,0],weight)
+  const trim=k.basic(x<0?yellow:pale)
   for(const y of [-.56,-.93]){
    cyl(.313,.313,.065,shade,[x,y,0],weight)
-   k.ring(.315,.013,k.basic(x<0?yellow:pale),[x,y,0],weight)
+   k.mesh(band,trim,[x,y,0],weight).rotation.x=-PI/2
   }
   part(k.arrow([x,1.52,0],[x,.748,0],color,.047),'向下的力','两箭头只给出力的方向，不按力的大小作图。')
   if(step!==3||x>0)label(l*10+' cm',[x/2,.56,0],x<0?yellow:pale)

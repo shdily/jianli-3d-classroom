@@ -294,39 +294,79 @@ function rimroll(k,[d,n],s){
  const r=6.08/(tau*n+1.36),L=tau*r*n,start=-L*.5,y=-.615
  const wheel=named(k.group([start,y+r,0]),'measuring-wheel',{r,L})
  studyPart(wheel,'测量轮','圆轮贴着地面滚动，轮缘与地面之间没有滑动。滚一圈向前走的距离等于圆周长。')
- disc(k,r,.338,ink,O,wheel,80)
+ // Six angular samples per division. The tyre alone sets the rolling
+ // radius. The dial and its index are inlaid from the two sides.
+ disc(k,r,.338,ink,O,wheel,216)
  disc(k,.903*r,.365,steel,O,wheel,80)
  disc(k,.81*r,.38,blue,O,wheel,80)
- rim(k,.731*r,.014,snow,[0,0,.2],wheel)
- for(let j=0;j<12;j++){
-  const a=j*tau/12
-  studyPart(k.rod(polar(.25*r,a,.222),polar(.61*r,a,.222),.04*r,sky,wheel),'轮面分度线','十二条放射线把一圈分成十二份。跟着其中一条转动，可以辨认半圈和整圈。')
+ const border=new T.TorusGeometry(.731*r,.014,6,72)
+ for(const sign of [-1,1])k.mesh(border,snow,[0,0,sign*.195],wheel)
+ const faceBars=(indices,lo,hi,width,z,color)=>{
+  const parts=[]
+  for(const j of indices)for(const side of [-1,1]){
+   parts.push(new T.BoxGeometry(r*(hi-lo),width*r,.011)
+    .translate(r*(lo+hi)/2,0,side*z).rotateZ(j*tau/36))
+  }
+  return k.mesh(mergeGeometries(parts),color,O,wheel)
  }
- for(let j=0;j<36;j++){
-  const a=j*tau/36
-  studyPart(k.rod(polar(.94*r,a,.173),polar(r*.991,a,.173),.009,j%3===0?gold:snow,wheel),'轮缘刻度','一周有三十六小格，轮缘每滚过一小格，前进的距离就是圆周长的三十六分之一。')
+ const divisions=around(12,j=>j*3)
+ studyPart(faceBars(divisions,.25,.61,.079,.192,sky),'轮面分度线','十二条放射线把一圈分成十二份。跟着其中一条转动，可以辨认半圈和整圈。')
+ studyPart([faceBars(divisions,.919,.989,.038,.172,gold),
+  faceBars(around(36,j=>j).filter(j=>j%3),.94,.986,.023,.172,snow)],
+ '轮缘刻度','一周有三十六小格，轮缘每滚过一小格，前进的距离就是圆周长的三十六分之一。')
+ const diameter=studyPart(k.group(O,wheel),'直径线','这条线穿过轮心，两端都在轮缘上。长 '+d+' 厘米，是半径的两倍。')
+ const hub=studyPart(k.group(O,wheel),'测量轮轮心','轮心随轮子向前平移，到地面的高度保持为半径，也就是 '+d/2+' 厘米。')
+ disc(k,.185*r,.434,ink,O,hub)
+ disc(k,.145*r,.478,steel,O,hub)
+ disc(k,.089*r,.506,gold,O,hub,24)
+ // Keep the labelled point at the exact tangent. Its teardrop extends
+ // inwards, so no part of the marker passes through the running surface.
+ const mark=named(k.group([0,-r,.276],wheel),'contact-point')
+ studyPart(mark,'轮缘起始标记','出发时橙点的尖端贴地。跟着它转动，尖端再次碰到地面时恰好滚完一圈。')
+ const pin=new T.Shape()
+ pin.moveTo(0,0)
+ pin.lineTo(.112*r*Math.SQRT1_2,(.151-.112*Math.SQRT1_2)*r)
+ pin.absarc(0,.151*r,.112*r,-PI/4,5*PI/4,false)
+ pin.closePath()
+ const badge=new T.ExtrudeGeometry(pin,{depth:.073,bevelEnabled:false,curveSegments:14})
+ for(const sign of [-1,1]){
+  k.mesh(badge,enamel(k,orange),[0,0,(sign>0?.164:-.237)-mark.position.z],mark)
+  const end=sqrt(r*r-(.021*r)**2)
+  k.box([.042*r,end*2,.046],gold,[0,0,sign*.183],diameter)
  }
- studyPart(k.rod([0,-r,.224],[0,r,.224],.034,gold,wheel),'直径线','这条线穿过轮心，两端都在轮缘上。长 '+d+' 厘米，是半径的两倍。')
- studyPart(cap(k,0,0,.258,gold,.148*r,wheel),'测量轮轮心','轮心随轮子向前平移，到地面的高度保持为半径，也就是 '+d/2+' 厘米。')
- const mark=named(k.ball(.115*r,enamel(k,orange),[0,-r,.276],wheel),'contact-point')
- studyPart(mark,'轮缘起始标记','出发时橙点贴地。它随轮子离开地面，再次碰到地面时恰好滚完一圈。')
  k.bind(wheel,1,n===2?1:2)
- studyPart(k.soft([L+.903,.31,.872],ink,[0,y-.186,0]),'水平滚道','沿滚道量轮子向前走的直线距离。轮缘橙点在空中上下起伏的轨迹要另看。')
+ const road=studyPart(k.group(),'水平滚道','滚道顶面相邻短线之间的距离对应十二分之一圈。对照轮面分度，观察轮心向前走了多远。')
+ k.soft([L+.903,.31,.872],ink,[0,y-.186,0],road)
+ named(k.box([L+.722,.031,.762],slate,[0,y-.0155,0],road),'rolling-surface')
+ const railMarks=[]
+ for(let i=0;i<=12*n;i++){
+  const x=start+L*i/(12*n)
+  for(const side of [-1,1])railMarks.push([[x,y+.001,side*.228],[x,y+.001,side*(i%3?.301:.362)]])
+ }
+ lattice(k,railMarks,snow,1,road)
+ // One continuous ruler avoids coincident end blocks at the second turn.
+ proofDrawing(k,'圆周展开尺','每段尺子对应一圈，分成 '+d+' 个大格，每大格是 π 厘米。读数从最左边开始累加。',()=>tickRail(k,start,y-.5,L,n*d,.355))
  for(let j=0;j<n;j++){
   const span=L/n,x=start+j*span
-  proofDrawing(k,'圆周展开尺','每段尺子对应一圈，分成 '+d+' 个大格，每大格是 π 厘米。读数从最左边开始累加。',()=>tickRail(k,x,y-.511,span,d,.074))
-  k.label((j+1)*d+'π cm',[x+span,y-.423,.393],j?purple:teal)
+  k.label((j+1)*d+'π cm',[x+span,y-.423,.467],j?purple:teal)
  }
- for(let j=0;j<=n;j++)studyPart(disc(k,.062,.048,orange,[start+j*L/n,y,.42]),'整圈落点','从左边起点开始，轮缘标记每滚一圈就到下一个圆点，相邻两点相距 '+d+'π 厘米。')
- const stripe=proofDrawing(k,'已滚过的距离','线段从起点延伸到轮心正下方。每多滚一圈，线段就增加一个圆周长。',()=>beam(k,.029,teal))
- if(!s)measure(k,[[0,r,.492],[0,-r,.492]],{parent:wheel})
+ const stamp=new T.CylinderGeometry(.054,.054,.036,24).rotateX(PI/2)
+ for(let j=0;j<=n;j++)studyPart(k.mesh(stamp,orange,[start+j*L/n,y-.125,.449]),'整圈落点','从左边起点开始，轮缘标记每滚一圈就到下一个圆点的正上方，相邻两点相距 '+d+'π 厘米。')
+ const [stripe,pointer]=proofDrawing(k,'已滚过的距离','线段从起点延伸到轮心正下方。看随轮心平移的三角指针，每多滚一圈，线段就增加一个圆周长。',()=>{
+  const tip=plate(k,[[0,-.075],[-.062,.047],[.062,.047]],.028,gold,undefined,.445)
+  tip.position.y=y-.259
+  return [beam(k,.024,teal),tip]
+ })
+ if(!s)measure(k,[[0,r,.557],[0,-r,.557]],{parent:wheel})
  if(s===2||s===3&&n===1)measure(k,[[start,y,.547],[start+L/n,y,.547]])
- k.tick(t=>{
+ function roll(t){
   const turns=s===0?0:s===1?ease(t):s===2?1:1+ease(t)*(n-1)
   const theta=turns*tau
   wheel.rotation.z=-theta;wheel.position.x=start+r*theta
-  stripe([start,y,.371],[start+r*theta,y,.371])
- })
+  pointer.position.x=wheel.position.x
+  stripe([start,y-.038,.43],[wheel.position.x,y-.038,.43])
+ }
+ roll(0);k.tick(roll)
  k.label('轮缘标记',[0,0,.138],orange,mark)
  proofDrawing(k,'直径调节尺','拖动标记选择轮子的直径。直径每增加一厘米，每滚一圈就多走 π 厘米。',()=>
   selector(k,{key:'diameter',value:d,index:0,lo:2,hi:5,y:1.584,x:-1.53,w:3.06,z:.06,c:blue,name:'直径 '+d+' cm'}))
@@ -875,57 +915,100 @@ function arearate(k,[x,h],s){
 function cavsphere(k,[r,f],s){
  k.view(.112,.346,.992)
  const {rho,z,slice}=calc.cavsphere(r,f)
- const u=1.435/r,a=u*r,plane=-.738+z*u,base=-.738
+ const a=1.435,u=a/r,base=-.738,h=a*f/100,plane=base+h,dx=1.854
+ const segments=160
  const outer=k.mat(blue,.127,.17,.263),inner=k.mat(orange,.194,.123,.346)
+ // The coloured faces and both moving points occupy one horizontal plane.
+ // At either limit share a single bead between coincident boundaries.
+ const revolve=(points,n=segments)=>new T.LatheGeometry(points.map(([x,y])=>new T.Vector2(x,y)),n)
+ const edge=(x,y,radius,color,width=.02,from=0,to=tau)=>{
+  const n=round(8*(to-from)/tau)
+  const path=around(n+1,i=>{
+   const b=mix(from,to,i/n)
+   return [radius+width*cos(b),width*sin(b)]
+  })
+  return k.mesh(revolve(path),color,[x,y,0])
+ }
+ // Open bases expose the underside of a section. The cross rail holds
+ // both centres and the height scale on one common datum.
+ const cradle=studyPart(k.group(),'等高对照底座','两侧立体按同一高度放置，取层都从底面开始，底座本身不计入体积。')
+ const foot=revolve([[a-.103,-.209],[a+.067,-.209],[a+.082,-.194],[a+.049,-.036],
+  [a+.026,-.019],[a-.032,-.019],[a-.103,-.109],[a-.103,-.209]],80)
+ const journal=new T.CylinderGeometry(.081,.108,.104,24)
+ const cursorShape=new T.SphereGeometry(.062,16,10)
+ k.box([2*(dx+a-.082),.064,.126],ink,[0,base-.132,0],cradle)
+ k.cyl(.084,.133,.104,slate,[0,base-.052,0],cradle)
+ // A coincident radius and axis each occupy half of the same sleeve.
+ const halfRod=(x,y,angle,color,horizontal)=>{
+  const shape=new T.CylinderGeometry(.022,.022,a,10,1,false,angle,PI)
+  const rod=k.mesh(shape,color,[x,y,0])
+  if(horizontal)rod.rotation.z=-PI/2
+  return rod
+ }
  for(const row of [0,1]){
-  const x=row?1.854:-1.854
-  studyPart(k.cyl(a+.049,a+.082,.18,ink,[x,base-.119,0]),'等高对照底座','两侧立体按同一高度放置，取层都从底面开始，底座本身不计入体积。')
-  studyPart(k.ring(a,.022,teal,[x,base,0]),'底面基准圆','两底面半径均为 R。高度 z 为零时，左右截面的面积都等于 πR²。')
+  const x=row?dx:-dx
+  k.mesh(foot,ink,[x,base,0],cradle)
+  k.box([.126,.058,2*(a-.082)],ink,[x,base-.132,0],cradle)
+  k.mesh(journal,steel,[x,base-.052,0],cradle)
+  studyPart(edge(x,base,a,teal,.02,f?0:PI),'底面基准圆','两底面半径均为 R。高度 z 为零时，左右截面的面积都等于 πR²。')
   if(!row){
-   const geo=new T.SphereGeometry(a,78,32,0,tau,0,PI/2)
+   // Include this exact latitude in the shell, instead of letting the disk
+   // end on a chord between two unrelated rings of a sphere mesh.
+   const profile=around(25,i=>[a*cos(i*PI/48),a*sin(i*PI/48)])
+   profile[24]=[0,a]
+   if(f>0&&f<100)profile[round(Math.asin(h/a)*48/PI)]=[rho*u,h]
+   const geo=revolve(profile)
    studyPart(k.mesh(geo,outer,[x,base,0]),'半球外表面','球心位于底面中心，球面上的每一点到球心的距离都等于半径 R。')
-   for(let i=0;i<8;i++){
-    const angle=PI*i/8
-    const arcNode=arc(k,a,0,PI,slate,[x,base,0],undefined,.008)
-    studyPart(arcNode,'半球经线','用经过竖轴的平面剖开半球，可见半圆弧。沿弧向上，水平截面的半径逐渐减小。')
-    arcNode.rotation.y=angle
-   }
-   const cross=named(k.cyl(max(1e-6,rho*u),max(1e-6,rho*u),.035,enamel(k,blue),[x,plane,0]),'hemisphere-slice',{radius:rho,slice})
+   const meridian=new T.TorusGeometry(a,.008,5,48,PI)
+   const arcs=mergeGeometries(around(8,i=>meridian.clone().rotateY(PI*i/8)))
+   studyPart(k.mesh(arcs,slate,[x,base,0]),'半球经线','用经过竖轴的平面剖开半球，可见半圆弧。沿弧向上，水平截面的半径逐渐减小。')
+   const mat=enamel(k,blue);mat.side=T.DoubleSide
+   const cross=named(k.mesh(new T.CircleGeometry(rho*u,segments),mat,[x,plane,0]),'hemisphere-slice',{radius:rho,slice})
    studyPart(cross,'半球截面','高度为 z 的水平截面是半径为 ρ 的圆面。只计算面积 πρ²，图中薄片的厚度不计。')
-   cross.visible=f<100
-   if(f<100)studyPart(k.ring(rho*u,.025,sky,[x,plane+.0178,0]),'半球截面圆周','圆周是水平面与半球面的交线，抬高截面时它逐渐收缩，到顶端只剩一个点。')
-   studyPart(k.rod([x,base,0],[x+rho*u,plane,0],.018,ink),'球半径 R','从球心连到截面边缘，线段的长度始终是 R。它的水平和竖直分量分别为 ρ 和 z。')
-   studyPart(k.rod([x,plane,.012],[x+rho*u,plane,.012],.025,gold),'截面半径 ρ','水平半径满足 ρ²＋z²＝R²，据此把圆面面积写成 π(R²−z²)。')
+   cross.rotation.x=-PI/2;cross.visible=f<100
+   const outline=f===100?k.ball(.042,sky,[x,plane,0]):edge(x,plane,rho*u,sky,.02,0,f?tau:PI)
+   studyPart(outline,'半球截面圆周','圆周是水平面与半球面的交线，抬高截面时它逐渐收缩，到顶端只剩一个点。')
+   const radius=f===0?halfRod(x+a/2,base,0,ink,true):f===100?halfRod(x,base+a/2,0,ink,false):
+    k.rod([x,base,0],[x+rho*u,plane,0],.018,ink)
+   studyPart(radius,'球半径 R','从球心连到截面边缘，线段的长度始终是 R。它的水平和竖直分量分别为 ρ 和 z。')
+   if(f<100)studyPart(f===0?halfRod(x+a/2,base,PI,gold,true):
+    k.rod([x,plane,0],[x+rho*u,plane,0],.023,gold),'截面半径 ρ','水平半径满足 ρ²＋z²＝R²，据此把圆面面积写成 π(R²−z²)。')
    k.label(f===100?'截面为一点':'ρ '+(fmt(rho)===rho?'= ':'≈ ')+fmt(rho)+' cm',[x+rho*u,plane,.066],blue)
   }else{
-   studyPart(k.mesh(new T.CylinderGeometry(a,a,a,72,1,true),outer,[x,base+a/2,0]),'圆柱外壁','圆柱的高和半径都为 R。没挖空时，每个水平截面的面积都是 πR²。')
-   studyPart(k.mesh(new T.CylinderGeometry(a,0,a,72,1,true),inner,[x,base+a/2,0]),'圆锥空腔','圆锥尖端在底面中心，底圆与圆柱顶面重合。计算剩余体积时要扣除锥内空间。')
-   studyPart(k.ring(a,.027,ink,[x,base+a,0]),'顶面公共圆周','圆锥底圆与圆柱顶面边界重合。到达高度 R 时，外圆和内圆的面积恰好相抵。')
-   for(let i=0;i<10;i++){
-    const X=x+a*cos(i*tau/10),Z=a*sin(i*tau/10)
-    studyPart(k.rod([X,base,Z],[X,base+a,Z],.007,slate),'圆柱母线','这些母线平行于竖轴，说明无论取多高的水平截面，外半径都保持为 R。')
-    studyPart(k.rod([x,base,0],[X,base+a,Z],.01,orange),'圆锥母线','从锥尖连接到底圆周。由相似三角形可知，内半径与高度之比为 R/R＝1。')
-   }
+   studyPart(k.mesh(new T.CylinderGeometry(a,a,a,segments,1,true),outer,[x,base+a/2,0]),'圆柱外壁','圆柱的高和半径都为 R。没挖空时，每个水平截面的面积都是 πR²。')
+   studyPart(k.mesh(new T.CylinderGeometry(a,0,a,segments,1,true),inner,[x,base+a/2,0]),'圆锥空腔','圆锥尖端在底面中心，底圆与圆柱顶面重合。计算剩余体积时要扣除锥内空间。')
+   studyPart(edge(x,base+a,a,ink,.02,f===100?PI:0),'顶面公共圆周','圆锥底圆与圆柱顶面边界重合。到达高度 R 时，外圆和内圆的面积恰好相抵。')
+   const array=(geometry,color)=>k.mesh(mergeGeometries(around(10,i=>
+    geometry.clone().rotateY(i*tau/10))),color,[x,base,0])
+   const vertical=new T.CylinderGeometry(.007,.007,a,8).translate(a,a/2,0)
+   const slope=new T.CylinderGeometry(.01,.01,a*Math.SQRT2,8).rotateZ(-PI/4).translate(a/2,a/2,0)
+   studyPart(array(vertical,slate),'圆柱母线','这些母线平行于竖轴，说明无论取多高的水平截面，外半径都保持为 R。')
+   studyPart(array(slope,orange),'圆锥母线','从锥尖连接到底圆周。由相似三角形可知，内半径与高度之比为 R/R＝1。')
    const mat=enamel(k,teal);mat.side=T.DoubleSide
-   const cross=named(k.mesh(new T.RingGeometry(z*u,a,84),mat,[x,plane+.005,0]),'cylinder-slice',{innerRadius:z,slice})
+   const face=f?new T.RingGeometry(h,a,segments):new T.CircleGeometry(a,segments)
+   const cross=named(k.mesh(face,mat,[x,plane,0]),'cylinder-slice',{innerRadius:z,slice})
    studyPart(cross,'挖空后的截面','外圆面积减去内圆面积，剩下 π(R²−z²)，与同高的半球截面相等。')
    cross.rotation.x=-PI/2;cross.visible=f<100
-   if(f>0)studyPart(k.ring(z*u,.022,orange,[x,plane+.022,0]),'圆锥截面内缘','内缘半径随截面高度 z 同步增长，围出的面积 πz² 正是这一层要扣掉的部分。')
-   studyPart(k.ring(a,.019,sky,[x,plane+.015,0]),'圆柱截面外缘','外缘半径始终等于 R。内缘逐渐逼近外缘，圆环面积随高度增加而减小。')
+   const bore=f?[edge(x,plane,h,orange,.02,f===100?PI/2:0,f===100?PI:tau),
+    k.rod([x,plane,0],[x+h,plane,0],.014,orange)]:k.ball(.036,orange,[x,plane,0])
+   studyPart(bore,'圆锥截面内缘','橙色半径随截面高度 z 同步增长，围出的面积 πz² 正是这一层要扣掉的部分。')
+   studyPart(edge(x,plane,a,sky,.02,0,f===100?PI/2:f?tau:PI),'圆柱截面外缘','外缘半径始终等于 R。内缘逐渐逼近外缘，圆环面积随高度增加而减小。')
    k.label(f===100?'截面积为零':'内半径 '+fmt(z)+' cm',[x+z*u,plane+.038,.03],orange)
   }
-  studyPart(k.rod([x,base,0],[x,base+a,0],.019,ink),'截面中心轴','两根竖轴都从底面中心出发，高度为 R。轴与水平截面相交处就是各自的圆心。')
-  if(s===1&&!row)measure(k,[[x,base,.114],[x+rho*u,plane,.114],[x,plane,.114]])
-  if(s===2&&row)trace(k,t=>[x+a*cos(tau*t),plane+.106,a*sin(tau*t)])
+  const axis=!row&&f===100?halfRod(x,base+a/2,PI,slate,false):k.rod([x,base,0],[x,base+a,0],.019,ink)
+  studyPart(axis,'截面中心轴','两根竖轴都从底面中心出发，高度为 R。轴与水平截面相交处就是各自的圆心。')
+  if(s===1&&!row)measure(k,[[x,base,0],[x+rho*u,plane,0],[x,plane,0]])
+  if(s===2&&row)trace(k,t=>[x+a*cos(tau*t),plane,a*sin(tau*t)])
   if(s===0||s===3){
-   const cursor=k.ball(.076,gold,[x,plane,0])
+   const cursor=k.mesh(cursorShape,gold,[x+(row?a:rho*u),plane,0])
    studyPart(cursor,'截面边缘示踪点',f===100?'左侧截面缩成顶点，右侧内外圆重合。右点仍沿圆周移动，但圆环面积已为零。':'左点沿半球截面边缘移动，右点沿圆柱外缘移动。两点等高，运动半径可以不同。')
-   k.tick(t=>{const p=tau*t;cursor.position.set(x+(row?a:rho*u)*cos(p),plane+.056,(row?a:rho*u)*sin(p))})
+   k.tick(t=>{const p=tau*t;cursor.position.set(x+(row?a:rho*u)*cos(p),plane,(row?a:rho*u)*sin(p))})
   }
  }
  studyPart(k.rod([0,base,0],[0,base+a,0],.034,slate),'截面高度尺','从两底面所在的平面量到顶部，整段高度为 R。两侧始终取相同的截面高度 z。')
  for(let j=0;j<=10;j++)studyPart(k.rod([-.081,base+j*a/10,0],[.081,base+j*a/10,0],.011,ink),'高度等分刻度','从底到顶分成十格，每升高一格，截面相对高度就增加 10 个百分点。')
- const control=handle(k,'section-height',0,plane,.091,(_,yy)=>({1:100*(yy-base)/a}))
+ const control=handle(k,'section-height',0,plane,.251,(_,yy)=>({1:100*(yy-base)/a}))
+ k.rod([0,0,-.251],[0,0,-.056],.021,steel,control)
  studyPart(control,'截面高度','上下拖动标记，改变两侧截面的高度 z。对照圆面和圆环面积如何一起趋于零。')
  k.label('z = '+fmt(z)+' cm',[0,0,.072],orange,control)
  k.label('两边各 '+fmt(r*r-z*z)+'π cm²',[0,base-1.18,.156],teal)

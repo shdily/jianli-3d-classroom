@@ -19,6 +19,33 @@ export const parts={
 }
 const {PI,cos,sin}=Math
 
+// Slice the cap in polar rows. At each row the two cylindrical window
+// bores remove an azimuthal arc from either end of each half-circle.
+function portedCap(radius,from,to,tilt,bore,rimRadius){
+ const cut=Math.asin(bore/radius),rows=[],vertices=[],normals=[],indices=[]
+ for(let i=0;i<5;i++)rows.push(from+(tilt-cut-from)*i/5)
+ for(let i=0;i<=24;i++)rows.push(tilt-cut*cos(PI*i/24))
+ for(let i=1;i<=5;i++)rows.push(tilt+cut+(to-tilt-cut)*i/5)
+ const steps=40 // same 80 segments as the mating sphere at the rim
+ for(const start of [0,PI])for(const [i,theta] of rows.entries()){
+  // Dot the sphere normal with the window axis to get cos(cut).
+  const limit=(cos(cut)-cos(theta)*cos(tilt))/(sin(theta)*sin(tilt))
+  const skip=Math.acos(Math.min(1,limit))
+  for(let j=0;j<=steps;j++){
+   const a=start+skip+(PI-2*skip)*j/steps
+   const n=circle(a,sin(theta),cos(theta))
+   const p=vertices.length/3
+   vertices.push(...n.map(x=>x*(i===rows.length-1?rimRadius:radius)));normals.push(...n)
+   if(i&&j)indices.push(p-steps-2,p-1,p,p-steps-2,p,p-steps-1)
+  }
+ }
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+ geometry.setIndex(indices)
+ return geometry
+}
+
 function capsule(ctx){
  const {k,mount,box,orb,axle,band,rod,cable,profile,mesh,yellow,orange,silver,steel,blue,body,night,rubber,slate,led,aqua,light,redLed,brass,glass}=ctx
  const center=[0,.062,.055],hull=mount('球形耐压舱',center)
@@ -59,19 +86,47 @@ function capsule(ctx){
  band(section,[0,0,rimZ+.014],aperture-.011,.032,orange,84)
  band(section,[0,0,rimZ+.017],aperture-.116,.018,brass,84)
  const window=mount('观察窗',center,[0,0,.291])
- part(shell(window,yellow,rt+.008,angle*.54,angle+.008),'球壳前部剖示段',front,'这一段仅在教学剖视中隐去，以便观察驾驶席。实艇承压壳不是按这个大圆切开的结构。')
+ const capR=rt+.008,tilt=.77,bore=.146
+ const cap=portedCap(capR,Math.asin(.565/capR),angle,tilt,bore,rt)
+ yellow.side=T.DoubleSide
+ part(mesh(window,cap,yellow,[0,0,0]),'球壳前部剖示段',front,'这一段仅在教学剖视中隐去，以便观察驾驶席。实艇承压壳不是按这个大圆切开的结构。')
  const holes=pattern(.481,16,PI/16)
  flange(ctx,window,.918,.106,.371,.566,holes,.011,night,'主观察窗支承座','围绕观察孔的承座通过接触面承接窗体的外部载荷，再传给周围舱壁。')
  flange(ctx,window,.992,.042,.398,.549,holes,.014,silver,'观察窗压圈','位于透明窗体外侧。周向连接件把压圈保持在支承座上，帮助窗体定位。')
  part(band(window,[0,0,1.006],.408,.023,slate,96),'观察窗密封圈',front,'位于观察窗与座圈交界位置，用于示意阻隔海水的密封界面，实际密封截面已简化。')
  fasteners(ctx,window,holes,1.013,.023,.115,'观察窗压圈')
  const glassPane=part(k.group([0,0,.975],window),'主观察窗透明件',front,'前向观察用的透明承压件由座圈支承。球冠外形仅用于说明可见范围和装配关系。')
- orb(glassPane,[0,0,0],[.414,.414,.176],glass,54)
- orb(glassPane,[-.101,.147,.162],[.087,.034,.008],light)
+ // The shoulder bears against the seat at z=.971. The rear of the pane
+ // fits the smaller bore while the front clears the pressure ring.
+ profile(glassPane,[0,0,0],[
+  [0,-.176],[.16,-.162],[.28,-.129],[.34,-.096],[.369,-.069],
+  [.37,-.008],[.37,-.004],[.394,-.004],[.394,.021],[.389,.033],
+  ...arc(16,t=>[.382*cos(t*PI/2),.047+.129*sin(t*PI/2)])
+ ],glass,72)
+ orb(glassPane,[-.101,.147,.159],[.087,.034,.008],light)
+ const port=k.group([0,0,0],window)
+ // Neck through the opening, flared seat, retaining lip and recessed lens.
+ profile(port,[0,0,0],[
+  [.119,-.064],[.145,-.064],[.145,-.011],[.19,-.017],[.199,-.009],
+  [.19,.014],[.176,.025],[.123,.025],[.119,.017],[.119,-.064]
+ ],night,48)
+ profile(port,[0,0,0],[
+  [.134,.025],[.178,.025],[.182,.031],[.17,.05],
+  [.153,.056],[.134,.046],[.134,.025]
+ ],silver,48)
+ band(port,[0,0,.045],.128,.01,brass,48)
+ profile(port,[0,0,0],[
+  [0,-.052],[.111,-.045],[.118,-.038],[.118,.025],[.128,.025],
+  [.129,.036],...arc(10,t=>[.12*cos(t*PI/2),.045+.052*sin(t*PI/2)])
+ ],glass,40)
+ orb(port,[0,0,.083],[.083,.083,.018],ctx.outer,24)
+ orb(port,[-.034,.043,.097],[.023,.015,.006],light,14)
  for(const dir of [-1,1]){
-  const port=k.group([dir*.69,.014,.771],window);port.rotation.y=dir*.776
-  part(port,'斜向观察窗',[dir,0,1],'分布在主观察窗两侧，小型斜向窗口扩展观察方向。')
-  ctx.visor(port,[0,0,0],.181)
+  const side=dir<0?port:port.clone()
+  if(dir>0)window.add(side)
+  const axis=[dir*sin(tilt),0,cos(tilt)]
+  side.position.copy(v(axis)).multiplyScalar(capR);side.rotation.y=dir*tilt
+  part(side,'斜向观察窗',axis,'两侧小窗沿球面法线朝外。剖示段上有对应的圆孔，窗体由孔边的环形承座支承，提供斜向视野。')
  }
  const cabin=mount('驾驶与观测席',center,[0,0,.238])
  band(cabin,[0,0,.152],.826,.067,night,80)
@@ -169,23 +224,50 @@ function propeller(hand){
  return geometry
 }
 
+const driveX=2.559,driveY=.234,driveZ=-.123,hoops=[-.293,.301]
+const barrel=[[.684,.417],[.696,.383],[.696,-.287],[.691,-.358],[.668,-.423]]
+
+function saddle(hoop,half){
+ // Both feet follow the duct taper. Offset the outline for the bevel
+ // added by plate(), leaving the ring itself clear of the support.
+ const foot=(a,b)=>{
+  const points=[]
+  for(let i=barrel.length-1;i>0;i--){
+   const [r,z]=barrel[i],[s,w]=barrel[i-1]
+   const left=Math.max(a,z-hoop),right=Math.min(b,w-hoop)
+   if(left>=right)continue
+   const point=t=>[r+(s-r)*(t+hoop-z)/(w-z)+.002,t]
+   if(!points.length)points.push(point(left))
+   points.push(point(right))
+  }
+  return points
+ }
+ return [
+  ...foot(-half,-.034),[.717,-.026],[.726,-.014],[.727,0],
+  [.726,.014],[.717,.026],...foot(.034,half),[.767,half],
+  [.776,half-.009],[.776,.009-half],[.767,-half]
+ ]
+}
+
 function drive(ctx,sign){
  const {k,mount,mesh,axle,orb,box,band,rod,profile,orange,yellow,slate,steel,silver,blue,night,body,brass}=ctx
- const x=sign*2.559,y=.234,z=-.123
+ const x=sign*driveX,y=driveY,z=driveZ
  const g=mount('双推进器',[x,y,z],[sign*.372,.055,-.162])
  // Annular duct, intake lip, hub and stator. Counter-rotating, mirrored rotors.
  const housing=[
-  [.588,.44],[.606,.44],[.634,.44],[.667,.44],[.684,.417],
-  [.696,.383],[.696,-.287],[.691,-.358],[.668,-.423],[.636,-.449],
-  [.604,-.453],[.583,-.437],[.568,-.393],[.565,.356],[.571,.418],[.588,.44]
+  [.588,.44],[.606,.44],[.634,.44],[.667,.44],...barrel,[.636,-.449],
+  [.604,-.453],[.583,-.437],[.574,-.393],[.574,.356],[.58,.418],[.588,.44]
  ]
  const sleeve=profile(g,[0,0,0],housing,yellow,88)
  part(sleeve,'推进导管外筒',rear,'围绕螺旋桨布置的固定环形结构。它约束流道，也能隔开桨叶与部分外部物体。')
  sleeve.material.side=T.DoubleSide
- const inner=profile(g,[0,0,0],[[.566,-.417],[.558,-.363],[.561,.349],[.575,.418],[.584,.445]],night,88)
+ const inner=profile(g,[0,0,0],[
+  [.583,-.437],[.566,-.417],[.558,-.363],[.561,.349],[.57,.418],[.582,.44],
+  [.588,.44],[.579,.418],[.573,.356],[.573,-.393],[.583,-.437]
+ ],night,88)
  part(inner,'导管内衬',front,'导管内侧与桨尖之间留出转动空间，内衬本身不随桨旋转。')
  inner.material.side=T.DoubleSide
- for(const h of [-.293,.301]){
+ for(const h of hoops){
   part(band(g,[0,0,h],.693,.029,blue,72),'导管加强环',h<0?rear:front,'环绕导管外壁的局部加强结构。')
   band(g,[0,0,h+.021],.694,.011,silver,72)
  }
@@ -195,12 +277,31 @@ function drive(ctx,sign){
  fasteners(ctx,g,holes,.512,.024,.115,'护圈法兰',.072)
  part(band(g,[0,0,.51],.593,.027,silver,80),'进水口圆唇',front,'圆滑的前缘过渡到导管内壁，表示进水口形状。')
  band(g,[0,0,.516],.649,.018,orange,80)
- part(axle(g,[0,0,-.183],.16,.391,slate,34),'推进电机壳',rear,'壳体位于导管中部，由多根支臂支承，壳内驱动部件从略。')
+ const motor=part(k.group([0,0,0],g),'推进电机壳',rear,'壳体由四根支臂定位。前端环绕转轴，后端的圆弧尾盖与外壳相接，内部驱动部件从略。')
+ profile(motor,[0,0,0],[
+  [.16,-.325],[.16,-.013],[.149,.004],
+  [.122,.013],[.078,.013],[.078,-.325],[.16,-.325]
+ ],slate,36)
+ profile(motor,[0,0,0],[
+  ...arc(9,t=>[.158*sin(t*PI/2),-.357-.149*cos(t*PI/2)]),
+  [.168,-.351],[.169,-.333],[.16,-.325],[0,-.325]
+ ],steel,36)
+ profile(motor,[0,0,0],[
+  [.078,.013],[.121,.013],[.121,.026],[.105,.041],[.078,.041],[.078,.013]
+ ],silver,32)
  part(axle(g,[0,0,.056],.078,.143,silver,24),'推进转轴',front,'连接驱动单元与桨毂，传递转矩。')
- orb(g,[0,0,-.357],[.158,.158,.149],steel)
+ let spoke
  for(let j=0;j<4;j++){
   const a=.564+j*PI/2
-  part(rod(g,circle(a,.116,-.194),circle(a+.171,.594,-.228),.041,steel),'电机支臂',rear,'支臂连接中心壳体和外部导管，在转动桨叶后侧保持固定。')
+  const root=v(circle(a,.143,-.194)),axis=v(circle(a+.171,.587,-.228)).sub(root)
+  const length=axis.length()
+  const arm=spoke?mesh(g,spoke,steel,root):profile(g,root,[
+   [0,0],[.064,0],[.064,.032],[.047,.053],[.041,.081],
+   [.041,length-.088],[.048,length-.062],[.071,length-.039],[.071,length],[0,length]
+  ],steel,14)
+  spoke=arm.geometry
+  arm.quaternion.setFromUnitVectors(Y,axis.normalize())
+  part(arm,'电机支臂',rear,'支臂的两端加宽，分别连接电机壳和导管。它位于桨叶后侧，桨叶转动时支臂保持固定。')
  }
  for(const q of [-1,1]){
   const base=k.group([0,q*.703,.04],g)
@@ -247,7 +348,7 @@ function drive(ctx,sign){
 }
 
 function framework(ctx){
- const {mount,k,box,axle,band,rod,cable,plate,night,steel,slate,silver,blue,yellow,orange,body,rubber,brass,led}=ctx
+ const {mount,slide,k,box,axle,band,rod,cable,plate,profile,night,steel,slate,silver,blue,yellow,orange,body,rubber,brass,led}=ctx
  const frame=mount('承载框架',[0,0,0],[0,-.244,0])
  for(const z of [-.841,.781]){
   part(rod(frame,[-1.397,-1.078,z],[1.397,-1.078,z],.071,steel),'框架横梁',down,'跨接两侧滑橇并支承下部设备模块。')
@@ -257,8 +358,18 @@ function framework(ctx){
  for(const side of [-1,1]){
   const x=side*1.271
   part(box(frame,[x,-1.451,0],[.243,.119,2.62],rubber,.056),'滑橇底垫',down,'底垫与下方表面接触，图中和金属滑橇分别表示。')
-  part(box(frame,[x,-1.397,.004],[.216,.101,2.763],steel,.047),'着底滑橇',down,'两条滑橇构成底部的长条支承面。')
-  cable(frame,[[x,-1.339,-1.356],[x,-1.187,-1.421],[x,-1.091,-.837],[x,-1.056,.716],[x,-1.096,1.152],[x,-1.326,1.401]],.073,yellow,36)
+  const skid=part(k.group([x,0,0],frame),'着底滑橇',down,'两条长滑橇支承艇体，弯管两端通过加宽的连接座落在滑橇上。下方另有接地的底垫。')
+  box(skid,[0,-1.397,.004],[.216,.101,2.763],steel,.047)
+  const foot=1.272
+  cable(skid,[[0,-1.324,-foot],[0,-1.222,-foot],[0,-1.133,-1.194],
+   [0,-1.091,-.837],[0,-1.056,.716],[0,-1.102,1.16],
+   [0,-1.216,foot],[0,-1.324,foot]],.073,yellow,48)
+  for(const end of [-foot,foot]){
+   profile(skid,[0,-1.376,end],[
+    [.073,0],[.103,0],[.103,.052],[.089,.069],[.089,.101],[.073,.109],[.073,0]
+   ],slate,20,Y)
+   axle(skid,[0,-1.333,end],.104,.016,silver,20,Y)
+  }
   for(const z of [-.996,.922]){
    rod(frame,[x,-1.413,z],[x,-.712,z*.73],.071,slate)
    rod(frame,[x,-1.187,z],[x*1.318,-.472,z*.55],.047,silver)
@@ -266,12 +377,26 @@ function framework(ctx){
    part(axle(frame,[x,-1.226,z],.121,.161,silver,18,v([1,0,0])),'滑橇支承套',[side,0,0],'在滑橇立柱与斜支撑交会处，示意局部连接套。')
    part(axle(frame,[x+side*.088,-1.226,z],.068,.043,night,18,v([1,0,0])),'支承套端盖',[side,0,0],'位于滑橇支承套外端，覆盖端部开口。')
   }
-  for(const z of [-.566,.076]){
-   const bracket=part(k.group([0,0,0],frame),'推进器支承架',[side,0,0],'连接导管外壁和艇体框架，把推进作用传到整艇。')
-   rod(bracket,[side*1.491,-.55,z],[side*1.994,-.173,z],.094,blue)
-   rod(bracket,[side*1.658,.577,z],[side*1.952,.531,z],.087,slate)
-   rod(bracket,[side*1.621,.751,z],[side*2.227,.831,z],.043,steel)
-   rod(bracket,[side*1.662,-.47,z],[side*1.656,.712,z],.058,steel)
+  rod(frame,[side*1.62,-.561,-.66],[side*1.62,-.561,.613],.061,steel)
+  for(const hoop of hoops){
+   const bracket=part(k.group([0,0,driveZ+hoop],frame),'推进器支承架',[side,0,0],'前后两列支承架分别对准导管的加强环。靠导管一端的宽座承接支杆，把推进作用传到框架。')
+   // On separation the upright stays outside the equipment cylinders,
+   // between their outward travel and that of the duct.
+   slide(bracket,[side*.162,.13,0])
+   // Land all three struts on the reinforced barrel, not the tapered tail.
+   for(const [x0,y0,angle,r,m] of [
+    [1.62,-.561,-.67,.094,blue],[1.68,.577,.414,.087,slate],[1.666,.746,.828,.043,steel]
+   ]){
+    const normal=[-side*cos(angle),sin(angle),0]
+    const center=v([side*driveX,driveY,0])
+    rod(bracket,[side*x0,y0,0],center.clone().addScaledVector(v(normal),.753),r,m)
+    // Relieve the middle of each shoe for the raised ring. The two
+    // shoulders bear on the barrel on either side of the ring.
+    const shoe=plate(bracket,saddle(hoop,r*1.24),r*2.65,0,blue,.003)
+    shoe.position.copy(center)
+    shoe.rotation.set(PI/2,0,side<0?angle:PI-angle,'ZXY')
+   }
+   rod(bracket,[side*1.803,-.396,0],[side*1.786,.765,0],.039,steel)
   }
   const equipment=mount('设备舱与线缆',[side*1.401,-.21,-.071],[side*.129,-.076,.003])
   for(const step of [-1,1]){
@@ -421,16 +546,17 @@ function manipulator(ctx,side){
 
 export function buildSubmarine(k,[depth=3000,spread=0]=[],step=0,preview=false){
  const movers=[],groups=[]
+ const slide=(g,d)=>movers.push({g,p:g.position.clone(),d:v(d)})
  function mount(key,pos=[0,0,0],delta=[0,0,0]){
   const g=k.group(pos)
   g.userData.concept=key
   g.name=key
   groups.push(g)
-  if(delta.some(Boolean))movers.push({g,p:v(pos),d:v(delta)})
+  if(delta.some(Boolean))slide(g,delta)
   if(!preview)k.bind?.(g,1,spread?0:100)
   return g
  }
- const ctx={...studio(k),mount}
+ const ctx={...studio(k),mount,slide}
  const crew=capsule(ctx)
  framework(ctx);instruments(ctx)
  const drives=[drive(ctx,-1),drive(ctx,1)]

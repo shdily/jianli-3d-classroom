@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {round} from './courses.js'
 import {planets,planetType,poles,organs,route,elements,imageDistance} from './nature.js'
 import {scienceFx} from './science-models.js'
@@ -125,71 +126,125 @@ function magnets(k,[a,b],step){
  k.label(repels?'相互排斥':'相互吸引',[0,1.11,0],repels?gold:mint)
 }
 
-function petal(k,rotation,leaf=false){
- const v=[],colors=[],indices=[],n=39,m=32
+// A blade has a continuous rim and two surfaces. Its root fits inside a
+// 72-degree sector, so the five copies meet the receptacle without crossing.
+function petal(k,leaf,fade){
+ const pos=[],colors=[],indices=[],rows=32,sides=40
  const base=new T.Color(leaf?'#05692c':'#fd9e23'),tip=new T.Color(leaf?'#72bd48':'#f5316f'),line=new T.Color(leaf?'#a6ec4b':'#ffc0d6')
- for(let j=0;j<=n;j++)for(let i=0;i<=m;i++){
-  const t=j/n,w=i/m*2-1,width=leaf?.42:1.1
-  const x=w*width*Math.pow(sin(t*PI),.64)
-  const z=.12+(leaf?1.71:2.54)*t
-  const y=leaf?-.79-.22*sin(PI*t)-.27*t+.048*w*w*sin(PI*t):-.74+.86*t+.22*t*t+.227*w*w*sin(PI*t)+.054*sin(12*w)*t*sin(PI*t)
-  v.push(x,y,z)
-  const c=base.clone().lerp(tip,Math.min(1,1.86*t)).lerp(line,.139*(1+cos(w*PI*4))*t+.047)
-  c.multiplyScalar(.872+.111*cos(12*PI*w+.62*t)+.017*Math.sin(i*34.7+j*24.5))
-  colors.push(...c.toArray())
-  if(i&&j){const a=j*(m+1)+i;indices.push(a-m-2,a-1,a,a-m-2,a,a-m-1)}
+ function blade(t,w,face){
+  const s=sin(t*PI),z=leaf?.225+1.605*t:.305+2.355*t
+  const width=Math.min((leaf?.42:1.1)*s**.64,.695*z)
+  const y=leaf?-.79-.22*s-.27*t+.048*w*w*s:-.74+.86*t+.22*t*t+.227*w*w*s+.054*sin(12*w)*t*s
+  const rib=(leaf?.034:.019)*Math.exp(-40*w*w)*(1-t)
+  const thickness=(leaf?.024:.014)+rib
+  return [w*width,y+face*thickness*s**.45,z]
  }
+ function vertex(t,w,face){
+  pos.push(...blade(t,w,face))
+  const c=base.clone().lerp(tip,Math.min(1,1.86*t)).lerp(line,.139*(1+cos(w*PI*4))*t+.047)
+  const spine=face<0?.16*Math.exp(-46*w*w):0
+  c.multiplyScalar((face<0?.81:.9)+.105*cos(12*PI*w+.62*t)+spine)
+  colors.push(...c.toArray())
+ }
+ vertex(0,0,0)
+ for(let j=1;j<rows;j++)for(let r=0;r<sides;r++){
+  const a=r*tau/sides
+  vertex(j/rows,cos(a),sin(a))
+  const current=(j-1)*sides+1+r,next=(j-1)*sides+1+(r+1)%sides
+  if(j===1)indices.push(0,next,current)
+  else indices.push(current-sides,next-sides,current,current,next-sides,next)
+  if(j===rows-1)indices.push(current,next,(rows-1)*sides+1)
+ }
+ vertex(1,0,0)
  const geo=new T.BufferGeometry()
- geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals()
- const mat=k.mat(0xffffff,1,.09,.32);mat.side=T.DoubleSide;mat.vertexColors=true
+ geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ geo.setIndex(indices);geo.computeVertexNormals()
+ const mat=k.mat(0xffffff,fade?.232:1,.09,.32)
+ mat.side=T.FrontSide;mat.vertexColors=true
  const o=k.mesh(geo,mat)
- o.rotation.y=rotation
- const vein=k.mat(leaf?'#c0f327':'#ac2c39',.48,.124,.325)
+ const vein=k.mat(leaf?'#c0f327':'#ac2c39',.55,.124,.325)
  for(const j of leaf?[0]:[-1,0,1]){
   const path=arc(24,u=>{
    const t=.066+.871*u,w=j*.463*(.51+.49*sin(t*PI))
-   const y=leaf?-.79-.22*sin(PI*t)-.27*t:-.74+.86*t+.22*t*t+.227*w*w*sin(PI*t)+.054*sin(12*w)*t*sin(PI*t)
-   return [w*1.1*sin(PI*t)**.64,y+.008,.12+(leaf?1.71:2.54)*t]
+   return blade(t,w,Math.sqrt(1-w*w))
   })
-  k.tube(path,leaf?.014:.007,vein,o)
+  k.tube(path,leaf?.014:.008,vein,o).visible=!fade
  }
- k.bind?.(o,0,leaf?1:2)
  return o
+}
+
+// Place each grain on the emitting anther lobe and then on the curved
+// stigma. During transport the two small clusters fan out without crossing.
+function carryPollen(k,moving){
+ const grains=Array.from({length:13},(_,j)=>{
+  const s=j<7?1:-1,r=j?.054:0,a=(j-1)*tau/6
+  const x=r*cos(a),z=s*.072+r*sin(a)
+  const start=.69+.189*Math.sqrt(1-(x/.094)**2-((z-s*.072)/.081)**2)+.02
+  const end=1.34+.132*Math.sqrt(1-(1.36*x/.248)**2-(1.36*z/.246)**2)+.021
+  return {x,z,from:start-.87,to:end-1.49}
+ })
+ const pollen=specks(k,grains.map(({x,z,from})=>[[x,from,z],.024]),k.basic(gold))
+ part(pollen,'花粉','沿动画观察花粉离开花药、到达柱头。这里放大了花粉，便于追踪。')
+ const curve=new T.CatmullRomCurve3([[-.79,.87,0],[-.8,1.44,.12],[-.39,1.73,.13],[0,1.49,0]].map(v=>new T.Vector3(...v)))
+ const matrix=new T.Matrix4().makeScale(.024,.024,.024)
+ pollen.boundingSphere=new T.Sphere(new T.Vector3(),.22)
+ k.tick(t=>{
+  const u=moving?t:0,spread=1+.36*u
+  curve.getPointAt(u,pollen.position)
+  grains.forEach(({x,z,from,to},j)=>pollen.setMatrixAt(j,matrix.setPosition(spread*x,from+(to-from)*u,spread*z)))
+  pollen.instanceMatrix.needsUpdate=true
+ })
+ return pollen
 }
 function flower(k,[i],step){
  k.view([.355,-.22,.14,.41][step],i===1?.08:i===5?.18:[.678,.39,.36,.41][step],1.026)
  const green=luminous(k,'#169552',.09,.15)
  const base=part(k.group(),'花柄与花托','花柄支撑花，顶部的花托承接萼片、花瓣、雄蕊和雌蕊。')
- k.rod([0,-1.82,0],[0,-.72,0],.117,green,base)
+ k.rod([0,-1.82,0],[0,-1.074,0],.117,green,base)
+ k.cyl(.278,.117,.284,green,[0,-1.132,0],base)
+ // The tapered neck seats the receptacle. The cut end shows the central pith.
+ k.cyl(.092,.092,.009,'#98da55',[0,-1.823,0],base)
+ k.cyl(.051,.051,.009,'#e1ed9e',[0,-1.826,0],base)
  ellipse(k,[0,-.87,0],[.61,.24,.61],green,base)
  const positions=[[1.25,-1.08,.36],[1.73,-.08,.31],[-.79,.69,0],[0,1.35,0],[0,-.52,0]]
+ const sepal=petal(k,true,false),blade=petal(k,false,i===1||i===5)
+ const antherMat=luminous(k,'#ec730b',.164),dustMat=k.mat('#ffca2c',1,.097,.383)
+ if(i===1)sepal.material.emissive.set('#16420c')
  for(let j=0;j<5;j++){
   const a=j*tau/5-PI/2
-  const leaf=petal(k,a+PI/5,true),p=petal(k,a)
+  const leaf=j?sepal.clone():sepal,p=j?blade.clone():blade
+  if(j)k.root.add(leaf,p)
+  leaf.rotation.y=a+PI/5;p.rotation.y=a
+  k.bind?.(leaf,0,1);k.bind?.(p,0,2)
   part(leaf,'萼片','绿色的萼片位于花瓣外侧，在花蕾期保护内部结构。')
   part(p,'花瓣','花瓣围绕雄蕊和雌蕊。许多虫媒花靠鲜艳的花瓣吸引传粉动物。')
   if(j===2){positions[0]=[1.5*sin(a+PI/5),-1.12,1.5*cos(a+PI/5)];positions[1]=[2*sin(a),-.03,2*cos(a)]}
-  if(i===1||i===5){p.material.opacity=.232;p.material.transparent=true;p.material.depthWrite=false;p.children.forEach(c=>c.visible=false)}
-  if(i===1)leaf.material.emissive.set('#16420c')
   const tx=.79*sin(a),tz=.79*cos(a)
-  part(k.tube([[.19*sin(a),-.6,.19*cos(a)],[.58*sin(a),-.08,.58*cos(a)],[tx,.63,tz]],.035,'#ffce93'),'花丝','花丝支撑花药，两者合起来构成雄蕊。')
+  part(k.tube([[.331*sin(a),-.71,.331*cos(a)],[.51*sin(a),-.36,.51*cos(a)],[.604*sin(a),-.08,.604*cos(a)],[tx,.63,tz]],.035,'#ffce93'),'花丝','花丝支撑花药，两者合起来构成雄蕊。')
   const anther=k.group([tx,.69,tz])
   part(anther,'花药','花药里形成花粉，成熟后可以释放花粉。')
   anther.rotation.y=a
-  for(const s of [-1,1])ellipse(k,[s*.072,0,0],[.081,.189,.094],luminous(k,'#ec730b',.164),anther)
+  for(const s of [-1,1])ellipse(k,[s*.072,0,0],[.081,.189,.094],antherMat,anther)
   const dust=arc(54,t=>{
    const a=41*PI*t,h=.338*t-.169,r=Math.sqrt(1-(h/.189)**2)
    return [[Math.sign(cos(a))*.072+.082*r*cos(a),h,.093*r*sin(a)],.019]
   })
-  specks(k,dust,k.mat('#ffca2c',1,.097,.383),anther)
+  specks(k,dust,dustMat,anther)
   k.bind?.(anther,0,3)
  }
  const ov=ellipse(k,[0,-.46,0],[.334,.418,.334],shell('#73ff7c',i===5?.42:.96))
  part(ov,'子房','雌蕊基部膨大的部分包围着胚珠。合拢后选择第 5 项可透过子房看内部。')
  k.bind?.(ov,0,5)
  const seeds=part(k.group(),'胚珠','图中这四颗浅色小球表示子房里的胚珠，胚珠数目随植物种类而异。')
- for(const x of [-.115,.115])for(const y of [-.55,-.37])ellipse(k,[x,y,0],[.084,.084,.107],'#d8ffe7',seeds)
- part(k.cyl(.082,.116,1.53,green,[0,.523,0]),'花柱','花柱位于雌蕊中央，连接柱头和子房。')
+ // The ovules attach to a central ridge inside the translucent ovary.
+ k.rod([0,-.868,0],[0,-.094,0],.026,'#71c942',seeds)
+ for(const x of [-.115,.115])for(const y of [-.55,-.37]){
+  k.rod([0,y-.033,0],[.58*x,y,-.017],.014,'#bfe772',seeds)
+  ellipse(k,[x,y,0],[.084,.084,.107],'#d8ffe7',seeds)
+ }
+ k.bind?.(seeds,0,5)
+ part(k.cyl(.082,.116,1.387,green,[0,.587,0]),'花柱','花柱位于雌蕊中央，连接柱头和子房。')
  const stigma=ellipse(k,[0,1.34,0],[.248,.132,.246],luminous(k,'#e3ff36',.32))
  part(stigma,'柱头','柱头在雌蕊顶端，能接收花粉。花粉落到柱头上，传粉过程就完成了。')
  const papillose=arc(54,t=>{
@@ -198,10 +253,7 @@ function flower(k,[i],step){
  })
  specks(k,papillose,k.mat('#c9bc11'),stigma)
  k.bind?.(stigma,0,4)
- const pollen=specks(k,arc(12,t=>[[.068*cos(17*t),.063*sin(12*t),.067*sin(17*t)],.026]),k.basic(gold))
- part(pollen,'花粉','沿动画观察花粉离开花药、到达柱头。这里放大了花粉，便于追踪。')
- const curve=new T.CatmullRomCurve3([[-.79,.83,0],[-.8,1.44,.12],[-.39,1.73,.13],[0,1.5,0]].map(v=>new T.Vector3(...v)))
- k.tick(t=>curve.getPointAt(step>=2||i===4?t:0,pollen.position))
+ const pollen=carryPollen(k,step>=2||i===4)
  select(k,positions[i-1],[0,.267,.32,.275,.285,.364][i])
  k.label(i+' · '+organs[i-1],positions[i-1],gold)
  const alt=i===4?3:4
@@ -209,11 +261,118 @@ function flower(k,[i],step){
  if(step>=2)k.label('花粉',[0,.06,0],white,pollen)
 }
 
+// A continuous muscle wall joins the four chambers. The upper part is
+// broad and the ventricular tip leans to the person's left (viewer right).
+function wall(k,material,parent,profile){
+ const geometry=new T.SphereGeometry(1,32,22)
+ const p=geometry.attributes.position
+ for(let j=0;j<p.count;j++)p.setXYZ(j,...profile(p.getX(j),p.getY(j),p.getZ(j)))
+ geometry.computeVertexNormals()
+ return k.mesh(geometry,material,[0,0,0],parent)
+}
+function chamber(k,g,j,src){
+ const lower=j===1||j===4,side=j<2?-1:1
+ const shape=(u,v,w)=>{
+  const drop=lower?Math.max(0,-v):0
+  const span=.502-.246*drop
+  const x=span*u-.042*side+(.147-.29*side)*drop
+  const y=v*(lower?(side>0?.641:.571):.428)
+  return [x,y,.429*w*(1-.3*drop)]
+ }
+ wall(k,shell(src,.5,1.12),g,shape)
+ // Leave a wider muscular rim on the left ventricle.
+ const fraction=lower?(side>0?.69:.825):.847
+ wall(k,shell(src,.26,.85),g,shape).scale.set(fraction,fraction,.78)
+}
+function heartBack(k,flow){
+ const body=wall(k,k.mat('#aa3652',1,.04,.57),flow,(x,y,z)=>{
+  const d=Math.max(0,-y),taper=1-.63*d
+  return [.944*x*taper+.364*d*d,1.055*y-.099,.235*z-.154]
+ })
+ // A recessed rear groove follows the ventricular partition.
+ const line=arc(16,t=>{
+  const y=.81-1.52*t,d=Math.max(0,-y)
+  return [.364*d*d,1.055*y-.099,-.154-.235*Math.sqrt(1-y*y)]
+ })
+ k.tube(line,.026,'#762843',body)
+}
+
+// A complete white arrow collar follows the tube so the direction stays
+// visible from the reverse side too. A shaft inside an opaque tube disappears.
+function flowArrow(k,curve,m,parent){
+ const pos=[],indices=[],count=16
+ const pts=arc(7,t=>.5+(.4*t-.2)/curve.getLength())
+ const frames=curve.computeFrenetFrames(40,false)
+ const normal=frames.normals[20]
+ for(const [j,u] of pts.entries()){
+  const centre=curve.getPointAt(u),axis=curve.getTangentAt(u)
+  const v=new T.Vector3().crossVectors(axis,normal).normalize()
+  const w=new T.Vector3().crossVectors(v,axis)
+  const r=[.097,.097,.097,.097,.166,.137,.105,.076][j]
+  for(let n=0;n<count;n++){
+   const a=tau*n/count,p=centre.clone().addScaledVector(w,r*cos(a)).addScaledVector(v,r*sin(a))
+   pos.push(...p.toArray())
+   if(j){
+    const x=j*count+n,y=j*count+(n+1)%count
+    indices.push(x-count,y-count,x,x,y-count,y)
+   }
+  }
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(indices)
+ k.mesh(geo,m,[0,0,0],parent)
+}
+
+// Each exchange bed branches off the incoming centreline and rejoins the
+// outgoing one. Both faces use the same travel direction and colour order.
+function exchange(k,g,lung,arrival,departure,point,src,dst){
+ const tint=lung?'#e385fc':'#03cdcd'
+ if(lung){
+  k.rod([0,.69,-.13],[0,.448,-.13],.077,'#f6acbd',g)
+  for(const s of [-1,1]){
+   const l=ellipse(k,[s*.267,0,0],[.244,.532,.37],shell(tint,.53),g)
+   l.rotation.z=.137*s
+   k.rod([0,.465,-.13],[s*.23,.07,-.13],.055,'#f6acbd',g)
+  }
+ }else{
+  const cells=[]
+  for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)cells.push([[x*.273,y*.278,0],[.135,.137,.154]])
+  batch(k,new T.SphereGeometry(1,20,14),shell(tint,.58),cells,g)
+ }
+ const offset=(curve,u)=>curve.getPointAt(u).sub(new T.Vector3(...point)).toArray()
+ const a=offset(arrival,1-.36/arrival.getLength()),b=offset(departure,.36/departure.getLength())
+ const mat=k.basic(0xffffff);mat.vertexColors=true
+ const color=new T.Color(src),end=new T.Color(dst),highlight=new T.Color('#ffdfed')
+ const vessels=[]
+ for(const face of [-1,1])for(const side of [-1,1])for(const n of [-1,0,1]){
+  const r=lung?.255+.099*n:.235+.084*n,z=face*(lung?.245:.137)
+  const points=[a,[side*r*.9,-.168,z*.82],[side*r,0,z],[side*r*.84,.159,z*.82],b]
+  const centre=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)))
+  const vessel=new T.TubeGeometry(centre,16,.017,8),colors=[]
+  const {tubularSegments:steps,radialSegments:ring}=vessel.parameters
+  for(let j=0;j<=steps;j++){
+   const c=color.clone().lerp(end,j/steps).lerp(highlight,.33)
+   for(let r=0;r<=ring;r++)colors.push(...c.toArray())
+  }
+  vessel.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  vessels.push(vessel)
+ }
+ k.mesh(mergeGeometries(vessels),mat,[0,0,0],g)
+ vessels.forEach(geo=>geo.dispose())
+}
+
 function heart(k,[i],step){
  k.view([.14,-.19,.22,0][step],[.23,.1,.19,.055][step],1)
  const blueBlood='#126ef5',redBlood='#fb174b'
- const nodes=[[-.57,.56,0],[-.57,-.56,0],[-2.57,.04,0],[.57,.56,0],[.57,-.56,0],[2.57,.04,0]]
- const edges=[[],[[-1.04,-1.37,0],[-2.29,-1.15,0]],[[-2.25,1.18,-.3],[-.1,1.47,-.34]],[],[[1.11,-1.37,0],[2.28,-1.11,0]],[[2.21,1.61,.34],[.15,1.94,.43]]]
+ const nodes=[[-.57,.56,.154],[-.57,-.56,.154],[-2.57,.04,0],[.57,.56,.154],[.57,-.56,.154],[2.57,.04,0]]
+ const edges=[[],
+  [[-.95,-.44,.225],[-1.54,-1.118,.17],[-2.29,-1.076,0]],
+  [[-2.25,1.18,-.3],[-.1,1.47,-.34]],[],
+  [[.95,-.44,.225],[1.54,-1.118,.17],[2.29,-1.076,0]],
+  [[2.21,1.61,.34],[.15,1.94,.43]]]
+ const paths=nodes.map((p,j)=>[p,...edges[j],nodes[(j+1)%6]])
+ const curves=paths.map(path=>new T.CatmullRomCurve3(path.map(v=>new T.Vector3(...v))))
+ const blood=[blueBlood,blueBlood,redBlood,redBlood,redBlood,blueBlood]
  const ticker=[]
  const notes=[
   '接收从身体各处经腔静脉回流的血液，再送入右心室。',
@@ -224,36 +383,21 @@ function heart(k,[i],step){
   '血液在这里向组织供氧，经静脉回流到右心房。'
  ]
  const flow=part(k.group(),'血液循环路径','蓝色标出含氧较少的血流，红色标出含氧较多的血流。白色箭头表示流向。')
+ const arrowMaterial=k.basic(white)
+ heartBack(k,flow)
  for(const [j,point] of nodes.entries()){
-  const path=[point,...edges[j],nodes[(j+1)%6]]
-  const src=j===0||j===1||j===5?blueBlood:redBlood
-  const f=new T.CatmullRomCurve3(path.map(v=>new T.Vector3(...v)))
+  const src=blood[j],f=curves[j]
   const active=i===j+1||[0,1,3,5][step]===j
-  k.tube(path,.101,luminous(k,src,active?.43:.14,.21),flow)
+  k.mesh(new T.TubeGeometry(f,Math.ceil(15*f.getLength()),.084,12),
+   luminous(k,src,active?.43:.14,.21),[0,0,0],flow)
   const marker=beacon(k,point,active?gold:mint,k.root,active?.157:.131)
   marker.userData.helper=true
-  const from=f.getPointAt(.48),to=f.getPointAt(.48+Math.min(.18,.38/f.getLength()))
-  k.arrow(from,to,k.basic(white),.057,flow)
+  flowArrow(k,f,arrowMaterial,flow)
   ticker.push([f,marker])
-  const g=k.group(point)
+  const g=k.group([point[0],point[1],0])
   part(g,route[j],notes[j])
-  if(j===2||j===5){
-   const tint=j===2?'#e385fc':'#03cdcd'
-   if(j===2){
-    for(const s of [-1,1]){
-     const l=ellipse(k,[s*.26,0,0],[.26,.532,.37],shell(tint,.83),g)
-     l.rotation.z=.24*s
-     k.rod([0,.69,0],[s*.23,.07,0],.065,'#f6acbd',g)
-    }
-   }else{
-    for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)ellipse(k,[x*.273,y*.278,0],[.148,.142,.154],shell(tint,.77),g)
-   }
-   for(let n=-2;n<=2;n++)k.tube([[0,-.41,.186],[.148*n,0,.39],[0,.41,.186]],.018,k.basic('#ff98bf'),g)
-  }else{
-   const lower=j===1||j===4
-   ellipse(k,[0,0,0],[.431,lower?.57:.384,.418],shell(src,.93,1.21),g)
-   ellipse(k,[0,0,0],[.326,lower?.428:.295,.315],luminous(k,src,.16),g)
-  }
+  if(j===2||j===5)exchange(k,g,j===2,curves[j-1],f,point,blood[j-1],src)
+  else chamber(k,g,j,src)
   k.bind?.(g,0,j+1)
  }
  k.tick(t=>ticker.forEach(([curve,dot])=>curve.getPointAt((2*t+.27)%1,dot.position)))

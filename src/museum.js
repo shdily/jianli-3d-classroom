@@ -69,7 +69,11 @@ export class Museum {
  aim(){
   const {yaw,pitch,config,camera:c,focus,distance}=this
   const [w,h]=this.dimensions
-  const height=Math.max(config.height,config.width*h/w)*(this.lab?1.068:1)/this.scale
+  c.position.set(distance*Math.sin(yaw)*Math.cos(pitch),distance*Math.sin(pitch),distance*Math.cos(yaw)*Math.cos(pitch)).add(focus)
+  c.lookAt(focus);c.updateMatrixWorld()
+  const whole=this.lab&&!c.isOrthographicCamera&&!focus.lengthSq()
+  const fit=whole&&this.engine?.fitHeight?this.engine.fitHeight(c,distance):0
+  const height=Math.max(fit,Math.max(config.height,config.width*h/w)*(this.lab?1.068:1))/this.scale
   if(c.isOrthographicCamera){
    // A measurement shown on the back panel must line up with a scale
    // printed on the nearer front lip at every zoom level.
@@ -81,8 +85,6 @@ export class Museum {
    else c.setViewOffset(w,h,-w*.012,config.id==='watch'?-h*.024:h*.04,w,h)
   }
   c.updateProjectionMatrix()
-  c.position.set(distance*Math.sin(yaw)*Math.cos(pitch),distance*Math.sin(pitch),distance*Math.cos(yaw)*Math.cos(pitch)).add(focus)
-  c.lookAt(focus);c.updateMatrixWorld()
  }
  draw(){
   if(!this.dimensions||!this.config)return

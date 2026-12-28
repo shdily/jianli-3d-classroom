@@ -56,12 +56,17 @@ function pulse(k,parent,r,pos,c,phase=0){
  k.tick(t=>ring.scale.setScalar(1+.06*cos(t*tau*2+phase)))
  return ring
 }
-function movingLight(k,points,color,delay,lineInfo,lightInfo){
+function movingLight(k,points,color,delay,lineInfo,lightInfo,clearance=0){
  const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))
  studyPart(k.tube(points,.044,led(k,color,.23)),...lineInfo)
  const dot=studyPart(k.ball(.074,k.basic('#fff'),points[0]),...lightInfo)
  k.glow([0,0,0],color,.64,dot)
- k.tick(t=>dot.position.copy(curve.getPoint((t*2+delay)%1)))
+ if(clearance){
+  const end=clearance/curve.getLength()
+  const travel=t=>curve.getPointAt(end+(1-2*end)*((t*2+delay)%1),dot.position)
+  travel(0)
+  k.tick(travel)
+ }else k.tick(t=>dot.position.copy(curve.getPoint((t*2+delay)%1)))
 }
 function pixel(k,v,step){
  const channels=['#ff3657','#32f599','#337bff']
@@ -106,9 +111,58 @@ function pixel(k,v,step){
  if(step===2)k.label('每个通道 2 位',[-2.9,-.86,.47],gold)
  k.tick(t=>{panel.position.z=.55+.022*sin(t*tau)})
 }
+const turned=profile=>new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),40)
+
+// Project each stroke onto the lens. At grazing angles a flat numeral would
+// hover above the glass. Keep one shared geometry per digit in this kit.
+function lensDigits(k,r,size){
+ const shapes=new Map()
+ return (parent,value,y,color)=>{
+  if(!shapes.has(value)){
+   const points=[],indices=[]
+   for(const bar of digits[value]){
+    const [x,y,w,h]=bars[bar],start=points.length/3
+    for(let j=0;j<=6;j++)for(const sign of [-1,1]){
+     const a=size*(x+w*(w>h?j/6-.5:sign/2))
+     const b=size*(y+h*(w>h?sign/2:j/6-.5))
+     points.push(a,b,Math.sqrt((r+.006)**2-a*a-b*b))
+    }
+    for(let j=start;j<start+12;j+=2)indices.push(j,j+1,j+2,j+2,j+1,j+3)
+   }
+   const geo=new T.BufferGeometry()
+   geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+   geo.setIndex(indices)
+   shapes.set(value,geo)
+  }
+  k.mesh(shapes.get(value),k.basic(color),[0,y,0],parent).name='glyph-'+value
+ }
+}
+
+// Removable rear covers share their fastener geometry within one scene.
+function rearCovers(k){
+ const bolt=new T.CylinderGeometry(.034,.038,.02,8).rotateX(PI/2)
+ const metal=k.mat('#96abc6',1,.68,.32)
+ return (parent,y,z,w,h)=>{
+  const cover=k.group([0,y,z],parent)
+  k.soft([w,h,.04],base,[0,0,-.019],cover,.019)
+  const fasteners=new T.InstancedMesh(bolt,metal,4)
+  for(let i=0;i<4;i++){
+   const x=(i%2?1:-1)*(w/2-.078),y=(i<2?1:-1)*(h/2-.078)
+   fasteners.setMatrixAt(i,new T.Matrix4().makeTranslation(x,y,-.049))
+  }
+  cover.add(fasteners)
+  return cover
+ }
+}
 function binary(k,[n],step){
  k.view(step===1?.16:-.09,.25,1.04)
  const bits=bitsOf(n)
+ const back=rearCovers(k),digit=lensDigits(k,.556,.45)
+ const lip=Math.sqrt(.556**2-.445**2)
+ const globeShape=new T.SphereGeometry(.556,40,22,0,tau,0,Math.acos(-.445/.556))
+ const collar=turned([[.435,-.245],[.48,-.221],[.56,-.206],[.56,-.174],[.53,-.1225],[.387,-.1225]])
+ const socket=turned([[.387,-.1225],[.387,.094],[.368,.12],[.368,.25],[lip,.275],[.13,.275]])
+ const thread=new T.TorusGeometry(.435,.048,8,48)
  studyPart(plinth(k,0,-1.29,7.1,2.05),'五位计数台',
   '从初始视角按灯座上的数从大到小读，五盏灯写成 '+bits.join('')+'，表示十进制数 '+n+'。')
  for(const [i,w] of bitWeights.entries()){
@@ -117,23 +171,28 @@ function binary(k,[n],step){
   const node=k.bind(k.group([x,0,0]),0,on?n-w:n+w)
   node.name='bit-'+w
   studyPart(node,'位权 '+w+' 的灯','这盏灯现在'+(on?'亮着，写 1，要加上 '+w:'暗着，写 0，跳过 '+w)+'。合拢后只点这盏灯，读数会从 '+n+' 变成 '+(on?n-w:n+w)+'。')
-  studyPart([
-   k.soft([1.14,.88,1.31],navy,[0,-.68,0],node,.125),
-   k.soft([.88,.59,.05],base,[0,-.7,.658],node),
-   write(k,node,w,[0,-.7,.695],.39,color)
-  ],'位权灯座','从初始视角最右边的 1 开始，每往左一格，灯座上的数就加倍。灯亮或灯灭都不会改变这个数。')
-  k.cyl(.53,.58,.145,shell,[0,-.195,0],node)
-  for(const y of [-.08,.03])k.ring(.435,.048,k.basic(on?gold:dim),[0,y,0],node)
-  k.cyl(.37,.41,.35,navy,[0,.1,0],node)
-  const globe=k.ball(.556,k.mat(on?'#ffcd3d':'#6395c8',on?.28:.16,.25,.18),[0,.72,0],node)
+  const seat=studyPart(k.group(undefined,node),'位权灯座',
+   '从初始视角最右边的 1 开始，每往左一格，灯座上的数就加倍。拨片在上表示 1，在下表示 0。灯亮或灯灭都不会改变灯座上的数。')
+  k.soft([1.14,.88,1.31],navy,[0,-.685,0],seat,.125)
+  k.soft([.95,.59,.05],base,[0,-.7,.678],seat,.024)
+  write(k,seat,w,[-.118,-.7,.715],.39,color)
+  k.soft([.177,.449,.04],shell,[.31,-.7,.722],seat,.019)
+  const lever=k.soft([.157,.188,.098],on?gold:ice,[.31,-.7+(on?.116:-.116),.79],seat,.042)
+  k.box([.099,.022,.007],base,[0,0,.049],lever)
+  back(seat,-.685,-.655,.86,.59)
+  k.mesh(collar,shell,undefined,node)
+  const band=k.basic(on?gold:dim)
+  for(const y of [-.069,.034])k.mesh(thread,band,[0,y,0],node).rotation.x=-PI/2
+  k.mesh(socket,navy,undefined,node)
+  const globe=k.mesh(globeShape,k.mat(on?'#ffcd3d':'#6395c8',on?.28:.16,.25,.18),[0,.72,0],node)
   globe.name=on?'lit':'dark'
-  k.cyl(.105,.13,.52,led(k,color),[0,.24,0],node)
+  k.cyl(.105,.13,.207,on?led(k,color):dim,[0,.3785,0],node)
   k.ball(.26,on?led(k,'#ffb431',1.05):navy,[0,.72,0],node)
   if(on)k.glow([0,.72,.13],gold,1.95,node)
-  const ring=pulse(k,node,.55,[0,.72,0],on?yellow:dim,i)
+  const ring=pulse(k,node,.55,[0,.72,.28],on?yellow:dim,i)
   ring.rotation.x=0
   studyPart(ring,'亮灭提示环','亮环标出要计入总和的灯，暗环表示这一位贡献零。光环大小在变，灯的亮灭状态没有变。')
-  write(k,node,on,[0,.72,.6],.45,on?base:ice)
+  digit(node,on,.72,on?base:ice)
  }
  k.label(bits.join(' ')+'  →  '+n,[0,1.35,0],yellow)
  k.label(step===2?'只加亮灯的位权':'点击任意灯',[2.71,-.63,.72],ice)
@@ -141,30 +200,54 @@ function binary(k,[n],step){
 function logic(k,[a,b,g],step){
  const out=output(a,b,g)
  k.view(step===2?-.19:.12,.19,1.03)
+ const back=rearCovers(k)
+ const bezel=turned([[.414,.53],[.414,.559],[.39,.59],[.361,.59],[.361,.53]])
+ const boot=turned([[.054,0],[.087,.024],[.087,.082],[.066,.101],[.066,.148],[.044,.16]])
+ const terminal=(group,x,y,z,side,value)=>{
+  const collar=k.mesh(boot,value?signal:dim,[x,y,z],group)
+  collar.rotation.z=-side*PI/2
+ }
+ function signalPath(points,value,phase,line,point){
+  if(value)movingLight(k,points,signal,phase,line,point,.082)
+  else studyPart(k.tube(points,.044,dim),...line)
+ }
  for(const [i,val] of [a,b].entries()){
   const y=(1-i*2)*.97,c=val?signal:dim
   const button=k.bind(k.group([-2.78,y,.16]),i,1-val)
   button.name='input-'+i
   const name=i?'B':'A'
-  studyPart(button,'输入开关 '+name,'开关 '+name+' 现在输入 '+val+'。合拢后单独切换它，另一开关保持原值，'+gates[g-1]+'门的输出将为 '+output(i?a:1-a,i?1-b:b,g)+'。')
+  studyPart(button,'输入开关 '+name,'开关 '+name+(val?' 按下，输入 1。':' 弹起，输入 0。')+'合拢后单独切换它，另一开关保持原值，'+gates[g-1]+'门的输出将为 '+output(i?a:1-a,i?1-b:b,g)+'。')
   k.soft([1.53,1.25,.88],shell,[0,0,0],button,.18)
-  k.soft([1.34,1,.16],base,[0,0,.45],button,.085)
-  const disk=k.cyl(.407,.4,.22,led(k,c),[.206,0,.605],button)
+  back(button,0,-.44,1.16,.86)
+  k.soft([1.34,1,.1],base,[0,0,.48],button,.048)
+  k.mesh(bezel,shell,[.172,0,0],button).rotation.x=PI/2
+  const travel=val?.09:.186
+  const disk=k.cyl(.347,.352,travel,val?led(k,c):dim,[.172,0,.53+travel/2],button)
   disk.rotation.x=PI/2
-  write(k,button,i?'B':'A',[-.38,0,.572],.35,ice)
-  write(k,button,val,[.205,0,.735],.45,val?base:ivory)
-  const wire=[[-2.07,y,.1],[-1.55,y,.1],[-1.18,y*.48,.1],[-.81,y*.48,.1]]
+  write(k,button,name,[-.412,0,.548],.335,ice)
+  write(k,button,val,[.172,0,.547+travel],.45,val?base:ivory)
+  terminal(button,.765,0,-.16,1,val)
+  const port=i?-.52:.52
+  const wire=[[-1.855,y,0],[-1.747,y,0],[-1.348,port,0],[-1.24,port,0]]
   const line=['输入线 '+name,'这条线路把 '+name+' 的逻辑值 '+val+' 送到逻辑门。'+(val?'亮点表示输入为真。':'暗线表示输入为假，仍要把这个零代入判断。')]
-  if(val)movingLight(k,wire,signal,i*.42,line,['输入信号点','光点从开关移向芯片，标出输入为 1 的路线。两路同时为 1 时，两条输入线上都有光点。'])
-  else studyPart(k.tube(wire,.04,dim),...line)
+  signalPath(wire,val,i*.42,line,['输入信号点','光点从开关移向芯片，标出输入为 1 的路线。两路同时为 1 时，两条输入线上都有光点。'])
  }
  const chip=k.bind(k.group(),2,g%3+1)
  chip.name='gate-'+g
- studyPart(chip,'逻辑选择芯片','当前按'+gates[g-1]+'门的规则处理两个输入。合拢后点芯片切换为'+gates[g%3]+'门，两个开关的值仍然不变。')
+ studyPart(chip,'逻辑选择芯片','当前按'+gates[g-1]+'门的规则处理两个输入。背面的两条输入线和一条输出线也用亮暗标出各自的值。合拢后点芯片切换为'+gates[g%3]+'门，两个开关的值仍然不变。')
  k.soft([1.73,2.16,.91],navy,[0,0,0],chip,.17)
- k.soft([1.43,1.87,.17],base,[0,0,.466],chip,.1)
- for(const side of [-1,1])for(const i of range(7))
-  k.box([.3,.11,.25],shell,[side*.93,i*.26-.78,0],chip)
+ k.soft([1.43,1.87,.1],base,[0,0,.501],chip,.049)
+ const cover=back(chip,0,-.455,1.39,1.81)
+ k.soft([.55,1.25,.044],navy,[0,0,-.06],cover,.02)
+ const pins=new T.InstancedMesh(new T.BoxGeometry(.216,.11,.25),k.mat(shell),14)
+ for(const i of range(14))pins.setMatrixAt(i,new T.Matrix4().makeTranslation(i<7?-.972:.972,(i%7-3)*.26,0))
+ chip.add(pins)
+ for(const [side,y,value] of [[-1,.52,a],[-1,-.52,b],[1,0,out]]){
+  terminal(chip,side*1.08,y,0,side,value)
+  const ink=value?signal:dim
+  k.rod([side*.274,y,-.049],[side*.594,y,-.049],.019,ink,cover)
+  k.rod([side*.594,y,-.039],[side*.594,y,-.074],.057,ink,cover)
+ }
  for(const i of [1,2,3]){
   const selected=g===i
   const rule=['两个输入都为 1 才输出 1','至少一个输入为 1 就输出 1','两个输入不同才输出 1'][i-1]
@@ -173,19 +256,22 @@ function logic(k,[a,b,g],step){
    write(k,chip,i,[0,1.16-.58*i,.668],.26,selected?base:ice)
   ],gates[i-1]+'门档位',rule+'。'+(selected?'这一档已选中，输出为 ':'若切换到这一档，输出将为 ')+output(a,b,i)+'。')
  }
- const wire=[[.83,0,0],[1.56,0,0],[2.18,0,0]]
+ const wire=[[1.24,0,0],[1.53,0,0],[1.82,0,0]]
  const result=['输出信号线','逻辑门把两个输入合成一个结果。现在输出 '+out+'，'+(out?'信号线亮起，右侧的灯也亮起。':'信号线变暗，右侧的灯不亮。')]
- if(out)movingLight(k,wire,signal,.36,result,['输出信号点','光点从芯片移向右侧，表示判断结果为 1。光点反复经过并不代表输出反复切换。'])
- else studyPart(k.tube(wire,.052,dim),...result)
+ signalPath(wire,out,.36,result,['输出信号点','光点从芯片移向右侧，表示判断结果为 1。光点反复经过并不代表输出反复切换。'])
  const disk=k.group([2.76,0,0])
  disk.name='output-'+out
  studyPart(disk,'逻辑输出灯','输入 A 为 '+a+'，输入 B 为 '+b+'。经过'+gates[g-1]+'门判断，灯面显示 '+out+'，表示结果为'+(out?'真。':'假。'))
- k.ball(.786,k.mat(out?mint:ice,.16),[0,0,0],disk)
+ const lip=Math.sqrt(.786**2-.738**2)
+ const socket=turned([[.044,-.94],[.081,-.94],[.081,-.88],[.159,-.851],[.159,-.814],[lip,-.774],[lip,-.738]])
+ k.mesh(socket,out?signal:dim,undefined,disk).rotation.z=-PI/2
+ const lens=new T.SphereGeometry(.786,40,24,0,tau,0,Math.acos(-.738/.786))
+ k.mesh(lens,k.mat(out?mint:ice,.16),undefined,disk).rotation.z=-PI/2
  k.ball(.57,out?led(k,signal,.5):navy,[0,0,0],disk)
  if(out)k.glow([0,0,.56],mint,1.87,disk)
- const ring=pulse(k,disk,.805,[0,0,0],out?signal:dim)
+ const ring=pulse(k,disk,.805,[0,0,.33],out?signal:dim)
  ring.rotation.x=0
- write(k,disk,out,[0,0,.79],.61,out?base:ice)
+ lensDigits(k,.786,.61)(disk,out,0,out?base:ice)
  k.label(gates[g-1]+'门 · 点击切换',[0,1.12,.06],lilac)
  k.label('输出 '+out,[2.79,.66,.12],out?signal:ice)
  if(step===0)k.label('点击输入',[-2.8,1.49,.43],mint)

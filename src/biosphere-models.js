@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {measure} from './lesson-trace.js'
 import {studyPart} from './study-part.js'
 import {scienceFx} from './science-models.js'
@@ -177,6 +178,30 @@ function butterfly(k,[n],s){
  }
 }
 
+// Keep the kidney-shaped section flat on the cut side. The concentric
+// contours on the outside close at a single pole on the rounded back.
+function seedSection(outline,rings,back,front){
+ const count=outline.length,positions=[-.2,0,back],indices=[]
+ for(const [scale,z] of rings)for(const p of outline){
+  positions.push((p.x+.2)*scale-.2,p.y*scale,z)
+ }
+ const last=positions.length/3
+ positions.push(-.2,0,front)
+ for(let i=0;i<count;i++){
+  let a=i+1,b=(i+1)%count+1
+  indices.push(0,b,a)
+  for(let row=1;row<rings.length;row++){
+   indices.push(a,b,a+count,b,b+count,a+count)
+   a+=count;b+=count
+  }
+  indices.push(a,b,last)
+ }
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ geometry.setIndex(indices)
+ geometry.computeVertexNormals()
+ return geometry
+}
 function bean(k,[n],s){
  k.view([.245,-.218,.096,.038][s],[.093,.163,.078,.137][s],1.021)
  const shape=new T.Shape()
@@ -186,32 +211,60 @@ function bean(k,[n],s){
  shape.bezierCurveTo(-1.118,-.967,-.427,-1.631,.319,-1.331)
  shape.bezierCurveTo(.965,-1.068,.342,-.697,.332,0)
  const skin=k.group([-2.412,0,-.197]),seeds=k.group()
- const coat=k.mesh(new T.ExtrudeGeometry(shape,{depth:.16,bevelSize:.073,bevelThickness:.078,bevelSegments:4}),k.mat('#a73e20',1,.146,.232),[0,0,0],skin)
+ const outline=shape.getPoints(14).slice(0,-1)
+ const back=r=>-.161+.096*r*r
+ const coat=k.mesh(seedSection(outline,[
+  ...[.25,.5,.75,.93].map(r=>[r,back(r)]),[1.031,-.047],[1.064,.004],[1.064,.16],[1.049,.203],[1.02,.231],[1,.238],[.92,.238]
+ ],back(0),.238),k.mat('#a73e20',1,.146,.232),[0,0,0],skin)
  coat.scale.x=.836
- oval(k,[.242,-.081,.237],[.077,.287,.036],ivory,skin)
- for(let i=0;i<12;i++)oval(k,[-.171+.261*cos(4*i),1.017*sin(2.343*i),.227],[.051,.078,.019],'#e8a262',skin)
+ const hilum=studyPart(k.group([.221,-.081,.235],skin),'种脐','这道浅色的痕迹叫种脐，是菜豆种子原来与豆荚相连的地方。')
+ oval(k,[0,0,0],[.087,.309,.032],'#793320',hilum)
+ oval(k,[0,0,.016],[.066,.275,.031],ivory,hilum)
+ const freckles=[]
+ for(let i=0;i<12;i++){
+  const p=outline[(i*23)%outline.length],r=.42+.34*sin(i*1.81)**2
+  freckles.push([[-.171+.261*cos(4*i),1.017*sin(2.343*i),.23],[.051,.078,.019]],
+   [[.836*((p.x+.2)*r-.2),p.y*r,back(r)+.006],[.043,.068,.019]])
+ }
+ batch(k,new T.SphereGeometry(1,10,7),k.mat('#e8a262'),freckles,skin)
+ const lobe=seedSection(outline,[
+  [.26,-.452],[.52,-.423],[.76,-.371],[.95,-.302],[1.082,-.201],[1.126,-.084],
+  [1.13,.113],[1.118,.217],[1.081,.299],[1.025,.352],[.975,.37],[.9,.371]
+ ],-.462,.371)
+ const flesh=k.mat('#ffd983',1,.127,.424)
  for(const side of [-1,1]){
   const g=k.group([.703+side*1.004,0,0],seeds)
-  const o=k.mesh(new T.ExtrudeGeometry(shape,{depth:.289,bevelSize:.157,bevelThickness:.223,bevelSegments:5}),k.mat('#ffd983',1,.127,.424),[0,0,-.141],g)
+  const o=k.mesh(lobe,flesh,[0,0,0],g)
   o.scale.x=-side*.971
   g.rotation.y=-side*.273
   k.tick(t=>g.position.x=.703+side*(1.004+.129*sin(PI*t)**2))
  }
  const bud=k.group([.703,.231,.21]),axis=k.group([.703,0,.21]),root=k.group([.703,-.273,.21])
- k.rod([0,0,0],[0,.583,0],.072,'#8bae34',bud)
+ const stem=(g,color,profile)=>k.mesh(new T.LatheGeometry(profile.map(([y,r])=>new T.Vector2(r,y)),32),color,[0,0,0],g)
+ stem(bud,'#8bae34',[[.043,0],[.043,.071],[.115,.066],[.197,.051],[.292,.029],[.322,0]])
+ const leaflet=new T.SphereGeometry(1,24,16)
  for(let i=0;i<3;i++){
   const sign=i===0?0:i===1?-1:1
-  oval(k,[sign*.147,.39+.119*(i===0),0],[.123,.334,.071],i?'#59ad36':'#8bd84f',bud).rotation.z=-.478*sign
-  k.rod([0,.172,.068],[.226*sign,.637+.041*(i===0),.068],.012,'#dbf48d',bud)
+  const shoot=k.group([sign*.148,i?.393:.509,i?.055:-.057],bud)
+  shoot.rotation.z=-.478*sign
+  k.mesh(leaflet,i?'#59ad36':'#8bd84f',[0,0,0],shoot).scale.set(.108,.327,.054)
+  // Each ridge follows its own curved surface rather than crossing the gap.
+  for(const face of [-1,1]){
+   const points=arc(12,t=>{
+    const h=1.74*t-.87
+    return [0,.327*h,face*.053*sqrt(1-h*h)]
+   })
+   k.tube(points,.009,'#dbf48d',shoot)
+  }
  }
- k.tube([[0,-.322,0],[.013,-.086,0],[0,.294,0]],.109,'#e9a32b',axis)
- const radicle=arc(28,t=>new T.Vector2(.13*(1-t)**.459,-.814*t))
- const pole=k.mesh(new T.LatheGeometry(radicle,32),k.mat('#df7f23',1,.091,.38),[0,0,0],root)
- pole.material.side=T.DoubleSide
+ stem(axis,'#e9a32b',[[-.281,0],[-.281,.12],[-.272,.13],[-.192,.122],[-.055,.111],[.117,.109],[.209,.102],[.261,.084],[.28,.071],[.28,0]])
+ stem(root,k.mat('#df7f23',1,.091,.38),[
+  ...arc(22,t=>[-.814*(1-t),.13*t**.459]),[.005,.123],[.005,0]
+ ])
  const parts=[skin,seeds,bud,axis,root],pins=[[-2.601,1.266,.126],[2.37,1.296,0],[.703,.813,.331],[.703,0,.341],[.703,-.886,.282]]
  const notes=[
   '种皮原来包在菜豆种子的最外面，保护里面的胚。图中把它移到一旁，方便看清里面的结构。',
-  '这两片肥厚的子叶都是胚的一部分。它们储存着许多养分，供小苗刚开始生长时使用。',
+  '这两片肥厚的子叶都是胚的一部分。图中把它们向两侧分开，方便看中间的胚芽。子叶储存的养分供小苗刚开始生长时使用。',
   '两片子叶中间的小芽是胚芽。它会长成茎和叶，和下方尖尖的胚根有不同的去向。',
   '沿着胚芽往下找，连到胚根的这一小段就是胚轴。它把胚的上下两部分连接起来。',
   '在胚轴下端找到尖尖的胚根。菜豆种子萌发时，它通常先伸出种皮，以后长成主根。'
@@ -219,6 +272,58 @@ function bean(k,[n],s){
  parts.forEach((g,i)=>activate(k,studyPart(g,beanParts[i],notes[i]),i+1,n))
  for(const i of new Set([n-1,s===0?0:1,s===1?0:2,s===3?3:4]))k.label(beanParts[i],pins[i],i===n-1?gold:mint)
  studyPart(badge(k,pins[n-1],n<3?.311:.182),'部位标记','金环标出'+beanParts[n-1]+'的位置。把种皮拿开以后，剩下的子叶、胚芽、胚轴和胚根合起来就是胚。')
+}
+
+// Work in the plane of the lower epidermis. The two arched guard cells
+// close at the ends of the pore and fit into a matching opening in the skin.
+function leafPore(k,g,material){
+ const center=.68
+ const rim=new T.Shape()
+ rim.moveTo(-.322,-.326)
+ rim.lineTo(.322,-.326);rim.lineTo(.322,.326);rim.lineTo(-.322,.326);rim.closePath()
+ const opening=new T.Path()
+ opening.absellipse(0,0,.31,.3035,0,tau,true)
+ rim.holes.push(opening)
+ const socket=new T.ExtrudeGeometry(rim,{depth:.304,bevelEnabled:false,curveSegments:20})
+ socket.rotateX(-PI/2)
+ k.mesh(socket,material,[0,-.152,center],g)
+ const arcSide=new T.Shape()
+ arcSide.moveTo(.011,-.289)
+ arcSide.absellipse(.011,0,.286,.289,-PI/2,PI/2,false)
+ arcSide.lineTo(.011,.21)
+ arcSide.bezierCurveTo(.104,.135,.104,-.135,.011,-.21)
+ arcSide.closePath()
+ const rounded=new T.ExtrudeGeometry(arcSide,{depth:.25,bevelThickness:.044,bevelSize:.009,bevelSegments:3,curveSegments:20})
+ rounded.rotateX(-PI/2)
+ for(const sign of [-1,1]){
+  const cell=studyPart(k.mesh(rounded,'#168c48',[0,-.125,center],g),
+   '保卫细胞','从叶背看，两枚弯曲的保卫细胞围成一个气孔。这个开口通向海绵组织的空隙，保卫细胞的形状变化能调节开口大小。')
+  cell.scale.x=sign
+ }
+}
+
+// A small vascular bundle runs through the section. Its two cut ends
+// show the same large vessels above the finer conducting cells below.
+function leafVein(k,g){
+ const vein=studyPart(k.group([1.581,0,0],g),'叶脉',
+  '叶脉穿过叶肉。看它的两个切面，靠上表皮一侧较大的管孔表示木质部的导管，输送水和无机盐。下方较小的细胞表示韧皮部，输送叶片制成的糖等物质。')
+ const sheath=new T.Shape()
+ sheath.absarc(0,0,.221,0,tau)
+ const vessels=[[-.089,.065],[.089,.065]],small=[[-.102,-.082],[0,-.116],[.102,-.082]]
+ for(const [points,r] of [[vessels,.074],[small,.042]])for(const [x,y] of points){
+  const hole=new T.Path()
+  hole.absarc(x,y,r,0,tau,true)
+  sheath.holes.push(hole)
+ }
+ const cut=shape=>new T.ExtrudeGeometry(shape,{depth:1.956,bevelEnabled:false,curveSegments:10})
+ k.mesh(cut(sheath),'#d8dc73',[0,0,-.978],vein)
+ const wall=new T.Shape(),bore=new T.Path()
+ wall.absarc(0,0,.074,0,tau)
+ bore.absarc(0,0,.05,0,tau,true)
+ wall.holes.push(bore)
+ const ducts=cut(wall),cells=new T.CylinderGeometry(.042,.042,1.956,20)
+ for(const [x,y] of vessels)k.mesh(ducts,'#f7bb49',[x,y,-.978],vein)
+ for(const [x,y] of small)k.mesh(cells,'#529c4a',[x,y,0],vein).rotation.x=PI/2
 }
 
 function leaf(k,[n],s){
@@ -231,32 +336,51 @@ function leaf(k,[n],s){
   '这一层的细胞形状不规则，相互之间留有较大空隙。气体可以沿这些空隙在叶片内部扩散。',
   '下表皮从下方保护叶肉。这片叶的下表皮上有气孔，气孔开放时，叶片内部能与外界交换气体。'
  ]
+ const pavement=new RoundedBoxGeometry(.636,.319,.653,2,.074)
  for(const [j,y] of levels.entries()){
   const g=studyPart(k.group([0,y,0]),leafParts[j],notes[j])
   const m=k.mat(colors[j],1,.1,.314)
   if(j===0||j===3){
+   const tiles=[]
    for(let row=0;row<3;row++)for(let col=-4;col<=4;col++){
     if(j===3&&row===2&&col===0)continue
-    k.soft([.636,.319,.653],m,[.654*col,0,(row-1)*.68],g,.074)
+    tiles.push([[.654*col,0,(row-1)*.68]])
    }
-   if(j===0)k.soft([5.9,.076,2.021],k.mat('#52a98a',.712),[0,.183,0],g,.031)
-   if(j===3)for(const sign of [-1,1])studyPart(oval(k,[.168*sign,0,.681],[.114,.16,.346],'#168c48',g),
-    '保卫细胞','这对细胞之间的开口就是气孔。保卫细胞的形状发生变化时，能调节气孔的开合。')
+   batch(k,pavement,m,tiles,g)
+   if(j===0){
+    const wax=k.mat('#52a98a',.712)
+    wax.side=T.FrontSide
+    k.soft([5.9,.076,2.021],wax,[0,.1975,0],g,.031)
+   }
+   if(j===3)leafPore(k,g,m)
   }else{
    const bodies=[],dots=[]
+   // Attach each chloroplast to the local ellipsoid before tilting it.
+   // Alternating faces keep the rear visible when the section is turned.
+   function cell(center,size,rotation,q){
+    bodies.push([center,size,rotation])
+    const angles=new T.Euler(...rotation),radii=vec(size),origin=vec(center)
+    const count=j===1?5:3
+    for(let i=0;i<count;i++){
+     const u=(i-(count-1)/2)*(j===1?.335:.49)
+     const tilt=.34*sin(q+2*i),face=i%2?-1:1
+     const local=j===1?[tilt,u,face*sqrt(1-u*u-tilt*tilt)]:[u,tilt,face*sqrt(1-u*u-tilt*tilt)]
+     const p=vec(local).multiplyScalar(.958).multiply(radii).applyEuler(angles).add(origin)
+     dots.push([p.toArray(),[.043,.046,.042],rotation])
+    }
+   }
    for(let row=0;row<3;row++)for(let col=-5;col<=5;col++){
     const x=col*.527,z=.675*(row-1),q=col*1.751+row*.248
     if(j===1){
-     bodies.push([[x,0,z],[.251,.559,.303]])
-     for(let r=0;r<5;r++)dots.push([[x+.108*sin(q+r*2),.173*(r-2),z+.268-.078*Math.abs(r-2)],[.044,.049,.07]])
+     cell([x,0,z],[.251,.559,.298],[0,0,0],q)
     }else if(col%3!==0||row<2){
-     const cy=.277*sin(q*2.478)
-     bodies.push([[x,cy,z],[.319,.218,.274],[.134,0,.481*cos(q)]])
-     for(let r=-1;r<2;r++)dots.push([[x+.114*r,cy+.072*cos(q+r),z+.229],.046])
+     if(col===3)cell([x,row?.347:-.347,z],[.244,.119,.252],[0,0,0],q)
+     else cell([x,.244*sin(q*2.478),z],[.249+.008*cos(q),.203+.014*sin(q),.266],[.109,0,.483*cos(q)],q)
     }
    }
    batch(k,new T.SphereGeometry(1,16,10),m,bodies,g)
    studyPart(specks(k,dots,k.mat('#16833f'),g),'叶绿体','两种叶肉细胞中都能找到代表叶绿体的小点。栅栏组织和海绵组织都能进行光合作用。')
+   if(j===2)leafVein(k,g)
   }
   activate(k,g,j+1,n)
   const pin=[j%2?1.99:-2.051,0,.946]

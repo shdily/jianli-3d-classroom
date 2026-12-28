@@ -21,11 +21,26 @@ function dash(k,a,b,n,color,r=.012,parent){
  for(let i=0;i<n;i++)k.rod(at(i/n),at((i+.58)/n),r,color,out)
  return out
 }
-function dial(k,r,h,parent){
+function dial(k,r,h,parent,recess=0){
  const obj=k.group([0,h,0],parent)
- k.cyl(r-.06,r-.18,.14,midnight,[0,-.14,0],obj)
- k.cyl(r-.015,r-.03,.072,slate,[0,-.055,0],obj)
- k.cyl(r-.14,r-.14,.03,midnight,[0,-.015,0],obj)
+ if(recess){
+  // Keep the calibrated rim at its original height. The centre drops
+  // below the entire orbit, so the stars also clear it at the far side.
+  const turn=(c,points)=>{
+   const geo=new T.LatheGeometry(points.map(([x,y])=>new T.Vector2(x,y)),112)
+   geo.normalizeNormals()
+   k.mesh(geo,c,undefined,obj)
+  }
+  turn(midnight,[[0,-recess-.08],[r-.48,-recess-.08],[r-.18,-.21],[r-.12,-.137]])
+  turn(slate,[[r-.12,-.137],[r-.03,-.09],[r-.015,-.019],[r-.14,-.019]])
+  turn(midnight,[[r-.14,-.019],[r-.14,0],[r-.355,0],[r-.355,-.019]])
+  turn(slate,[[r-.355,-.019],[r-.415,-.137]])
+  turn(midnight,[[r-.415,-.137],[r-.43,-recess],[0,-recess]])
+ }else{
+  k.cyl(r-.06,r-.18,.14,midnight,[0,-.14,0],obj)
+  k.cyl(r-.015,r-.03,.072,slate,[0,-.055,0],obj)
+  k.cyl(r-.14,r-.14,.03,midnight,[0,-.015,0],obj)
+ }
  k.ring(r-.04,.019,gold,[0,-.02,0],obj)
  k.ring(r-.27,.009,'#5392b5',[0,0,0],obj)
  for(let i=0;i<48;i++){
@@ -34,7 +49,7 @@ function dial(k,r,h,parent){
  }
  return obj
 }
-function orb(k,r,a,b,pos,p){
+function orb(k,r,a,b,pos,p,photosphere){
  const obj=k.group(pos,p),geo=new T.SphereGeometry(r,64,40),point=geo.attributes.position
  const rgb=[],start=new T.Color(a),finish=new T.Color(b)
  for(let i=0;i<point.count;i++){
@@ -44,10 +59,24 @@ function orb(k,r,a,b,pos,p){
   rgb.push(c.r,c.g,c.b)
  }
  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
- const mat=k.mat(0xffffff,1,.04,.74);mat.vertexColors=true;mat.emissive.set(a);mat.emissiveIntensity=.61
+ const mat=photosphere??k.mat(0xffffff,1,.04,.74)
+ if(!photosphere){mat.vertexColors=true;mat.emissive.set(a);mat.emissiveIntensity=.61}
  k.mesh(geo,mat,[0,0,0],obj)
  k.ball(r*1.07,k.basic(a,.13),[0,0,0],obj)
  k.ball(r*1.17,k.basic(b,.055),[0,0,0],obj)
+ if(photosphere){
+  // Each loop emerges from and returns to the photosphere. Both feet
+  // stay embedded as the star turns about its own axis.
+  const arch=new T.TorusGeometry(.132*r,.016*r,6,20,PI)
+  const plasma=k.basic(b)
+  for(let j=0;j<4;j++){
+   const angle=j*TAU/4+.3,lat=j%2?.47:-.31
+   const normal=new T.Vector3(cos(lat)*cos(angle),sin(lat),cos(lat)*sin(angle))
+   const loop=k.mesh(arch,plasma,normal.clone().multiplyScalar(.896*r),obj)
+   loop.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),normal)
+  }
+  return obj
+ }
  for(let j=0;j<4;j++){
   const loop=k.ring(r*.28,.018*r,b,polar(r*.79,j*1.56),obj)
   loop.rotation.set(1.4,j*-.73,.2)
@@ -123,23 +152,46 @@ export function obscured(r,d){
  const b=acos(clamp((d*d+r*r-1)/(2*d*r),-1,1))
  return (a+b*r*r-.5*sqrt(Math.max(0,(1+r-d)*(d+1-r)*(d+r-1)*(d+1+r))))/PI
 }
+// The foreground hemisphere faces away from the star. Put the colour
+// transition on the sphere itself so even a 5% planet keeps its true limb.
+function transitBody(k,r){
+ const geo=new T.SphereGeometry(r,48,32),n=geo.attributes.normal
+ const colors=[],night=new T.Color('#10243d'),edge=new T.Color('#397392'),day=new T.Color('#e3b178')
+ const c=new T.Color()
+ for(let i=0;i<n.count;i++){
+  const z=n.getZ(i)
+  c.copy(night).lerp(edge,.09+.74*(1-Math.max(z,0))**3).lerp(day,clamp(-z)**.72)
+  colors.push(c.r,c.g,c.b)
+ }
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ const surface=k.basic(0xffffff)
+ surface.vertexColors=true;surface.side=T.FrontSide
+ return k.mesh(geo,surface)
+}
 function transit(k,[ratio,offset],step){
  k.view(0,.015,.998)
  const x=-1.96,R=1.39,r=ratio/100,b=offset/100,depth=transitDepth(ratio)
  const star=k.group([x,0,0])
  studyPart(star,'星盘刻度框','边框刻度帮助定位恒星圆面的边缘，遮光面积只按框内发光圆面计算。')
  const disk=(rad,thick,c,z,parent)=>{
-  const shape=k.cyl(rad,rad,thick,c,[0,0,z],parent)
+  const shape=k.mesh(new T.CylinderGeometry(rad,rad,thick,128),c,[0,0,z],parent)
   shape.rotation.x=PI/2;return shape
  }
  const field=disk(R,.15,k.basic('#ffc046'),-.075,star)
  named(field,'star-disk')
  studyPart(field,'恒星发光面','这里各处表面亮度相同，光度降幅等于被遮住的面积占比。点选可改变轨迹偏移。')
- disk(R+.074,.2,red,-.145,star)
- disk(R+.156,.16,midnight,-.235,star)
+ disk(R+.05,.005,red,-.1525,star)
+ const lip=[new T.Vector2(R+.05,-.15),new T.Vector2(R+.05,-.045),
+  new T.Vector2(R,-.045),new T.Vector2(R,-.15)]
+ k.mesh(new T.LatheGeometry(lip,128),red,[0,0,0],star).rotation.x=PI/2
+ disk(R+.17,.16,midnight,-.235,star)
+ disk(R+.083,.048,slate,-.336,star)
+ // A raised inner lip and a seated rear retaining ring share the same axis.
+ k.ring(R+.026,.016,gold,[0,0,-.051],star).rotation.x=0
+ k.ring(R+.016,.022,midnight,[0,0,-.363],star).rotation.x=0
  for(let i=0;i<48;i++){
-  const a=TAU*i/48
-  const slit=k.soft([.023,i%4===0?.13:.066,.036],i%4===0?gold:cream,[(R+.11)*sin(a),(R+.11)*cos(a),-.127],star,.009)
+  const a=TAU*i/48,h=i%4===0?.093:.054,rad=R+.154-h/2
+  const slit=k.box([.025,h,.036],i%4===0?gold:cream,[rad*sin(a),rad*cos(a),-.142],star)
   slit.rotation.z=-a
  }
  // The path is one data coordinate across the sky and the graph, so the
@@ -149,33 +201,47 @@ function transit(k,[ratio,offset],step){
  const board=k.group([1.96,0,-.15])
  k.soft([3.52,2.78,.22],midnight,[0,0,0],board,.13)
  k.soft([3.34,2.53,.055],slate,[0,0,.11],board)
+ k.soft([3.18,2.4,.062],slate,[0,0,-.132],board,.03)
+ for(const sx of [-1,1])for(const sy of [-1,1]){
+  const bolt=k.cyl(.043,.043,.018,midnight,[1.46*sx,1.07*sy,-.17],board)
+  bolt.rotation.x=PI/2
+ }
  const levels=[],times=[],screen=[board]
- for(let i=0;i<5;i++)levels.push(k.rod([.48,.72-.33*i,.026],[3.45,.72-.33*i,.026],.011,i===0?cream:'#78acbe'))
- for(let i=0;i<9;i++)times.push(k.rod([.54+.355*i,.84,.018],[.54+.355*i,-.78,.018],.008,'#7396aa'))
- times.push(k.arrow([.48,-.96,.021],[3.52,-.96,.021],ice,.022))
+ for(let i=0;i<5;i++)levels.push(k.box([2.97,.022,.012],i===0?cream:'#78acbe',[1.965,.72-.33*i,-.0075]))
+ for(let i=0;i<9;i++)times.push(k.box([.016,1.62,.008],'#7396aa',[.54+.355*i,.03,-.01]))
+ times.push(k.arrow([.48,-.96,.008],[3.52,-.96,.008],ice,.022))
+ // At first/fourth contact d = 1+r, at second/third d = 1-r.
+ // The longitudinal coordinate, rather than arc length, sets the time.
+ for(const side of [-1,1])for(const sign of [1,-1]){
+  const u=.5+side*sqrt((1+sign*r)**2-b*b)/2.64,h=sign>0?.142:.092
+  times.push(k.box([.024,h,.023],sign>0?gold:mint,[plot(u)[0],-.96+h/2,-.003]))
+ }
  studyPart(levels,'相对光度刻度','顶线代表未遮挡时的 100%。向下每隔一格，接收的光度减少原来的 1%。')
- studyPart(times,'凌星时间轴','箭头指向时间增加的方向。竖线间隔相同，可以用来比较低谷持续时间。')
+ studyPart(times,'凌星时间轴','箭头指向时间增加的方向，竖线等间隔。两条金色长刻线标出外切时刻，两条绿色短刻线之间是行星完全进入星盘的时段。')
  for(let i=0;i<3;i++)screen.push(k.ball(.045,[red,gold,mint][i],[3.47-.143*i,1.115,.016]))
+ screen.push(k.box([2.98,.042,.045],midnight,[1.96,1.005,.009]))
  studyPart(screen,'测光记录屏','右屏记录整次凌星的光度变化。左侧行星的位置与右侧游标同步。')
  const graph=named(k.tube(Array.from({length:161},(_,i)=>plot(i/160)),step===3?.034:.024,mint),'curve')
  studyPart(graph,'凌星光变曲线','平底段对应行星投影完全进入星盘。点选可调偏移量。本课范围内，偏移越大，平底段越短，降幅不变。')
  k.bind(graph,1,cycle(offset,0,60,20))
- const planet=named(k.ball(R*r,midnight,[0,0,0]),'planet')
+ const planet=named(transitBody(k,R*r),'planet')
  studyPart(planet,'遮光行星','点选改变行星半径。当行星投影完全进入星盘时，遮光比例为行星与恒星半径比的平方。')
  k.bind(planet,0,cycle(ratio,5,20,5))
  k.bind(field,1,cycle(offset,0,60,20))
- studyPart(dash(k,[x-1.3*R,b*R,.023],[x+1.3*R,b*R,.023],23,slate),'行星投影轨迹','虚线表示行星中心在天球上的投影轨迹。轨迹越靠近星心，横穿的弦就越长。')
+ studyPart(dash(k,[x+point(0)*R,b*R,.023],[x+point(1)*R,b*R,.023],23,slate),'行星投影轨迹','虚线表示行星中心在天球上的投影轨迹。轨迹越靠近星心，横穿的弦就越长。')
  const offsetMark=[k.ball(.036,red,[x,0,.02])]
  if(b>0)offsetMark.push(k.rod([x,0,.025],[x,b*R,.025],.019,red))
  studyPart(offsetMark,'星心与偏移量','从星心到轨迹的垂直距离除以恒星半径，就是偏移比。穿过星心时距离为零。')
  if(step===2)studyPart(k.rod([x,-R,.018],[x,0,.018],.013,slate),'恒星半径','这段线从星心到发光面的边缘，为半径比和轨迹偏移比提供共同标尺。')
  const cursor=named(k.ball(.073,gold,[0,0,0]),'cursor')
- const scan=k.rod([0,.88,.052],[0,-.87,.052],.012,k.basic('#ffcd36',.8))
- studyPart([cursor,scan],'光度读数游标','竖线标出当前时刻，交点给出这一刻接收到的光度占未遮挡时的百分比。')
+ const scan=k.rod([0,.925,.023],[0,-.92,.023],.011,k.basic('#ffcd36',.8))
+ const index=k.cyl(.057,0,.10,gold,[0,.936,.023])
+ index.scale.z=.34
+ studyPart([cursor,scan,index],'光度读数游标','竖线标出当前时刻，交点给出这一刻接收到的光度占未遮挡时的百分比。')
  const readout=label(k,'',[0,.032,0],gold,21,-46,cursor)
  tick(k,u=>{
-  planet.position.set(x+R*point(u),b*R,R*r+.022)
-  cursor.position.fromArray(plot(u));scan.position.x=cursor.position.x
+  planet.position.set(x+R*point(u),b*R,R*r+.069)
+  cursor.position.fromArray(plot(u));scan.position.x=index.position.x=cursor.position.x
   readout.text='光度 '+round(100*(1-obscured(r,hypot(point(u),b))))+'%'
  })
  label(k,'半径比 '+ratio+'%',[0,R*r,0],azure,-45,-48,planet)
@@ -185,27 +251,69 @@ function transit(k,[ratio,offset],step){
 function binarystars(k,[a,t],step){
  k.view(.19,.525,.99)
  const R=.817*a,rA=R/3,rB=R*2/3
- studyPart(dial(k,3.24,-.32),'公转方位盘','用盘沿刻度比较一年转过的角度。周期越长，同样时间转过的角度越小。')
- studyPart(k.ring(rA,.025,red),'主星轨道','甲星绕质心走内圈。甲质量是乙的两倍，轨道半径只有乙的一半。')
- studyPart(k.ring(rB,.024,mint),'伴星轨道','外圈半径占两星间距的三分之二。乙走的路程更长，两星仍同时转完一圈。')
- const hub=k.cyl(.084,.12,.48,gold,[0,-.077,0])
- studyPart([hub,k.ball(.122,gold,[0,.135,0]),k.ring(.221,.013,cream)],'双星质心','两颗星围绕这个公共中心公转。质心更靠近质量较大的甲星，点选中轴可调周期。')
- k.bind(hub,1,cycle(t,1,4))
+ const sizeA=.416,sizeB=.283,base=-.54
+ const plate=dial(k,3.24,-.32,undefined,.22)
+ for(let i=0;i<4;i++){
+  const angle=i*PI/2
+  const index=k.cyl(.062,0,.119,gold,polar(2.89,angle,.01),plate)
+  index.rotation.set(0,-angle,-PI/2,'YXZ')
+  index.scale.x=.32
+ }
+ studyPart(plate,'公转方位盘','用盘沿刻度比较一年转过的角度。四个金色尖标相隔四分之一圈。周期越长，同样时间转过的角度越小。')
+ const bearing=k.group()
+ k.cyl(.084,.12,.65,gold,[0,-.162,0],bearing)
+ k.ball(.122,gold,[0,.135,0],bearing)
+ k.ring(.221,.013,cream,[0,base+.006,0],bearing)
+ k.cyl(.153,.184,.083,slate,[0,base+.036,0],bearing)
+ k.cyl(.32,.267,.069,slate,[0,base-.107,0],bearing)
+ k.ring(.194,.019,gold,[0,base-.138,0],bearing)
+ studyPart(bearing,'双星质心','两颗星围绕这个公共中心公转。质心更靠近质量较大的甲星，点选中轴可调周期。')
+ k.bind(bearing,1,cycle(t,1,4))
  const arm=named(k.group(),'arms')
- const A=named(orb(k,.416,'#fa551e','#ffdd56',[-rA,0,0],arm),'primary')
- const B=named(orb(k,.283,azure,'#b9ffff',[rB,0,0],arm),'companion')
+ // Clip only the invisible part of each circular guide buried in its
+ // star. A chord 2r sin(theta/2) locates the ends of the remaining arc.
+ const orbit=(r,body,w,angle,c)=>{
+  const cut=2*Math.asin((body-w-.005)/(2*r))
+  const path=k.mesh(new T.TorusGeometry(r,w,8,112,TAU-2*cut),c,[0,0,0],arm)
+  path.rotation.set(PI/2,0,angle+cut)
+  return path
+ }
+ studyPart(orbit(rA,sizeA,.025,PI,red),'主星轨道','甲星绕质心走内圈。甲质量是乙的两倍，轨道半径只有乙的一半。')
+ studyPart(orbit(rB,sizeB,.024,0,mint),'伴星轨道','外圈半径占两星间距的三分之二。乙走的路程更长，两星仍同时转完一圈。')
+ // Only the binary stars show illustrative limb darkening. The uniform
+ // source used to infer a transit depth above must remain independent.
+ const photosphere=new T.ShaderMaterial({
+  vertexColors:true,
+  vertexShader:`varying vec3 tone;varying float mu;
+   void main(){
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    mu=dot(normalize(normalMatrix*normal),normalize(-p.xyz));
+    tone=color;
+    gl_Position=projectionMatrix*p;
+   }`,
+  fragmentShader:`varying vec3 tone;varying float mu;
+   void main(){
+    float light=.56+.58*clamp(mu,0.,1.);
+    gl_FragColor=vec4(tone*light,1.);
+    #include <colorspace_fragment>
+   }`
+ })
+ const A=named(orb(k,sizeA,'#fa551e','#ffdd56',[-rA,0,0],arm,photosphere),'primary')
+ const B=named(orb(k,sizeB,azure,'#b9ffff',[rB,0,0],arm,photosphere),'companion')
  studyPart(A,'主星甲','甲占总质量的三分之二。点选甲改变两星间距，观察两条轨道一起缩放。')
  studyPart(B,'伴星乙','乙占总质量的三分之一。点选乙改变公转周期，观察两星共同的角速度变化。')
- studyPart([k.rod([-rA,0,0],[0,0,0],.024,gold,arm),
-  k.rod([0,0,0],[rB,0,0],.024,ice,arm)],'双星中心连线','质心把连线分成两段。每段表示一颗星到质心的距离，两段之和为星间距。')
+ studyPart([k.rod([-rA+sizeA-.018,0,0],[-.083,0,0],.024,gold,arm),
+  k.rod([.083,0,0],[rB-sizeB+.018,0,0],.024,ice,arm),
+  k.ball(.047,ice,[rA,0,0],arm)],'双星中心连线','质心把连线分成两段。乙侧的浅蓝圆点平分较长的一段，每一半都等于甲星的轨道半径。')
  k.bind(A,0,cycle(a,2,5));k.bind(B,1,cycle(t,1,4))
  if(step>0){
   const measure=[k.rod([-rA,.74,0],[rB,.74,0],.018,gold,arm)]
-  for(const x of [-rA,rB]){
+  for(const [x,size] of [[-rA,sizeA],[rB,sizeB]]){
    measure.push(k.rod([x,.59,0],[x,.91,0],.023,gold,arm),
-    dash(k,[x,.54,0],[x,0,0],5,cream,.012,arm))
+    dash(k,[x,.57,0],[x,size+.018,0],3,cream,.012,arm))
   }
-  studyPart(measure,'星间距标尺','两端对准星心。圆轨道下，求总质量用的相对轨道半长轴就是这段距离。')
+  for(const x of [0,rA])measure.push(k.rod([x,.674,0],[x,.806,0],.014,cream,arm))
+  studyPart(measure,'星间距标尺','两端对准星心，短刻线把星间距分成三等份。圆轨道下，求总质量用的相对轨道半长轴就是这段距离。')
  }
  // Each stage spans one nominal year, regardless of the chosen period.
  tick(k,u=>{arm.rotation.y=-.195+TAU*u/t;A.rotation.y=2*u;B.rotation.y=-2*u})

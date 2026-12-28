@@ -31,6 +31,7 @@ const casing={
 // Anchor each hand away from the shared pivot in its rotating local frame.
 const watchLabels={
  shell:[['表链','表链链节',[0,0,.11],3],['分针','分针',[0,1.11,.026]],['时针','时针',[0,.76,.026]],['秒针','秒针',[0,1.38,.012]],['表冠','表冠与柄轴',[0,0,.16]]],
+ rear:[['表扣','折叠表扣',[0,0,-.187]],['后盖','后盖',[1.37,0,-.111]],['表链','表链链节',[0,0,.124],11],['表冠','表冠与柄轴',[.195,0,.042]]],
  cut:[['发条盒','发条盒轮'],['摆轮','摆轮'],['跨轮','跨轮'],['走时轮','走时传动轮'],['擒纵轮','擒纵轮']],
  flow:[['分轮','分轮与管轴'],['跨轮','跨轮'],['时轮','时轮与套管'],['跨轮齿轴','跨轮齿轴']]
 }
@@ -90,10 +91,12 @@ export function callouts(view,table,choose){
  }
  const position=e=>{
   if(!e.node||!visibleLineage(e.node))return
+  // Use the near rim so the bracelet does not cover the back-cover pin.
+  if(e.label==='后盖')e.offset.x=Math.sin(view.yaw)<0?-1.37:1.37
   const v=e.offset.clone().applyMatrix4(e.node.matrixWorld).project(view.camera)
   return v.z<1&&v.z>-1?v:null
  }
- function build(t,n,w){
+ function build(t,n,w,side){
   const cfg=view.config
   entries=[]
   if(cfg.id==='piston'){
@@ -102,7 +105,7 @@ export function callouts(view,table,choose){
     if(part&&row.node&&visibleLineage(row.node))entries.push({...row,part,offset:new T.Vector3(...row.point)})
    }
   }else if(cfg.id==='watch'){
-   for(const [label,name,point,order=1] of watchLabels[view.mode]){
+   for(const [label,name,point,order=1] of watchLabels[side]){
     const part=table.list.find(p=>p.name===name&&p.order===order)
     if(part&&visibleLineage(part.node))entries.push({part,label,node:part.node,offset:new T.Vector3(...(point||[0,0,0])),side:label==='表链'?-1:0})
    }
@@ -124,7 +127,7 @@ export function callouts(view,table,choose){
   }
   if(w<532){
    if(cfg.id==='piston'&&!t&&entries.length>4)entries=[entries[3],entries[4],entries[5]]
-   else if(cfg.id==='watch'&&view.mode==='shell')entries=entries.slice(1,4)
+   else if(cfg.id==='watch'&&side==='shell')entries=entries.slice(1,4)
    else entries=entries.slice(0,3)
   }
   box.innerHTML='<svg aria-hidden="true">'+entries.map((_,i)=>'<path class="leader"/><circle r="4" fill="'+accents[i]+'"/>').join('')+'</svg>'+
@@ -149,9 +152,12 @@ export function callouts(view,table,choose){
   if(table.selected&&!table.isolated)selection(w,h)
   else point.hidden=true
   if(box.hidden)return
-  const next=[t,n,view.mode,w,h].join(':')
+  // The intact case hides the hands from behind. Rebuild only when the
+  // camera crosses the dial plane, even over multiple turns.
+  const side=view.config.id==='watch'&&view.mode==='shell'&&Math.cos(view.yaw)<0?'rear':view.mode
+  const next=[t,n,side,w,h].join(':')
   if(state!==next){
-   state=next;build(t,n,w)
+   state=next;build(t,n,w,side)
    blocked=obstacles(box,'.benchTop,.lens,.benchHint')
   }
   const points=[],clear=[]

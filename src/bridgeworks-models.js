@@ -280,6 +280,27 @@ function flux(k,[B,angle],step){
  k.tick(t=>arrows.forEach(p=>p.position.y=-1.595+t*2.987))
 }
 
+function fixedCopies(parent,geometry,material,positions){
+ const copies=new T.InstancedMesh(geometry,material,positions.length)
+ const matrix=new T.Matrix4()
+ positions.forEach((pos,i)=>copies.setMatrixAt(i,matrix.makeTranslation(...pos)))
+ parent.add(copies)
+ return copies
+}
+
+// The rails run through the two contact shoes. The tiny eccentricity of
+// each bore makes its front touch the rail along the whole sliding path.
+function contactShoe(){
+ const outline=[[-.104,-.068],[-.072,-.1],[.072,-.1],[.104,-.068],
+  [.104,.254],[.077,.281],[-.077,.281],[-.104,.254]]
+ const section=new T.Shape(outline.map(([y,z])=>new T.Vector2(-z,y)))
+ const hole=new T.Path()
+ hole.absarc(.001,0,.053,0,tau,true)
+ section.holes.push(hole)
+ return new T.ExtrudeGeometry(section,{depth:.276,bevelEnabled:false,curveSegments:12})
+  .translate(0,0,-.138).rotateY(PI/2)
+}
+
 function emf(k,[length,speed],step){
  const {voltage,distance}=calc.emf(length,speed)
  k.view([-.31,.44,-.15,.13][step],[.23,.34,.18,.08][step],1.044)
@@ -287,81 +308,179 @@ function emf(k,[length,speed],step){
  const panel=board(k,0,0,6.195,3.769,-.416,'导轨安装板','从正面看，棒竖直放置，导轨水平排列。点选安装板改变两导轨的间距。')
  bind(k,panel,0,next(length,.2,.6,.1))
  const field=part(k.group(),'向外的匀强磁场','箭头从安装板指向观察者。磁感应强度为 0.5 T，磁场同时垂直于导体棒和滑动方向。')
+ const row=abs(y-1.03)<.18?1.3:1.03
+ const arrow=new T.LatheGeometry([[0,-.421],[.017,-.421],[.017,-.208],[.055,-.208],[0,-.124]]
+  .map(([x,h])=>new T.Vector2(x,h)),14).rotateX(PI/2)
+ const markers=[]
  for(let i=-3;i<=3;i++)for(let j=-1;j<=1;j++){
-  const x=.81*i,h=j*1.03
-  k.arrow([x,h,-.357],[x,h,.258],k.basic(jade,.88),.016,field)
+  markers.push([.81*i,j*row,0])
  }
+ fixedCopies(field,arrow,k.basic(jade,.88),markers)
  bind(k,field,1,next(speed,2,6))
+ const supports=part(k.group(),'导轨支柱','绝缘支柱把导轨两端固定在安装板上，背面用螺母锁紧。两条导轨之间没有接通，量棒长时取两轨轴线的间距。')
+ const chrome=k.mat(silver,1,.58,.23),spacer=k.mat(paper,1,.11,.36)
+ const cap=new T.CylinderGeometry(.062,.066,.029,6).rotateX(PI/2),bolts=[]
  for(const sign of [-1,1]){
-  const rail=k.rod([-2.832,y*sign,0],[2.832,y*sign,0],.052,k.mat(silver,1,.58,.23))
+  const rail=k.rod([-2.738,y*sign,0],[2.738,y*sign,0],.052,chrome)
   part(rail,'开路平行导轨','两条导轨之间的距离决定棒的有效长度。两端没有接成闭合回路，电荷分离后没有持续电流。')
   bind(k,rail,0,next(length,.2,.6,.1))
-  for(const x of [-2.832,2.832])part(k.rod([x,y*sign,-.42],[x,y*sign,.033],.097,steel),'导轨支柱','四根支柱把两条导轨固定在同一个平面内。量棒长时，只量两轨之间的距离。')
+  for(const x of [-2.832,2.832]){
+   const post=k.group([x,y*sign,0],supports)
+   k.rod([0,0,-.421],[0,0,-.381],.129,steel,post)
+   k.rod([0,0,-.381],[0,0,-.113],.079,spacer,post)
+   k.soft([.188,.196,.204],steel,[0,0,-.011],post,.023)
+   bolts.push([x,y*sign,.1055],[x,y*sign,-.6075])
+   k.box([.068,.013,.005],ink,[0,0,.1225],post)
+   k.rod([0,0,-.569],[0,0,-.593],.096,steel,post)
+   k.rod([0,0,-.622],[0,0,-.641],.029,ink,post)
+  }
  }
+ fixedCopies(supports,cap,chrome,bolts)
  const carriage=k.group(),col=enamel(k,orange,.21,.53)
- part(k.rod([0,-y,.055],[0,y,.055],.103,col,carriage),'滑动导体棒','有效长度为 '+length+' m。棒与速度、磁场两两垂直，动生电动势为 0.5 × '+length+' × '+speed+' = '+round(voltage)+' V。')
+ const shoe=contactShoe(),symbol=k.basic(paper)
+ const collar=new T.CylinderGeometry(.097,.081,.053,20)
+ const rod=part(k.group(O,carriage),'滑动导体棒','两端的滑动触点与导轨接触，有效长度为 '+length+' m。棒与速度、磁场两两垂直，动生电动势为 0.5 × '+length+' × '+speed+' = '+round(voltage)+' V。')
+ k.rod([0,-y+.157,.155],[0,y-.157,.155],.081,col,rod)
  for(const sign of [-1,1]){
-  const terminal=[k.soft([.256,.158,.236],sign>0?jade:red,[0,sign*y,.061],carriage),
-   k.rod([-.058,y*sign,.195],[.058,y*sign,.195],.012,k.basic(paper),carriage)]
+  k.mesh(collar,chrome,[0,sign*(y-.1305),.155],rod).rotation.x=sign<0?PI:0
+  const terminal=k.group([0,sign*y,0],carriage)
+  k.mesh(shoe,col,O,terminal)
+  k.soft([.252,.164,.042],sign>0?jade:red,[0,0,.302],terminal,.019)
+  k.box([.124,.024,.009],symbol,[0,0,.3275],terminal)
   if(sign<0){
-   terminal.push(k.rod([0,-y-.051,.195],[0,-y+.051,.195],.012,k.basic(paper),carriage))
+   for(const d of [-1,1])k.box([.024,.043,.009],symbol,[0,d*.0335,.3275],terminal)
    part(terminal,'下端正极','下端因电子减少而带正电，电势高于上端。电荷分离产生的电场从下端指向上端。')
   }else part(terminal,'上端负极','自由电子带负电，所受磁力指向上方。上端聚集电子，直到沿棒的电场力与磁力平衡。')
  }
  bind(k,carriage,1,next(speed,2,6))
- part(k.arrow([-.314,.039,.23],[.376,.039,.23],k.basic(orange),.027,carriage),'滑动方向箭头','导体棒以 '+speed+' m/s 向右滑动，0.2 s 内移动 '+round(distance)+' m。用右手判断 v × B 的方向，正电荷所受磁力向下。')
- k.label('上端 −',[0,y,.137],jade,carriage)
- k.label('下端 +',[0,-y,.137],red,carriage)
- k.label(step===3?'ℰ = '+round(voltage)+' V':'v = '+speed+' m/s',[.375,.039,.23],orange,carriage)
- k.label('B 朝外',[-1.62,1.03,.259],jade)
+ part(k.arrow([-.314,.039,.339],[.376,.039,.339],k.basic(orange),.027,carriage),'滑动方向箭头','导体棒以 '+speed+' m/s 向右滑动，0.2 s 内移动 '+round(distance)+' m。用右手判断 v × B 的方向，正电荷所受磁力向下。')
+ k.label('上端 −',[0,y,.333],jade,carriage)
+ k.label('下端 +',[0,-y,.333],red,carriage)
+ k.label(step===3?'ℰ = '+round(voltage)+' V':'v = '+speed+' m/s',[.375,.039,.34],orange,carriage)
+ k.label('B 朝外',[-1.62,row,-.123],jade)
  k.tick(t=>carriage.position.x=(t-.5)*s*distance)
+}
+
+// Both the tube and its end flanges fit over the rectangular core. A short
+// extension on each flange supports a terminal, clear of the last turn.
+function windingForms(){
+ const section=new T.Shape(),flange=new T.Shape()
+ section.absarc(0,0,.43,0,tau,false)
+ const edge=.604
+ flange.absarc(0,0,.563,edge,tau-edge,false)
+ flange.lineTo(1.14,-.563*sin(edge))
+ flange.lineTo(1.185,-.272)
+ flange.lineTo(1.185,.272)
+ flange.lineTo(1.14,.563*sin(edge))
+ function shaped(outline,h){
+  const hole=new T.Path()
+  hole.moveTo(-.2425,-.3375);hole.lineTo(-.2425,.3375)
+  hole.lineTo(.2425,.3375);hole.lineTo(.2425,-.3375);hole.closePath()
+  outline.holes.push(hole)
+  return new T.ExtrudeGeometry(outline,{depth:h,bevelEnabled:false,curveSegments:24})
+   .translate(0,0,-h/2).rotateX(-PI/2)
+ }
+ const socket=new T.LatheGeometry([[0,0],[.083,0],[.083,.026],[.097,.038],[.097,.119],
+  [.086,.132],[.05,.132],[.042,.124],[.042,.047],[0,.047]].map(a=>new T.Vector2(...a)),24)
+ return {barrel:shaped(section,2.057),flange:shaped(flange,.079),socket}
+}
+
+// Keep the lead tangent to the wire at both ends. Using the same normal
+// section at the seam avoids pinholes between separately selectable tubes.
+function winding(k,x,d,n,material){
+ const path=new T.Curve(),R=.493,turn=n*tau
+ path.getPoint=path.getPointAt=(t,v=new T.Vector3())=>v.set(x+d*R*cos(turn*t),1.852*(t-.5),R*sin(turn*t))
+ path.getTangentAt=(t,v=new T.Vector3())=>v.set(-d*turn*R*sin(turn*t),1.852,turn*R*cos(turn*t)).normalize()
+ const count=n*36,sides=12
+ const tube=new T.TubeGeometry(path,count,.057,sides)
+ const coil=k.mesh(tube,material,O)
+ function lead(sign){
+  const u=sign>0?1:0,a=path.getPoint(u),b=a.clone().addScaledVector(path.getTangentAt(u),sign*.115)
+  const bend=new T.CubicBezierCurve3(a,b,new T.Vector3(d*2.25,a.y,sign*.15),new T.Vector3(d*2.449,a.y,sign*.15))
+  const wire=new T.TubeGeometry(bend,16,.057,sides)
+  const first=u*count*(sides+1),tmp=new T.Vector3()
+  const normal=tmp.fromBufferAttribute(wire.attributes.normal,0)
+  let best=-1,start=0
+  for(let j=0;j<sides;j++){
+   const score=normal.dot(new T.Vector3().fromBufferAttribute(tube.attributes.normal,first+j))
+   if(score>best){best=score;start=j}
+  }
+  for(let j=0;j<=sides;j++){
+   const index=first+(start+sign*j+sides)%sides
+   for(const field of ['position','normal'])wire.attributes[field].copyAt(j,tube.attributes[field],index)
+  }
+  return k.mesh(wire,material,O)
+ }
+ return {coil,lead}
 }
 
 function transformer(k,[primary,secondary],step){
  const {voltage}=calc.transformer(primary,secondary)
  k.view([.385,-.246,.159,.025][step],[.307,.277,.241,.066][step],.993)
  k.root.position.y=.123
- const stand=[plinth(k,4.95,1.755,-1.724)]
+ const base=k.group([0,-1.724,0]),stand=[base]
+ k.soft([4.95,.157,1.755],k.mat(ink,1,.53,.28),[0,-.077,0],base)
+ k.rod([-2.365,-.046,.8915],[2.365,-.046,.8915],.014,orange,base)
  const core=k.mat('#394852',1,.54,.29),lines=[],iron=[],bobbin=[]
+ const forms=windingForms(),chrome=k.mat(silver,1,.68,.26)
+ const nuts=[],feet=[]
  for(const d of [-1,1]){
-  iron.push(k.soft([3.63,.422,.676],core,[0,d*1.397,0]))
-  iron.push(k.soft([.485,2.45,.675],core,[d*1.543,0,0]))
-  for(let j=-2;j<=2;j++){
-   lines.push([[-1.734,d*1.397+.078*j,.339],[1.734,d*1.397+.078*j,.339]])
-   lines.push([[d*1.543+.084*j,-1.129,.339],[d*1.543+.084*j,1.129,.339]])
+  iron.push(k.soft([3.63,.422,.676],core,[0,d*1.397,0],undefined,.018))
+  iron.push(k.soft([.485,2.372,.675],core,[d*1.543,0,0],undefined,.014))
+  for(const side of [-1,1])for(let j=-2;j<=2;j++){
+   lines.push([[-1.734,d*1.397+.078*j,side*.339],[1.734,d*1.397+.078*j,side*.339]])
+   lines.push([[d*1.543+.084*j,-1.129,side*.339],[d*1.543+.084*j,1.129,side*.339]])
   }
-  stand.push(k.soft([.72,.142,1.065],steel,[d*1.543,-1.653,0]))
+  for(let j=-3;j<=3;j++){
+   lines.push([[-1.776,d*1.609,j*.08],[1.776,d*1.609,j*.08]])
+   lines.push([[d*1.816,-1.571,j*.08],[d*1.816,-1.222,j*.08]])
+   lines.push([[d*1.816,1.222,j*.08],[d*1.816,1.571,j*.08]])
+  }
+  stand.push(k.soft([.72,.1145,1.065],steel,[d*1.543,-1.66525,0],undefined,.022))
+  for(const z of [-.428,.428]){
+   nuts.push([d*1.543,.132,z])
+   feet.push([d*2.215,-.197,Math.sign(z)*.6375])
+  }
  }
+ fixedCopies(base,new T.CylinderGeometry(.105,.115,.083,24),k.mat(steel),feet)
+ fixedCopies(base,new T.CylinderGeometry(.05,.057,.032,6),chrome,nuts)
+ fixedCopies(base,new T.BoxGeometry(.053,.004,.01),k.mat(ink),nuts.map(([x,y,z])=>[x,y+.018,z]))
  part(stand,'铁芯固定座','两个支脚托住左右芯柱。沿支脚向上找，就能分清输入和输出线圈绕在哪根柱上。')
  iron.push(ruling(k,lines,silver,.36))
  part(iron,'闭合铁芯','两根芯柱和上下横梁构成闭合磁路。理想模型忽略漏磁，穿过两边每一匝线圈的磁通量相同。')
  for(const [d,n,color,i] of [[-1,primary,orange,0],[1,secondary,jade,1]]){
   const x=d*1.543,m=enamel(k,color,.147,.55)
-  for(const h of [-1.068,1.068])bobbin.push(k.cyl(.563,.563,.079,ink,[x,h,0]))
-  const helix=seq(n*31,t=>[x+d*.491*cos(tau*n*t),1.852*(t-.5),.491*sin(tau*n*t)])
-  const coil=k.tube(helix,.057,m)
+  bobbin.push(k.mesh(forms.barrel,ink,[x,0,0]))
+  const {coil,lead}=winding(k,x,d,n,m)
   if(i)part(coil,'副线圈','副线圈共绕 '+n+' 匝。每匝感应电压相同，所以输出电压与原线圈输入电压之比为 '+n+'/'+primary+'。')
   else part(coil,'原线圈','输入 12 V 交流电压，原线圈绕了 '+n+' 匝。固定输入电压，增加原线圈匝数会减小每匝电压。')
   bind(k,coil,i,next(n,4,12,2))
   const leads=[]
-  for(const end of [helix[0],helix.at(-1)]){
-   const pin=[2.71*d,end[1],0]
-   leads.push(k.rod(end,pin,.049,m),k.rod(pin,add(pin,[.121*d,0,0]),.077,steel))
+  for(const end of [-1,1]){
+   const guard=k.mesh(forms.flange,ink,[x,end*1.068,0])
+   guard.rotation.y=d<0?PI:0
+   bobbin.push(guard)
+   const y=end*.926,z=end*.15
+   const terminal=k.group([d*2.699,y,z])
+   k.soft([.25,.205,.222],steel,[-d*.125,0,0],terminal,.021)
+   k.mesh(forms.socket,chrome,O,terminal).rotation.z=-d*PI/2
+   k.rod([d*.047,0,0],[d*.049,0,0],.041,ink,terminal)
+   leads.push(lead(end),terminal)
   }
   if(i)part(leads,'输出接线端','两个端子接在副线圈的首尾。按理想变压器的匝数比计算，两端电压约为 '+round(voltage)+' V。')
   else part(leads,'输入接线端','左侧两端连接交流电源。改变原线圈匝数时，两端的输入电压仍保持 12 V。')
   k.label((i?'副线圈 ':'原线圈 ')+n+' 匝',[x,0,.5],color)
  }
- part(bobbin,'绕组挡板','上下挡板标出每个绕组占据的范围。数匝数时只数导线绕芯柱的完整圈数。')
+ part(bobbin,'绕组挡板','绝缘骨架套住芯柱，上下挡板托住接线端，隔开绕组和铁芯。数匝数时只数导线绕芯柱的完整圈数。')
  // Flux direction along a closed path changes with the sign of the AC flux.
  const arrows=[]
  for(const d of [-1,1]){
-  const pivot=k.group([0,d*1.393,.372])
+  const pivot=k.group([0,d*1.393,.426])
   const arrow=k.arrow([-.584*d,0,0],[.584*d,0,0],k.basic('#ffe897'),.028,pivot)
   arrows.push(arrow)
  }
  part(arrows,'交变磁通方向','上下横梁中的箭头一起反向，表示铁芯中磁通的方向交替改变。磁通的变化使线圈产生感应电动势。')
- k.label(step<2?'输入 12 V':'输出 '+fmt(voltage)+' V',[step<2?-2.71:2.71,.926,0],step<2?orange:jade)
+ k.label(step<2?'输入 12 V':'输出 '+fmt(voltage)+' V',[step<2?-2.71:2.71,.926,.15],step<2?orange:jade)
  k.tick(t=>{
   const value=cos(tau*t)
   for(const arrow of arrows){arrow.visible=abs(value)>.025;arrow.scale.x=value}

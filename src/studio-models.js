@@ -122,6 +122,22 @@ function split(k,[n],step){
  }))
 }
 
+// Repeat the trim inside its own selectable assembly. Box sizes are in local
+// coordinates, with optional rotations about the local X and Z axes.
+function trim(k,parent,c,blocks){
+ const mesh=new T.InstancedMesh(new T.BoxGeometry(),k.mat(c),blocks.length)
+ const block=new T.Object3D()
+ blocks.forEach(([x,y,z,w,h,d,ax=0,az=0],i)=>{
+  block.position.set(x,y,z)
+  block.rotation.set(ax,0,az)
+  block.scale.set(w,h,d)
+  block.updateMatrix()
+  mesh.setMatrixAt(i,block.matrix)
+ })
+ parent.add(mesh)
+ return mesh
+}
+
 // Both angles are measured clockwise from twelve. Reading the hour hand must
 // account for the fraction of the hour already occupied by the selected minutes.
 function clock(k,[h,m],step){
@@ -138,19 +154,35 @@ function clock(k,[h,m],step){
  disk(k,1.651,.029,k.basic('#fff9e8'),[0,0,.0345],dial,124)
  for(const [r,d,mat,z] of [[1.797,.037,mint,.01],[1.696,.045,rim,.064],[1.618,.014,teal,.062],[1.035,.008,'#cbded9',.0565]])loop(k,r,d,mat,[0,0,z],body,128)
  disk(k,1.661,.058,navy,[0,0,-.467],back,112)
- disk(k,1.514,.036,caseM,[0,0,-.514],back,112)
+ // Cut the ventilation slots through the removable cover. The dark inner
+ // plate behind the openings stays continuous down to the edge of the rim.
+ const cover=new T.Shape()
+ cover.absarc(0,0,1.514,0,tau,false)
+ for(let i=-3;i<=3;i++){
+  const slot=new T.Path(),x=i*.177,y=-.628,s=.2035-.0095*i*i
+  slot.absarc(x,y+s,.0395,PI,0,true)
+  slot.absarc(x,y-s,.0395,0,PI,true)
+  slot.closePath()
+  cover.holes.push(slot)
+ }
+ k.mesh(new T.ExtrudeGeometry(cover,{depth:.036,bevelEnabled:false,curveSegments:12}),caseM,[0,0,-.532],back)
  loop(k,1.566,.027,rim,[0,0,-.522],back,112)
  for(let i=0;i<6;i++){
   const screw=cap(k,polar((i+.5)*tau/6,1.392,-.553),.082,navy,back)
   screw.rotation.x=PI
   k.box([.065,.012,.006],brass,[0,0,.053],screw)
  }
+ const flutes=[]
  for(const x of [-.472,.472]){
   disk(k,.299,.064,navy,[x,.243,-.564],back)
   disk(k,.218,.137,rim,[x,.243,-.6645],back)
   k.soft([.405,.095,.064],navy,[x,.243,-.765],back,.031)
+  for(let j=0;j<24;j++){
+   const a=j*tau/24
+   flutes.push([x+.224*sin(a),.243+.224*cos(a),-.663,.023,.014,.117,0,-a])
+  }
  }
- for(let i=-3;i<=3;i++)k.soft([.079,.486-.019*i*i,.025],navy,[i*.177,-.628,-.544],back,.012)
+ trim(k,back,brass,flutes)
  // Revolve both faces of each bell. The two small openings at the top
  // seat the mounting posts, while the rolled lip joins the inner wall.
  const dome=new T.LatheGeometry([
@@ -161,7 +193,11 @@ function clock(k,[h,m],step){
  for(const side of [-1,1]){
   const leg=k.group([side*.969,-1.492,-.168],body);leg.rotation.z=side*.392
   k.cyl(.081,.117,.43,rim,[0,-.164,0],leg)
-  k.soft([.389,.152,.422],navy,[0,-.402,0],leg,.072)
+  // The struts splay outwards, but each shoe and its sole sit level.
+  const shoe=k.group([.397*sin(leg.rotation.z),-.397*cos(leg.rotation.z),0],leg)
+  shoe.rotation.z=-leg.rotation.z
+  k.soft([.389,.118,.422],navy,O,shoe,.045)
+  k.soft([.343,.039,.371],teal,[0,-.0785,0],shoe,.013)
   const bell=k.group([side*1.352,1.651,-.145],bells);bell.rotation.z=-side*.686
   k.cyl(.058,.058,.704,navy,[0,-.012,0],bell)
   k.mesh(dome,lacquer,O,bell)
@@ -174,16 +210,22 @@ function clock(k,[h,m],step){
   [0,2.253,-.145],[1.427,2.215,-.145],[1.653,2.126,-.145],[1.617,1.974,-.145]],.043,rim,bells)
  k.rod([0,1.82,-.19],[0,1.95,-.19],.038,navy,bells)
  k.soft([.291,.139,.201],rim,[0,2.011,-.192],bells,.042)
- const numbers=[]
+ const numbers=[],tips=[]
+ const major=new RoundedBoxGeometry(.066,.169,.036,1,.011)
  for(let i=0;i<60;i++){
   const a=i*tau/60
-  const radius=i%5?.013:.033,z=.049+radius
-  name(k.rod(polar(a,i%5?1.483:1.404,z),polar(a,1.573,z),radius,i%5?slate:navy,marks),'minute-tick',{i})
+  const tick=i%5?k.box([.026,.09,.022],slate,polar(a,1.528,.06),marks):
+   k.mesh(major,navy,polar(a,1.4885,.067),marks)
+  name(tick,'minute-tick',{i}).rotation.z=-a
   if(i%5===0){
-   const [x,y]=polar(a,1.216)
+   tips.push([...polar(a,1.535,.0875),.033,.035,.005,0,-a])
+   // The inward corners of the two-digit labels at ten and eleven must
+   // clear the raised circular line, including when viewed edge-on.
+   const [x,y]=polar(a,i>=50?1.252:1.216)
    numbers.push([i/5||12,x,y,.051,i===0||i%15===0?.228:.205])
   }
  }
+ trim(k,marks,brass,tips)
  numerals(k,numbers,navy,dial)
  const hourAngle=(h%12+m/60)*tau/12,minuteAngle=m*tau/60
  for(const [minute,angle,r,width,color] of [[false,hourAngle,.917,.113,blue],[true,minuteAngle,1.459,.061,orange]]){
@@ -211,11 +253,16 @@ function clock(k,[h,m],step){
  // The teaching clock holds the chosen reading. Each chapter illustrates
  // one minute on the separate seconds hand, including the preview wrap.
  const second=part(name(k.group([0,0,.32]),'second-hand'),'秒针','红色细针走一小格表示 1 秒，转一圈是 60 秒。这里加快演示，时针和分针保留你拨出的读数。')
- k.rod([0,-.32,0],[0,1.535,0],.014,k.basic(coral),second)
+ k.rod([0,-.278,0],[0,1.535,0],.014,k.basic(coral),second)
  disk(k,.063,.029,coral,[0,-.339,0],second,32)
+ disk(k,.031,.006,rim,[0,-.339,.0175],second,24)
  k.tick(t=>{second.rotation.z=-tau*(step+t)})
  const hub=part(k.group(),'中心轴','三根针绕同一个中心转动。侧面看，三根针在不同高度，可以相互越过。')
- disk(k,.065,.298,navy,[0,0,.198],hub)
+ // The three collars terminate at the faces of the hands. Their different
+ // heights also leave room for the raised grip rings when the hands align.
+ for(const [a,b,r] of [[.049,.13,.112],[.176,.212,.099],[.258,.306,.076],[.334,.3465,.055]]){
+  disk(k,r,b-a,navy,[0,0,(a+b)/2],hub,32)
+ }
  cap(k,[0,0,.368],.147,teal,hub)
  const arcLength=step===2?m/60*tau/12:minuteAngle
  const start=step===2?(h%12)*tau/12:0,r=step===2?.992:1.604
@@ -546,39 +593,55 @@ function chance(k,[n],step){
 function scale(k,[d,f],step){
  k.view(-.226,.502,.973)
  const u=.714,left=-u*d/2,right=u*d/2,height=1.188,z=-.242
- const dark=paint(k,navy),steel=paint(k,slate),roof=paint(k,teal)
+ const dark=paint(k,navy),steel=paint(k,slate),roof=paint(k,teal),wall=paint(k,snow)
+ const ground=-.5755,roadTop=ground+.028
  studyPart([
   k.soft([7.371,.269,3.817],dark,[0,-.814,0],undefined,.113),
-  k.soft([7.258,.109,3.717],paint(k,'#8cc887'),[0,-.63,0],undefined,.052)
+  k.soft([7.258,.104,3.717],paint(k,'#8cc887'),[0,ground-.052,0],undefined,.02)
  ],'校园沙盘','把沙盘想成一张校园平面图。从上方看两幢楼的位置，只量它们之间的水平距离。')
- const road=[k.soft([7.214,.028,.768],steel,[0,-.565,.861],undefined,.01)]
- for(let i=-7;i<=7;i++)road.push(k.box([.23,.009,.041],cream,[i*.473,-.541,.861]))
+ const road=k.group([0,roadTop,.861])
+ k.soft([7.214,.028,.768],steel,[0,-.014,0],road,.01)
+ trim(k,road,cream,samples(14,(_,i)=>[(i-7)*.473,.0045,0,.23,.009,.041]))
  studyPart(road,'校园道路','路中间的短线用来分车道。量图上距离时，要数标尺上相邻刻度之间的间隔。')
  for(let i=0;i<14;i++){
   const y=.411+.077*sin(i*2.8)
-  const g=k.group([-3.255+.5*i,-.572,-1.273-.152*cos(i*2.44)])
+  const g=k.group([-3.255+.5*i,ground,-1.273-.152*cos(i*2.44)])
   studyPart(g,'后排行道树','树排在两幢楼的后方，能帮助辨认沙盘的前后方向。树间距只作示意，不能用来换算米数。')
-  k.cyl(.039,.057,.235,'#9b6129',[0,.106,0],g)
+  k.cyl(.039,.057,.235,'#9b6129',[0,.1175,0],g)
   k.cyl(.048,.191,.389,i%2?teal:leaf,[0,.296,0],g)
   k.cyl(.021,.142,.329,i%2?mint:'#a3d953',[0,y+.037,0],g)
  }
  for(const sign of [-1,1]){
   const x=sign*right,h=sign<0?1.096:1.359
-  const g=name(k.group([x,-.573,z]),'building',{sign})
+  const g=name(k.group([x,ground,z]),'building',{sign})
   studyPart(g,sign<0?'左楼':'右楼',sign<0?'标尺的零刻度在左楼上方。点这幢楼可以缩短图上间隔，减到 1 厘米后再点会回到 8 厘米。':'标尺的末端在右楼上方。点这幢楼可以加长图上间隔，加到 8 厘米后再点会回到 1 厘米。')
-  k.soft([.658,.059,.988],cream,[0,.038,0],g,.029)
-  k.soft([.574,h,.82],paint(k,snow),[0,h/2+.058,0],g,.033)
+  k.soft([.658,.059,.988],cream,[0,.0295,0],g,.021)
+  k.soft([.574,h-.0415,.82],wall,[0,.059+(h-.0415)/2,0],g,.021)
+  const windows=[],sills=[],panes=[]
   for(let i=0;i<(sign<0?3:4);i++){
+   const y=h-.125-.222*i
    for(const side of [-1,1]){
-    k.soft([.161,.143,.026],blue,[.125*side,h-.125-.222*i,.421],g,.012)
-    k.soft([.018,.123,.484],teal,[.289*side,h-.126-.222*i,-.085],g,.007)
+    panes.push([.296*side,y,-.085,.018,.123,.484])
+    for(const face of [-1,1]){
+     windows.push([.125*side,y,.423*face,.161,.143,.026])
+     sills.push([.125*side,y-.0815,.432*face,.195,.02,.044],
+      [.125*side,y,.439*face,.012,.143,.006])
+    }
+    for(const dz of [-.08,.08])sills.push([.308*side,y,-.085+dz,.006,.123,.014])
    }
   }
-  k.soft([.194,.29,.03],navy,[0,.205,.425],g,.01)
-  k.soft([.315,.037,.145],brass,[0,.361,.472],g,.016)
+  trim(k,g,teal,panes)
+  trim(k,g,blue,windows)
+  trim(k,g,cream,sills)
+  k.soft([.194,.282,.03],navy,[0,.2,.425],g,.01)
+  trim(k,g,sky,[-1,1].map(side=>[.045*side,.23,.444,.068,.145,.008]))
+  k.soft([.315,.037,.145],brass,[0,.3595,.4825],g,.016)
+  k.box([.253,.029,.11],cream,[0,.0145,.549],g)
   k.soft([.634,.099,.89],sign<0?orange:blue,[0,h+.067,0],g,.043)
-  k.soft([.402,.043,.458],roof,[0,h+.141,.001],g,.019)
-  studyPart(k.rod([0,h+.152,0],[0,height+.573,0],.018,dark,g),'屋顶定位杆','两根杆把楼顶的位置标到同一高度。楼顶有高低，杆顶之间量出的仍是水平距离。')
+  k.soft([.402,.043,.458],roof,[0,h+.138,.001],g,.019)
+  const pedestal=k.cyl(.055,.076,.048,navy,[0,h+.1835,0],g)
+  const pole=k.rod([0,h+.2075,0],[0,height-ground-.089,0],.018,dark,g)
+  studyPart([pedestal,pole],'屋顶定位杆','两根杆把楼顶的位置标到同一高度。楼顶有高低，杆顶之间量出的仍是水平距离。')
   k.bind(g,0,sign<0?(d>1?d-1:8):next(d,1,8))
  }
  const ruler=name(k.group([0,height,z]),'map-ruler',{d,f,u})
@@ -599,18 +662,39 @@ function scale(k,[d,f],step){
  k.bind(factor,1,next(f,1000,5000,1000))
  const bus=k.group()
  studyPart(bus,'校园巴士','巴士沿道路行驶。车走过的路程和两幢楼之间的直线距离是两种不同的测量。')
- k.soft([.69,.221,.266],orange,[0,.139,0],bus,.054)
- k.soft([.585,.115,.266],snow,[0,.238,0],bus,.042)
- for(let i=-2;i<=2;i++)k.soft([.08,.081,.011],navy,[.109*i,.203,.137],bus,.005)
- for(const dx of [-.211,.205])for(const dz of [-.13,.13])disk(k,.066,.036,dark,[dx,.053,dz],bus,18)
+ k.soft([.69,.145,.266],orange,[0,.101,0],bus,.032)
+ k.soft([.585,.122,.266],snow,[0,.2345,0],bus,.017)
+ const glass=[],lights=[]
+ for(const side of [-1,1]){
+  for(let i=-2;i<=2;i++)glass.push([.109*i,.231,.1385*side,.08,.081,.011])
+  glass.push([.298*side,.231,0,.011,.081,.2])
+  lights.push([.35,.114,.072*side,.01,.035,.038])
+ }
+ trim(k,bus,navy,glass)
+ trim(k,bus,cream,lights)
+ const wheels=[],radius=.066
+ const tyre=new T.CylinderGeometry(radius,radius,.036,32)
+ for(const dx of [-.211,.205])for(const side of [-1,1]){
+  k.rod([dx,radius,.13*side],[dx,radius,.137*side],.016,dark,bus)
+  const wheel=k.group([dx,radius,.155*side],bus)
+  k.mesh(tyre,dark,O,wheel).rotation.x=PI/2
+  disk(k,.035,.008,cream,[0,0,.022*side],wheel,16)
+  k.box([.012,.026,.004],teal,[0,.013,.028*side],wheel)
+  wheels.push(wheel)
+ }
  const tracer=k.ball(.066,paint(k,coral,.233))
  studyPart(tracer,'量距小球',step===1?'小球从零刻度走到第一条刻度，走过图上 1 厘米。把比例尺分母除以 100，就能读出这段代表几米。':'小球从左楼上方移到右楼上方。数出它经过的整段，再乘每段代表的实际米数。')
  k.label(step===1?'1 cm ↔ '+f/100+' m':d+' cm',[step===1?left+u*.5:0,height+.229,z],orange)
  k.label(step===3?d*f/100+' m':'1∶'+f,[0,-.791,1.928],teal)
- k.tick(t=>{
-  bus.position.set(-3.14+6.28*ease(t),-.548,1.064)
-  tracer.position.set(left+ease(t)*u*(step===1?1:d),height+.033,z)
- })
+ const advance=t=>{
+  const q=ease(t),distance=6.28*q
+  bus.position.set(-3.14+distance,roadTop,1.064)
+  for(const wheel of wheels)wheel.rotation.z=-distance/radius
+  // Move just in front of the ruler so the ball passes every pin without
+  // clipping the scale or the two red end markers.
+  tracer.position.set(left+q*u*(step===1?1:d),height+.033,z+.16)
+ }
+ advance(0);k.tick(advance)
 }
 function signed(k,[a,b],step){
  k.view(.012,.106,.985)

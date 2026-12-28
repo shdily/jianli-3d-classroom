@@ -1,11 +1,13 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {barTone} from './music.js'
 
 const {PI,sin,cos,cosh}=Math
 const width=.708,pitch=.847,half=.091,top=.035,head=.178
 const centre=i=>(i-4.5)*pitch
 const span=i=>barTone(i,1).length*12
-const node=.275842 // distance from centre / length for the first free-free bending mode
+const node=.275842477 // distance from centre / length for the first free-free bending mode
+const footX=3.39,seat=-.295,lip=-.164
 
 // Symmetric free-free beam. Both ends move together, opposite the middle.
 // Normalise the mode at an end, then slow time and magnify displacement.
@@ -16,6 +18,20 @@ function bend(z){
 function assembly(o,name,note){
  o.userData.assembly={name,note}
  return o
+}
+
+// One continuous turned surface, even at changes of finish. The section
+// runs from the base up the outside and back down any open bore.
+function turned(profile,sides=32){
+ const g=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),sides)
+ const colors=new T.BufferAttribute(new Float32Array(g.attributes.position.count*3),3)
+ const swatches=profile.map(([, ,tint])=>new T.Color(tint))
+ for(let i=0;i<colors.count;i++){
+  const c=swatches[i%profile.length]
+  colors.setXYZ(i,c.r,c.g,c.b)
+ }
+ g.setAttribute('color',colors)
+ return g
 }
 
 // Longitudinal grain on each face. A DataTexture also works in headless
@@ -31,15 +47,18 @@ const stamp={
  5:'11111/10000/10000/11110/00001/00001/11110',
  6:'01110/10000/10000/11110/10001/10001/01110'
 }
+const endRows=32,texHeight=384
 function grain(note,length){
- const w=128,h=384,bytes=new Uint8Array(w*h*4)
+ const w=128,h=texHeight,bytes=new Uint8Array(w*h*4)
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-  const x=i/w,y=j/h,p=x+.018*sin(8*y+x*9)+.004*sin(14*x-28*y)
+  const x=i/w,y=(j-endRows)/(h-endRows),p=x+.018*sin(8*y+x*9)+.004*sin(14*x-28*y)
   const a=(x-.5)*width,b=(y-.5)*length
   const col=Math.floor(a/.027+5.5),row=Math.floor((b-.383*length)/.027+3.5)
   const engraved=col>=0&&col<11&&col!==5&&stamp[note[col<5?0:1]].split('/')[row]?.[col%6]==='1'
   const dot=Math.hypot(a,b+.382*length)
-  const g=engraved||dot<.029||Math.abs(dot-.067)<.008?32:208+14*sin(61*p)+9*sin(182*p+1.2)+6*cos(360*p)+4*sin(i*57+j*44)
+  // End grain occupies its own strip in the same wood texture.
+  const g=j<endRows?177+21*cos(94*Math.hypot(x-.28,.35+j/w))+6*sin(i*19+j*63):
+   engraved||dot<.029||Math.abs(dot-.067)<.008?32:208+14*sin(61*p)+9*sin(182*p+1.2)+6*cos(360*p)+4*sin(i*57+j*44)
   const k=(i+j*w)*4
   bytes[k]=g;bytes[k+1]=g;bytes[k+2]=g;bytes[k+3]=255
  }
@@ -57,6 +76,7 @@ function board(length,active){
  const v=new T.Vector3(),q=new T.Vector3()
  for(let i=0;i<p.count;i++){
   v.fromBufferAttribute(p,i)
+  const end=n.getZ(i)!==0,side=n.getX(i)!==0,under=n.getY(i)<0
   // Redistribute the two outermost rows around each rounded edge.
   const wrap=(x,limit,segments)=>{
    const d=Math.abs(x)/limit*segments
@@ -73,22 +93,119 @@ function board(length,active){
    v.normalize();n.setXYZ(i,v.x,v.y,v.z)
    q.addScaledVector(v,r)
   }
+  // Put a mesh section exactly at each resting point so interpolation
+  // across the bending surface does not lift the wood off the cushion.
+  if(active&&Math.abs(Math.abs(q.z)/length-node)<.006)q.z=Math.sign(q.z)*length*node
   p.setXYZ(i,q.x,q.y,q.z)
-  uv.setXY(i,n.getY(i)>.5?.5+q.x/width:.05+.018*cos(q.x),.5+q.z/length)
+  // Only the playing face carries the note. Along the sides the grain
+  // follows the length of the bar; the cut ends show curved growth rings.
+  const u=side?.152+.112*q.y/half:.5+q.x/width
+  const t=.5+q.z/length*(under?.56:1)
+  uv.setXY(i,u,end?(2+(endRows-4)*(.5+q.y/(2*half)))/texHeight:
+   (endRows+2+t*(texHeight-endRows-4))/texHeight)
  }
  return g
 }
 
+// Short display tubes keep the lower notes longer without claiming that
+// the instrument's physical tuning follows the drawing's vertical scale.
+function resonators(k,frame,metal,ocean,ink){
+ const tray=new T.Shape()
+ tray.moveTo(-3.5,-.306);tray.lineTo(3.5,-.306)
+ tray.lineTo(3.5,.306);tray.lineTo(-3.5,.306);tray.closePath()
+ const blue='#147882',brass='#ffbd59',inside='#123044',dark='#091928'
+ for(let i=1;i<=8;i++){
+  const hole=new T.Path()
+  hole.absarc(centre(i),0,.208,0,2*PI,true)
+  tray.holes.push(hole)
+  const base=lip-.608*barTone(1,1).frequency/barTone(i,1).frequency
+  // The ledge bears on the upper face of the pierced plate. A single
+  // profile closes the far end and carries the lip into the inside wall.
+  const pipe=k.mesh(turned([
+   [0,base,inside],[.166,base,inside],[.19,base+.003,brass],[.202,base+.014,brass],
+   [.202,base+.032,brass],[.202,base+.035,blue],[.202,seat-.006,blue],
+   [.202,seat,blue],[.231,seat,blue],[.237,seat+.006,blue],[.237,seat+.022,blue],
+   [.202,seat+.028,blue],[.202,lip-.032,blue],[.21,lip-.03,brass],
+   [.222,lip-.02,brass],[.222,lip-.009,brass],[.211,lip,brass],
+   [.19,lip,brass],[.18,lip-.01,brass],[.18,lip-.021,inside],
+   [.18,base+.036,dark],[.167,base+.023,dark],[0,base+.023,dark]
+  ]),metal,[centre(i),0,0],frame)
+  pipe.name='wood-resonator-'+i
+ }
+ const rack=k.mesh(new T.ExtrudeGeometry(tray,{depth:.05,bevelEnabled:false,curveSegments:16}),ink,[0,seat-.05,0],frame)
+ rack.rotation.x=-PI/2
+ rack.name='wood-rack'
+ for(const s of [-1,1]){
+  const height=seat-.05+.558
+  k.soft([.176,height,.538],ocean,[s*footX,-.558+height/2,0],frame,.016)
+ }
+}
+
+// Bridge the padded sections at the nodes. The cord turns towards the
+// centre of the frame at each gap to pass beside the projecting stop pin.
+function lacing(k,supports,gold,ocean){
+ const y=-.102,z=i=>node*span(i),cords=[]
+ const middle=(z(1)+z(8))/2,slope=(z(8)-z(1))/(7*pitch)
+ for(let j=0;j<=8;j++){
+  const x=(j-4)*pitch,atPin=middle+slope*x-.095
+  const from=j?centre(j)+.24:-3.5,to=j<8?centre(j+1)-.24:3.5
+  const knots=[[from,j?z(j):atPin],[x,atPin],[to,j<8?z(j+1):atPin]]
+  const path=new T.CurvePath()
+  for(let i=0;i<2;i++){
+   const [a,c]=knots[i],[b,d]=knots[i+1],dx=(b-a)*.38
+   path.add(new T.CubicBezierCurve3(new T.Vector3(a,y,c),new T.Vector3(a+dx,y,c),
+    new T.Vector3(b-dx,y,d),new T.Vector3(b,y,d)))
+  }
+  cords.push(new T.TubeGeometry(path,12,.018,8,false))
+  if(j===0||j===8){
+   const end=j===0?from:to
+   for(const s of [-1,1]){
+    k.cyl(.055,.06,.128,ocean,[end,-.166,s*atPin],supports)
+    k.cyl(.054,.055,.041,gold,[end,y+.0205,s*atPin],supports)
+   }
+  }
+ }
+ const cordGeometry=mergeGeometries(cords)
+ for(const segment of cords)segment.dispose()
+ const twine=k.mat('#e9b967',1,.06,.74)
+ for(const s of [-1,1]){
+  const cord=k.mesh(cordGeometry,twine,[0,0,0],supports)
+  cord.scale.z=s
+  cord.name='wood-cord'
+ }
+}
+
 export function xylophone(k,[bar,force],step){
- const {group,mat,box,soft,rod,cyl,ball,ring}=k
+ const {group,mat,box,soft,rod,cyl}=k
  const tone=barTone(bar,force),x=centre(bar)
  k.view([-.23,.13,.045,-.14][step],[.87,.53,1.14,.77][step],[.99,1.02,.99,1.01][step])
  const ink=mat('#142d45',1,.46,.32),ocean=mat('#13727d',1,.54,.28)
- const gold=mat('#ffbd59',1,.72,.27),silver=mat('#cad7e1',1,.79,.23)
+ const gold=mat('#ffbd59',1,.72,.27)
+ const metal=mat('#ffffff',1,.48,.31)
+ metal.vertexColors=true
  const pad=mat('#23303a',1,.08,.78)
- const frame=assembly(group(),'琴架与脚垫','琴架托住音条。底部的四只脚垫把琴架与桌面分开。')
- const supports=assembly(group(),'两排软支点','每端向里约 22.4% 的位置是基频振动的波节。把支点放在这里，木条更容易振动。')
+ const frame=assembly(group(),'琴架与脚垫','琴架托住音条和共鸣管，脚垫隔开桌面。管口朝向音条中间，底端封闭。低音下方的管子较长，图中管长只示意高低关系。')
+ const supports=assembly(group(),'两排软支点','支承绳绕过限位销，软垫托在距音条两端约 22.4% 的波节处。这里上下移动很小，支承对振动的阻碍也小。')
  const stops=assembly(group(),'音条限位销','限位销立在木条之间，保留两侧间隙，防止木条互相碰撞。')
+ // Flat seat against the rail saddle, round shoulders and a narrow crown.
+ // The cord axis passes through the centre of each padded section.
+ const cushion=new T.ExtrudeGeometry(new T.Shape([
+  [-.036,-.044],[.036,-.044],[.045,-.03],[.045,.004],[.041,.021],
+  [.028,.035],[.012,.043],[0,.046],[-.012,.043],[-.028,.035],
+  [-.041,.021],[-.045,.004],[-.045,-.03]
+ ].map(([x,y])=>new T.Vector2(x,y))),{depth:.48,bevelEnabled:false})
+ cushion.translate(0,0,-.24).rotateY(PI/2)
+ const pins=new T.InstancedMesh(turned([
+  [0,0,'#142d45'],[.058,0,'#142d45'],[.058,.023,'#142d45'],[.05,.032,'#ffbd59'],
+  [.036,.032,'#cad7e1'],[.036,.285,'#cad7e1'],[.05,.285,'#ffbd59'],
+  [.05,.305,'#ffbd59'],[.044,.312,'#ffbd59'],[.023,.312,'#ffbd59'],
+  [.023,.32,'#142d45'],[0,.32,'#142d45']
+ ],20),metal,18)
+ pins.name='wood-pins'
+ stops.add(pins)
+ lacing(k,supports,gold,ocean)
+ const bolt=new T.CylinderGeometry(.047,.047,.015,6)
+ let pin=0
  for(const side of [-1,1]){
   // A gently tapered pair of rails, with small individual saddles at the nodes.
   const z=i=>side*node*span(i),slope=(z(8)-z(1))/(7*pitch)
@@ -101,20 +218,27 @@ export function xylophone(k,[bar,force],step){
   box([len-.14,.013,.011],gold,[0,.063,.1755*side],rail)
   for(let j=0;j<=8;j++){
    const u=(j-4)*pitch
-   const a=group([u,-.23,middle+u*slope],stops)
-   cyl(.036,.036,.285,silver,[0,.1425,0],a)
-   cyl(.05,.05,.027,gold,[0,.2985,0],a)
-   cyl(.023,.023,.008,ink,[0,.316,0],a)
+   pins.setMatrixAt(pin++,new T.Matrix4().makeTranslation(u,-.23,middle+u*slope))
+  }
+  for(const i of [1,8]){
+   // Seat the washers on the teal rail strip, normal to the tapered rail.
+   const u=centre(i)*Math.hypot(1,slope)
+   const g=group([u,-.016,.185*side],frame)
+   g.position.applyQuaternion(rail.quaternion).add(rail.position)
+   g.quaternion.copy(rail.quaternion)
+   g.rotateX(side*PI/2)
+   cyl(.079,.079,.018,gold,[0,.009,0],g)
+   k.mesh(bolt,ink,[0,.0255,0],g)
   }
   for(let i=1;i<=8;i++){
    const a=group([centre(i),-.23,z(i)],supports)
    soft([.514,.084,.118],ocean,[0,.042,0],a,.015)
-   const support=rod([-.24,.128,0],[.24,.128,0],.045,pad,a)
+   const support=k.mesh(cushion,pad,[0,.128,0],a)
    support.name='wood-support'
   }
  }
  for(const side of [-1,1]){
-  const u=side*3.28
+  const u=side*footX
   const dz=node*span(side<0?1:8)+.138
   soft([.325,.142,2*dz],ocean,[u,-.629,0],frame,.037)
   for(const s of [-1,1]){
@@ -126,14 +250,9 @@ export function xylophone(k,[bar,force],step){
  }
  // Rear and underside bracing.
  for(const s of [-1,1]){
-  rod([-3.117,-.634,s*.681],[3.117,-.634,s*.46],.042,ink,frame)
-  for(const i of [1,8]){
-   const u=centre(i),g=group([u,-.394,s*(node*span(i)+.188)],frame)
-   g.rotation.x=s*PI/2
-   cyl(.079,.079,.018,gold,[0,.009,0],g)
-   k.mesh(new T.CylinderGeometry(.047,.047,.015,6),ink,[0,.0255,0],g)
-  }
+  rod([.1625-footX,-.634,s*.681],[footX-.1625,-.634,s*.46],.042,ink,frame)
  }
+ resonators(k,frame,metal,ocean,ink)
  let active
  const palette=['#874429','#a0532c','#b86232','#9b4a26','#b76637','#ad522b','#cc7a43','#ae5428']
  for(let i=1;i<=8;i++){
@@ -146,21 +265,39 @@ export function xylophone(k,[bar,force],step){
   piece.name='wood-bar-'+i;k.bind(g,0,i)
   if(i===bar)active=piece
  }
- const hammer=assembly(group([x,top+half+head+.54,1.75]),'琴槌','槌头在木条中部敲一下就弹开，让木条继续振动。')
- const hammerHead=ball(head,mat('#14a59e',1,.13,.39),[0,-.54,-1.75],hammer)
- hammerHead.name='wood-mallet'
+ const hammer=assembly(group([x,top+half+head+.54,1.75]),'琴槌','圆槌头用套环固定在细柄上。槌头在木条中部敲一下就弹开，让木条继续振动。')
  const axis=new T.Vector3(0,.54,1.75).normalize()
- const point=d=>axis.clone().multiplyScalar(d).add(hammerHead.position)
- const collar=(a,b,r,m)=>rod(point(a),point(b),r,m,hammer)
- collar(.172,.26,.045,gold)
- collar(.26,1.39,.034,mat('#f6ca80',1,.11,.38))
- collar(1.39,1.444,.061,gold)
- collar(1.444,2.07,.064,ocean)
- collar(2.07,2.103,.064,gold)
+ // Close the spherical striking surface directly against the ferrule.
+ // Include the exact bottom tangent among the sampled latitudes.
+ const joint=.079,contact=-Math.asin(axis.y),end=Math.acos(joint/head)
+ const cap=Array.from({length:23},(_,i)=>{
+  const a=i<=10?T.MathUtils.lerp(-PI/2,contact,i/10):T.MathUtils.lerp(contact,end,(i-10)/12)
+  return new T.Vector2(head*cos(a),head*sin(a))
+ })
+ const hammerHead=k.mesh(new T.LatheGeometry(cap,32),mat('#14a59e',1,.13,.39),[0,-.54,-1.75],hammer)
+ hammerHead.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis)
+ hammerHead.name='wood-mallet'
+ // Let the flared ferrule meet the sphere along a circle. Integrating
+ // the seven raised grip rings into the section removes overlapping caps.
+ const brass='#ffbd59',timber='#f6ca80',dark='#142d45',jade='#13727d'
+ const stem=mat('#ffffff',1,.19,.37)
+ stem.vertexColors=true
+ const contour=[
+  [joint,Math.sqrt(head*head-joint*joint),dark],[.081,.17,dark],[.08,.182,brass],
+  [.065,.203,brass],[.049,.216,brass],[.047,.235,dark],[.049,.242,brass],
+  [.049,.257,brass],[.037,.263,brass],[.035,.269,timber],[.032,.68,timber],
+  [.041,1.38,timber],[.052,1.389,brass],[.061,1.4,brass],[.061,1.44,brass],
+  [.064,1.447,jade]
+ ]
  for(let i=0;i<7;i++){
-  const grip=ring(.064,.006,ink,point(1.487+.088*i),hammer)
-  grip.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),axis)
+  const d=1.487+.088*i
+  contour.push([.064,d-.012,jade],[.07,d-.004,dark],[.07,d+.004,dark],[.064,d+.012,jade])
  }
+ contour.push([.064,2.066,jade],[.066,2.071,brass],[.066,2.092,brass],
+  [.055,2.103,brass],[.038,2.103,dark],[0,2.103,dark])
+ const handle=k.mesh(turned(contour),stem,hammerHead.position,hammer)
+ handle.name='wood-handle'
+ handle.quaternion.copy(hammerHead.quaternion)
  k.bind(hammer,0,bar)
  const g=active.geometry,p=g.attributes.position,rest=p.array.slice(),weights=[]
  for(let i=0;i<p.count;i++)weights.push(bend(p.getZ(i)/span(bar)))

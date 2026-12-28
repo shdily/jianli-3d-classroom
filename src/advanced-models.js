@@ -4,6 +4,7 @@ import {advancedCalc as calc} from './advanced.js'
 import {studyGeometry} from './college-models.js'
 import {measure,trace} from './lesson-trace.js'
 import {studyPart} from './study-part.js'
+import {workshop} from './instrument-parts.js'
 
 const {ruling,enamel,lens,lights,ruler,slate,spark,sheet}=studyGeometry
 const {PI,sin,cos,max,min,abs}=Math,full=2*PI
@@ -62,32 +63,84 @@ function cosine(k,[a,theta],step){
  if(step>=2)k.label('c '+val(c)+' km',mul(plus(A,B),.5),pLabel)
 }
 
+// Bearing axes under the deck are located in the inclined frame. Build
+// the two uprights in world coordinates so the feet always land level.
+function inclineStand(k,p,L,theta){
+ const {group,cyl,box,soft,steel,black,pack}=p
+ const steelwork=k.mat('#315491',1,.59,.27)
+ const stand=group(),a=L/2-.22,s=sin(theta),c=cos(theta)
+ const footY=-L/2*s-.13*c-.115
+ const journals=[-a,a].map(t=>[t*c-.192*s,-t*s-.192*c])
+ const [[lx,ly],[rx,ry]]=journals
+ for(const z of [-.53,.53]){
+  const top=[lx,ly,z],end=[rx,ry,z],heel=[lx,footY,z],toe=[rx,footY,z]
+  sheet(k,[heel,top,end,toe],blue,.12,stand)
+  k.rod(heel,top,.044,steelwork,stand)
+  k.rod(toe,end,.044,steelwork,stand)
+  k.rod(heel,toe,.032,steelwork,stand)
+  k.rod(top,toe,.022,steelwork,stand)
+  for(const [x,y] of journals){
+   cyl('z',.061,.124,steelwork,[x,y,z],stand,.061,24)
+   const sign=Math.sign(z)
+   cyl('z',.046,.019,steel,[x,y,z+.0715*sign],stand,.046,20)
+   cyl('z',.022,.009,black,[x,y,z+.0855*sign],stand,.022,6)
+  }
+ }
+ for(const [x,y] of journals){
+  cyl('z',.035,.936,steel,[x,y,0],stand,.035,20)
+  for(const z of [-.372,.372]){
+   const pivot=group([x,y,z],stand)
+   pivot.rotation.z=-theta
+   box([.123,.041,.098],steelwork,[0,.0415,0],pivot)
+  }
+  soft([.244,.074,1.238],steelwork,[x,footY-.037,0],stand,.022)
+  for(const z of [-.475,.475])box([.219,.043,.258],black,[x,footY-.0955,z],stand)
+ }
+ pack(stand)
+ return stand
+}
+
 function incline(k,[degrees,m],step){
  const {theta,along,normal,acc}=calc.incline(degrees,m),L=4.3
  k.view([-.32,.04,.13,-.21][step],[.17,.04,.13,.2][step],1.02)
  const ramp=k.group(),slide=k.group([0,.29,0],ramp)
  ramp.rotation.z=-theta
- const foot=[-L/2*cos(theta),-L/2*sin(theta),0],top=[foot[0],-foot[1],0],end=[-foot[0],foot[1],0]
- const supports=[]
- for(const z of [-.53,.53]){
-  const pts=[foot,top,end].map(([x,y])=>[x,y,z])
-  supports.push(sheet(k,pts,blue,.12),k.rod(pts[0],pts[1],.025,blue),k.rod(pts[0],pts[2],.024,blue))
- }
+ const p=workshop(k)
+ const end=[L/2*cos(theta),-L/2*sin(theta),0]
+ const supports=inclineStand(k,p,L,theta)
  studyPart(supports,'斜面支架','两侧的直角三角形给出水平和竖直方向。改变坡度时，重力方向仍沿竖直边向下。')
- const arc=sample(36,t=>plus(end,[-.79*cos(theta*t),.79*sin(theta*t),.59]))
- studyPart(k.tube(arc,.018,k.basic(oLabel)),'倾角标记','弧线标出坡面与水平面之间的夹角 θ。重力与它垂直于坡面的分量之间的夹角也是 θ。')
- const base=k.soft([L,.13,1.36],k.mat('#14386d',.91,.37,.19),[0,-.066,0],ramp)
+ const arc=sample(36,t=>plus(end,[-.79*cos(theta*t),.79*sin(theta*t),.715]))
+ const ref=plus(end,[0,0,.715])
+ studyPart([k.tube(arc,.018,k.basic(oLabel)),ruling(k,[[ref,arc[0]],[ref,arc[36]]],oLabel)],'倾角标记','弧线标出坡面与水平面之间的夹角 θ。重力与它垂直于坡面的分量之间的夹角也是 θ。')
+ const base=k.soft([L,.13,1.36],k.mat('#14386d',.91,.37,.19),[0,-.065,0],ramp,.024)
  k.bind?.(base,0,cycle(degrees,15,60,5))
  const rails=[-.63,.63].map(z=>k.rod([-L/2,0,z],[L/2,0,z],.018,k.basic(cyan),ramp))
  studyPart(rails,'坡面导向线','两条边线平行于滑块的运动方向。重力沿坡的分量就沿着边线指向坡底。')
- studyPart(ruling(k,sample(40,t=>[[L*(t-.5),0,-.58],[L*(t-.5),0,.58]]),blue,.7,ramp),'沿坡等距刻线','相邻刻线间距相等。滑块从静止开始加速，连续相等时间内经过的刻线越来越多。')
- const block=k.soft([.78,.58,.82],enamel(k,'#fa821b',.19),O,slide,.084)
+ studyPart(ruling(k,sample(40,t=>[[L*(t-.5),.002,-.58],[L*(t-.5),.002,.58]]),blue,.7,ramp),'沿坡等距刻线','相邻刻线间距相等。滑块从静止开始加速，连续相等时间内经过的刻线越来越多。')
+ const block=k.soft([.78,.476,.82],enamel(k,'#fa821b',.19),O,slide,.058)
  base.userData.assembly={name:'光滑斜面',note:'上表面限定滑块的运动方向，倾角增大时重力沿坡分量增大。'}
  k.bind?.(block,1,cycle(m,1,4))
- const body=[block,k.soft([.8,.11,.841],k.mat('#122854',1,.64,.25),O,slide)]
- for(const d of [-1,1])body.push(k.rod([-.32,d*.15,.413],[.32,d*.15,.413],.009,k.basic(oLabel),slide))
+ const fittings=k.group(O,slide),belt=k.mat('#122854',1,.64,.25)
+ const shoe=k.soft([.787,.052,.825],p.steel,[0,-.264,0],slide,.015)
+ const body=[block,shoe,fittings]
+ k.soft([.8,.11,.841],belt,O,fittings,.023)
+ k.soft([.676,.052,.696],belt,[0,.264,0],fittings,.024)
+ const edge=k.basic(oLabel)
+ for(const z of [-1,1]){
+  for(const side of [-1,1]){
+   k.rod([-.32,side*.15,.416*z],[.32,side*.15,.416*z],.009,edge,fittings)
+   p.cyl('z',.034,.015,p.steel,[.29*side,0,.428*z],fittings,.034,16)
+   p.cyl('z',.017,.005,p.black,[.29*side,0,.438*z],fittings,.017,6)
+   p.cyl('y',.038,.009,p.steel,[.235*side,.2945,.245*z],fittings,.038,16)
+  }
+ }
+ p.pack(fittings)
+ k.bind?.(fittings,1,cycle(m,1,4))
+ k.bind?.(shoe,1,cycle(m,1,4))
  studyPart(body,'斜面滑块','支持力与斜面垂直。没有摩擦时，沿斜面的加速度是 g sin θ，与质量无关。')
- const start=[0,0,.47],length=1.49
+ // Project the force construction just outside the near edge. The former
+ // z plane intersected the deck whenever an arrow pointed into the slope.
+ const start=[0,0,.775],length=1.49
  const down=plus(start,[length*sin(theta),-length*cos(theta),0])
  const normalEnd=plus(start,[0,length*cos(theta),0])
  const alongEnd=plus(start,[length*sin(theta),0,0])
@@ -113,7 +166,7 @@ function incline(k,[degrees,m],step){
  k.label(degrees+'°',arc[18],oLabel)
  if(step<3){
   const arrows=[[normalEnd,down],[perpendicularEnd,alongEnd],[normalEnd,perpendicularEnd]][step]
-  for(const [x,y] of arrows)measure(k,[[0,0,.74],[x,y,.74]],{parent:slide,radius:.061})
+  for(const [x,y] of arrows)measure(k,[[0,0,.902],[x,y,.902]],{parent:slide,radius:.061})
  }
  k.tick(t=>{if(step===3)slide.position.x=1.12*(2*t*t-1)})
 }
@@ -290,48 +343,141 @@ function torus(k,[R,r],step){
  })
 }
 
+// A circular section swept in the normal plane of a 12-turn helix.
+// Reuse the mesh and its index. Scaling the finished tube along X would
+// squeeze its wire and move its end rings off the anchor pins.
+function springWire(k){
+ const turns=12,rows=turns*24,sides=8,r=.22,wire=.033,angle=turns*full
+ const geo=new T.BufferGeometry(),index=[]
+ const buffer=()=>new T.BufferAttribute(new Float32Array((rows+1)*sides*3),3).setUsage(T.DynamicDrawUsage)
+ const vertices=buffer(),normals=buffer()
+ const circle=sample(sides,t=>[cos(full*t),sin(full*t)])
+ const path=sample(rows,t=>[t,sin(angle*t),cos(angle*t)])
+ for(let i=0;i<rows;i++)for(let j=0;j<sides;j++){
+  const a=i*sides+j,b=i*sides+(j+1)%sides
+  index.push(a,b,a+sides,b,b+sides,a+sides)
+ }
+ geo.setIndex(index)
+ geo.setAttribute('position',vertices)
+ geo.setAttribute('normal',normals)
+ const coil=k.mesh(geo,enamel(k,'#02e6ed',.19,.58),O)
+ let previous
+ function setSpan(length){
+  if(previous===length)return
+  previous=length
+  const pitch=length/angle,n=Math.hypot(pitch,r),u=r/n,v=pitch/n
+  for(let i=0;i<=rows;i++){
+   const [t,sy,cz]=path[i]
+   for(let j=0;j<sides;j++){
+    const [a,b]=circle[j],h=i*sides+j
+    const nx=b*u,ny=sy*a-cz*b*v,nz=cz*a+sy*b*v
+    vertices.setXYZ(h,t*length+nx*wire,r*sy+ny*wire,r*cz+nz*wire)
+    normals.setXYZ(h,nx,ny,nz)
+   }
+  }
+  vertices.needsUpdate=normals.needsUpdate=true
+  geo.computeBoundingBox()
+  geo.computeBoundingSphere()
+ }
+ return {coil,setSpan}
+}
+
+// Each eye wraps around a shouldered pin, leaving room for the wire
+// between its head and the centre boss. The complete right seat moves.
+function springSeat(p,parent,x,direction){
+ const {group,cyl,ring,steel,black,chrome,pack}=p
+ const seat=group([x,0,0],parent)
+ if(direction<0)seat.rotation.z=PI
+ cyl('x',.18,.045,steel,[.0225,0,0],seat,.153,32)
+ cyl('x',.105,.111,black,[.1005,0,0],seat,.089,24)
+ cyl('z',.04,.444,steel,[.105,0,.033],seat,.04,24)
+ for(const sign of [-1,1]){
+  const z=sign>0?.267:-.201
+  cyl('z',.058,.024,chrome,[.105,0,z],seat,.058,24)
+  cyl('z',.029,.007,black,[.105,0,z+sign*.0155],seat,.029,6)
+ }
+ ring('z',.075,.033,p.cable,[.105,0,.22],seat,40)
+ pack(seat)
+ return seat
+}
+
 function spring(k,[m,stiffness],step){
  const {A,period,x,omega}=calc.spring(m,stiffness)
  k.view([.21,-.24,.09,.01][step],[.32,.38,.17,.08][step],1.05)
- studyPart(slate(k,6.33,1.79,.41,-.54),'水平实验台','台面固定，提供观察滑块往返运动的参照。模型忽略摩擦和阻尼，振幅保持不变。')
- const anchor=[k.soft([.256,1.28,1.37],k.mat('#1a4bb1',1,.6,.26),[-2.91,.073,0])],rails=[]
+ const p=workshop(k),desk=slate(k,6.33,1.79,.41,-.54)
+ p.cable=enamel(k,'#02e6ed',.19,.58)
+ const under=k.group([0,-.0965,0],desk)
+ const anchor=k.group(),rails=[],bearers=k.group()
+ const mount=k.mat('#1a4bb1',1,.6,.26),rail=k.mat('#83d3ff',1,.73,.27),line=k.basic(cyan)
+ k.soft([.256,1.224,1.37],mount,[-2.91,.1015,0],anchor,.027)
+ k.soft([.448,.043,1.486],p.steel,[-2.828,-.532,0],anchor,.014)
  for(const d of [-1,1]){
-  anchor.push(k.rod([-2.9,-.4,.66*d],[-2.9,.69,.66*d],.015,k.basic(cyan)))
-  rails.push(k.rod([-2.81,-.48,.39*d],[3.08,-.48,.39*d],.051,k.mat('#83d3ff',1,.73,.27)))
+  k.rod([-2.778,-.4,.578*d],[-2.778,.637,.578*d],.013,line,anchor)
+  p.cyl('y',.058,.026,p.black,[-2.67,-.4975,d*.572],anchor,.054,20)
+  p.cyl('y',.029,.006,p.chrome,[-2.67,-.4815,d*.572],anchor,.029,6)
+  k.soft([5.996,.077,.13],p.black,[0,-.0385,d*.617],under,.022)
+  for(const e of [-1,1]){
+   p.cyl('y',.154,.069,p.steel,[e*2.789,-.1115,d*.617],under,.133,24)
+   p.cyl('y',.156,.051,p.rubber,[e*2.789,-.1715,d*.617],under,.156,24)
+  }
+  // Both rails land on saddles, below a pair of flat sliding shoes.
+  rails.push(k.rod([-2.515,-.5,.39*d],[2.956,-.5,.39*d],.0365,rail))
+  for(const x0 of [-2.429,-1.631,-.54,.68,1.631,2.823]){
+   k.box([.163,.017,.118],p.steel,[x0,-.545,.39*d],bearers)
+  }
+  for(const x0 of [-2.556,2.997]){
+   k.soft([.082,.166,.192],mount,[x0,-.4705,.39*d],bearers,.014)
+   p.cyl('y',.039,.014,p.steel,[x0,-.3805,.39*d],bearers,.034,16)
+  }
  }
+ p.pack(under);p.pack(anchor);p.pack(bearers)
+ studyPart(desk,'水平实验台','台面固定，提供观察滑块往返运动的参照。模型忽略摩擦和阻尼，振幅保持不变。')
+ rails.push(bearers)
+ const leftSeat=springSeat(p,anchor,-2.782,1)
  studyPart(anchor,'弹簧固定座','弹簧左端固定，只有右端随滑块运动。滑块偏离平衡位置的距离等于弹簧的形变量大小。')
  studyPart(rails,'水平导轨','导轨限定滑块沿水平直线往返。竖直方向支持力与重力平衡，水平方向只受弹簧的作用。')
- const center=.47,amplitude=1.36,left=-2.79
- const coil=k.tube(sample(208,t=>[4*t,.22*sin(t*full*12),.22*cos(t*full*12)]),.049,enamel(k,'#02e6ed',.19,.58))
+ const center=.47,amplitude=1.36,left=leftSeat.position.x+.18
+ const {coil,setSpan}=springWire(k)
  studyPart(coil,'理想轻弹簧','弹簧伸长时向左拉滑块，压缩时向右推滑块。形变量相同时，劲度系数 k 越大，弹力越大。')
  coil.position.x=left
  k.bind?.(coil,1,cycle(stiffness,4,36,4))
  const block=k.group(),shell=k.soft([.98,.85,1.06],enamel(k,'#f8761a',.16,.43),O,block,.081)
  studyPart(block,'振动滑块','点选滑块改变质量 m。劲度系数不变时，质量越大，振动周期越长。对照周期读数比较两次振动。')
  k.bind?.(shell,0,cycle(m,1,4))
- k.soft([1.017,.175,1.082],k.mat('#0a2143',1,.58,.22),O,block)
+ const details=k.group(O,block),belt=k.mat('#0a2143',1,.58,.22),trim=k.basic(oLabel)
+ k.soft([1.017,.175,1.082],belt,O,details,.028)
+ const rightSeat=springSeat(p,block,-.5085,-1)
  for(const d of [-1,1]){
-  k.rod([-.36,.29,.529*d],[.36,.29,.529*d],.014,k.basic(oLabel),block)
-  k.rod([-.36,-.29,.529*d],[.36,-.29,.529*d],.014,k.basic(oLabel),block)
-  for(const e of [-1,1])k.ball(.04,white,[.37*d,0,.543*e],block)
+  k.rod([-.36,.29,.529*d],[.36,.29,.529*d],.014,trim,details)
+  k.rod([-.36,-.29,.529*d],[.36,-.29,.529*d],.014,trim,details)
+  k.soft([.788,.0385,.116],p.steel,[0,-.44425,d*.39],details,.012)
+  for(const e of [-1,1]){
+   p.cyl('z',.049,.014,p.black,[.37*d,0,.548*e],details,.049,20)
+   p.cyl('z',.033,.014,p.chrome,[.37*d,0,.562*e],details,.033,6)
+  }
  }
+ k.box([.05,.075,.268],p.steel,[0,-.341,.653],details)
+ k.box([.022,.102,.038],trim,[0,-.4295,.754],details)
+ p.pack(details)
+ k.bind?.(block,0,cycle(m,1,4))
  const zero=[center,-.48,.73]
- studyPart(k.rod([center,-.5,-.79],[center,-.5,.79],.015,k.basic(pLabel)),'平衡位置标线','滑块中心经过标线时，弹簧恢复原长，回复力和加速度均为零，滑块速率达到最大。')
- studyPart(ruling(k,sample(20,t=>[[center+amplitude*(2*t-1),-.5,.65],[center+amplitude*(2*t-1),-.5,.78]]),oLabel),'位移刻度','以平衡位置为零点，向右为正。每小格表示 0.01 米，滑块中心在最左端时位移为 −0.1 米。')
+ studyPart(k.box([.026,.005,1.58],k.basic(pLabel),[center,-.551,0]),'平衡位置标线','滑块中心经过标线时，弹簧恢复原长，回复力和加速度均为零，滑块速率达到最大。')
+ studyPart(ruling(k,sample(20,t=>[[center+amplitude*(2*t-1),-.531,.65],[center+amplitude*(2*t-1),-.531,.78]]),oLabel),'位移刻度','以平衡位置为零点，向右为正。每小格表示 0.01 米，滑块中心在最左端时位移为 −0.1 米。')
  const arrow=k.arrow(O,[1.47,0,0],enamel(k,pink,.56),.038)
  studyPart(arrow,'回复力箭头','回复力 F = −kx 始终指向平衡位置。每次演示中，箭头在两端最长，经过平衡位置时缩为零。')
  arrow.position.y=.78
  k.label('平衡位置',zero,pLabel)
  k.label('m = '+m+' kg',[0,.29,0],oLabel,block)
  k.label(step===3?'T ≈ '+round(period)+' s':step===1?'ω '+val(omega)+' rad/s':'k = '+stiffness+' N/m',[-1.98,.22,0],cLabel)
- k.tick(t=>{
+ const move=t=>{
   const phase=x(t*period)/A
   block.position.x=center+amplitude*phase
-  coil.scale.x=(block.position.x-.49-left)/4
+  setSpan(block.position.x+rightSeat.position.x-.18-left)
   arrow.position.x=block.position.x
   arrow.visible=abs(phase)>1e-5;arrow.rotation.y=phase>0?PI:0
   arrow.scale.x=abs(phase)
- })
+ }
+ move(0);k.tick(move)
 }
 
 function crystal(k,[n],step){

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {turn,v,Y,clamp,arc,front,rear,up,down,part,weld,pattern,fasteners,studio} from './abyss-kit.js'
 import {assemblies,inclination,verticalBalance,yawMoment} from './aerial.js'
 import {studyPart} from './study-part.js'
@@ -56,16 +57,28 @@ function fairing(upper){
    }
   }
  }
+ // Separate half-caps preserve the inspection cut when the lid is lifted.
+ for(const end of [0,rows]){
+  const offset=positions.length/3,first=end*(N+1)
+  for(let j=0;j<=N;j++)positions.push(...positions.slice((first+j)*3,(first+j+1)*3))
+  for(let j=1;j<N;j++){
+   if(upper===!!end)index.push(offset,offset+j,offset+j+1)
+   else index.push(offset,offset+j+1,offset+j)
+  }
+ }
  return solid(positions,index)
 }
 function pod(c){
- const {k,mount,mesh,box,orb,rod,axle,band,cable,white,graphite,teal,saffron,blueSteel,cobalt,accent,tip,copper,silver,night,rubber}=c
+ const {k,mount,mesh,box,orb,rod,axle,band,cable,white,graphite,teal,saffron,blueSteel,cobalt,accent,tip,copper,silver,night,rubber,profile}=c
  const keel=mount(4,[0,0,0],[0,-.095,0]),upper=mount(4,[0,0,0],[0,.932,-.556])
  upper.name='整流上盖'
  const bodyMat=graphite.clone();bodyMat.side=T.DoubleSide
  const skin=white.clone();skin.side=T.DoubleSide
  const belly=part(k.group([0,0,0],keel),'机身下壳',down,'从机腹找出相机吊座和着陆架的连接处。下壳围护内部设备，底部盖板和格栅表示设备检修区域。')
  mesh(belly,fairing(false),bodyMat,[0,0,0])
+ // Flush socket for the camera turntable, with an exposed flange underneath.
+ profile(belly,[0,0,.691],[[.197,-.275],[.286,-.275],[.305,-.25],[.326,-.198],[.197,-.198],[.197,-.275]],blueSteel,40,Y)
+ axle(belly,[0,-.233,.691],.199,.084,night,36,Y)
  box(belly,[0,-.258,-.237],[.841,.108,1.076],blueSteel,.046)
  box(belly,[0,-.312,-.237],[.755,.032,.962],night,.015)
  for(let i=0;i<9;i++){
@@ -73,7 +86,18 @@ function pod(c){
   for(const dir of [-1,1])box(belly,[dir*.181,-.335,z],[.28,.029,.031],i===0?teal:silver,.007).rotation.y=dir*.162
  }
  for(const dir of [-1,1]){
-  for(const z of [-.658,.166])axle(belly,[.334*dir,-.329,z],.027,.015,silver,6,Y)
+  box(belly,[dir*.398,-.316,-.237],[.028,.026,.886],graphite,.011)
+  for(const z of [-.658,.166]){
+   axle(belly,[.334*dir,-.336,z],.028,.016,silver,12,Y)
+   axle(belly,[.334*dir,-.346,z],.014,.004,graphite,6,Y)
+  }
+  for(const z of [-.704,.704]){
+   const lug=[dir*.471,-.177,z*.716-.098]
+   axle(belly,lug,.101,.102,blueSteel,20,Y,.118)
+   axle(belly,[lug[0],-.238,lug[2]],.104,.02,graphite,20,Y)
+  }
+  axle(belly,[dir*.206,-.329,.198],.029,.073,blueSteel,12,xAxis)
+  box(belly,[dir*.206,-.336,.136],[.064,.018,.092],teal,.008)
   box(belly,[dir*.253,.016,-1.29],[.157,.11,.056],graphite,.027).rotation.y=-dir*.217
   box(belly,[dir*.253,.016,-1.319],[.093,.043,.024],tip,.01).rotation.y=-dir*.217
  }
@@ -140,24 +164,40 @@ function pod(c){
 }
 
 function station(c){
- const {k,mount,box,orb,rod,axle,band,cable,white,graphite,saffron,blueSteel,teal,lens,accent,night,silver,rubber,glass,outer}=c
+ const {k,mount,box,orb,rod,axle,band,cable,white,graphite,saffron,blueSteel,teal,lens,accent,night,silver,rubber,glass,outer,profile}=c
  const g=mount(6,[0,-.317,.691],[0,-.378,.335])
  const base=part(k.group([0,0,0],g),'相机吊座',up,'位于机腹下方，连接机身和观测载荷。')
- axle(base,[0,.001,0],.279,.193,night,40,Y)
+ axle(base,[0,-.00025,0],.279,.0845,night,40,Y)
  axle(base,[0,-.072,0],.296,.059,blueSteel,40,Y)
  band(base,[0,-.076,0],.291,.018,teal,48,Y)
- const cradle=part(k.group([0,0,0],g),'镜头支架',down,'两侧支臂夹持相机，横向轴代表可改变取景方向的转动自由度。')
- box(cradle,[0,-.133,0],[.835,.086,.226],graphite,.037)
- for(const s of [-1,1]){
-  box(cradle,[.383*s,-.298,0],[.091,.424,.234],graphite,.041)
-  part(axle(g,[.393*s,-.483,0],.143,.129,saffron,36,xAxis),'相机支架枢轴',[s,0,0],'支承悬挂的相机，左右两端共用一条转动轴线。')
-  axle(cradle,[.464*s,-.483,0],.109,.03,blueSteel,32,xAxis)
-  band(cradle,[.487*s,-.483,0],.072,.014,silver,30,xAxis)
+ for(let j=0;j<20;j++){
+  const a=turn*j/20
+  box(base,polar(a,.28,.001),[.009,.05,.021],j%5?silver:saffron,0).rotation.y=a
  }
- const eye=k.group([0,-.483,0],g)
+ const cradle=part(k.group([0,0,0],g),'镜头支架',down,'两侧支臂夹持相机，横向轴代表可改变取景方向的转动自由度。')
+ const pivot=-.577
+ box(cradle,[0,-.1445,0],[.962,.086,.226],graphite,.032)
+ for(const s of [-1,1]){
+  box(cradle,[.433*s,-.337,0],[.089,.369,.215],graphite,.029)
+  box(cradle,[.477*s,-.321,0],[.021,.189,.102],blueSteel,.01)
+  for(const z of [-.055,.055])axle(cradle,[.428*s,-.0955,z],.022,.012,silver,10,Y)
+  part(axle(g,[.438*s,pivot,0],.137,.102,saffron,36,xAxis),'相机支架枢轴',[s,0,0],'支承悬挂的相机，左右两端共用一条转动轴线。')
+  axle(cradle,[.504*s,pivot,0],.109,.03,blueSteel,32,xAxis)
+  band(cradle,[.523*s,pivot,0],.072,.012,silver,30,xAxis)
+  axle(cradle,[.525*s,pivot,0],.044,.012,night,6,xAxis)
+ }
+ const eye=k.group([0,pivot,0],g)
  const head=part(k.group([0,0,0],eye),'成像单元外壳',rear,'容纳相机的成像与记录部件，前方有独立镜筒。')
  orb(head,[0,0,0],[.356,.329,.346],white,36)
  band(head,[0,0,.007],.335,.026,saffron,60)
+ for(const s of [-1,1]){
+  axle(head,[s*.356,0,0],.086,.024,blueSteel,24,xAxis)
+  axle(head,[s*.3775,0,0],.048,.019,silver,20,xAxis)
+ }
+ // The rear service cover and the trunnions pitch with the optical unit.
+ profile(head,[0,0,0],[[0,-.359],[.128,-.359],[.168,-.32],[.168,-.293],[0,-.293]],blueSteel,32)
+ axle(head,[0,0,-.363],.112,.008,night,32)
+ for(let j=-2;j<=2;j++)box(head,[0,j*.031,-.373],[.157-.017*Math.abs(j),.013,.012],j===-2?teal:silver,0)
  const tube=part(k.group([0,0,0],eye),'镜筒',front,'黑色镜筒与几层环形结构示意镜组的支承和遮光。')
  axle(tube,[0,0,.247],.271,.217,graphite,54)
  for(let j=0;j<4;j++)band(tube,[0,0,.176+.032*j],.277,.014,blueSteel,56)
@@ -219,9 +259,13 @@ function bladeGeometry(hand,from,to){
 function bladeSet(c,group,hand,ink){
  const {graphite,white}=c
  for(const [a,b,m] of [[0,.753,graphite],[.753,.819,white],[.819,1,ink]]){
-  const material=m.clone();material.side=T.DoubleSide
-  const shape=bladeGeometry(hand,a,b)
-  const set=new T.InstancedMesh(shape,material,3)
+  const id=hand+'/'+a
+  if(!c.bladeSections.has(id)){
+   const material=m.clone();material.side=T.DoubleSide
+   c.bladeSections.set(id,{geometry:bladeGeometry(hand,a,b),material})
+  }
+  const {geometry,material}=c.bladeSections.get(id)
+  const set=new T.InstancedMesh(geometry,material,3)
   for(let j=0;j<3;j++)set.setMatrixAt(j,new T.Matrix4().makeRotationY(turn*j/3))
   group.add(set)
   if(a===0)group.userData.bladeCount=3
@@ -257,39 +301,67 @@ function corner(c,s,r){
  const arm=mount(4,[0,0,0],[.116*s,0,.063*r])
  const bridge=part(k.group([0,0,0],arm),'机臂',[s,0,r],'连接机身与旋翼支座的承力构件。护环的支条与它分开。')
  const along=(t,u=0,h=0)=>[t*x-u*r,.01+t*.059+h,t*z+u*s*1.681]
- rod(bridge,along(.266),along(1),.099,graphite,24)
- for(const u of [-1,1])rod(bridge,along(.276,.056*u),along(.991,.037*u),.042,blueSteel)
- rod(bridge,along(.303),along(.581),.147,white,20)
- rod(bridge,along(.529),along(.617),.154,saffron,20)
- rod(bridge,along(.827),along(.985),.12,graphite,20)
- cable(bridge,[along(.333,0,.113),along(.671,0,.136),along(.867,.063,.133),along(.984,.031,.067)],.016,teal)
+ const axis=v(along(1)).sub(v(along(0))).normalize(),run=v(along(1)).distanceTo(v(along(0)))
+ const collar=(a,b,r1,r2,m)=>axle(bridge,along((a+b)/2),r1,(b-a)*run,m,20,axis,r2)
+ rod(bridge,along(.266),along(.927),.099,graphite,24)
+ for(const u of [-1,1])rod(bridge,along(.276,.056*u),along(.921,.037*u),.042,blueSteel)
+ collar(.288,.371,.208,.167,graphite)
+ collar(.371,.391,.168,.159,blueSteel)
+ collar(.391,.529,.159,.147,white)
+ collar(.529,.617,.154,.148,saffron)
+ collar(.617,.63,.15,.121,blueSteel)
+ collar(.813,.849,.108,.126,ink)
+ collar(.849,.926,.126,.111,graphite)
+ for(const side of [-1,1]){
+  const p=along(.362,.062*side)
+  axle(bridge,p,.03,.293,blueSteel,12,Y)
+  axle(bridge,[p[0],p[1]-.153,p[2]],.026,.013,silver,6,Y)
+ }
+ cable(bridge,[along(.333,0,.163),along(.534,0,.161),along(.671,0,.116),along(.787,.025,.105),along(.915,.025,.106)],.016,teal)
  const hub=mount(2,[x,y,z],[.211*s,.03,.099*r])
  const foot=part(k.group([0,0,0],hub),'电机支座',down,'连接机臂、固定电机和护环支条。转轴相对支座运动。')
- axle(foot,[0,-.127,0],.244,.183,graphite,36,Y)
+ axle(foot,[0,-.10025,0],.244,.1295,graphite,36,Y)
  axle(foot,[0,-.203,0],.225,.076,white,36,Y,.244)
- axle(foot,[0,-.253,0],.121,.066,blueSteel,30,Y)
+ axle(foot,[0,-.2635,0],.121,.045,blueSteel,30,Y,.15)
+ axle(foot,[0,-.29,0],.079,.008,night,20,Y)
+ axle(foot,[0,-.3,0],.041,.012,silver,6,Y)
+ // The stationary pin runs through the annular stator and into the
+ // rotating sleeve. The pin stays with the support during disassembly.
+ axle(foot,[0,.05025,0],.046,.1715,silver,20,Y)
+ const inward=Math.atan2(z,-x)
+ for(let j=0;j<4;j++){
+  const a=inward+turn*(j+.5)/4
+  axle(foot,polar(a,.182,-.245),.023,.008,blueSteel,8,Y)
+ }
  band(foot,[0,-.059,0],.232,.023,ink,42,Y)
  const stator=part(k.group([0,0,0],hub),'电机固定部分',down,'电机中相对机臂保持固定的部分，铜色线圈仅表示电磁元件。')
- axle(stator,[0,.013,0],.159,.144,night,32,Y)
+ profile(stator,[0,0,0],[[.05,-.0355],[.159,-.0355],[.159,.068],[.138,.085],[.05,.085],[.05,-.0355]],night,32,Y)
+ const windings=new T.InstancedMesh(c.coil,copper,12)
+ stator.add(windings)
  for(let j=0;j<12;j++){
   const a=turn*j/12
-  box(stator,polar(a,.173,.003),[.071,.103,.067],copper,.018).rotation.y=a
+  windings.setMatrixAt(j,new T.Matrix4().makeRotationY(a).setPosition(...polar(a,.173,.016)))
+  box(stator,polar(a,.211,.017),[.005,.015,.052],night,0).rotation.y=a
  }
  const rotor=mount(1,[x,y+.251,z],[.211*s,.565,.099*r])
  rotor.name='旋翼'
  const spin=k.group([0,0,0],rotor)
  spin.name='桨轴';spin.userData.sense=sense
  const runner=part(k.group([0,0,0],spin),'电机转动部分',down,'随桨毂转动的轴端和转动部件。在拆分图中转动部分与桨一起上移。')
- axle(runner,[0,-.114,0],.226,.082,blueSteel,36,Y,.188)
- axle(runner,[0,-.094,0],.121,.098,silver,30,Y)
- band(runner,[0,-.113,0],.199,.025,ink,42,Y)
+ profile(runner,[0,0,0],[[.172,-.155],[.226,-.155],[.22,-.117],[.189,-.079],[.172,-.079],[.172,-.155]],blueSteel,36,Y)
+ profile(runner,[0,0,0],[[.052,-.155],[.113,-.155],[.113,-.0645],[.052,-.0645],[.052,-.155]],silver,30,Y)
+ for(let j=0;j<6;j++){
+  const a=turn*j/6
+  box(runner,polar(a,.142,-.113),[.066,.038,.043],blueSteel,0).rotation.y=a
+ }
+ band(runner,[0,-.113,0],.213,.012,ink,36,Y)
  const blades=part(k.group([0,0,0],spin),'三叶旋翼',up,'三片桨叶固接于同一桨毂。两种旋向的桨叶互为镜像，转动方向相反。')
  bladeSet(c,blades,-sense,ink)
  axle(blades,[0,0,0],.151,.129,graphite,32,Y)
  band(blades,[0,.051,0],.142,.012,silver,42,Y)
- const nose=part(k.group([0,.066,0],spin),'桨毂端盖',up,'覆盖桨毂中心并与其一起转动，周向螺钉显示端盖的保持关系。')
- axle(nose,[0,.003,0],.147,.048,ink,36,Y,.14)
- orb(nose,[0,.018,0],[.079,.048,.079],white,24)
+ const nose=part(k.group([0,.0645,0],spin),'桨毂端盖',up,'覆盖桨毂中心并与其一起转动，周向螺钉显示端盖的保持关系。')
+ axle(nose,[0,.01425,0],.147,.0285,ink,36,Y,.14)
+ orb(nose,[0,.0195,0],[.079,.048,.079],white,24)
  yScrews(c,spin,pattern(.107,3),.093,.019,.102,'桨毂端盖')
  // Lift the guard off its fixed support below the rising rotor. Lowering
  // it instead drove the ring through the diagonal arm at high spread.
@@ -300,9 +372,13 @@ function corner(c,s,r){
  band(circle,[0,.319,0],1.016,.019,blueSteel,82,Y)
  band(circle,[0,.143,0],1.034,.017,ink,82,Y)
  for(let i=0;i<4;i++){
-  const a=turn*i/4+.618
+  // Clock the four stays around each arm rather than copying a single
+  // orientation. The inboard pair straddles the arm through the lift.
+  const a=inward+turn*(i+.5)/4
   const strut=part(k.group([0,0,0],guard),'防护环支条',down,'从固定支座向外支承防护环，位于旋转桨叶下方。')
-  rod(strut,polar(a,.204,-.093),polar(a+.182,1.016,.158),.026,blueSteel)
+  axle(foot,polar(a,.26,-.133),.043,.04,graphite,12,Y)
+  axle(strut,polar(a,.26,-.102),.04,.022,blueSteel,12,Y)
+  rod(strut,polar(a,.26,-.093),polar(a+.182,1.016,.158),.026,blueSteel)
   box(strut,polar(a+.182,1.022,.161),[.087,.093,.141],graphite,.022).rotation.y=a+.182
  }
  for(let i=0;i<4;i++){
@@ -333,7 +409,7 @@ function aircraft(k,bind=null){
   if(bind)bind(group,id)
   return group
  }
- const c={...studio(k),...finishes(k),mount}
+ const c={...studio(k),...finishes(k),mount,bladeSections:new Map(),coil:new RoundedBoxGeometry(.071,.103,.067,1,.016)}
  const upper=pod(c),eye=station(c),corners=[]
  for(const r of [1,-1])for(const s of [-1,1])corners.push(corner(c,s,r))
  weld(root)

@@ -216,38 +216,111 @@ export function coasterTrack(H){
   return [x,H*x*x/81]
  }}
 }
+// A circular running surface swept along the exact parabola. The extra
+// track at each end supports the leading axle while the datum stays at ±9 m.
+function coasterRail(A,end,radius){
+ const curve=new T.Curve()
+ curve.getPointAt=(t,v=new T.Vector3())=>{
+  const x=end*(2*t-1)
+  return v.set(x,A*x*x,0)
+ }
+ curve.getTangentAt=(t,v=new T.Vector3())=>v.set(1,2*A*end*(2*t-1),0).normalize()
+ return new T.TubeGeometry(curve,180,radius,12,false)
+}
+
+function coasterAxles(k,wagon,A,railRadius){
+ const radius=.075,offset=radius+railRadius,halfGauge=.214
+ const steel=k.mat(stone,1,.6,.29)
+ const wheel=new T.LatheGeometry([[.037,-.033],[.066,-.033],[radius,-.024],
+  [radius,.024],[.066,.033],[.037,.033]].map(p=>new T.Vector2(...p)),32)
+ const axle=new T.LatheGeometry([[-.254,0],[-.254,.031],[-.246,.037],[-.18,.037],
+  [-.18,.017],[.18,.017],[.18,.037],[.246,.037],[.254,.031],[.254,0]]
+  .map(([z,r])=>new T.Vector2(r,z)),20)
+ const saddle=new T.Shape()
+ saddle.moveTo(-.035,.047)
+ saddle.lineTo(-.035,0)
+ saddle.absarc(0,0,.035,PI,turn,false)
+ saddle.lineTo(.035,.047)
+ saddle.closePath()
+ const bore=new T.Path()
+ bore.absarc(0,0,.018,0,turn,true)
+ saddle.holes.push(bore)
+ const housing=new T.ExtrudeGeometry(saddle,{depth:.264,bevelEnabled:false,curveSegments:10})
+ const axles=[-.173,.173].map(x=>{
+  const truck=k.group([x,0,0],wagon),roller=k.group(O,truck)
+  k.mesh(housing,metal,[0,0,-.132],truck)
+  k.mesh(axle,steel,O,roller).rotation.x=PI/2
+  for(const d of [-1,1]){
+   k.mesh(wheel,ink,[0,0,d*halfGauge],roller).rotation.x=PI/2
+   k.box([.038,.011,.005],brass,[.009,0,d*.256],roller)
+  }
+  return {x,truck,roller}
+ })
+ return (X,angle)=>{
+  const c=cos(angle),s=sin(angle)
+  for(const {x,truck,roller} of axles){
+   // Project the normal-offset curve onto the chassis. Hold the wheelbase
+   // fixed and allow the two bearing blocks to follow the curvature.
+   let u=X+x*c+offset*s
+   for(let i=0;i<3;i++){
+    const m=2*A*u,w=hypot(1,m)
+    const gap=(u-X)*(c+A*(u+X)*s)+offset*(s-m*c)/w-x
+    u-=gap/((c+m*s)*(1-2*A*offset/w**3))
+   }
+   const m=2*A*u,w=hypot(1,m)
+   truck.position.y=(u-X)*(A*(u+X)*c-s)+offset*(c+m*s)/w
+   const arc=(u*w+Math.asinh(m)/(2*A))/2
+   roller.rotation.z=(offset*Math.atan(m)-arc)/radius-angle
+  }
+ }
+}
+
 function coaster(k,[H,h],step){
  const {speed,drop,checkX}=calc.coaster(H,h),s=.316,y0=-1.26
  const track=coasterTrack(H),point=(x,y,z=0)=>[x*s,y0+y*s,z]
  const path=(u,z=0)=>{const x=18*u-9;return point(x,H*x*x/81,z)}
  k.view([.21,-.32,.08,.02][step],[.25,.34,.18,.13][step],1.08)
  studyPart(dock(k,6.2,1.3,y0-.27),'轨道底座','底座托住整段轨道。计算重力势能时以底座上方的轨道最低点为零高度。')
+ const A=H/(81*s),end=9*s+.151,railRadius=.043
+ const tube=coasterRail(A,end,railRadius),cap=new T.CircleGeometry(railRadius,12)
  for(const d of [-1,1]){
-  const rail=k.tube(seq(108,t=>path(t,.214*d)),.043,enamel(k,d===1?jade:metal,.16))
+  const rail=k.mesh(tube,enamel(k,d===1?jade:metal,.16),[0,y0,.214*d])
+  for(const sign of [-1,1]){
+   const face=k.mesh(cap,stone,[sign*end,A*end*end,0],rail)
+   face.rotation.set(0,sign*PI/2,Math.atan(2*A*sign*end),'ZYX')
+  }
   studyPart(rail,'抛物线轨道','两端与谷底的高差都是 H。忽略阻力，小车从一端静止滑下，恰能升到另一端的同一高度。')
   bind(k,rail,0,next(H,5,8))
  }
  const lattice=[],posts=[]
+ const ties=new T.InstancedMesh(new T.CylinderGeometry(.021,.021,.54,12),k.mat(metal),25)
+ const tie=new T.Matrix4().makeRotationX(PI/2)
+ k.root.add(ties)
+ const seat=x=>.058*hypot(1,2*A*x)
  for(let j=0;j<=24;j++){
   const t=j/24,par=path(t)
-  lattice.push([path(t,-.26),path(t,.26)])
+  const top=[par[0],par[1]-seat(par[0]),0]
+  ties.setMatrixAt(j,tie.setPosition(...top))
   if(!(j%3)){
-   const top=[par[0],par[1]-.04,0]
    posts.push(k.rod([par[0],y0-.28,0],top,.042,metal))
    if(j<24)lattice.push([top,[path(t+3/24)[0],y0-.28,0]])
   }
  }
- studyPart([ruling(k,lattice,metal),...posts],'轨道支架','立柱、横梁和斜撑固定轨道。比较同高立柱上方的两个位置，理想小车经过时速率相等。')
+ studyPart([ties,ruling(k,lattice,metal),...posts],'轨道支架','立柱、横梁和斜撑固定轨道。比较同高立柱上方的两个位置，理想小车经过时速率相等。')
  const gate=k.group(point(checkX,h))
  studyPart(gate,'检查门','门脚标出检查点高度 h。点选门架改变 h，移到谷底时小车在这里的速率最大。')
- for(const z of [-.405,.405])k.rod([0,0,z],[0,.66,z],.024,orange,gate)
- k.rod([0,.66,-.405],[0,.66,.405],.031,orange,gate)
+ const height=.85
+ for(const d of [-1,1]){
+  k.rod([0,0,.405*d],[0,height,.405*d],.024,orange,gate)
+  k.rod([0,0,.237*d],[0,0,.429*d],.023,orange,gate)
+ }
+ k.rod([0,height,-.405],[0,height,.405],.031,orange,gate)
  bind(k,gate,1,next(h,0,4))
  const wagon=k.group()
- studyPart(wagon,'滑行小车','把小车视为从静止释放的质点，忽略阻力和车轮转动。下滑时减少的重力势能全部转化为动能。')
- k.soft([.55,.224,.37],enamel(k,coral),[0,.208,0],wagon)
- k.soft([.39,.076,.33],ink,[0,.351,0],wagon)
- for(const z of [-.21,.21])for(const x of [-.173,.173])k.cyl(.075,.075,.069,metal,[x,.078,z],wagon).rotation.x=PI/2
+ studyPart(wagon,'滑行小车','观察轮轴随轨道改变方向。计算时把小车视为从静止释放的质点，忽略阻力和车轮的转动动能。下滑时减少的重力势能全部转化为动能。')
+ k.soft([.55,.192,.326],enamel(k,coral),[0,.256,0],wagon)
+ k.soft([.39,.076,.31],ink,[0,.385,0],wagon)
+ const roll=coasterAxles(k,wagon,A,railRadius)
  bind(k,wagon,0,next(H,5,8))
  const guide=[]
  for(let j=0;j<17;j++){
@@ -256,9 +329,14 @@ function coaster(k,[H,h],step){
  }
  studyPart(ruling(k,guide,orange),'竖直落差线','虚线从检查点伸到出发点所在的高度。把竖直落差 H−h 乘以 mg，就得到重力所做的功。')
  k.label('起点 '+H+' m',path(0),coral)
- k.label(step===3?'速率 '+fmt(speed)+' m/s':'检查点 '+h+' m',[0,.66,0],orange,gate)
+ k.label(step===3?'速率 '+fmt(speed)+' m/s':'检查点 '+h+' m',[0,height,0],orange,gate)
  k.label('谷底 0 m',path(.5),jade)
- k.tick(t=>{const [x,y]=track.position(t);wagon.position.set(...point(x,y));wagon.rotation.z=Math.atan(2*H*x/81)})
+ k.tick(t=>{
+  const [x,y]=track.position(t)
+  wagon.position.set(...point(x,y))
+  wagon.rotation.z=Math.atan(2*H*x/81)
+  roll(x*s,wagon.rotation.z)
+ })
 }
 
 function standing(k,[L,n],step){
@@ -543,6 +621,45 @@ function cyclotron(k,[sign,field],step){
  k.tick(t=>g.rotation.z=-sign*turn*t)
 }
 
+// The rectangular channel follows the light bar right through each weight
+// and the central boss. Its roof also clears the orange centre line.
+function barSocket(radius){
+ const vertices=[],half=.108,lo=-.063,hi=.095
+ const cut=Math.asin(half/radius),reach=sqrt(radius*radius-half*half)
+ const at=(t,y)=>[radius*cos(t),y,radius*sin(t)]
+ const quad=(a,b,c,d)=>vertices.push(...a,...b,...c,...a,...c,...d)
+ function wall(a,b,y,Y){
+  quad(at(a,y),at(a,Y),at(b,Y),at(b,y))
+ }
+ for(const angle of [0,PI]){
+  for(let j=0;j<8;j++){
+   const a=angle-cut+2*cut*j/8,b=a+2*cut/8
+   wall(a,b,-.16,lo)
+   wall(a,b,hi,.16)
+   if(!angle){
+    for(const y of [lo,hi]){
+     const p=at(a,y),q=at(b,y),P=[-p[0],y,p[2]],Q=[-q[0],y,q[2]]
+     if(y===hi)quad(P,p,q,Q)
+     else quad(Q,q,p,P)
+    }
+   }
+  }
+  const step=(PI-2*cut)/18
+  for(let j=0;j<18;j++){
+   const a=angle+cut+step*j
+   wall(a,a+step,-.16,.16)
+  }
+ }
+ for(const d of [-1,1]){
+  const x=d*reach,z=d*half
+  quad([-x,lo,z],[-x,hi,z],[x,hi,z],[x,lo,z])
+ }
+ const shape=new T.BufferGeometry()
+ shape.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ shape.computeVertexNormals()
+ return shape
+}
+
 function inertia(k,[r,m],step){
  const {I,energy}=calc.inertia(r,m),R=1.14*r
  k.view([.38,.13,-.28,.11][step],[.55,.91,.49,.99][step],1.06)
@@ -553,46 +670,78 @@ function inertia(k,[r,m],step){
  k.cyl(.573,.7,.127,stone,[0,.129,0],base)
  k.cyl(.368,.442,.139,ink,[0,.257,0],base)
  k.ring(.506,.019,k.basic(orange),[0,.19,0],base)
- const bearing=[k.ring(.319,.047,k.mat('#93abb3',1,.676,.194),[0,.342,0],base)]
- for(let i=0;i<12;i++){
-  const loc=point(.286,i*turn/12,.352)
-  bearing.push(k.ball(.049,k.mat('#b8c7ce',1,.72,.25),loc,base))
- }
- studyPart(bearing,'轴承与滚珠','轴承标示转轴与轴座的连接位置。计算系统的转动惯量时，只计入两个配重的贡献。')
+ const steel=k.mat('#93abb3',1,.676,.194),nickel=k.mat('#b8c7ce',1,.72,.25)
+ const lathe=(profile,n=48)=>new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),n)
+ const centre=.288,ball=.048,innerRadius=centre-ball,outerRadius=centre+ball
+ const outer=k.mesh(lathe([[outerRadius,.326],[.375,.326],[.375,.413],[.363,.425],
+  [.342,.425],[outerRadius,.418],[outerRadius,.326]]),steel,O,base)
+ const inner=k.mesh(lathe([[0,.336],[.227,.336],[innerRadius,.346],[innerRadius,.417],
+  [.225,.429],[.166,.429],[.15,.449],[0,.449]]),steel,[0,base.position.y,0],g)
+ const cage=new T.InstancedMesh(new T.SphereGeometry(ball,20,12),nickel,12)
+ base.add(cage)
+ for(let i=0;i<12;i++)cage.setMatrixAt(i,new T.Matrix4().makeTranslation(...point(centre,i*turn/12,.384)))
+ studyPart([outer,cage,inner],'轴承与滚珠','内圈随轴转动，外圈固定在轴座上，滚珠在两圈之间运行。计算系统的转动惯量时，只计入两个配重的贡献。')
  bind(k,base,0,next(r,.5,2,.5))
  const graduations=[]
  for(const d of [-1,1])for(let i=1;i<=20;i++){
   const x=d*1.14*i/10
   graduations.push([[x,.066,-.073],[x,.066,i%5?-.013:.071]])
  }
- const bar=k.soft([4.746,.126,.201],metal,O,g,.036)
- studyPart(bar,'配重轻杆','轻杆使两个配重以相同角速度转动。忽略轻杆质量，改变配重位置时只需重算质点的转动惯量。')
+ const bar=k.group(O,g)
+ k.soft([5.19,.126,.201],metal,O,bar,.021)
+ const nut=new T.CylinderGeometry(.047,.047,.022,6)
+ for(const d of [-1,1]){
+  k.box([.094,.17,.24],steel,[2.613*d,0,0],bar)
+  for(const side of [-1,1])k.mesh(nut,ink,[2.613*d,.095*side,0],bar)
+ }
+ studyPart(bar,'配重轻杆','轻杆使两个配重以相同角速度转动，两端挡块限制配重行程。忽略轻杆质量，改变配重位置时只需重算质点的转动惯量。')
  studyPart(ruling(k,graduations,stone,.96,g),'轴距刻度','从杆的中点沿任一侧读数，每小格代表 0.1 m。测量轴距时读到配重中心。')
  bind(k,bar,0,next(r,.5,2,.5))
- const shaft=k.cyl(.105,.14,1.77,ink,[0,-.04,0])
- const hub=k.cyl(.208,.208,.35,k.mat(stone,1,.7,.22))
- studyPart([shaft,hub,k.cyl(.12,.2,.09,orange,[0,.87,0])],'竖直转轴','转轴垂直穿过轻杆中点。每次实验角速度均取 3 rad/s，计算转动动能时用 K＝Iω²/2。')
+ const shaft=k.group(O,g)
+ k.cyl(.105,.12,.695,ink,[0,.4975,0],shaft)
+ k.cyl(.12,.14,.37,ink,[0,-.335,0],shaft)
+ k.mesh(barSocket(.208),nickel,O,shaft)
+ for(const d of [-1,1])k.cyl(.213,.213,.033,steel,[0,d*.161,0],shaft)
+ k.cyl(.12,.2,.09,orange,[0,.87,0],shaft)
+ k.mesh(nut,ink,[0,.925,0],shaft)
+ k.box([.087,.006,.014],stone,[.087,.917,0],shaft)
+ studyPart(shaft,'竖直转轴','转轴垂直穿过轻杆中点。每次实验角速度均取 3 rad/s，计算转动动能时用 K＝Iω²/2。')
  studyPart(k.rod([-R,.078,0],[R,.078,0],.011,orange,g),'配重中心连线','两端的配重各距转轴 r，彼此相距 2r。计算单个配重的转动惯量时，距离取 r。')
- studyPart(k.ring(R,.013,k.basic(brass,.78)),'配重轨迹','两配重的轴距相等，沿同一圆周运动。轴距加倍后，每转一圈走过的路程也加倍。')
- studyPart(radialTicks(k,R+.09,0,60),'转角刻度','一周共 60 小格，每格 6°。两个配重始终相隔半圈，在相同时间内转过的格数相同。')
+ studyPart(k.ring(R,.013,k.basic(brass,.78),[0,-.245,0]),'配重轨迹','圆环标出配重中心在下方平面上的投影轨迹。两配重的轴距相等，轴距加倍后，每转一圈走过的路程也加倍。')
+ studyPart(radialTicks(k,R+.09,-.245,60),'转角刻度','一周共 60 小格，每格 6°。两个配重始终相隔半圈，在相同时间内转过的格数相同。')
+ const weight=barSocket(.256),paint=enamel(k,orange,.136,.51)
+ const extent=Math.acos(.108/.256)
+ const stripe=new T.LatheGeometry([[.254,-.011],[.263,-.007],[.263,.007],[.254,.011]]
+  .map(p=>new T.Vector2(...p)),24,-extent,extent*2)
+ const bright=k.basic('#fff1b2'),lock=new T.CylinderGeometry(.064,.074,.054,6)
  for(const d of [-1,1]){
   const body=k.group([d*R,0,0],g)
   const module=k.group(O,body)
   studyPart(module,'对称配重','每个配重按质量 m 的质点处理，各贡献 mr²。两者分居转轴两侧，总转动惯量为 2mr²。')
-  k.cyl(.241,.263,.337,enamel(k,orange,.136,.51),O,module)
+  k.mesh(weight,paint,O,module)
   for(const q of [-1,1])k.cyl(.266,.269,.044,ink,[0,q*.178,0],module)
   k.cyl(.211,.24,.047,stone,[0,.218,0],module)
-  k.cyl(.064,.082,.054,metal,[0,.264,0],module)
+  k.mesh(lock,metal,[0,.264,0],module)
+  k.box([.091,.006,.018],ink,[0,.292,0],module)
+  k.mesh(nut,steel,[0,-.21,0],module)
   for(let i=0;i<m;i++){
    const y=(i-(m-1)/2)*.071
-   studyPart(k.ring(.26,.011,k.basic('#fff1b2'),[0,y,0],module),'质量标纹','每条亮纹代表 1 kg。点选配重会同时改变两侧的质量，轴距固定时总转动惯量与 m 成正比。')
+   const band=k.group([0,y,0],module)
+   k.mesh(stripe,bright,O,band)
+   k.mesh(stripe,bright,O,band).rotation.y=PI
+   studyPart(band,'质量标纹','每条亮纹代表 1 kg。点选配重会同时改变两侧的质量，轴距固定时总转动惯量与 m 成正比。')
   }
   bind(k,body,1,next(m,1,4))
-  studyPart(k.arrow([0,0,-d*.242],[0,0,-d*(.242+.42*R)],enamel(k,jade),.032,body),'配重线速度','两配重的瞬时速度方向相反，大小同为 ωr。分别计算它们的动能再相加，就能核对总转动动能。')
+  studyPart(k.arrow([0,0,-d*.264],[0,0,-d*(.264+.42*R)],enamel(k,jade),.032,body),'配重线速度','两配重的瞬时速度方向相反，大小同为 ωr。分别计算它们的动能再相加，就能核对总转动动能。')
  }
  k.label('每个 '+m+' kg',[-R,0,0],orange,g)
  k.label('r = '+r+' m',[R,0,0],brass,g)
  k.label(step===3?'K = '+energy+' J':'I = '+I+' kg·m²',[0,.84,0],jade)
- k.tick(t=>g.rotation.y=t*turn)
+ k.tick(t=>{
+  g.rotation.y=t*turn
+  // With a fixed outer race, the ball centres move at half the speed
+  // of the inner race surface, measured at the rolling contact.
+  cage.rotation.y=g.rotation.y*innerRadius/(2*centre)
+ })
 }
 export const academyModels={spherecut,dotproduct,argand,centripetal,coaster,standing,helix,tangentplane,doubleint,eigen,cyclotron,inertia}

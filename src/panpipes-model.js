@@ -14,18 +14,58 @@ export function pipeDisplacement(s,harmonic){
  return Math.sin(s*harmonic*pi/2)
 }
 
-function lathe(k,parent,points,material,half=false,grain=0){
- const geo=new T.LatheGeometry(points.map(([r,y])=>new T.Vector2(r,y)),half?32:64,half?pi/2:0,half?pi:turn)
- if(grain){
-  const colors=[],uv=geo.attributes.uv
-  for(let i=0;i<uv.count;i++){
-   const a=turn*uv.getX(i),v=uv.getY(i)
-   const t=.84+.11*Math.cos(13*a+grain+.16*v)+.05*Math.sin(29*a+1.3*grain+v)
-   colors.push(t,t**1.5,t**2)
-  }
-  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+// Share the repeated rims, ferrules and plugs within this instrument. Only
+// the grain and the lengths of the eight barrels are individual.
+function turnings(k){
+ const cache=new Map()
+ return function lathe(parent,points,material,y=0,half=false,grain=0){
+  const key=half+':'+points.join(';')
+  if(!grain&&cache.has(key))return k.mesh(cache.get(key),material,[0,y,0],parent)
+  const geo=new T.LatheGeometry(points.map(([r,h])=>new T.Vector2(r,h)),half?32:64,half?pi/2:0,half?pi:turn)
+  if(grain){
+   const colors=[],uv=geo.attributes.uv
+   for(let i=0;i<uv.count;i++){
+    const a=turn*uv.getX(i),v=uv.getY(i)
+    const t=.84+.11*Math.cos(13*a+grain+.16*v)+.05*Math.sin(29*a+1.3*grain+v)
+    colors.push(t,t**1.5,t**2)
+   }
+   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  }else cache.set(key,geo)
+  return k.mesh(geo,material,[0,y,0],parent)
  }
- return k.mesh(geo,material,origin,parent)
+}
+
+// Form both sawn edges directly from the turning profile, including the
+// bevels. The open side of the section is at z=0, facing the observer.
+function edges(k,parent,points,material,y=0){
+ const faces=[-1,1].map(side=>new T.Shape(points.map(([x,h])=>new T.Vector2(side*x,h))))
+ k.mesh(new T.ShapeGeometry(faces),material,[0,y,0],parent)
+}
+
+// Concave seats match the vertices of the 64-sided barrel. Their flat
+// backs bear against the inside of the two rails.
+function saddle(radius,back){
+ const arc=Array.from({length:17},(_,i)=>{
+  const a=(i-8)*turn/64
+  return new T.Vector2(radius*Math.sin(a),-radius*Math.cos(a))
+ })
+ const path=new T.Shape([...arc,new T.Vector2(arc[16].x,-back),new T.Vector2(arc[0].x,-back)])
+ return new T.ExtrudeGeometry(path,{depth:.184,bevelEnabled:false}).translate(0,0,-.092).rotateX(-pi/2)
+}
+
+function batchRails(frame){
+ const sets=new Map()
+ for(const mesh of frame.children){
+  const key=mesh.geometry.id+':'+mesh.material.id
+  if(!sets.has(key))sets.set(key,[])
+  sets.get(key).push(mesh)
+ }
+ frame.clear()
+ for(const pieces of sets.values()){
+  const batch=new T.InstancedMesh(pieces[0].geometry,pieces[0].material,pieces.length)
+  pieces.forEach((piece,i)=>{piece.updateMatrix();batch.setMatrixAt(i,piece.matrix)})
+  frame.add(batch)
+ }
 }
 
 export function panpipes(k,[pipe,mode],step){
@@ -39,7 +79,40 @@ export function panpipes(k,[pipe,mode],step){
  const dark=k.mat('#39201c',1,.04,.76),ink=k.basic('#225e88')
  const spacing=.555,x0=-3.04,mouth=1.77,xAt=i=>x0+(i-1)*spacing
  const pipes=k.group(),outer=.248,inner=.191
- const stop=.095
+ const lathe=turnings(k)
+ function barrel(parent,L,R,r,color,grain,active,half=false){
+  const top=half?L:0,foot=top-L
+  const lip=[[R,-.056],[R+.005,-.042],[R+.005,-.025],[R,-.012],[R-.014,0],
+   [r+.013,0],[r+.004,-.006],[r,-.019],[r,-.056]]
+  const rim=active?teal:ivory
+  const shell=lathe(parent,[[R,foot],[R,top-.056]],color,0,half,grain)
+  if(!half)shell.name='sounding-length'
+  lathe(parent,lip,rim,top,half)
+  lathe(parent,[[r,top-.056],[r,foot]],dark,0,half)
+  lathe(parent,[[R,-.06],[R,0]],color,foot,half,grain)
+  if(half){
+   edges(k,parent,lip,rim,top)
+   edges(k,parent,[[R,-.06],[R,L-.056],[r,L-.056],[r,-.06]],ivory)
+  }
+  // Only the inset stem of the plug reaches the acoustic stop. The outer
+  // shoulder supports the wall below it, with a stepped brass shoe beneath.
+  const plug=[[.65*R,-.095],[R-.013,-.095],[R,-.082],[R,-.06],[r,-.06],[r,0],[0,0]]
+  const shoe=[[.44*R,-.112],[.59*R,-.112],[.65*R,-.101],[.65*R,-.095]]
+  const heel=[[0,-.124],[.40*R,-.124],[.44*R,-.119],[.44*R,-.112]]
+  lathe(parent,plug,wood,foot,half).name='closed-foot'
+  lathe(parent,shoe,brass,foot,half)
+  lathe(parent,heel,navy,foot,half)
+  if(half){
+   edges(k,parent,[[0,-.095],...plug],navy)
+   edges(k,parent,[[0,-.112],...shoe,[0,-.095]],brass)
+   edges(k,parent,[...heel,[0,-.112]],navy)
+  }
+  for(const [y,h,m] of [[top-.13,.056,active?teal:wood],[top-.2,.022,brass],[foot+.12,.104,active?teal:navy],[foot+.042,.026,brass],[foot+.198,.021,brass]]){
+   const band=[[R,-h/2],[R+.008,-h/2+.006],[R+.008,h/2-.006],[R,h/2]]
+   lathe(parent,band,m,y,half)
+   if(half)edges(k,parent,band,m,y)
+  }
+ }
  k.view([-.17,.07,.015,.12][step],[.32,.18,.08,.21][step],1.02)
  for(let i=1;i<=8;i++){
   const voice=pipeTone(i,1),L=3.56*voice.length/reference
@@ -48,31 +121,22 @@ export function panpipes(k,[pipe,mode],step){
   tube.name='pipe-'+i
   k.bind(tube,0,i)
   const selected=pipe===i
-  const shell=lathe(k,tube,[[outer,-L],[outer,-.09],[outer,-.03]],i%2?amber:saffron,false,i)
-  shell.name='sounding-length'
-  lathe(k,tube,[[outer,-.03],[outer-.003,-.011],[outer-.014,0],[inner+.008,0],[inner,-.011],[inner,-.03]],selected?teal:ivory)
-  lathe(k,tube,[[inner,-.03],[inner,-L]],dark)
-  const basePlug=k.cyl(outer,outer-.006,stop,wood,[0,-L-stop/2,0],tube)
-  basePlug.name='closed-foot'
-  k.cyl(.16,.15,.017,brass,[0,-L-stop-.0085,0],tube)
-  k.cyl(.108,.108,.012,navy,[0,-L-stop-.023,0],tube)
-  for(const [y,h,m] of [[-.13,.056,selected?teal:wood],[-.2,.022,brass],[-L+.12,.104,selected?teal:navy],[-L+.042,.026,brass],[-L+.198,.021,brass]]){
-   lathe(k,tube,[[outer,y-h/2],[outer+.008,y-h/2+.006],[outer+.008,y+h/2-.006],[outer,y+h/2]],m)
-  }
+  barrel(tube,L,outer,inner,i%2?amber:saffron,i,selected)
   // The sliding collar identifies the active tube without blocking its bore.
   if(selected){
-   const collar=k.ring(.284,.018,teal,[0,.068,0],tube)
+   const collar=k.ring(.284,.018,teal,[0,.078,0],tube)
    k.tick(u=>{collar.position.y=.078+.048*Math.sin(turn*3*u)})
   }
  }
  const frame=part(k.group(),'束带与横梁','前后两组横梁把音管固定在一起，管口敞开。')
- const middle=(xAt(1)+xAt(8))/2
+ const middle=(xAt(1)+xAt(8))/2,back=outer+.016,seat=saddle(outer,back)
  for(const y of [.99,.39]){
   for(const sign of [1,-1]){
-   const z=sign*outer
-   k.soft([4.55,.238,.097],navy,[middle,y,z+sign*.0485],frame,.025)
-   for(const dy of [-.091,.091])k.box([4.46,.024,.011],brass,[middle,y+dy,z+sign*.1025],frame)
+   const z=sign*back
+   k.soft([4.58,.238,.097],navy,[middle,y,z+sign*.0485],frame,.025)
+   for(const dy of [-.081,.081])k.box([4.46,.024,.011],brass,[middle,y+dy,z+sign*.1025],frame)
    for(let i=1;i<=8;i++){
+    k.mesh(seat,wood,[xAt(i),y,0],frame).rotation.y=sign===1?0:pi
     k.box([.086,.086,.012],i===pipe?teal:ivory,[xAt(i),y,z+sign*.103],frame).rotation.z=pi/4
     for(const dx of [-.154,.154]){
      k.box([.112,.015,.012],brass,[xAt(i)+dx,y,z+sign*.103],frame).rotation.z=Math.sign(dx)*.48
@@ -81,32 +145,26 @@ export function panpipes(k,[pipe,mode],step){
   }
   for(let i=0;i<=8;i++){
    const x=xAt(i)+spacing/2
-   k.rod([x,y,-outer],[x,y,outer],.024,brass,frame)
+   k.rod([x,y,-back],[x,y,back],.024,brass,frame)
    for(const sign of [-1,1]){
-    k.rod([x,y,sign*.345],[x,y,sign*.361],.043,brass,frame)
-    k.box([.042,.009,.004],navy,[x,y,sign*.363],frame).rotation.z=.64
+    k.rod([x,y,sign*(back+.097)],[x,y,sign*(back+.113)],.043,brass,frame)
+    k.box([.042,.009,.004],navy,[x,y,sign*(back+.115)],frame).rotation.z=.64
    }
   }
  }
+ batchRails(frame)
  // A separate longitudinal section has a wider bore for visibility. The
  // height keeps the same conversion from metres to scene units as the pipes.
  const L=3.56*length/reference,R=.37,r=.292
  const cut=part(k.group([2.17,-L/2,0]),'选中管的纵剖面','剖面横向放宽，便于观察空气。青色标记沿管轴往复，振幅放大、时间放慢。')
  k.bind(cut,0,pipe)
- lathe(k,cut,[[R,0],[R,L-.032],[R-.018,L],[r,L],[r,0],[R,0]],saffron,true,pipe)
- // The lip and two strips close the saw cut on either side.
- for(const side of [-1,1]){
-  k.box([R-r,L-.032,.008],ivory,[side*(R+r)/2,(L-.032)/2,0],cut)
- }
- const plug=new T.CylinderGeometry(R,R,.1,36,1,false,pi/2,pi)
- k.mesh(plug,wood,[0,-.05,0],cut)
- k.box([2*R,.1,.01],navy,[0,-.05,0],cut)
+ barrel(cut,L,R,r,saffron,pipe,true,true)
  const sound=part(k.group(origin,cut),'空气位移与驻波','青色点沿轴向振动，金色线标出位移波节。右边曲线的横向偏移表示同一时刻的轴向位移。')
- const offsets=[]
+ const offsets=[],marker=new T.SphereGeometry(.032,16,12)
  for(let j=0;j<=20;j++){
   const s=j/20,dy=pipeDisplacement(s,harmonic)
   // Diagram marks sit in front of the cut, clear of the solid end stop.
-  const air=k.ball(.032,blue,[0,L*s,.11],sound)
+  const air=k.mesh(marker,blue,[0,L*s,.11],sound)
   air.name='air-'+j
   offsets.push({air,s,dy})
  }

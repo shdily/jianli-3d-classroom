@@ -76,57 +76,125 @@ function beadBatch(k,g,name,coords,size,color){
  coords.forEach((p,i)=>{o.position.set(...p);o.updateMatrix();batch.setMatrixAt(i,o.matrix)})
  batch.name=name;g.add(batch);return batch
 }
+function turned(k,g,p,profile,m,n=48){
+ return k.mesh(new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),n),m,p,g)
+}
+function waterGauge(k,station,x,y,r,h,fill){
+ const base=part(k,'刻度筒',[x,y,0],station),bore=r-.026
+ // The working scale ends below the rounded rim. Keep the water-facing
+ // wall and the last graduation at the full five-kilogram height.
+ const glass=k.mat('#50c5fa',.083,.19,.102)
+ const wall=k.mesh(new T.CylinderGeometry(bore,bore,h,64,1,true),glass,[0,h/2,0],base)
+ const shell=turned(k,base,[0,0,0],[
+  [bore,h],[bore,h+.076],[r-.015,h+.094],[r+.012,h+.094],[r+.025,h+.08],
+  [r+.022,h+.059],[r,h+.039],[r,.019],[r-.018,-.026],[r-.07,-.045],
+  [r-.096,-.039],[0,-.039],[0,0],[bore,0]
+ ].reverse(),glass,64)
+ wall.renderOrder=shell.renderOrder=2
+ const rim=new T.TorusGeometry(r+.01,.017,8,64)
+ k.mesh(rim,steel,[0,h+.075,0],base).rotation.x=-PI/2
+ k.mesh(rim,steel,[0,.021,0],base).rotation.x=-PI/2
+ k.rod([-.68*r,.09,.744*r],[-.68*r,h+.025,.744*r],.013,k.basic('#ffffff',.81),base)
+ const inkMat=k.mat(navy)
+ for(const [first,angle] of [[1,.179],[2,.312]]){
+  const marks=new T.InstancedMesh(new T.TorusGeometry(r+.005,.011,6,9,angle),inkMat,5)
+  const pose=new T.Matrix4().makeRotationFromEuler(new T.Euler(PI/2,0,PI/2-.228-angle))
+  for(let i=0;i<5;i++)marks.setMatrixAt(i,pose.setPosition(0,h*(first+2*i)/10,0))
+  base.add(marks)
+ }
+ // One surface for the water line, shared by the level control and the
+ // open liquid cylinder. A small curved edge remains below the glass lip.
+ const level=part(k,'液面',[0,fill,0],base),radius=bore-.002
+ const liquid=k.mesh(new T.CylinderGeometry(radius,radius,fill,64,1,true),k.mat(cyan,.276,.09,.13),[0,fill/2,0],base)
+ liquid.name='液柱';liquid.renderOrder=1
+ const floor=k.mesh(new T.CircleGeometry(radius,64),liquid.material,[0,-fill/2+.001,0],liquid)
+ floor.rotation.x=PI/2;floor.renderOrder=1
+ const surface=k.mesh(new T.CircleGeometry(radius-.012,64),k.mat(cyan,.34,.19,.171),[0,0,0],level)
+ surface.rotation.x=-PI/2;surface.renderOrder=1
+ k.mesh(new T.TorusGeometry(radius-.015,.015,8,64),cyan,[0,0,0],level).rotation.x=-PI/2
+ return {base,level,liquid}
+}
 function heatcap(k,[mass,Q],step){
  const {capacity,rise,final}=heatBudget(mass,Q)
  const x=-.887,y=-1.148,h=2.431,r=.995
  const station=part(k,'水的热容')
  studyPart(station,'吸热实验台','左侧盛水，右侧显示末温。本题只统计水净吸收的热量，不把容器的吸热算进去。')
  rack(k,station,[-.144,-1.537,0],4.571,2.517,amber)
- ax(k,station,[x,-1.299,0],1.127,.23,steel)
- ax(k,station,[x,-1.206,0],1.113,.097,navy)
+ ax(k,station,[x,-1.345,0],1.127,.154,steel)
+ ax(k,station,[x,-1.2305,0],1.113,.075,navy)
  ring(k,station,[x,-1.237,0],1.111,.024,amber)
- const {base,level,liquid}=cylinderGauge(k,station,[x,y,0],r,h,h*mass/5,cyan,10)
+ const fill=h*mass/5
+ const {base,level,liquid}=waterGauge(k,station,x,y,r,h,fill)
  studyPart(base,'盛水刻度筒','筒壁的刻线帮助比较水量。这里按水的质量标示液面高低，计算时用千克作单位。')
  studyPart(level,'水面标记','合拢后点选水面切换水的质量。保持净吸热量不变，水面越高，右侧的温升越小。')
  studyPart(liquid,'受热的水','每千克水升温 1 ℃ 约需吸热 4.2 kJ。把这个数乘水的千克数，就得到这份水的热容数值。')
  k.bind?.(level,0,mass===5?1:mass+1)
+ // A common spine supports the five independent mass keys.
+ k.box([.177,2.705,.097],steel,[-2.229,-.0695,-.265],station)
+ k.soft([.307,.094,.531],navy,[-2.229,-1.375,-.058],station,.023)
+ const idle=k.mat(silver,.452)
  for(let i=1;i<=5;i++){
   const g=part(k,'质量格',[-2.229,y+h*(i-.5)/5,0],station)
   studyPart(g,'质量格','左侧每个蓝格代表 1 kg 水。合拢后点选不同高度的格子，看水量和热容如何一起变化。')
-  k.soft([.283,.437,.441],i<=mass?azure:k.mat(silver,.452),[0,0,0],g,.037)
+  k.soft([.283,.437,.441],i<=mass?azure:idle,[0,0,0],g,.037)
   k.soft([.123,.053,.023],i===mass?gold:pearl,[0,0,.225],g,.012)
   k.bind?.(g,0,i)
  }
- const coil=pipe(k,base,line(123,t=>{
+ const turns=line(123,t=>{
   const theta=turn*(2.871*t+.204),radius=.149+.653*t
   return [radius*cos(theta),.106,radius*sin(theta)]
- }),.044,amber,157)
+ })
+ const terminals=[turns[0],turns.at(-1)].map(([u,,w])=>[u,.019,w])
+ const coil=pipe(k,base,[terminals[0],...turns,terminals[1]],.044,amber,157)
  coil.name='热量示意线'
+ for(const [u,,w] of terminals){
+  k.rod([u,-.018,w],[u,.025,w],.078,steel,coil)
+  k.rod([u,.024,w],[u,.043,w],.063,navy,coil)
+ }
  studyPart(coil,'加热盘管','橙色盘管标出热量传入水中的位置。题目直接给出净吸热量，不用从盘管圈数推算热量。')
  const pulses=[]
+ const spot=new T.SphereGeometry(1,13,9)
  for(let i=0;i<Q/21;i++){
   const a=i*2.39996,r=.342+.358*(i%3)/2
-  const dot=orb(k,base,[r*cos(a),.21,r*sin(a)],.069,i%2?gold:amber,13)
+  const dot=k.mesh(spot,i%2?gold:amber,[r*cos(a),.218,r*sin(a)],base)
+  dot.scale.setScalar(.039)
   dot.name='热量标记';pulses.push(dot)
  }
  studyPart(pulses,'净吸热标记','每个浮动光点代表水净吸收的 21 kJ。数光点即可核对吸热量，光点的速度不表示升温快慢。')
  const diag=part(k,'温标',[1.315,0,0],station)
  studyPart(diag,'摄氏温标','最低的长刻线标出初温 20 ℃。相邻小格相差 2 ℃，相邻长刻线相差 10 ℃。')
- k.soft([1.034,3.149,.269],navy,[0,.058,-.102],diag,.114)
- k.soft([.886,2.993,.067],pearl,[0,.066,.037],diag,.032)
+ k.soft([1.034,3.055,.269],navy,[0,.1055,-.102],diag,.114)
+ k.soft([1.094,.092,.432],steel,[0,-1.376,-.072],diag,.035)
+ k.soft([.886,2.94,.067],pearl,[0,.093,.037],diag,.032)
  const temperature=t=>-1.041+(t-20)*.046
+ // Bring the graduations forward to the dial to reduce parallax when tilted.
+ k.soft([.33,2.534,.205],pearl,[.234,.109,.166],diag,.021)
  for(let j=0;j<=25;j++){
-  const mark=k.box([j%5?.138:.279,.021,.037],j%5?steel:ink,[j%5?.297:.229,temperature(20+2*j),.084],diag)
+  const mark=k.box([j%5?.138:.279,.021,.037],j%5?steel:ink,[j%5?.297:.229,temperature(20+2*j),.282],diag)
   if(j%5===0)k.bind?.(mark,1,21*fit(2*j*mass/5,1,10))
  }
- const ty=temperature(final),tx=-.167
- ax(k,diag,[tx,.104,.119],.119,2.543,k.mat('#4d9cc2',.23))
- orb(k,diag,[tx,-1.167,.107],.187,red,28)
- const column=ax(k,diag,[tx,(-1.148+ty)/2,.117],.077,ty+1.148,red)
+ const ty=temperature(final),tx=-.167,tz=.256
+ // The bulb sits below the first graduation. Two rear clips leave the
+ // whole red column visible, including the shortest rise of one degree.
+ for(const height of [-1.196,1.357]){
+  const thick=height<0?.159:.096
+  k.rod([tx,height,.06],[tx,height,tz-thick+.01],.052,steel,diag)
+ }
+ turned(k,diag,[tx,0,tz],[
+  [0,-1.355],[.08,-1.334],[.138,-1.276],[.159,-1.196],[.138,-1.116],
+  [.096,-1.063],[.096,1.358],[.087,1.401],[.063,1.43],[0,1.45]
+ ],k.mat('#4d9cc2',.23),32)
+ orb(k,diag,[tx,-1.196,tz],.138,red,22)
+ const column=ax(k,diag,[tx,(-1.148+ty)/2,tz],.068,ty+1.148,red)
  column.name='末温柱';column.userData.temperature=final
- const shine=k.rod([tx-.039,-1.147,.187],[tx-.039,ty,.187],.013,k.basic('#ffca9f'),diag)
+ const shine=k.rod([tx-.032,-1.093,tz+.058],[tx-.032,ty,tz+.058],.009,k.basic('#ffca9f'),diag)
  studyPart([column,shine],'末温柱','红柱顶端对应末温。用末温减去初温，才能得到水吸热后升高的温度。')
- const pointer=cue(k,diag,[tx,ty,.14],gold)
+ k.box([.052,2.546,.082],steel,[.019,.11,.107],diag)
+ const pointer=cue(k,diag,[.019,ty,.301],gold)
+ pointer.scale.setScalar(.63)
+ k.rod([0,0,-.257],[0,0,.059],.034,navy,pointer)
+ const tip=k.mesh(new T.ConeGeometry(.05,.172,12),amber,[-.18,0,.116],pointer)
+ tip.rotation.z=PI/2
  studyPart(pointer,'末温调节钮','合拢后上下拖动金色标记，观察净吸热量怎样改变。水越多，升高同样的温度所需热量就越多。')
  k.dragXY?.(pointer,(_,y)=>({1:21*fit((y+1.041)*mass/(.046*5),1,10)}))
  k.label(mass+' kg',[-.587,.036,.733],cyan,level)
@@ -139,8 +207,8 @@ function heatcap(k,[mass,Q],step){
  k.tick(t=>{
   pulses.forEach((o,i)=>{
    const u=(i/pulses.length+t*1.713)%1
-   o.position.y=.108+(h*mass/5-.171)*u
-   o.scale.setScalar(.039+.047*sin(PI*u))
+   o.position.y=.211+(fill-.286)*u
+   o.scale.setScalar(.039+.037*sin(PI*u))
   })
  })
 }
@@ -151,16 +219,22 @@ function melting(k,[m,Q],step){
  studyPart(warm,'融水计数架','从右架读出已经熔化的份数。把左右两架的份数相加，可以核对起始冰质量。')
  const waterMat=k.mat('#0786d3',1,.244,.122)
  const frost=k.mat('#86ddff',.828,.191,.147)
- const dropShape=new T.LatheGeometry([[.003,-.287],[.113,-.266],[.191,-.194],[.209,-.106],[.192,-.017],[.101,.127],[.041,.231],[.002,.311]].map(p=>new T.Vector2(...p)),32)
+ const shelfMat=k.mat(silver,.587),core=k.mat('#337bc1',.471)
+ const bubbles=new T.SphereGeometry(1,10,7),air=k.mat(pearl),glint=new T.SphereGeometry(1,14,10)
+ const dropShape=new T.LatheGeometry([[0,-.284],[.074,-.284],[.121,-.264],[.191,-.194],[.209,-.106],[.192,-.017],[.101,.127],[.035,.231],[0,.291]].map(p=>new T.Vector2(...p)),32)
  const waters=[]
  for(const [section,count,solid] of [[cold,2*frozen,true],[warm,2*water,false]]){
   const color=solid?azure:cyan
-  rack(k,section,[0,-.14,0],2.314,1.47,color)
+  rack(k,section,[0,-.133,0],2.314,1.47,color)
   for(const s of [-1,1]){
-   ax(k,section,[s*1.039,1.391,-.331],.051,2.879,steel)
-   orb(k,section,[s*1.039,2.838,-.331],.069,color)
+   k.rod([s*1.039,-.018,-.397],[s*1.039,2.838,-.397],.051,steel,section)
+   orb(k,section,[s*1.039,2.838,-.397],.069,color)
   }
-  for(let i=0;i<=4;i++)k.soft([2.129,.036,.678],i===0?navy:k.mat(silver,.587),[0,i*.693,0],section,.016)
+  for(let i=0;i<=4;i++){
+   const y=i*.693
+   k.soft([2.129,.036,.678],i===0?navy:shelfMat,[0,y,0],section,.016)
+   if(i)k.box([2.137,.051,.172],steel,[0,y-.0435,-.336],section)
+  }
   // Keep the starting positions marked after their ice tokens have melted.
   if(solid){
    const marks=seq(2*m,j=>k.box([.399,.035,.019],gold,[(j%3-1)*.654,Math.floor(j/3)*.693,.343],section))
@@ -170,22 +244,34 @@ function melting(k,[m,Q],step){
    const home=part(k,solid?'冰块':'水滴',[(j%3-1)*.654,.342+Math.floor(j/3)*.693,0],section)
    if(solid){
     studyPart(home,'剩余冰块','一块代表 0.5 kg 冰。在熔点处，每多吸收 167 kJ，左架就少一块冰。')
+    k.box([.472,.0395,.459],silver,[0,-.30425,0],home)
     k.soft([.567,.569,.554],frost,[0,0,0],home,.073)
-    k.soft([.421,.423,.406],k.mat('#337bc1',.471),[0,0,0],home,.068)
-    for(let i=0;i<3;i++)orb(k,home,[.117*sin(i*2.46+j),.157*cos(i*2.23),.269],i===0?.047:.021,pearl,10)
+    k.soft([.421,.423,.406],core,[0,0,0],home,.068)
+    const specks=new T.InstancedMesh(bubbles,air,3)
+    for(let i=0;i<3;i++){
+     const r=i===0?.039:.021
+     specks.setMatrixAt(i,new T.Matrix4().makeScale(r,r,r).setPosition(.117*sin(i*2.46+j),.157*cos(i*2.23),.23))
+    }
+    home.add(specks)
     k.bind?.(home,1,Math.min(1002,Q+167))
    }else{
     studyPart(home,'融水水滴','一滴代表 0.5 kg 水，和左架的一块冰等重。图形的大小不能用来比较体积。')
     k.mesh(dropShape,waterMat,[0,0,0],home)
-    orb(k,home,[-.085,-.031,.164],[.037,.069,.014],ice,14).rotation.z=-.218
-    waters.push([home,home.position.y])
+    const shine=k.mesh(glint,ice,[-.085,-.058,.179],home)
+    shine.scale.set(.037,.069,.014);shine.rotation.set(0,-.44,-.218)
+    const stem=k.rod([0,0,0],[0,1,0],.066,silver,home)
+    stem.position.y=-.304;stem.scale.y=.04
+    waters.push([home,home.position.y,stem])
     k.bind?.(home,1,Math.max(0,Q-167))
    }
   }
  }
  const heatArrow=Q>0?k.arrow([-.348,.063,.341],[.347,.063,.341],amber,.038):null
  if(heatArrow)studyPart(heatArrow,'吸热熔化方向','冰吸热后变成水。两者共存时温度保持在熔点附近，吸收的热量用于改变物态。')
- const reference=cue(k,cold,[-1.061,.311+.231*(m-3),.223],gold)
+ k.box([.116,1.212,.071],steel,[-1.061,.588,.361],cold)
+ for(let i=0;i<4;i++)k.box([.104,.024,.014],navy,[-1.061,.311+.231*i,.399],cold)
+ const reference=cue(k,cold,[-1.061,.311+.231*(m-3),.38],gold)
+ k.rod([0,0,.008],[0,0,.063],.04,navy,reference)
  studyPart(reference,'起始质量旋钮','合拢后点选旋钮切换起始冰质量。净吸热量不变时，比较水滴数和剩余冰块数。')
  k.bind?.(reference,0,m===6?3:m+1)
  k.label('剩冰 '+frozen+' kg',[0,2.788,.022],azure,cold)
@@ -195,7 +281,13 @@ function melting(k,[m,Q],step){
  k.tick(t=>{
   reference.scale.setScalar(1+.091*sin(turn*t))
   if(heatArrow)heatArrow.position.x=.055*sin(turn*t)
-  waters.forEach(([g,y],j)=>{g.position.y=y+.021*sin(turn*t*2+.873*j)})
+  waters.forEach(([g,y,stem],j)=>{
+   const lift=.021*sin(turn*t*2+.873*j)
+   g.position.y=y+lift
+   // The socket follows the marker, with its foot fixed to the shelf.
+   stem.scale.y=.04+lift
+   stem.position.y=-.284-stem.scale.y/2
+  })
  })
 }
 

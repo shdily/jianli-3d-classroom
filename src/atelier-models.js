@@ -555,12 +555,78 @@ function pendulum(k,[l],s){
 }
 
 
+// Revolve a section in (radius, axial position), leaving the central
+// bore empty. The same journals and ferrules are used on the two rigs.
+const profiles=new WeakMap()
+function turned(k,points,m,pos,parent,across=false){
+ if(!profiles.has(k))profiles.set(k,new Map())
+ const cache=profiles.get(k),key=points.join(',')
+ if(!cache.has(key))cache.set(key,new T.LatheGeometry(points.map(v=>new T.Vector2(...v)),48))
+ const geo=cache.get(key)
+ const part=k.mesh(geo,m,pos,parent)
+ if(across)part.rotation.z=-PI/2
+ return part
+}
+function journal(k,bore,r,h,m,pos,parent,across=false){
+ const a=h/2
+ return turned(k,[[bore,-a],[r,-a],[r,a],[bore,a],[bore,-a]],m,pos,parent,across)
+}
+
+// Sweep the flanks and crest as a continuous single-start thread.
+// With x=cos(a), z=sin(a), rotating by +b about Y sends a to a-b.
+// The groove therefore moves UP by lead*b/(2π) at fixed azimuth.
+function threadPair(k,shaft,bench,lead,top){
+ const start=.09,turns=(top-start)/lead,stations=Math.ceil(turns*48)
+ const profile=[[.185,-.052],[.241,-.025],[.241,.025],[.185,.052]]
+ const vertices=[],triangles=[]
+ for(let i=0;i<=stations;i++){
+  const a=i*tau/48,y=start+lead*i/48
+  for(const [r,dy] of profile)vertices.push(r*cos(a),y+dy,r*sin(a))
+  if(i)for(let j=0;j<3;j++){
+   const p=4*(i-1)+j
+   triangles.push(p,p+1,p+4,p+4,p+1,p+5)
+  }
+ }
+ const last=4*stations
+ triangles.push(0,2,1,0,3,2,last,last+1,last+2,last,last+2,last+3)
+ function solid(points,faces){
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  geo.setIndex(faces);geo.computeVertexNormals()
+  return geo
+ }
+ name(k.mesh(solid(vertices,triangles),brass,[0,0,0],shaft),'thread')
+
+ // A cylindrical grid in the sliding nut wraps its helical relief
+ // through the seam. Each end face runs from the relieved bore to
+ // the flange, including fractional turns at the top and bottom.
+ const pts=[],faces=[],around=48,rows=32
+ for(let i=0;i<=around;i++){
+  const a=tau*i/around
+  const emit=(r,y)=>pts.push(r*cos(a),y,r*sin(a))
+  emit(.433,-.158)
+  for(let j=0;j<=rows;j++){
+   const y=.316*(j/rows-.5),phase=(.396+y-start)/lead-i/around
+   const gap=lead*Math.abs(phase-Math.round(phase))
+   emit(.198+.056*clamp((.067-gap)/.031,0,1),y)
+  }
+  emit(.433,.158)
+  if(i)for(let j=0;j<rows+2;j++){
+   const p=(i-1)*(rows+3)+j,q=p+rows+3
+   faces.push(p,q,p+1,p+1,q,q+1)
+  }
+ }
+ const groove=name(k.mesh(solid(pts,faces),brass,[0,0,0],bench),'nut-groove')
+ const hull=turned(k,[[.433,-.158],[.433,-.117],[.409,-.117],[.409,.117],[.433,.117],[.433,.158]],brass,[0,0,0],bench)
+ studyPart([hull,groove],'中央螺母','内侧的螺旋槽与丝杆上的凸纹配合。螺母不能跟着转，丝杆每转一圈，螺母就带着滑台上升一个螺距。')
+}
+
 function screw(k,[p,n],s){
  k.view([.317,-.252,.085,.0][s],[.198,.313,.094,.011][s],1.014)
  const bottom=-1.457,unit=.109,lead=p*unit,h=3.034
  const shaft=studyPart(name(k.group([0,bottom,0]),'shaft'),'丝杆与螺纹','丝杆原地转动。沿着这条单线螺纹走一圈，沿轴向前进一个导程，正好等于一个螺距。')
- // Drill the plate and the bushings independently. The thread envelope
- // reaches radius .241. The gliding guide rods have radius .087.
+ // Drill the plate and the bushings independently. The gliding guide
+ // rods have radius .087. Match the profile tessellation at each seat.
  function bored(outline,holes,h,y,parent){
   for(const [x,r] of holes){
    const hole=new T.Path()
@@ -580,37 +646,45 @@ function screw(k,[p,n],s){
  }
  function bushing(x,r,bore,h,m,parent){
   const points=[[bore,-h/2],[r,-h/2],[r,h/2-.012],[r-.012,h/2],[bore,h/2],[bore,-h/2]]
-  return k.mesh(new T.LatheGeometry(points.map(([u,v])=>new T.Vector2(u,v)),56),m,[x,0,0],parent)
+  return turned(k,points,m,[x,0,0],parent)
  }
  k.bind(shaft,0,next(p,2,4))
  studyPart([
-  k.soft([3.861,.289,1.899],graphite,[0,bottom-.169,0]),
-  k.soft([3.688,.071,1.71],iron,[0,bottom-.045,0])
+  k.soft([3.861,.242,1.899],graphite,[0,bottom-.192,0]),
+  k.soft([3.688,.071,1.71],iron,[0,bottom-.0355,0]),
+  journal(k,.191,.287,.03,iron,[0,bottom+.015,0])
  ],'升降台底座','底座托住两侧的导杆。转动手柄时，比较滑台与底座之间的距离怎样变化。')
  for(const x of [-1.236,1.236]){
   const rail=studyPart(k.group([x,bottom,0]),'导杆与限位座','两根导杆穿过滑台两侧的滑套，限制滑台跟着丝杆转动。')
-  k.rod([0,0,0],[0,h,0],.087,silver,rail)
-  for(const y of [.088,h-.149])bushing(0,.189,.088,.148,iron,rail).position.y=y
+  k.rod([0,0,0],[0,h+.0425,0],.087,silver,rail)
+  bushing(0,.189,.089,.162,iron,rail).position.y=.081
+  bushing(0,.189,.089,.112,iron,rail).position.y=h-.1625
+  journal(k,.089,.181,.149,iron,[0,h-.032,0],rail)
+  k.cyl(.122,.128,.039,graphite,[0,h+.062,0],rail)
  }
- studyPart(plate(3.027,.643,.149,bottom+h-.032),'上横梁','观察中央的通孔，它为转动的丝杆留出空间。两侧的孔对着导杆。')
- k.cyl(.185,.185,h,graphite,[0,h/2,0],shaft)
- const turns=(h-.201)/lead,count=Math.ceil(turns*23)
- const points=range(count+1).map(i=>{
-  const a=tau*i*turns/count
-  return [.198*cos(a),.09+lead*a/tau,.198*sin(a)]
- })
- name(k.tube(points,.043,brass,shaft),'thread')
+ studyPart([plate(3.027,.643,.149,bottom+h-.032),
+  journal(k,.192,.253,.149,brass,[0,bottom+h-.032,0]),
+  journal(k,.192,.278,.018,iron,[0,bottom+h+.0515,0])
+ ],'上横梁','中间的轴套为丝杆转动留出空间，左右两个孔固定导杆的上端。')
+ const core=k.mesh(new T.CylinderGeometry(.185,.185,h+.072,48),graphite,[0,(h+.072)/2,0],shaft)
+ name(core,'spindle-core')
  const handle=studyPart(name(k.group([0,bottom+h,0]),'handle'),'手柄','手柄与丝杆同步转动。点击手柄改变圈数，看看滑台一共升高了多少。')
  k.bind(handle,1,next(n,1,5))
- k.cyl(.192,.192,.284,graphite,[0,.121,0],handle)
+ k.cyl(.192,.192,.136,graphite,[0,.14,0],handle)
  k.soft([1.62,.132,.173],jade,[.006,.274,0],handle)
- studyPart(signal(k,[.765,.291,0],amber,.098,handle),'转圈标记点','看手柄这一端的亮点。它绕轴走一周回到起点，才算丝杆转完一圈。')
- const bench=studyPart(name(k.group([0,bottom+.396,0]),'bench'),'升降滑台','中央螺母把旋转变成升降，模型省略内螺纹。两侧滑套沿导杆移动。')
+ k.cyl(.054,.068,.096,iron,[.715,.388,0],handle)
+ studyPart(signal(k,[.715,.515,0],amber,.079,handle),'转圈标记点','看手柄这一端的亮点。它绕轴走一周回到起点，才算丝杆转完一圈。')
+ const bench=studyPart(name(k.group([0,bottom+.396,0]),'bench'),'升降滑台','中央螺母把旋转变成升降。右端的指针与滑台一起移动，每走一格恰好升高一个螺距。')
  plate(2.932,.913,.234,0,bench)
- studyPart(bushing(0,.41,.252,.316,brass,bench),'中央螺母','螺母和滑台固定在一起，不能跟着丝杆转。丝杆每转一圈，螺母带着滑台上升一个螺距。')
- for(const x of [-1.236,1.236])studyPart(bushing(x,.182,.098,.401,graphite,bench),
+ threadPair(k,shaft,bench,lead,h-.184)
+ const flag=new T.Shape([[1.466,-.064],[1.466,.064],[1.57,0]].map(v=>new T.Vector2(...v)))
+ const pointer=new T.ExtrudeGeometry(flag,{depth:.08,bevelEnabled:false})
+ pointer.translate(0,0,-.04)
+ name(k.mesh(pointer,red,[0,0,0],bench),'lift-pointer')
+ for(const x of [-1.236,1.236])studyPart(bushing(x,.181,.098,.401,graphite,bench),
   '导向滑套','左右两个滑套分别套在直导杆上。滑台升高时，它们沿着导杆直直地向上滑。')
- studyPart(range(n+1).map(i=>k.box([.161,.027,.067],brass,[1.673,bottom+.396+i*lead,0])),
+ studyPart([k.soft([.222,.624+n*lead,.097],graphite,[1.697,bottom+(.624+n*lead)/2,-.069],undefined,.026),
+  ...range(n+1).map(i=>k.box([.161,.027,.054],brass,[1.673,bottom+.396+i*lead,.0065]))],
   '升高刻度','最下面一条标出滑台的起点。丝杆每转一圈，滑台就升高一格。数格子时别把起点也算进去。')
  k.label(p+' mm / 圈',[0,1.307,0],amber)
  k.label('升高 '+p*n+' mm',[1.122,0,.379],aqua,bench)
@@ -620,56 +694,123 @@ function screw(k,[p,n],s){
  })
 }
 
+// The wound rope rotates with the drum. Its last turn eases into the
+// fixed pickup plane, leaving one extra quarter turn for the moving arc.
+// Only the 16 short segments between drum and tangent change each frame.
+function winding(k,drum,R,H,x,radius){
+ function tube(count,parent){
+  const geo=new T.BufferGeometry(),idx=[]
+  const pos=new T.BufferAttribute(new Float32Array((count+1)*8*3),3)
+  const normal=new T.BufferAttribute(new Float32Array(pos.array.length),3)
+  for(let i=0;i<count;i++)for(let j=0;j<8;j++){
+   const a=8*i+j,b=8*i+(j+1)%8
+   idx.push(a,a+8,b,b,a+8,b+8)
+  }
+  geo.setIndex(idx)
+  geo.setAttribute('position',pos);geo.setAttribute('normal',normal)
+  const mesh=k.mesh(geo,brass,[0,parent?0:H,0],parent)
+  const update=angle=>{
+   for(let i=0;i<=count;i++){
+    const t=i/48,a=angle*i/count
+    const offset=parent?(t<.05?.9*t*t:t<.75?.09*(t-.025):.06525+.06*(t-.75)):0
+    const sy=sin(a),cz=cos(a)
+    for(let j=0;j<8;j++){
+     const u=tau*j/8,c=cos(u),s=sin(u),r=R+radius*s
+     pos.setXYZ(i*8+j,x-offset+radius*c,r*sy,r*cz)
+     normal.setXYZ(i*8+j,c,s*sy,s*cz)
+    }
+   }
+   pos.needsUpdate=normal.needsUpdate=true
+   geo.setDrawRange(0,angle?idx.length:0)
+   geo.computeBoundingSphere();geo.computeBoundingBox()
+  }
+  update(parent?17*tau:0)
+  return {mesh,update}
+ }
+ const coil=tube(17*48,drum),arc=tube(16)
+ const tail=coil.mesh.geometry.attributes.position.getX(17*48*8)
+ studyPart(k.box([.804+tail,.064,2*radius+.01],graphite,[(tail-.804)/2,.032,R+.005],drum),
+  '卷筒挡边','挡边限制绳圈向两侧滑动，内侧的压块把绳头固定在卷筒上。')
+ studyPart([name(coil.mesh,'wound-rope'),name(arc.mesh,'pickup-arc')],
+  '已绕绳圈','沿着绳子看，垂下的绳段贴着卷筒绕成一层。转过四分之一圈，卷筒就多收进四分之一圈的绳。')
+ return arc.update
+}
+
 function winch(k,[r,w],s){
  k.view([-.733,-.62,-.83,-.553][s],[.149,.041,.117,.129][s],.95)
- const R=.309,L=R*r/10,H=.249
+ const R=.309,L=R*r/10,H=.249,x0=.315,cord=.0275
  const support=[k.soft([5.128,.186,2.279],graphite,[0,-1.764,0])]
+ const upright=new T.Shape(),hole=new T.Path()
+ upright.moveTo(-.2145,-1.751);upright.lineTo(.2145,-1.751)
+ upright.lineTo(.2145,0);upright.absarc(0,0,.2145,0,PI);upright.closePath()
+ hole.absarc(0,0,.155,0,tau,true);upright.holes.push(hole)
+ const post=new T.ExtrudeGeometry(upright,{depth:.236,bevelEnabled:false,curveSegments:24})
+ post.translate(0,0,-.118);post.rotateY(-PI/2)
  for(const x of [-1.194,1.193]){
-  support.push(k.soft([.236,1.984,.429],jade,[x,-.701,0]),
-   k.soft([.672,.169,1.23],iron,[x,-1.601,0]))
-  studyPart(k.rod([x-.173,H,0],[x+.173,H,0],.242,iron),
+  support.push(k.mesh(post,jade,[x,H,0]),k.soft([.672,.169,1.23],iron,[x,-1.5865,0]))
+  for(const z of [-.424,.424])support.push(k.cyl(.061,.074,.037,graphite,[x,-1.4835,z]))
+  const bearing=turned(k,[[.109,-.173],[.209,-.173],[.226,-.156],[.226,-.118],[.152,-.118],
+   [.152,.118],[.226,.118],[.226,.156],[.209,.173],[.109,.173],[.109,-.173]],iron,[x,H,0],undefined,true)
+  studyPart(bearing,
    '轴承座','两边的轴承座托住同一根转轴。转轴可以转动，轴心的高度保持不变。')
  }
  studyPart(support,'绞盘支架','两根立柱固定在底座上。以立柱为参照，看水桶升起时和卷筒之间的距离怎样变。')
  const drum=name(k.group([0,H,0]),'drum')
- studyPart(k.rod([-1.601,0,0],[1.47,0,0],.101,graphite,drum),
+ const axle=k.mesh(new T.CylinderGeometry(.101,.101,3.028,48),graphite,[-.044,0,0],drum)
+ axle.rotation.z=-PI/2
+ studyPart(axle,
   '绞盘转轴','转轴把摇臂和卷筒连在一起。摇臂转过四分之一圈，卷筒也跟着转过四分之一圈。')
- studyPart(k.rod([-.812,0,0],[.812,0,0],R-.029,iron,drum),
+ studyPart(journal(k,.101,R-cord,1.608,iron,[0,0,0],drum,true),
   '卷筒','卷筒转动时把绳子收上来。从轴心量到绳子中心，这段作用半径是 10 厘米。')
- for(const x of [-.844,.844])studyPart(k.rod([x-.067,0,0],[x+.067,0,0],.399,brass,drum),
-  '卷筒挡边','两端凸出的挡边拦住绳圈。计算收绳长度要用绳圈的半径，挡边的半径更大。')
- for(const j of range(17)){
-  const band=ring(k,R,.029,brass,[-.726+j*.061,0,0],drum)
-  studyPart(band,'已绕绳圈','这些绳圈示意绳子绕在卷筒上的位置。只按一层绳子计算，每圈的半径都相同。')
-  band.rotation.y=PI/2
- }
+ for(const x of [-.86,.86])studyPart(turned(k,[[.101,-.056],[.379,-.056],[.399,-.036],
+  [.399,.036],[.379,.056],[.101,.056],[.101,-.056]],brass,[x,0,0],drum,true),
+  '卷筒挡边','两端的挡边拦住绳圈，内侧的压块固定绳头。计算收绳长度要用绳圈的半径。')
+ const takeUp=winding(k,drum,R,H,x0,cord)
  const handle=name(k.group([-1.645,0,0],drum),'crank')
  k.bind(handle,0,next(r,20,50,10))
- studyPart(k.soft([.174,.153,L+.117],brass,[0,0,L/2],handle),
+ studyPart(k.soft([.174,.212,L+.228],brass,[0,0,L/2],handle,.026),
   '摇臂','摇臂长度从转轴中心量到握柄中心。提起同样重的水桶，摇臂越长，手上越省力。')
  studyPart([
-  k.rod([.06,0,L],[-.592,0,L],.103,graphite,handle),
-  k.rod([-.083,0,L],[-.521,0,L],.129,turquoise,handle)
+  k.rod([-.087,0,L],[-.592,0,L],.085,graphite,handle),
+  turned(k,[[.087,-.217],[.114,-.217],[.129,-.202],[.129,.202],[.114,.217],
+   [.087,.217],[.087,-.217]],turquoise,[-.304,0,L],handle,true)
  ],'握柄','点击握柄改变摇臂长度。转过同样的角度时，握柄离转轴越远，手走过的弧线就越长。')
- studyPart(k.arrow([-.387,.039,L],[ -.387,.587,L],turquoise,.058,handle),
+ studyPart(k.arrow([-.387,.145,L],[-.387,.61,L],turquoise,.058,handle),
   '手的用力方向','箭头指向握柄此刻运动的方向，始终和摇臂垂直。这里按沿圆周切线用力来计算。')
- const rope=name(k.cyl(.033,.033,1,copper,[.315,0,R]),'rope')
+ const rope=name(k.mesh(new T.CylinderGeometry(cord,cord,1,8),copper,[x0,0,R]),'rope')
  studyPart(rope,'悬桶绳段','卷筒收进多长的绳子，下面这段绳子就缩短多少，水桶也跟着升高同样的距离。')
- const bucket=name(k.group([.315,-.596,R]),'bucket')
+ const bucket=name(k.group([x0,-.596,R]),'bucket')
  studyPart(bucket,'水桶与桶箍','点击桶身改变总重。摇臂和卷筒半径不变时，水桶总重变成两倍，手上也要用两倍的力。')
  k.bind(bucket,1,next(w,60,180,60))
- for(const sign of [-1,1])studyPart(k.rod([0,0,0],[sign*.432,-.272,0],.028,iron,bucket),
-  '水桶提梁','两侧斜杆在绳子下端会合，把桶挂在绳子上。看会合点就能跟踪水桶上升的高度。')
- k.cyl(.435,.328,.586,brass,[0,-.568,0],bucket)
- studyPart(k.cyl(.385,.398,.034,turquoise,[0,-.267,0],bucket),
+ const bail=[ring(k,.036,.011,iron,[0,-.047,0],bucket)]
+ for(const sign of [-1,1]){
+  const x=sign*.473
+  const bend=new T.QuadraticBezierCurve3(new T.Vector3(sign*.423,-.201,0),
+   new T.Vector3(x,-.221,0),new T.Vector3(x,-.275,0))
+  bail.push(k.rod([sign*.04,-.047,0],bend.v0,.022,iron,bucket),
+   k.mesh(new T.TubeGeometry(bend,6,.022,12),iron,[0,0,0],bucket),
+   k.rod(bend.v2,[x,-.37,0],.022,iron,bucket),
+   k.rod([sign*.412,-.37,0],[sign*.497,-.37,0],.037,iron,bucket))
+ }
+ studyPart(bail,'水桶提梁','提梁通过吊环挂在绳子下端，两侧扣住桶壁。跟踪吊环，就能看出水桶上升了多少。')
+ turned(k,[[0,-.868],[.318,-.868],[.333,-.853],[.427,-.318],[.426,-.289],
+  [.398,-.289],[.396,-.318],[.305,-.831],[0,-.831]],brass,[0,0,0],bucket)
+ k.ring(.411,.016,brass,[0,-.273,0],bucket)
+ const water=k.mesh(new T.CylinderGeometry(.396-.091*.025/.513,.305,.488,48),turquoise,[0,-.587,0],bucket)
+ studyPart(water,
   '桶内水面','水面标出桶里装着的水。题中的水桶总重已经包括水和桶，计算时只用加在一起的总重。')
- for(const h of [-.338,-.782])k.ring(h<-.5?.349:.436,.034,graphite,[0,h,0],bucket)
+ for(const y of [-.44,-.776]){
+  const radius=h=>.333+.094*(h+.853)/.535
+  const a=radius(y-.022),b=radius(y+.022)
+  turned(k,[[a,-.022],[a+.02,-.022],[b+.02,.022],[b,.022],[a,-.022]],graphite,[0,y,0],bucket)
+ }
  k.label(r+' cm · '+effort(r/10,w)+' N',[-.376,0,L],aqua,handle)
  k.label('桶重 '+w+' N',[0,-.556,0],amber,bucket)
  k.label('卷筒半径 10 cm',[.842,H+.309,0],silver)
  k.tick(t=>{
   const angle=t*PI/2
   drum.rotation.x=-angle
+  takeUp(angle)
   bucket.position.y=-.596+angle*R
   rope.scale.y=H-bucket.position.y
   rope.position.y=(H+bucket.position.y)/2
