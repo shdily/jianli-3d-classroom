@@ -25,4 +25,5 @@ import {changesModels} from './changes-models.js'
 import {cosmosModels} from './cosmos-models.js'
 import {spectrumModels} from './spectrum-models.js'
 import {proofsModels} from './proofs-models.js'
-export const models={...mathModels,...scienceModels,...collegeModels,...studioModels,...natureModels,...advancedModels,...computingModels,...lifeModels,...atlasModels,...academyModels,...bridgeworksModels,...biosphereModels,...propulsionModels,...keplerModels,...atelierModels,...orbitalModels,...abyssModels,...motorModels,...driveModels,...horologyModels,...foundationsModels,...aerialModels,...combustionModels,...changesModels,...cosmosModels,...spectrumModels,...proofsModels}
+import {musicModels} from './music-models.js'
+export const models={...musicModels,...mathModels,...scienceModels,...collegeModels,...studioModels,...natureModels,...advancedModels,...computingModels,...lifeModels,...atlasModels,...academyModels,...bridgeworksModels,...biosphereModels,...propulsionModels,...keplerModels,...atelierModels,...orbitalModels,...abyssModels,...motorModels,...driveModels,...horologyModels,...foundationsModels,...aerialModels,...combustionModels,...changesModels,...cosmosModels,...spectrumModels,...proofsModels}

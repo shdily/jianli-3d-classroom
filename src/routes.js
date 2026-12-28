@@ -26,6 +26,7 @@ const core=[
  ['atmosphere','大气与水流','判断气团的降温、风向和水边线位置，试着用坡度解释落差。','dryparcel geowind rivergrade tideline'],
  ['terrain','读懂一颗行星','从一张地形图追到地球深处，再比较不同时区。','contour graticule timezone plates seismic'],
  ['optics','跟着一束光旅行','从影像、反射、折射走向波动光学。','pinhole reflection refraction lens twoslit polarizer grating'],
+ ['instruments','动手演奏三种乐器','敲一根音条、吹一根管、拨一根弦。用音高和频率验证乐器的结构怎样影响发声。','xylophone panpipes guitar'],
  ['sound','听见振动','改变摆长、波源和弦，分辨质点运动和波的传播。','echo pendulum standing doppler spring wave beats'],
  ['motion','速度方向怎样改变','比较直线、曲线和圆周运动，寻找改变速度的原因。','speed projectile incline braking coaster centripetal inertia rolling spinmoment'],
  ['machines','设计一台升降机','移动支点、改变绳路和齿轮，比较力与距离。','lever pulley gears screw winch bridge hydraulics'],

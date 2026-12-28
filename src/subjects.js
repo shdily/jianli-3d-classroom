@@ -19,6 +19,7 @@ export const domains=[
   ['mechanics','运动与力','spinmoment rolling inertia orbit kepler centripetal incline coaster projectile braking speed lever pressure buoyancy pendulum'],
   ['electric','电与磁','flux field cyclotron capacitor ohm series parallel emf transformer magnets circuit'],
   ['optics','光与成像','polarizer grating twoslit lens reflection refraction pinhole'],
+  ['instruments','音乐与乐器声学','guitar panpipes xylophone'],
   ['waves','振动与波','beats wave spring standing doppler echo'],
   ['thermal','热学与流体','flow gaswork heatcap melting displacement thermometer']
  ]},

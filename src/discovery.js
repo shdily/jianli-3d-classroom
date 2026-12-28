@@ -1,5 +1,9 @@
 // Human synonyms supplement course metadata. No query leaves the page.
 const names={
+ '音乐 乐器 音高 音色 基频 演奏 声学':'xylophone panpipes guitar',
+ '打击乐 敲击 木琴 响度 波节':'xylophone',
+ '吹管乐 管乐 排箫 空气柱 共振 谐波':'panpipes',
+ '弦乐 吉他 频率 品位 十二平均律 八度':'guitar',
  '正弦 三角函数 sin 正弦函数 y=sinx y=asinx 周期 摩天轮':'sine',
  '余弦 余弦定理 cos 三角函数':'cosine',
  '直角三角形 勾股 pythagoras a²+b²=c²':'pythagoras',

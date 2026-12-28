@@ -1,6 +1,7 @@
 // Webpack turns each import into a separate classic script. It also works
 // when a teacher opens the unzipped classroom directly with file://.
 const packs={
+ music:()=>import(/* webpackChunkName: "model-music" */ './music-models.js'),
  proofs:()=>import(/* webpackChunkName: "model-proofs" */ './proofs-models.js'),
  spectrum:()=>import(/* webpackChunkName: "model-spectrum" */ './spectrum-models.js'),
  cosmos:()=>import(/* webpackChunkName: "model-cosmos" */ './cosmos-models.js'),
