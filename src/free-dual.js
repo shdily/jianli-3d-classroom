@@ -82,5 +82,6 @@ export function dualView(view,frame,lab){
   if(u>=0&&v>=0&&u<=1&&v<=1)return [u,v]
  }
  return {open,close,draw,describe,local,get active(){return !!fixed},
+  get panelSize(){return region?[region.w,region.h]:view.dimensions},
   get duration(){return fixed?(fixed.duration??Infinity):0}}
 }

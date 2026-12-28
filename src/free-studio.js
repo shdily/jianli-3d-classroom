@@ -215,7 +215,41 @@ function mount(shelf,key,lab,investigations,audio){
   view.camera=orbitCamera
   q('#freeFront').setAttribute('aria-pressed','false')
  }
- bindOrbit(canvas,view,{draw,pick,zoom,change:perspective})
+ // Project the handle stops once per gesture. A replacement assembly
+ // can then be drawn at each detent without losing the grab or camera.
+ function grab(x,y){
+  if(!model?.stops||!view.dimensions)return
+  const uv=dual.local(x,y)
+  if(!uv)return
+  let handle=view.hit(...uv)[0]?.object
+  while(handle&&!handle.userData.slide)handle=handle.parent
+  if(!handle)return
+  const slot=handle.userData.slot
+  const [width,height]=dual.panelSize
+  const stops=model.stops.map(v=>v.clone().applyMatrix4(model.root.matrixWorld).project(view.camera))
+  const original=values,initial=original[slot],start=stops[initial]
+  const positions=stops.map(p=>[(p.x-start.x)*width/2,(start.y-p.y)*height/2])
+  // An edge-on rail is better rotated into view than used as a slider.
+  if(positions.every(([x,y])=>Math.hypot(x,y)<14))return
+  let first=true
+  return (dx,dy)=>{
+   if(stopped||(!first&&undo.at(-1)!==original))return
+   const distances=positions.map(([x,y])=>(x-dx)**2+(y-dy)**2)
+   const nearest=distances.indexOf(Math.min(...distances))
+   if(nearest===values[slot])return
+   // Returning to the start in the same gesture leaves no undo entry.
+   if(!first&&nearest===initial){
+    apply(undo.pop(),false)
+    first=true
+    return
+   }
+   const next=values.slice()
+   next[slot]=nearest
+   apply(next,first)
+   first=false
+  }
+ }
+ bindOrbit(canvas,view,{draw,pick,zoom,change:perspective,grab})
  q('#freeIn').onclick=()=>zoom(1.2)
  q('#freeOut').onclick=()=>zoom(1/1.2)
  q('#freeReset').onclick=()=>{perspective();view.reset();draw()}

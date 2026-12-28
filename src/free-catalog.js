@@ -91,6 +91,10 @@ export const benches={
  geartrain:{level:'p',title:'齿轮工坊',pose:[.18,.10],load:()=>Promise.all([
   import(/* webpackChunkName: "free-geartrain" */ './free/geartrain.js'),
   import(/* webpackChunkName: "free-geartrain" */ './free/geartrain-lessons.js')
+ ])},
+ rheostat:{level:'m',title:'滑动变阻器',pose:[.13,.14],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-rheostat" */ './free/rheostat.js'),
+  import(/* webpackChunkName: "free-rheostat" */ './free/rheostat-lessons.js')
  ])}
 }
 export async function loadBench(key){

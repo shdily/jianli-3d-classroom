@@ -128,7 +128,7 @@ export class Museum {
   this.env.dispose();this.renderer.dispose()
  }
 }
-export function bindOrbit(canvas,view,{draw,pick,zoom,change,wheelZoom=true}){
+export function bindOrbit(canvas,view,{draw,pick,zoom,change,grab,wheelZoom=true}){
  const points=new Map()
  let held
  canvas.addEventListener('pointerdown',e=>{
@@ -136,6 +136,11 @@ export function bindOrbit(canvas,view,{draw,pick,zoom,change,wheelZoom=true}){
   canvas.setPointerCapture(e.pointerId)
   points.set(e.pointerId,[e.clientX,e.clientY])
   held={id:e.pointerId,dist:points.size===1?0:10}
+  if(grab&&points.size===1){
+   const {left,top,width,height}=canvas.getBoundingClientRect()
+   held.move=grab((e.clientX-left)/width,(e.clientY-top)/height)
+   held.startX=e.clientX;held.startY=e.clientY
+  }
  })
  function dist(){
   const [a,b]=[...points.values()]
@@ -148,6 +153,10 @@ export function bindOrbit(canvas,view,{draw,pick,zoom,change,wheelZoom=true}){
   points.set(e.pointerId,[e.clientX,e.clientY])
   if(zoom&&points.size>1&&old>.5)zoom(dist()/old)
   else if(points.size===1){
+   if(held?.move){
+    if(held.dist>=7)held.move(e.clientX-held.startX,e.clientY-held.startY)
+    return
+   }
    view.yaw-=dx*.008
    view.pitch=T.MathUtils.clamp(view.pitch+dy*.008,-1.515,1.515)
    change?.();draw()
