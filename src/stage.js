@@ -14,7 +14,9 @@ export class Stage {
   this.host=host;this.onUse=onUse
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
   this.renderer=renderer;renderer.setClearColor(0x000000,0);renderer.toneMapping=T.NeutralToneMapping;renderer.toneMappingExposure=1.025
-  this.canvas=renderer.domElement;this.canvas.setAttribute('aria-label','三维模型，可拖动旋转，用滚轮或双指缩放')
+  this.canvas=renderer.domElement;this.canvas.tabIndex=0
+  this.canvas.setAttribute('aria-label','三维模型。拖动旋转，右键拖动平移，滚轮或双指缩放。方向键旋转，Home 键复位。')
+  this.pan=[0,0]
   host.prepend(this.canvas)
   this.labels=host.querySelector('.labels')
   const scene=this.scene=new T.Scene()
@@ -66,12 +68,13 @@ export class Stage {
    const txt=document.createElement('b');txt.textContent=l.text;el.append(txt)
    l.el=el;this.labels.append(el)
   }
-  if(fit)this.change(k.pose,!this.ready)
+  if(fit){this.pan=[0,0];this.change(k.pose,!this.ready)}
   this.ready=true
   this.ask()
  }
  change(pose,jump=false){
   this.target=[...pose]
+  if(this.inspection&&!this.inspection.selected)this.target[2]=1
   // Recenter yaw along the shorter arc, even after many revolutions.
   this.target[0]=this.pose[0]+Math.atan2(Math.sin(pose[0]-this.pose[0]),Math.cos(pose[0]-this.pose[0]))
   if(jump||reduced)this.pose=[...this.target]
@@ -80,9 +83,12 @@ export class Stage {
  zoom(factor){
   if(!this.k)return
   const [a,b,z]=this.target
-  this.change([a,b,factor?clamp(z*factor,.52,2.65):this.k.pose[2]])
+  this.change([a,b,factor?clamp(z*factor,.45,5):(this.inspection?1:this.k.pose[2])])
  }
- reset(){if(this.k)this.change(this.k.pose)}
+ reset(){
+  this.pan=[0,0]
+  if(this.k)this.change(this.inspection?[this.k.pose[0],this.k.pose[1],1]:this.k.pose)
+ }
  setTime(t){this.u=clamp(t,0,1);this.ask()}
 
  ask(){
@@ -101,6 +107,11 @@ export class Stage {
   this.pose=this.pose.map((x,i)=>move(x,this.target[i]))
 
   const [yaw,pitch,z]=this.pose
+  if(this.inspection){
+   this.inspection.draw()
+   if(changed)this.ask()
+   return
+  }
   const angle=yaw,el=pitch
   const goal=new T.Vector3()
   const radius=14.7
@@ -111,7 +122,7 @@ export class Stage {
   const height=fh
   c.fov=2*Math.atan(height/(2*radius))*180/Math.PI
   c.aspect=w/h
-  c.setViewOffset(w,h,0,this.dock?(this.dock-48)*.5:0,w,h)
+  c.setViewOffset(w,h,-this.pan[0],(this.dock?(this.dock-48)*.5:0)-this.pan[1],w,h)
   c.updateProjectionMatrix();c.updateMatrixWorld()
   if(!this.gizmoPose||this.gizmoPose[0]!==yaw||this.gizmoPose[1]!==pitch){this.updateGizmo(c);this.gizmoPose=[yaw,pitch]}
   if(this.zoomLabel){
@@ -165,7 +176,7 @@ export class Stage {
    ray.setFromCamera({x:(e.clientX-rect.left)*2/rect.width-1,y:1-(e.clientY-rect.top)*2/rect.height},this.camera)
   }
   const hit=e=>{
-   if(!this.k?.controls.size||this.host.hasAttribute('aria-busy'))return null
+   if(this.inspection||!this.k?.controls.size||this.host.hasAttribute('aria-busy'))return null
    setRay(e)
    for(const entry of ray.intersectObjects([...this.k.controls.keys()],true)){
     let o=entry.object
@@ -176,7 +187,12 @@ export class Stage {
    }
   }
   const plane=new T.Plane(new T.Vector3(0,0,1),0)
-  let target=null,down=[0,0]
+  let target=null,down=[0,0],panning=false,tap=false
+  const pan=(x,y)=>{
+   if(this.inspection&&!this.inspection.selected)return
+   this.pan=[clamp(this.pan[0]+x,-this.w*.8,this.w*.8),clamp(this.pan[1]+y,-this.h*.8,this.h*.8)]
+   this.ask()
+  }
   const drag=e=>{
    setRay(e)
    if(Math.abs(ray.ray.direction.z)<.06)return
@@ -191,43 +207,61 @@ export class Stage {
    }
   }
   const dist=()=>{const [a,b]=[...map.values()];return a&&b?Math.hypot(a[0]-b[0],a[1]-b[1]):0}
+  el.addEventListener('contextmenu',e=>e.preventDefault())
   el.addEventListener('pointerdown',e=>{
-   if(e.button!==0)return
+   if(e.button!==0&&e.button!==2)return
    el.setPointerCapture(e.pointerId);map.set(e.pointerId,[e.clientX,e.clientY])
-   target=map.size===1?hit(e):null
+   panning=e.button===2||e.shiftKey
+   tap=map.size===1&&!panning
+   target=tap?hit(e):null
    if(target)target={...target,course:this.course,step:this.step}
    down=[e.clientX,e.clientY]
    el.classList.add('moving')
   })
   el.addEventListener('pointermove',e=>{
    if(!map.has(e.pointerId)){
-    if(e.pointerType==='mouse')el.style.cursor=hit(e)?'pointer':'grab'
+    if(e.pointerType==='mouse')el.style.cursor=(this.inspection&&!this.inspection.selected)||hit(e)?'pointer':'grab'
     return
    }
    if(target&&(target.course!==this.course||target.step!==this.step||this.host.hasAttribute('aria-busy')))target=null
    if(target?.project){drag(e);return}
-   if(Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)target=null
+   if(Math.hypot(e.clientX-down[0],e.clientY-down[1])>6){target=null;tap=false}
    const [x,y]=map.get(e.pointerId),old=dist()
    map.set(e.pointerId,[e.clientX,e.clientY])
    const [a,b,z]=this.target
-   if(map.size>1&&old>0)this.change([a,b,clamp(z*dist()/old,.62,2.4)],true)
+   if(map.size>1&&old>0){
+    pan((e.clientX-x)/2,(e.clientY-y)/2)
+    this.change([a,b,clamp(z*dist()/old,.45,5)],true)
+   }else if(panning)pan(e.clientX-x,e.clientY-y)
    else this.change([a-(e.clientX-x)*.008,clamp(b+(e.clientY-y)*.008,-1.565,1.565),z],true)
    this.onUse()
   })
   const up=e=>{
+   if(tap&&this.inspection&&e.type==='pointerup'&&map.has(e.pointerId))this.inspection.pick(e.clientX,e.clientY)
    if(target&&target.course===this.course&&target.step===this.step&&!this.host.hasAttribute('aria-busy')&&e.type==='pointerup'&&map.has(e.pointerId)){
     if(target.project)drag(e)
     else this.update({[target.index]:target.value})
    }
-   map.delete(e.pointerId);target=null
+   map.delete(e.pointerId);target=null;tap=false
    if(!map.size)el.classList.remove('moving')
   }
   for(const name of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(name,up)
   el.addEventListener('wheel',e=>{
    e.preventDefault();
    const [a,b,z]=this.target
-   this.change([a,b,clamp(z*Math.exp(-e.deltaY*.0016),.62,2.4)])
+   this.change([a,b,clamp(z*Math.exp(-e.deltaY*.0016),.45,5)])
    this.onUse()
   },{passive:false})
+  el.addEventListener('keydown',e=>{
+   const step={ArrowLeft:[-.15,0],ArrowRight:[.15,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]}[e.key]
+   if(step){
+    const [a,b,z]=this.target
+    if(e.shiftKey)pan(step[0]*200,-step[1]*200)
+    else this.change([a+step[0],clamp(b+step[1],-1.57,1.57),z])
+   }else if(['+','=','-'].includes(e.key))this.zoom(e.key==='-'?.85:1.18)
+   else if(e.key==='Home')this.reset()
+   else return
+   e.preventDefault();e.stopPropagation();this.onUse()
+  })
  }
 }

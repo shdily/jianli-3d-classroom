@@ -15,7 +15,8 @@ export function makeComparison(stage,c,sets,index,grab){
   cancelAnimationFrame(pending)
   pending=requestAnimationFrame(()=>{
    if(!valid||!models.length||stage.course!==c){send(null,0);send(null,1);return}
-   const {k,pose,target,u:position,showLabels}=stage
+   const {k,pose,pan,target,u:position,showLabels}=stage
+   stage.pan=[0,0]
    const visible=k.root.visible
    const camera=[...models[0].pose]
    camera[2]=Math.min(camera[2],models[1].pose[2])
@@ -30,7 +31,7 @@ export function makeComparison(stage,c,sets,index,grab){
    }finally{
     for(const model of models)model.root.removeFromParent()
     k.root.visible=visible;stage.k=k;stage.u=position
-    stage.pose=pose;stage.target=target;stage.showLabels=showLabels
+    stage.pose=pose;stage.pan=pan;stage.target=target;stage.showLabels=showLabels
     stage.draw(performance.now())
    }
   })

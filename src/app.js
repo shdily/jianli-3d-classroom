@@ -9,6 +9,7 @@ import {makeComparison} from './trials.js'
 import {detailFor,evidenceHTML} from './evidence.js'
 import {launchFeedback} from './feedback.js'
 import {Stage} from './stage.js'
+import {installInspection} from './lesson-inspection.js'
 import {$,$$,icon,drawIcons,esc,read,save,num,download,toast} from './ui.js'
 drawIcons()
 const app=$('#app'),dialog=$('dialog'),body=$('.popbody'),board=$('.board'),play=$('#play')
@@ -31,11 +32,21 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 let preview=false,inView=true,customView=false
 const tts=window.speechSynthesis
 function interact(){if(!used){send('interact');used=true}}
-function aim(){customView=true;interact()}
+function aim(){if(!stage?.inspection)customView=true;interact()}
 try{stage=new Stage($('#viewport'),aim,updateParams,loadedModels)}catch(e){console.error(e);$('#fallback').hidden=false}
+const inspection=installInspection(stage,{
+ interact,operation:showOperation,
+ pause:()=>{const saved={playing,preview,view,customView};stop();view=0;return saved},
+ resume:s=>{
+  view=s.view;customView=s.customView
+  if(s.playing&&!(s.preview&&reduced.matches))start(s.preview,false)
+ }
+})
 let request=0,pendingLanding=false
 function loadScene(fit=true){
  if(!stage)return
+ inspection.close()
+ $('#disassemble').disabled=true
  const seq=++request
  const c=course
  const mount=()=>{
@@ -44,6 +55,7 @@ function loadScene(fit=true){
   stage.setTime(u)
   $('#viewport').removeAttribute('aria-busy')
   $('#viewport').dataset.ready=c.id
+  $('#disassemble').disabled=false
   schedule()
  }
  delete $('#viewport').dataset.ready
@@ -130,6 +142,7 @@ $('.params').oninput=e=>{
  updateParams({[e.target.dataset.idx]:+e.target.value})
 }
 function updateParams(changes){
+ inspection.close()
  if(Number.isFinite(changes?.seek)){interact();stop();seek(changes.seek,false);return}
  const newValues=Object.assign([...values],changes)
  if(newValues.every((v,i)=>v===values[i]))return
@@ -187,7 +200,7 @@ function renderTab(){
   $('#clip').onclick=()=>{note.value=(note.value+(note.value?'\n':'')+lesson.steps[step].formula).slice(0,2400);note.oninput()}
  }
 }
-function setTab(i){if(i)stop();missionState='';tab=i;board.scrollTop=0;renderTab()}
+function setTab(i){inspection.close();if(i)stop();missionState='';tab=i;board.scrollTop=0;renderTab()}
 $('nav').onclick=e=>{const el=e.target.closest('[data-tab]');if(el)setTab(+el.dataset.tab)}
 $('#chapters').onclick=e=>{
  const b=e.target.closest('[data-step]')
@@ -237,6 +250,7 @@ function progress(){
  stage?.setTime(u)
 }
 function seek(time,fit=true,automatic=false){
+ inspection.close()
  time=Math.min(4,Math.max(time,0))
  const i=Math.min(3,Math.floor(time));u=time-i
  if(i!==step){
@@ -282,10 +296,10 @@ function schedule(){
  previous=performance.now()
  timer=requestAnimationFrame(advance)
 }
-function start(auto){
+function start(auto,report=true){
  playing=true;preview=auto
  playbackIcon()
- if(!auto){send('play');speak()}
+ if(!auto){if(report)send('play');speak()}
  schedule()
 }
 function advance(t){
@@ -339,7 +353,9 @@ document.addEventListener('visibilitychange',visibility)
 new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;visibility()}).observe($('#viewport'))
 reduced.addEventListener('change',()=>{if(reduced.matches&&preview)stop()})
 window.addEventListener('keydown',e=>{
- if(dialog.open||/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName))return
+ if(dialog.open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return
+ if(e.key==='Escape'&&inspection.key(e))return
+ if(e.target.tagName==='BUTTON'||inspection.key(e))return
  if(e.key==='Escape'){if(app.classList.contains('expanded'))$('#full').click()}
  if(e.code==='Space'){e.preventDefault();play.click()}
  if(e.key==='ArrowRight'&&step<3){stop();seek(step+1)}
@@ -357,7 +373,7 @@ function close(){
  })
 }
 function show(title,html,wide=false){
- stop();close()
+ inspection.close();stop();close()
  $('#toast').hidden=true;dialog.append($('#toast'))
  $('h2').textContent=title;body.innerHTML=html;dialog.classList.toggle('wide',wide);dialog.showModal();body.scrollTop=0
  if(/^(原理图鉴|知识档案|实验对比)/.test(title)){
@@ -517,7 +533,7 @@ function capture(width=990){
  ctx.fillStyle=g;ctx.fillRect(0,0,output.width,output.height)
  stage.draw(performance.now())
  ctx.drawImage(canvas,0,0,canvas.width,canvas.height*crop,0,0,output.width,output.height)
- return {img:output.toDataURL('image/webp',.92),values:[...values],step,u,pose:[...stage.pose],formula:lesson.steps[step].formula}
+ return {img:output.toDataURL('image/webp',.92),values:[...values],step,u,pose:[...stage.pose],pan:[...stage.pan],formula:lesson.steps[step].formula}
 }
 $('#snap').onclick=()=>{
  if(!stage?.k||stage.course!==course)return toast('三维模型尚未准备好。')
@@ -533,6 +549,6 @@ $('#snap').onclick=()=>{
  <div class="bar"><button id="restore" class="bordered">恢复上次快照</button><button id="replace" class="primary">用当前状态替换快照</button></div>`,true)
  $('#replace').onclick=()=>{snapshot=now;close();toast('快照已更新。')}
  $('#restore').onclick=()=>{
-  close();missionState='';values=[...a.values];refresh();step=-1;seek(a.step+a.u);stage.change(a.pose,true)
+  close();missionState='';values=[...a.values];refresh();step=-1;seek(a.step+a.u);stage.pan=a.pan;stage.change(a.pose,true)
  }
 }
