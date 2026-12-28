@@ -103,6 +103,10 @@ export const benches={
  michelson:{level:'u',title:'迈克耳孙干涉仪',pose:[.18,.16],load:()=>Promise.all([
   import(/* webpackChunkName: "free-michelson" */ './free/michelson.js'),
   import(/* webpackChunkName: "free-michelson" */ './free/michelson-lessons.js')
+ ])},
+ clockwork:{level:'p',title:'机械钟表',pose:[.09,.09],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-clockwork" */ './free/clockwork.js'),
+  import(/* webpackChunkName: "free-clockwork" */ './free/clockwork-lessons.js')
  ])}
 }
 export async function loadBench(key){

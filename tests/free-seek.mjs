@@ -31,7 +31,7 @@ try{
   return frame
  }
  const slug=k=>new URL('../dist/index.html#experiments/free/'+k,import.meta.url).href
- for(const [key,t,reading] of [['pour',500,'50%'],['swing',1234,'1.234 s'],['launch',400,'0.400 s'],['hoist',250,'0.250 s'],['geartrain',250,'25%'],['ramp',300,'0.300 s'],['michelson',250,'25%']]){
+ for(const [key,t,reading] of [['pour',500,'50%'],['swing',1234,'1.234 s'],['launch',400,'0.400 s'],['hoist',250,'0.250 s'],['geartrain',250,'25%'],['ramp',300,'0.300 s'],['michelson',250,'25%'],['clockwork',500,'50%']]){
   await page.setViewportSize({width:key==='swing'||key==='pour'?320:1320,height:880})
   await page.goto(slug(key))
   await q('.freeStudio[data-ready="'+key+'"]').waitFor()

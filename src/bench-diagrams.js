@@ -13,6 +13,7 @@ function gear(x,n,offset=0){
 const car=(x,y)=>'M'+x+' '+y+'h52v23h-52z'+circle(x+12,y+29,6)+circle(x+40,y+29,6)
 const spring='l4 -8 6 16 6 -16 6 16 6 -16 4 8'
 const sketches={
+ clockwork:[circle(120,91,46)+circle(120,91,4)+'M120 52v6m0 66v6M81 91h6m66 0h6M100 57l2 4m-16 10 4 2m-4 38 4-2m10 16 2-4m38 4-2-4m16-10-4-2m4-38-4 2m-10-16-2 4','M116 89l-16-10m23 9 17-20m-18 27 15 26'],
  geartrain:[gear(48,8)+gear(174,16),'M48 84V80M174 84V65'+gear(101,12,.5)],
  rheostat:['M65 96v23h110V96H65M48 120v-12h17m110 0h17v12M53 65h52m26 0h56'+Array.from({length:12},(_,i)=>'M'+(69+9*i)+' 97l4 21').join(''),
   'M105 52v22h26V52zM118 74v18m-7 -7 7 8 7 -8'+[48,192].map(x=>circle(x,65,5)+circle(x,125,5)).join('')],
