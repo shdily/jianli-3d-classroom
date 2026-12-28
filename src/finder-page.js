@@ -41,6 +41,7 @@ export function mountFinder({shelf,domains,cards,items,request,focus}){
   <h2 aria-live="polite"></h2><select id="sort" aria-label="结果排序"><option value="desc">由难到易</option><option value="asc">由易到难</option></select>
   <button class="listMode"></button>
  </div>
+ <nav class="foundBenches" aria-label="匹配的自由实验装置" hidden></nav>
  <div class="tilegrid finderResults"></div>
  <button id="moreResults">查看更多 ${icon('ChevronDown')}</button>`
  $('#finderFix').onclick=()=>$('#fixHome').click()
@@ -114,7 +115,20 @@ export function mountFinder({shelf,domains,cards,items,request,focus}){
    ranked=rankQuery(data,state.query,state.order)
    lastQuery=state.query;lastOrder=state.order
   }
-  if(!append)matches=renderFacets()
+  if(!append){
+   matches=renderFacets()
+   // A bench has many individual trials. Offer the apparatus itself once,
+   // separately from the counted results, without loading any model code.
+   const direct=new Map()
+   if(state.query.trim()||state.topic)for(const r of matches){
+    if(r.bench)direct.set(r.bench,r.section)
+    if(direct.size===3)break
+   }
+   const links=$('.foundBenches')
+   links.hidden=!direct.size
+   links.innerHTML='<span>直接动手</span>'+[...direct].map(([id,title])=>
+    '<a href="#experiments/free/'+id+'">'+icon('Box')+esc(title)+icon('ArrowUpRight')+'</a>').join('')
+  }
   $('.finderStatus h2').textContent='找到 '+matches.length+' 项'
   $('.finderResults').classList.toggle('rowsMode',list)
   $('.listMode').innerHTML=icon(list?'Shapes':'ListOrdered')+(list?'卡片':'列表')

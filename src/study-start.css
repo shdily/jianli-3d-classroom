@@ -10,6 +10,10 @@
 #studyStart button .icon{width:17px;height:17px}
 .finderPanel .facet button:disabled{color:#73849a;opacity:.6;cursor:default}
 .wordList button:hover{color:var(--blue);text-decoration:underline}
+.foundBenches:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;margin:0 0 16px;font-size:14px;color:#425b7c}
+.foundBenches a{display:inline-flex;align-items:center;gap:6px;background:#eef5ff;padding:9px 12px;color:#1548cc;border-radius:9px}
+.foundBenches a:hover{background:#dcecff}
+.foundBenches .icon{width:16px;height:16px}
 @media(max-width:950px){
  #studyStart strong{display:none}
  #studyStart{gap:6px}

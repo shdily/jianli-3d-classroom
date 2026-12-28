@@ -71,7 +71,7 @@ try{
   await q('#freeClear').click()
   const empty=lab.empty||lab.slots.map(()=>0)
   await assertState(empty)
-  if(['p','float','hoist','shadow','geartrain','rheostat','ramp','michelson','clockwork','hydraulic','plates','selector','fractionbar','reflectionbench','induction','wheatstone','cuboids','mixing','turntable','beatsbench'].includes(key)){
+  if(['p','float','hoist','shadow','geartrain','rheostat','ramp','michelson','clockwork','hydraulic','plates','selector','fractionbar','reflectionbench','induction','wheatstone','cuboids','mixing','turntable','beatsbench','trigbench'].includes(key)){
    assert(await q('#freePlay').isDisabled())
    assert.equal(await q('#freePlay').textContent(),'静止')
   }

@@ -151,6 +151,10 @@ export const benches={
  beatsbench:{level:'u',title:'双音拍频台',pose:[.09,.12],load:()=>Promise.all([
   import(/* webpackChunkName: "free-beatsbench" */ './free/beatsbench.js'),
   import(/* webpackChunkName: "free-beatsbench" */ './free/beatsbench-lessons.js')
+ ])},
+ trigbench:{level:'h',title:'螺旋与正弦',pose:[.28,.16],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-trigbench" */ './free/trigbench.js'),
+  import(/* webpackChunkName: "free-trigbench" */ './free/trigbench-lessons.js')
  ])}
 }
 export async function loadBench(key){

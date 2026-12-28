@@ -133,6 +133,7 @@ function mount(shelf,key,lab,investigations,audio){
  function draw(){
   if(stopped||!model)return
   dual.draw(elapsed)
+  tour?.frame(elapsed)
   if(seek.parentNode.hidden)return
   const n=Math.round(elapsed*seekUnits())
   const value=lab.clockScale?(n/1000).toFixed(3)+' s':Math.round(n/10)+'%'
@@ -147,7 +148,7 @@ function mount(shelf,key,lab,investigations,audio){
   if(last)elapsed=Math.min(duration(),elapsed+Math.min(.09,(now-last)/1000))
   last=now;draw()
   if(elapsed<duration())raf=requestAnimationFrame(tick)
-  else playback()
+  else{playback();tour?.advance()}
  }
  const duration=()=>Math.max(model?.duration??Infinity,dual.duration)
  const startTime=()=>!playing&&Number.isFinite(duration())?duration():0
@@ -173,6 +174,7 @@ function mount(shelf,key,lab,investigations,audio){
   twinStatus();playback();draw()
  }
  q('#freeTwin').onclick=()=>{
+  tour?.stop()
   if(dual.active)return stopTwin()
   if(!reference&&!current)pin(values)
   dual.open(reference||current.a)
@@ -220,6 +222,7 @@ function mount(shelf,key,lab,investigations,audio){
  const perspective=()=>{
   view.camera=orbitCamera
   q('#freeFront').setAttribute('aria-pressed','false')
+  q('#freeTop').setAttribute('aria-pressed','false')
  }
  // Project the handle stops once per gesture. A replacement assembly
  // can then be drawn at each detent without losing the grab or camera.
@@ -262,10 +265,19 @@ function mount(shelf,key,lab,investigations,audio){
  q('#freeFront').title='正面读数，消除前后刻度的视差'
  q('#freeFront').onclick=()=>{
   view.camera=frontCamera;view.yaw=0;view.pitch=0
+  q('#freeTop').setAttribute('aria-pressed','false')
   q('#freeFront').setAttribute('aria-pressed','true')
   draw()
  }
- q('#freeTop').onclick=()=>{perspective();view.yaw=0;view.pitch=1.56;draw()}
+ q('#freeTop').onclick=()=>{
+  perspective();view.yaw=0;view.pitch=1.56
+  if(lab.setupTour){
+   // Orthographic projection onto the xz-plane, with -z pointing up.
+   view.camera=frontCamera;view.pitch=Math.PI/2
+  }
+  q('#freeTop').setAttribute('aria-pressed','true')
+  draw()
+ }
  const restart=()=>{playing=true;elapsed=0;playback();draw()}
  q('#freePlay').onclick=()=>{
   if(elapsed>=duration())return restart()
@@ -284,6 +296,7 @@ function mount(shelf,key,lab,investigations,audio){
   view.scene.add(model.root)
   values=next.slice()
   listening?.update(values)
+  tour?.update(values)
   if(audio){
    for(const b of all('[data-pipe]')){
     const n=+b.dataset.pipe
@@ -395,6 +408,7 @@ function mount(shelf,key,lab,investigations,audio){
   renderTask()
  }
  q('#freeTask').onchange=()=>{
+  tour?.stop()
   setTask(investigations.find(x=>x.id===q('#freeTask').value))
   if(current)apply(current.a)
  }
@@ -441,10 +455,20 @@ function mount(shelf,key,lab,investigations,audio){
  const visibility=new IntersectionObserver(([entry])=>{active=entry.isIntersecting;schedule()})
  resize.observe(canvas);visibility.observe(canvas)
  document.addEventListener('visibilitychange',schedule)
+ const tour=lab.setupTour?.(q('.freeStage'),lab,next=>{
+  if(dual.active)stopTwin()
+  if(current)setTask()
+  perspective();view.reset()
+  const unchanged=same(next,values)
+  apply(next)
+  if(unchanged)tour.update(values)
+  restart()
+ })
  renderTask();apply(values,false);list()
  q('.freeStudio').dataset.ready=key
  return ()=>{
   stopped=true;cancelAnimationFrame(raf)
+  tour?.close()
   listening?.close()
   resize.disconnect();visibility.disconnect()
   document.removeEventListener('visibilitychange',schedule)

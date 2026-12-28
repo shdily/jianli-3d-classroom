@@ -22,7 +22,8 @@ const cases=[
  ['cuboids',2,1],
  ['mixing',4,2],
  ['turntable',1,4],
- ['beatsbench',1,2]
+ ['beatsbench',1,2],
+ ['trigbench',5,5]
 ]
 async function testSlider(page,key,slot,turn){
  const {lab}=await loadBench(key)
