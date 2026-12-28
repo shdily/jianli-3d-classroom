@@ -150,7 +150,19 @@ function propeller(hand){
     }
    }
   }
+  // Pair corresponding points on the two curved skins at root and tip.
+  // A triangle fan from one edge would cut through the cambered profile.
+  for(const end of [0,steps]){
+   const first=base+end*sides
+   const cap=(a,b,c)=>index.push(first+a,first+(end?c:b),first+(end?b:c))
+   for(let l=0;l<sides/2;l++){
+    if(l+1<sides/2)cap(l,l+1,sides-l-1)
+    if(l>0)cap(l,sides-l-1,sides-l)
+   }
+  }
  }
+ // Keep outward normals on the mirror-image rotor as well.
+ if(hand>0)index.reverse()
  const geometry=new T.BufferGeometry()
  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.setIndex(index)
  geometry.computeVertexNormals()

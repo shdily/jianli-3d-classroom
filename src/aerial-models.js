@@ -203,7 +203,16 @@ function bladeGeometry(hand,from,to){
    }
   }
  }
- for(const i of [0,rows])for(let j=1;j<N-1;j++)index.push(N*i,N*i+j,N*i+j+1)
+ for(const end of [0,rows]){
+  const first=end*N
+  const cap=(a,b,c)=>index.push(first+a,first+(end?c:b),first+(end?b:c))
+  for(let j=0;j<N/2;j++){
+   if(j+1<N/2)cap(j,j+1,N-j-1)
+   if(j>0)cap(j,N-j-1,N-j)
+  }
+ }
+ // Mirroring the blade reverses the orientation of the entire surface.
+ if(hand>0)index.reverse()
  return solid(positions,index)
 }
 function bladeSet(c,group,hand,ink){

@@ -349,7 +349,7 @@ function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio){
  joint(large,m,seats,.041,.349,1,'从动轮连接','穿过连接法兰和轮辐盘，与差速器壳背部法兰的螺纹连接，保持两者共同转动。')
  for(const x of [.625,1.085])ring(differential,m.steel2,x-.081,x+.078,.484,.191)
  ring(differential,m.blue,1.093,1.489,.461,.194)
- ring(differential,m.steel2,1.455,1.585,.374,.165)
+ ring(differential,m.steel2,1.455,1.585,.374,.194)
  row(differential,rounded(.437,.074,.088,.023),m.bright,radial(8,.437,1.278,PI/8))
  band(differential,m.gold,1.473,.468,.055,.035)
  bolts(differential,1.585,.296,8,1,.13,.043,'差速器壳盖','轴向紧固件使壳盖和壳体贴合。图中未展开内侧差速齿轮。',.201)
@@ -428,10 +428,12 @@ function enclosure(k,m,back,cover){
   })
   row(p,rounded(.128,radius*.495,.085,.018),m.aluminium,ribs)
   if(large){
-   ring(p,m.aluminium,1.316,1.564,.552,.487)
+   // The shoulder must clear the rotating cap bolts. Its opening also
+   // passes over the wider rubber gaiter when the cover is pulled off.
+   ring(p,m.aluminium,1.316,1.645,.552,.487)
    band(p,m.blue,1.493,.56,.067)
-   ring(p,m.aluminium,1.547,1.666,.551,.209)
-   ring(p,m.graphite,1.611,1.683,.343,.185)
+   ring(p,m.aluminium,1.645,1.691,.551,.253)
+   ring(p,m.graphite,1.691,1.729,.343,.253)
   }else{
    ring(p,m.aluminium,1.356,1.486,.313,.207)
    mark(ring(p,m.deep,1.426,1.529,.301),'输入轴盖帽',front,'封闭输入轴一侧的外部开口，省略密封及固定细节。')
