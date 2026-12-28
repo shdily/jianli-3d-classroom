@@ -21,7 +21,7 @@ export const spring={
  formula:'F = mg = kΔx　｜　弹性势能 E = k(Δx)² / 2。公式中质量用 kg，伸长量用 m。',
  limit:'静态理想弹簧，不计自重、挂钩质量、摩擦及超出弹性范围的变形。设两根弹簧原长相同。移动亮点是读尺辅助标记，右侧为同步模拟表，精确数值来自计算。',
  challenge:{question:'取 g = 10 m/s²，200 g 钩码把 50 N/m 的弹簧拉长多少？换成 100 N/m 呢？',answer:'重力为 2 N，伸长量依次为 40 mm 和 20 mm。指针都指向 2 N。'},
- sources:[['华盛顿州立大学 · 胡克定律演示','https://hub.wsu.edu/physdemos/main/mechanics/'],['安德鲁斯大学 · 弹簧劲度与静态伸长','https://www.andrews.edu/services/physicsenterprises/products/lab-kits/physics1-resources/phys1_lab-11-simple-harmonic-motion_writeup.pdf#page=9']],
+ sources:[['华盛顿州立大学 · 胡克定律演示','https://hub.wsu.edu/physdemos/main/mechanics/'],['密西西比州立大学 · 竖直弹簧的静力平衡与劲度系数','https://labs.physics.msstate.edu/labmanual/PH2990/PH2990%20Simple%20Harmonic%20Motion.pdf#page=2']],
  related:['spring','lever','inertia'],
  build(k,v){
   const [mass,index]=v,[mm,f]=measure(v).map(s=>s.value),rate=rates[index]

@@ -122,7 +122,7 @@ math('parabola',9,'抛物线的顶点',[p('水平平移 h',1,-3,3),p('竖直平�
  ['读出顶点','这时函数取得最小值，顶点落在对称轴上。',`顶点 (${h}, ${k})`],
  ['观察对称点','在对称轴的两侧，到轴距离相等的点若在抛物线上，它们的纵坐标相等。',`对称轴 x = ${h}　最小值 ${k}`]
 ],['y = (x + 2)² + 3 的顶点是什么？',['(2, 3)','(−2, 3)','(−2, −3)'],1,'x 等于 −2 时平方项为零，最小值为 3。'])
-sources.trig=['OpenStax · 正弦与余弦的图像 §8.1','https://openstax.org/books/algebra-and-trigonometry/pages/8-key-concepts']
+sources.trig=['OpenStax · 代数与三角学 §8.1 正弦与余弦函数图像','https://openstax.org/books/algebra-and-trigonometry/pages/8-1-graphs-of-the-sine-and-cosine-functions']
 export const wheelHeight=(a,t0,t)=>10+a*Math.sin(2*Math.PI*t/t0)
 export const sineFormula=([a,t0])=>'h = 10 + '+a+' sin(πt / '+(t0/2)+')'
 math('sine',10,'摩天轮上的正弦曲线',[p('转轮半径',6,4,8,'m'),p('每圈用时',40,20,60,'s',10)],'trig','轮心离地 10 m，跟踪座舱中心，忽略座舱大小。起点在最右端，正面看逆时针匀速转动。曲线上的 t 用秒，角以弧度计，h 用米。播放为分段演示，横轴为模型时间。',(a,t0)=>[

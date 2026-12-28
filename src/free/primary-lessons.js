@@ -38,7 +38,7 @@ export const investigations=[
   explain:'两端的蓝积木各得 6 分，向相反方向转动板的作用一样大。靠近支点的两叠黄积木又各得 3 分。两边的总分都减去这 9 分，哪边多和多几分都不变。这样就只需比较左右第 2 格。',
   expected:'A 左边 600 克、11 分，右边 500 克、9 分。划掉相同的 9 分，剩下 2 对 0，左边下沉。B 左边仍是 11 分，右边变成 800 克、15 分。剩下 2 对 6，右边多 4 分，向右下沉。',
   limit:'只在纸上划去成对的分数，装置上的积木都保留。这个简便算法能判断起步方向，不能把划掉的积木也从实际总质量中扣除。',
-  source:['鲍林格林州立大学物理系 · 两个方向的力矩相加与比较','https://physics.bgsu.edu/~layden/Labs_PHYS/Torque.pdf#page=1']
+  source:['加州大学洛杉矶分校 · 方向相反的力矩与合力矩','https://dbauer.physics.ucla.edu/5a/16-torque/#net-torque']
  },
  {
   id:'p-free-pair-midpoint',title:'两块分开放的积木，合起来压在哪一格',

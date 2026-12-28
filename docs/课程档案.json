@@ -1551,8 +1551,8 @@
       ],
       "modelLimit": "区域由 y = x/2、x 轴和 x = L 围成，L > 0。圆盘半径取右端点的函数值。离散和为上估计，圆柱间的边线仅作分层提示。",
       "source": {
-        "name": "OpenStax · 微积分 I §6.2 切片法",
-        "page": "https://openstax.org/books/calculus-volume-1/pages/6-key-concepts"
+        "name": "OpenStax · 微积分 I §6.2 切片法求体积",
+        "page": "https://openstax.org/books/calculus-volume-1/pages/6-2-determining-volumes-by-slicing"
       },
       "lesson": {
         "question": "将直线 y = x/2 和 x 轴之间从 0 到 4 的区域绕 x 轴旋转一周。能用定积分算出体积吗？",
@@ -13652,8 +13652,8 @@
       ],
       "modelLimit": "轮心离地 10 m，跟踪座舱中心，忽略座舱大小。起点在最右端，正面看逆时针匀速转动。曲线上的 t 用秒，角以弧度计，h 用米。播放为分段演示，横轴为模型时间。",
       "source": {
-        "name": "OpenStax · 正弦与余弦的图像 §8.1",
-        "page": "https://openstax.org/books/algebra-and-trigonometry/pages/8-key-concepts"
+        "name": "OpenStax · 代数与三角学 §8.1 正弦与余弦函数图像",
+        "page": "https://openstax.org/books/algebra-and-trigonometry/pages/8-1-graphs-of-the-sine-and-cosine-functions"
       },
       "lesson": {
         "question": "轮心离地 10 米，半径 6 米。红色座舱从最右端向上出发，每 40 秒转一圈。它的高度随时间怎样变化？",
@@ -19227,7 +19227,7 @@
       ],
       "modelLimit": "拼图采用 a > b > 0，避免负长度与退化图形。代数恒等式由分配律得到，对所有实数 a、b 成立。",
       "source": {
-        "name": "OpenStax · 初等代数 §6.4 特殊乘积",
+        "name": "OpenStax · 初等代数（第 2 版）§6.4 特殊乘积 · 平方差",
         "page": "https://openstax.org/books/elementary-algebra-2e/pages/6-4-special-products"
       },
       "lesson": {
@@ -19355,8 +19355,8 @@
       ],
       "modelLimit": "两段边长都取正数，用正方形面积解释恒等式。拆开的间隙和板厚只为观察。公式本身对任意实数 a、b 成立。",
       "source": {
-        "name": "OpenStax · 初等代数 §6.4 特殊乘积",
-        "page": "https://openstax.org/books/elementary-algebra/pages/6-4-special-products"
+        "name": "OpenStax · 初等代数（第 2 版）§6.4 特殊乘积 · 完全平方",
+        "page": "https://openstax.org/books/elementary-algebra-2e/pages/6-4-special-products"
       },
       "lesson": {
         "question": "边长 6 cm 的正方形，每条边按 4 cm 和 2 cm 分段。为什么平方展开时要加上两次 ab？",
@@ -21798,7 +21798,7 @@
       "modelLimit": "零是原点，起点可以另选。向右为正，向左为负。相邻刻度相差 1。沿水平位置读数，上下错开只为便于观察。",
       "source": {
         "name": "教育部 · 义务教育数学课程标准（2022年版）",
-        "page": "https://www.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf"
+        "page": "https://hudong.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf"
       },
       "lesson": {
         "question": "从 -2 出发，做一次位移 5，在数轴上停在哪里？",
@@ -24749,7 +24749,7 @@
       "modelLimit": "在正视的格点图中，从左往右数列、从下往上数行，均从 1 开始。",
       "source": {
         "name": "教育部 · 义务教育数学课程标准（2022年版）",
-        "page": "https://www.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf"
+        "page": "https://hudong.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf"
       },
       "lesson": {
         "question": "探测器停在哪个格点？点击或拖动到另一个位置，再看看列和行怎样改变。",
@@ -25117,8 +25117,8 @@
       ],
       "modelLimit": "竖直细杆立在水平地面上。太阳高度角从水平线量起，光线平行，忽略半影。图中光球只标示来光方向。长度显示到百分位，计算涉及的正切为拓展。",
       "source": {
-        "name": "NASA PUMAS · 立杆测影与三角关系",
-        "page": "https://pumas.nasa.gov/sites/default/files/examples/04_01_13_1.pdf"
+        "name": "科罗拉多大学博尔德分校 · 立杆测影与太阳高度角的正切",
+        "page": "https://casa.colorado.edu/~hornstei/teaching/1010Manual_F11-web.pdf#page=110"
       },
       "lesson": {
         "question": "一根 2 米高的直杆，太阳高度角是 40°。从杆脚到影子尖端有多远？",
@@ -26133,7 +26133,7 @@
       "modelLimit": "正视展开图，忽略纸张厚度。除一对可调的粉红斑点外，其他图案关于中线对称。折叠时红圈标出右侧斑点的位置。",
       "source": {
         "name": "教育部 · 义务教育数学课程标准（2022年版）",
-        "page": "https://www.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf"
+        "page": "https://hudong.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf"
       },
       "lesson": {
         "question": "让一只纸蝴蝶沿中线对折，两侧斑点能正好重合吗？",
@@ -27233,7 +27233,7 @@
       "modelLimit": "十二小时制。拖动蓝色短针调小时，橙色长针每档调五分钟，跨过 12 不自动进位。红色秒针每步加速演示一分钟，时针、分针保留你拨出的时间。",
       "source": {
         "name": "教育部 · 义务教育数学课程标准（2022年版）",
-        "page": "https://www.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf"
+        "page": "https://hudong.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf"
       },
       "lesson": {
         "question": "看看蓝色短针和橙色长针，现在是几点几分？",
@@ -27355,8 +27355,8 @@
       ],
       "modelLimit": "两根条形磁铁沿同一直线放置。1 表示北极 N，2 表示南极 S。色彩仅用来区分两极，箭头只表示所受磁力的方向。",
       "source": {
-        "name": "OpenStax · 磁极的相互作用 §22.1",
-        "page": "https://openstax.org/books/college-physics-2e/pages/22-section-summary"
+        "name": "OpenStax · 大学物理（第 2 版）§22.1 磁铁与磁极的相互作用",
+        "page": "https://openstax.org/books/college-physics-2e/pages/22-1-magnets"
       },
       "lesson": {
         "question": "两根条形磁铁相对的两端分别是 N 极和 S 极。它们会互相推开还是互相吸引？",
@@ -27844,7 +27844,7 @@
       "modelLimit": "一共十颗，每颗只属于一边，允许一边有零颗。",
       "source": {
         "name": "教育部 · 义务教育数学课程标准（2022年版）",
-        "page": "https://www.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf"
+        "page": "https://hudong.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf"
       },
       "lesson": {
         "question": "有十颗星，左边放 4 颗，右边还剩几颗？",

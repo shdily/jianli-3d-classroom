@@ -1,7 +1,7 @@
 import {add,p,sources,round,equal} from './courses.js'
 
 Object.assign(sources,{
- spec_squarelaw:['OpenStax · 初等代数 §6.4 特殊乘积','https://openstax.org/books/elementary-algebra/pages/6-4-special-products'],
+ spec_squarelaw:['OpenStax · 初等代数（第 2 版）§6.4 特殊乘积 · 完全平方','https://openstax.org/books/elementary-algebra-2e/pages/6-4-special-products'],
  spec_inscribed:['澳大利亚数学科学研究所 · 圆周角定理','https://www.amsi.org.au/teacher_modules/Circle_Geometry.html'],
  spec_expo:['OpenStax · 大学代数 §6.1 指数函数','https://openstax.org/books/college-algebra-2e/pages/6-1-exponential-functions'],
  spec_logscale:['OpenStax · 大学代数 §6.5 对数的运算法则','https://openstax.org/books/college-algebra-2e/pages/6-5-logarithmic-properties'],

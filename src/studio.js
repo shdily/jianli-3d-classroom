@@ -1,6 +1,6 @@
 import {add,p,sources,round} from './courses.js'
 Object.assign(sources,{
- primary:['教育部 · 义务教育数学课程标准（2022年版）','https://www.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf'],
+ primary:['教育部 · 义务教育数学课程标准（2022年版）','https://hudong.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf'],
  mean:['OpenStax · 统计学导论 §2.5 数据的中心','https://openstax.org/books/introductory-statistics-2e/pages/2-5-measures-of-the-center-of-the-data'],
  map:['美国地质调查局 · 地图比例尺','https://www.usgs.gov/educational-resources/finding-your-way-map-and-compass'],
  dice:['OpenStax · 商务统计学导论，第 4 章离散随机变量','https://openstax.org/books/introductory-business-statistics-2e/pages/4-introduction']

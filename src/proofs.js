@@ -6,7 +6,7 @@ Object.assign(sources,{
  pf1:['OpenStax · 前代数 §4.2 分数乘除','https://openstax.org/books/prealgebra-2e/pages/4-2-multiply-and-divide-fractions'],
  pf2:['OpenStax · 前代数 §9.4 三角形与梯形','https://openstax.org/books/prealgebra-2e/pages/9-4-use-properties-of-rectangles-triangles-and-trapezoids'],
  pf3:['OpenStax · 前代数 §9.5 圆周长','https://openstax.org/books/prealgebra-2e/pages/9-5-solve-geometry-applications-circles-and-irregular-figures'],
- pf4:['OpenStax · 初等代数 §6.4 特殊乘积','https://openstax.org/books/elementary-algebra-2e/pages/6-4-special-products'],
+ pf4:['OpenStax · 初等代数（第 2 版）§6.4 特殊乘积 · 平方差','https://openstax.org/books/elementary-algebra-2e/pages/6-4-special-products'],
  pf5:['OpenStax · 初等代数 §10.2 配方法','https://openstax.org/books/elementary-algebra-2e/pages/10-2-solve-quadratic-equations-by-completing-the-square'],
  pf6:['OpenStax · 大学代数 §2.1 两点距离','https://openstax.org/books/college-algebra-2e/pages/2-1-the-rectangular-coordinate-systems-and-graphs'],
  pf7:['OpenStax · 大学代数 §9.4 级数求和','https://openstax.org/books/college-algebra-2e/pages/9-4-series-and-their-notations'],

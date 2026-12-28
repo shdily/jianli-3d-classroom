@@ -69,7 +69,7 @@ export const activities=[
   explain:'除法的商告诉我们能装满几辆车。还有箱子留在地上时，即使装不满，也得再派一辆。因为余下的箱数比一辆车能装的少，补一辆就够。恰好分完时，装满的车就能带走所有货物。',
   expected:'A 有 3 辆满车，4 × 3 = 12，没有剩箱。B 有 2 辆满车，5 × 2 = 10，余下 2 箱还要用 1 辆车。两次都至少要派 3 辆，B 最后一辆空着 3 个箱位。',
   limit:'所有车同时出发，每箱占一个车位，车不能往返。画面把没凑满一车的货留在地上，补派的车要自己画出来。',
-  source:['北密歇根大学 · 有余数的除法中怎样确定所需车数','https://nmu.edu/seaborg/sites/seaborg/files/2021-02/UP_3_5_Strategies.pdf#page=154']
+  source:['英国国家数学卓越教学中心 · 有余数的除法与按需多算一组','https://www.ncetm.org.uk/media/lhnbhb1v/ncetm_spine2_segment12_y4.pdf#page=25']
  },
  {
   id:'p-pixel-code',course:'pixel',title:'找出六位颜色编码里的绿色',step:2,a:[1,1,3],b:[1,2,3],
@@ -78,7 +78,7 @@ export const activities=[
   explain:'每对数字一起记录一种色光的档位。左边的 1 代表两格，右边的 1 代表一格。四种写法 00、01、10、11 分别表示点亮零格、一格、两格、三格。绿色从一格升到两格，要把代表一格的位关掉，再把代表两格的位打开。',
   expected:'A 的编码为 01 01 11，RGB 数值是 85、85、255。B 的编码为 01 10 11，RGB 数值是 85、170、255。变化集中在第 3 位和第 4 位，只有绿色的数值增加了 85。',
   limit:'每个通道只有四档，按红绿蓝顺序各占两位。真实图像可以给每个通道分配更多位。屏幕上感觉到的明暗变化也未必与档位成比例。',
-  source:['坎特伯雷大学《计算机科学指南》· 用二进制位记录三种色光','https://www.csfieldguide.org.nz/en/chapters/data-representation/images-and-colours/']
+  source:['哈佛大学 CS50 AP · 用二进制位表示 RGB 三个通道','https://cs50.harvard.edu/ap/2024/curriculum/technology/notes/multimedia/#rgb']
  },
  {
   id:'p-grid-route-count',course:'grid',title:'给最短路线排个顺序',step:3,a:[3,2],b:[4,2],

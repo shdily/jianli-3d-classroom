@@ -37,7 +37,7 @@ export const activities=[
   explain:'两颗星绕共同质心转动，角速率均为 2π/T。两星连线垂直视线时，一颗正朝向观测者，另一颗正远离，视向速度差的绝对值达到 2π(r甲＋r乙)/T。两轨道半径之和恰好等于星间距 a。对于同一条静止波长的谱线，低速多普勒近似给出相对波长间隔约为这个速度差除以光速。',
   expected:'A 组间距为 2 AU，最大视向速度差为 4π/3≈4.19 AU/年。B 组间距为 4 AU，最大差为 8π/3≈8.38 AU/年，谱线最大间隔加倍。两星连线沿视线时，两颗星的轨道速度都横向，视向速度差同时降为零。',
   limit:'假设圆轨道、侧向观测且两星的同一种谱线均可测量。动画演示轨道几何，未绘制光谱。若从轨道正上方观察，两个轨道速度在视线上的投影始终为零。',
-  source:['新墨西哥州立大学 · Stars III，Spectroscopic Binaries','https://astronomy.nmsu.edu/kurt/Astronomy110G/Lectures/22.Stars-III.pdf#page=7']
+  source:['OpenStax · 天文学第 2 版 §18.2 图 18.6–18.7，分光双星的谱线与视向速度','https://openstax.org/books/astronomy-2e/pages/18-2-measuring-stellar-masses']
  },
  {
   id:'u-determinant-nullspace',course:'determinant',title:'由对角点重合找出矩阵的零空间',
