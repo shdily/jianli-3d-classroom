@@ -28,4 +28,7 @@ import {activities as powertrain} from './college-powertrain.js'
 import {activities as fieldwork} from './college-fieldwork.js'
 import {activities as rotationlab} from './college-rotationlab.js'
 import {activities as structures} from './college-structures.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines,...engineering,...methods,...signal,...design,...fieldsLab,...rotation,...astronomy,...lattice,...integrals,...observations,...transformations,...instruments,...limits,...powertrain,...fieldwork,...rotationlab,...structures]
+import {activities as skydata} from './college-skydata.js'
+import {activities as propulsion} from './college-propulsion.js'
+import {activities as integrationlab} from './college-integrationlab.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines,...engineering,...methods,...signal,...design,...fieldsLab,...rotation,...astronomy,...lattice,...integrals,...observations,...transformations,...instruments,...limits,...powertrain,...fieldwork,...rotationlab,...structures,...skydata,...propulsion,...integrationlab]

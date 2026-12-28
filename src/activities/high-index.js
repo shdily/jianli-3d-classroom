@@ -28,4 +28,7 @@ import {activities as shapechange} from './high-shapechange.js'
 import {activities as measure} from './high-measure.js'
 import {activities as harmonics} from './high-harmonics.js'
 import {activities as discrete} from './high-discrete.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms,...spatial,...trig,...applied,...em,...coordinate,...growth,...bioenergy,...matter,...shapechange,...measure,...harmonics,...discrete]
+import {activities as projections} from './high-projections.js'
+import {activities as induction} from './high-induction.js'
+import {activities as triglab} from './high-triglab.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms,...spatial,...trig,...applied,...em,...coordinate,...growth,...bioenergy,...matter,...shapechange,...measure,...harmonics,...discrete,...projections,...induction,...triglab]

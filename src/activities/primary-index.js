@@ -29,4 +29,7 @@ import {activities as tilespace} from './primary-tilespace.js'
 import {activities as instruments} from './primary-instruments.js'
 import {activities as shares} from './primary-shares.js'
 import {activities as inquiry} from './primary-inquiry.js'
-export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays,...share,...weather,...counting,...measuring,...digital,...spacework,...tilespace,...instruments,...shares,...inquiry]
+import {activities as volumes} from './primary-volumes.js'
+import {activities as senses} from './primary-senses.js'
+import {activities as digits} from './primary-digits.js'
+export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays,...share,...weather,...counting,...measuring,...digital,...spacework,...tilespace,...instruments,...shares,...inquiry,...volumes,...senses,...digits]
