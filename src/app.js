@@ -10,6 +10,7 @@ import {detailFor,evidenceHTML} from './evidence.js'
 import {launchFeedback} from './feedback.js'
 import {Stage} from './stage.js'
 import {installInspection} from './lesson-inspection.js'
+import {createPlayer} from './instrument-sound.js'
 import {$,$$,icon,drawIcons,esc,read,save,num,download,toast} from './ui.js'
 drawIcons()
 const app=$('#app'),dialog=$('dialog'),body=$('.popbody'),board=$('.board'),play=$('#play')
@@ -31,6 +32,8 @@ let sheetSeconds=10,raf=0,comparison
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 let preview=false,inView=true,customView=false
 const tts=window.speechSynthesis
+const player=createPlayer(updateParams)
+let strikeFrame=0
 function interact(){if(!used){send('interact');used=true}}
 function aim(){if(!stage?.inspection)customView=true;interact()}
 try{stage=new Stage($('#viewport'),aim,updateParams,loadedModels)}catch(e){console.error(e);$('#fallback').hidden=false}
@@ -96,6 +99,8 @@ function go(id,params,at=0){
  close();stop();snapshot=null;$('#snap').removeAttribute('aria-pressed');$('#snap span').textContent='拍快照'
  course=next;missionState='';used=finished=customView=false;answer=-1;tab=0;step=-1
  app.dataset.level=stageOf(course.grade)
+ player.load(course)
+ app.classList.toggle('musical',!!player.hint)
  values=normalize(course,params||[])
  record=data[id]??={seen:[],notes:'',attempts:0,correct:false}
  record.last=Date.now()
@@ -125,6 +130,7 @@ function go(id,params,at=0){
 }
 function refresh(){
  lesson=course.build(values)
+ player.refresh(values)
  sheetSeconds=Math.max(9,Math.ceil(Math.max(...lesson.steps.map(s=>s.body.length))/4.8))
  $('#question').textContent=lesson.question
 
@@ -145,11 +151,29 @@ function updateParams(changes){
  inspection.close()
  if(Number.isFinite(changes?.seek)){interact();stop();seek(changes.seek,false);return}
  const newValues=Object.assign([...values],changes)
- if(newValues.every((v,i)=>v===values[i]))return
+ const same=newValues.every((v,i)=>v===values[i])
+ if(same&&!player.hint)return
  interact();missionState=''
  if(course.id==='line'&&!newValues[0])newValues[0]=values[0]>0?-1:1
- values=normalize(course,newValues);refresh()
+ if(!same){values=normalize(course,newValues);refresh()}
  if(playing&&speech)stop()
+ if(player.hint){
+  player.play(values)
+  cancelAnimationFrame(strikeFrame)
+  if(!reduced.matches){
+   u=0;progress()
+   if(!playing){
+    const start=performance.now()
+    const strike=t=>{
+     u=Math.min(.25,(t-start)/3200)
+     progress()
+     if(u<.25)strikeFrame=requestAnimationFrame(strike)
+    }
+    strikeFrame=requestAnimationFrame(strike)
+   }
+  }
+  if(same)return
+ }
  cancelAnimationFrame(raf)
  raf=requestAnimationFrame(()=>{loadScene(false);displayStep();progress()})
 }
@@ -157,7 +181,7 @@ function setRange(input){input.style.setProperty('--fill',100*(input.value-input
 function showOperation(){
  const modes=stage?.k&&stage.course===course?[...stage.k.controls.values()]:[]
  const op=course.id==='sine'?'拖动座舱或曲线圆点':modes.some(m=>m.project)?'可拖动标记调整':'可点选模型调整'
- $('#operation').textContent=modes.length?op:'拖动旋转 · 滚轮缩放'
+ $('#operation').textContent=player.hint||(modes.length?op:'拖动旋转 · 滚轮缩放')
 }
 function displayStep(){
  const s=lesson.steps[step]
@@ -278,6 +302,7 @@ function speak(){
  tts.speak(msg)
 }
 function stop(){
+ cancelAnimationFrame(strikeFrame);player.silence()
  cancelAnimationFrame(timer);timer=0
  if(speech)tts?.cancel()
  playing=preview=false
@@ -297,6 +322,7 @@ function schedule(){
  timer=requestAnimationFrame(advance)
 }
 function start(auto,report=true){
+ cancelAnimationFrame(strikeFrame)
  playing=true;preview=auto
  playbackIcon()
  if(!auto){if(report)send('play');speak()}
@@ -346,6 +372,7 @@ $('#full').onclick=()=>{
 }
 function visibility(){
  if(!document.hidden&&inView)return schedule()
+ cancelAnimationFrame(strikeFrame);player.silence()
  cancelAnimationFrame(timer);timer=0
  if(speech&&playing&&!preview)stop()
 }

@@ -407,6 +407,35 @@ body.portal{background:white;color:var(--ink)}
 .portal .mainLinks{gap:clamp(18px,1.84vw,32px)}
 .portal .mastInner{gap:clamp(18px,3.0vw,54px)}
 .portal .benchSpot{padding-top:46px}
+.musicSpot{padding-top:42px}
+.musicSpot .headingRow p{display:flex;align-items:center;gap:6px;color:var(--sub)}
+.musicSpot p svg{width:17px;color:var(--blue)}
+.musicRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.35vw,22px)}
+.musicRow a{--tone:#9a4a10;position:relative;display:flex;align-items:center;gap:4%;padding:14px 3%;border-radius:16px;border:1px solid var(--line);background:linear-gradient(110deg,color-mix(in srgb,var(--tone) 6%,white),white 80%);transition:box-shadow .2s,border-color .2s}
+.musicRow a:nth-child(2){--tone:#00726c}
+.musicRow a:nth-child(3){--tone:#394db4}
+.musicRow a:is(:hover,:focus-visible){border-color:color-mix(in srgb,var(--tone) 44%,white);box-shadow:0 7px 22px #17367410}
+.musicRow img{width:50%;height:auto;mix-blend-mode:multiply;border-radius:10px}
+.musicRow :is(small,strong,em){display:block;line-height:1.45}
+.musicRow strong{font-size:clamp(18px,1.4vw,23px);margin-block:4px}
+.musicRow small{font-size:12px;color:var(--tone);font-weight:560}
+.musicRow em{font-size:14px;font-style:normal;color:var(--sub)}
+.musicRow svg{position:absolute;right:14px;top:14px;color:var(--tone);width:16px}
+@media(max-width:960px){
+ .musicRow a{flex-direction:column;text-align:center;padding:8px 4px 14px;gap:6px}
+ .musicRow img{width:min(96%,190px)}
+ .musicRow strong{margin-block:2px}
+ .musicRow svg{display:none}
+}
+@media(max-width:740px){
+ .musicSpot{padding-top:29px}
+ .musicSpot .headingRow{align-items:center;gap:6px}
+ .musicRow{gap:8px}
+ .musicRow em{display:none}
+ .musicRow strong{font-size:17px}
+ .musicRow a{border-radius:12px;gap:4px;padding:7px 2px 9px}
+ .musicRow small{font-size:11px}
+}
 .benchSpot .headingRow a,.portal .catalogLink{display:flex;align-items:center;gap:7px;color:var(--blue);font-size:14px;font-weight:560}
 .experimentCard .tileArt img{aspect-ratio:1.6}
 .galleryTabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:13px;margin:22px 0 31px}

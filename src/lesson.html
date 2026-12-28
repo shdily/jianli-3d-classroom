@@ -72,6 +72,12 @@
    <div class="zooming"><button id="in" aria-label="放大" title="放大"><i data-icon="Plus"></i></button><button id="scale" title="恢复默认倍率">100%</button><button id="out" aria-label="缩小" title="缩小"><i data-icon="Minus"></i></button></div>
    <div class="dock">
     <div class="caption" hidden></div>
+    <div id="toneStrip" hidden>
+     <button id="listen" title="试听当前合成音"></button>
+     <div id="toneKeys" role="group" aria-label="演奏乐器"></div>
+     <output id="pitch" aria-label="合成音频率"></output>
+     <button id="muteInstrument" aria-pressed="false"></button>
+    </div>
     <div class="params"></div>
     <div class="transport">
      <button id="play" class="round primary" title="播放或暂停讲解" aria-label="播放或暂停讲解"><i data-icon="Play"></i></button>
