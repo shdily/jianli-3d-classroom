@@ -3,6 +3,7 @@ import {Museum,bindOrbit} from './museum.js'
 import {dispose} from './primitives.js'
 import {preferredLevel} from './levels.js'
 import {dualView} from './free-dual.js'
+import {setupSeries} from './free-series.js'
 import {OrthographicCamera} from 'three'
 
 import {benches,levels,loadBench} from './free-catalog.js'
@@ -70,6 +71,7 @@ function mount(shelf,key,lab,investigations,audio){
        <span id="freeHint" role="status"></span></div>
       <div id="freeResults" hidden></div>
      </div>
+     <details id="freeSeries"></details>
      <details id="freeReason" hidden><summary>核对结果与原理</summary><div></div></details>
     </div>
     <section class="freeTools"><div class="freeLine"><h2>${icon('SlidersHorizontal')}${compact?'动手搭一搭':'器材与条件'}</h2><button id="freeUndo" disabled>${icon('RotateCcw')}撤销</button></div>
@@ -86,6 +88,7 @@ function mount(shelf,key,lab,investigations,audio){
    </div>
   </section>`
  const q=s=>$(s,shelf),all=s=>$$(s,shelf)
+ const series=setupSeries(q('#freeSeries'),lab,compact,()=>values,apply)
  const canvas=q('canvas'),view=new Museum(canvas,true)
  const dual=dualView(view,q('.freeFrame'),lab)
  const seek=q('#freeSeek'),clock=q('#freeClock')
@@ -302,6 +305,7 @@ function mount(shelf,key,lab,investigations,audio){
     '<div><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>').join('')+'</div>'+
     '<p><b>'+esc(headline)+'</b>'+esc(detail)+'</p>'
   compare(result)
+  series.update()
   draw()
  }
  function pin(v){
@@ -347,6 +351,7 @@ function mount(shelf,key,lab,investigations,audio){
   for(const b of all('[data-setup]'))b.setAttribute('aria-pressed',String(same(values,current[b.dataset.setup])))
  }
  function renderTask(){
+  series.reset(current)
   const prompt=q('#freeCompare'),reason=q('#freeReason')
   q('#freeTask').value=current?.id||''
   prompt.hidden=reason.hidden=!current

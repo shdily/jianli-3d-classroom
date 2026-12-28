@@ -66,6 +66,24 @@
 .freeReadings td{color:var(--ink)}
 .freeReadings td.changed{font-weight:600;color:var(--accent);background:var(--tint)}
 #freeRestore:not(:disabled){color:var(--accent)}
+#freeSeries{margin-top:12px;border:1px solid var(--surface);border-radius:12px;padding:0 15px;font-size:14px}
+#freeSeries summary{padding:13px 0;cursor:pointer;color:var(--accent);font-weight:650}
+.seriesControls,.seriesControls label,.seriesControls button{display:flex;align-items:center;gap:8px}
+.seriesControls{flex-wrap:wrap}
+.seriesControls label{flex:1 1 200px;min-width:0}
+.seriesControls select{flex:1;min-width:0;border-radius:8px;background:white;border:1px solid var(--line);padding:8px 5px}
+.seriesControls button{color:var(--accent);font-weight:600;min-height:36px}
+#freeSeries p,#freeSeries small{display:block;font-size:13px;line-height:1.6;color:var(--sub);margin:10px 0}
+.seriesRows{max-height:300px;overflow:auto}
+.seriesRows button{display:grid;grid-template-columns:32% 1fr 30%;align-items:center;gap:8px;width:100%;min-height:42px;padding:7px 10px;text-align:left;font-variant-numeric:tabular-nums;border-radius:7px}
+.seriesRows button:hover,.seriesRows button[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+.seriesRows [aria-pressed=true]{box-shadow:inset 3px 0 var(--accent);font-weight:650}
+.seriesRows button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.seriesRows strong{grid-column:3;text-align:right}
+.seriesRows i{position:relative;background:var(--surface);height:7px;border-radius:4px}
+.seriesRows i:before,.seriesRows i:after{position:absolute;content:"";background:var(--accent)}
+.seriesRows i:before{left:var(--start);width:var(--size);height:100%;border-radius:3px}
+.seriesRows i:after{left:var(--zero);width:1px;top:-3px;bottom:-3px}
 .freeEntry .freeLine{flex-wrap:wrap;gap:8px}
 .freeTools{border:1px solid var(--line);border-radius:17px;padding:20px;background:#fff;box-shadow:0 6px 20px #133a6609}
 .freeStudio h2{font-size:18px;gap:8px}
