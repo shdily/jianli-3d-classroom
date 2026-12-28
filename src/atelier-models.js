@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {studyPart} from './study-part.js'
 import {round,equal} from './courses.js'
 import {winds,circuitClosed,storage,echoTime,imageHeight,period,effort,stopDistance,sky,eclipseView,sight} from './atelier.js'
@@ -31,52 +32,70 @@ function number(k,value,p,h,c,parent){
  const o=k.mesh(geo,k.basic(c),p,parent);o.scale.setScalar(h/2)
  return o
 }
+// One rigid strip per scale, including the short and long graduations.
+function graduations(k,marks,parent){
+ const geo=mergeGeometries(marks.map(([w,h,d,x,y,z])=>new T.BoxGeometry(w,h,d).translate(x,y,z)))
+ return k.mesh(geo,graphite,[0,0,0],parent)
+}
 function thermometer(k,[t],s){
  k.view(0,0,1.068)
- const y=-1.18,unit=.069
+ const y=-1.18,unit=.069,z=.103,bulbY=-1.526
+ const neck=Math.asin(.083/.194),start=bulbY+.194*cos(neck)
+ const reservoir=new T.SphereGeometry(.194,64,12,0,tau,neck,PI-neck)
+ const bowl=(r,tube)=>range(10).map(j=>{
+  const a=j<=5?PI*(1-j/10):PI/2-(PI/2-Math.asin(tube/r))*(j-5)/4
+  return [r*sin(a),bulbY+r*cos(a)]
+ })
+ const profile=[...bowl(.21,.121),[.121,1.681],[.1,1.681],...bowl(.202,.1).reverse()]
  for(const i of range(2)){
   const x=i?1.17:-1.17,value=i?t:12,c=i?red:turquoise
   const g=k.group([x,0,0]),level=y+unit*value
   studyPart([
-   k.soft([1.48,4.01,.23],graphite,[0,0,-.319],g,.11),
-   k.soft([1.354,3.861,.082],ivory,[0,0,-.175],g,.07)
+   k.soft([1.48,4.01,.23],graphite,[0,0,-.331],g,.11),
+   k.soft([1.354,3.861,.082],ivory,[0,0,-.175],g,.04),
+   ...[-1,1].map(sign=>disk(k,.075,.024,iron,[0,sign*1.779,-.458],g))
   ],'温度计背板','两块背板上的零刻度一样高，便于对齐两次记录，比较哪一次温度更高。')
   const ticks=[],numbers=[]
   for(const a of range(21)){
    const long=a%5===0,b=y+a*2*unit
-   ticks.push(k.box([long?.319:.182,long?.036:.022,.046],graphite,[long?.007:.075,b,-.116],g))
-   if(long)numbers.push(number(k,2*a,[-.373,b,-.092],.162,graphite,g))
+   ticks.push([long?.319:.182,long?.036:.022,.026,long?.007:.075,b,-.121])
+   if(long)numbers.push(number(k,2*a,[-.373,b,-.132],.162,graphite,g))
   }
-  studyPart(ticks,'长短刻度线','两条相邻的长线之间有五个空格。数一数空格，每一小格代表 2 摄氏度。')
+  studyPart(graduations(k,ticks,g),'长短刻度线','两条相邻的长线之间有五个空格。数一数空格，每一小格代表 2 摄氏度。')
   studyPart(numbers,'摄氏度数','从下往上读长线旁的数字。相邻两个数相差 10 摄氏度。')
-  studyPart(k.cyl(.121,.121,3.16,k.mat('#9bcdd3',.145),[.329,.101,-.023],g),'透明细管','液柱在细管里升降。读数时，把眼睛放到和液柱顶端一样高的位置。')
   studyPart([
-   k.ball(.259,graphite,[.329,-1.526,-.025],g),
-   k.ball(.207,c,[.329,-1.526,.069],g)
+   turned(k,profile,k.mat('#9bcdd3',.084),[.329,0,z],g),
+   k.cyl(.113,.129,.065,iron,[.329,1.7135,z],g),
+   k.soft([.291,.071,.352],graphite,[.329,1.7815,.042],g,.019)
+  ],'透明细管','液柱在细管里升降。读数时，把眼睛放到和液柱顶端一样高的位置。')
+  studyPart([
+   disk(k,.259,.027,graphite,[.329,bulbY,-.1205],g),
+   k.mesh(reservoir,k.basic(c),[.329,bulbY,z],g)
   ],'储液泡','底部的小泡里装着液体。液体受热膨胀时，一部分会挤进上面的细管。')
-  const col=name(k.cyl(.083,.083,level+1.49,k.basic(c),[.329,(level-1.49)/2,.015],g),'liquid-'+i)
+  const col=name(k.cyl(.083,.083,level-start,k.basic(c),[.329,(level+start)/2,z],g),'liquid-'+i)
   studyPart(col,i?'第二次液柱':'第一次液柱',i?'拖动右边的液柱，看看顶端离左边的读数隔了几小格。':'左边液柱的顶端比 10 摄氏度高一小格，第一次读数是 12 摄氏度。')
   const pointer=name(k.group([0,level,0],g),'pointer-'+i)
   studyPart(pointer,'读数指针','横线与液柱顶端齐平。沿着横线向刻度那边看，就能找到对应的温度。')
-  k.arrow([-.113,0,0],[.204,0,0],c,.036,pointer)
-  k.box([.401,.044,.057],c,[.368,0,.103],pointer)
+  k.arrow([-.113,0,.262],[.1675,0,.262],c,.036,pointer)
+  k.box([.401,.044,.04],c,[.368,0,.262],pointer)
+  k.box([.044,.044,.376],c,[.5465,0,.054],pointer)
   if(i){
    const drag=(_,v)=>({0:clamp(Math.round((v-y)/(2*unit))*2,0,40)||0})
    k.dragXY(pointer,drag);k.dragXY(col,drag)
    k.dragXY(k.box([1.196,.24,.123],k.basic(iron,0),[0,0,0],pointer),drag)
   }
-  k.label((i?'第二次 ':'第一次 ')+value+' °C',[.337,0,.05],c,pointer)
+  k.label((i?'第二次 ':'第一次 ')+value+' °C',[.337,0,.282],c,pointer)
  }
  const p=signal(k,[-1,0,0],amber,.067)
  studyPart(p,'读数引导点',s===1?'跟着亮点从 10 走到 20，数一数中间跨过了几小格。':s===3?'亮点从第一次的读数高度走到第二次的高度。只数上下相差几格。':t===0?'亮点沿零刻度左右移动，液柱顶端和零线齐平，读数是 0 摄氏度。':'亮点从零刻度走向右边的读数，走过的小格数乘 2 就是摄氏度数。')
  if(s===1){
-  k.tick(u=>p.position.set(-1.07,y+unit*(10+10*u),-.02))
+  k.tick(u=>p.position.set(-1.07,y+unit*(10+10*u),.439))
  }else if(s===3){
   k.tick(u=>p.position.set(-.43+.86*u,y+unit*(12+u*(t-12)),.01))
  }else if(t===0){
   // Sweep across the zero line without simulating a temperature change.
-  k.tick(u=>p.position.set(1.02+.48*u,y,.214))
- }else k.tick(u=>p.position.set(1.25,y+unit*t*u,.01))
+  k.tick(u=>p.position.set(1.02+.48*u,y,.439))
+ }else k.tick(u=>p.position.set(1.25,y+unit*t*u,.439))
 }
 
 // Scale an irregular closed mesh by its own signed tetrahedral volume.
@@ -95,33 +114,44 @@ function pebble(k,volume,x,y,group){
  return name(k.mesh(geo,k.mat(copper,1,.08,.73),[x,y-geo.boundingBox.min.y,0],group),'pebble')
 }
 function displacement(k,[w,v],s){
+ k.grounded=true
  k.view([.164,-.193,.01,0][s],[.117,.224,.044,.044][s],1.062)
- const R=.731,unit=.03,y=-1.481
+ const R=.731,unit=.03,y=-1.481,outer=R+.025
+ // The inside of each scale clip follows the actual faces of the glass.
+ const arc=[8,7,6,5,4].map(j=>new T.Vector2(-outer*sin(tau*j/64),outer*cos(tau*j/64)))
+ const seat=new T.Shape([...arc,new T.Vector2(arc.at(-1).x,R-.0085),new T.Vector2(arc[0].x,R-.0085)])
+ const clip=new T.ExtrudeGeometry(seat,{depth:.061,bevelEnabled:false}).rotateX(PI/2)
+ // Offset the transparent inner surface slightly from the liquid skin.
+ const inner=R+.002
+ const wall=new T.LatheGeometry([[inner,0],[outer,0],[outer,3.15],[inner,3.15],[inner,0]].map(p=>new T.Vector2(...p)),64)
  for(const i of range(2)){
   const amount=i?w+v:w,x=i?1.466:-1.466,g=k.group([x,y,0])
   k.bind(g,i,i?next(v,10,25,5):next(w,40,60,10))
   studyPart([
-   k.cyl(.889,.973,.201,graphite,[0,-.153,0],g),
-   k.cyl(.816,.856,.073,iron,[0,-.039,0],g)
+   k.cyl(.889,.973,.17,graphite,[0,-.183,0],g),
+   k.cyl(.816,.856,.073,iron,[0,-.0615,0],g),
+   k.cyl(outer,outer,.025,silver,[0,-.0125,0],g)
   ],'量筒底座','宽底座帮助量筒站稳。读数前先把底座放平，等水面平静下来。')
   studyPart([
-   k.mesh(new T.CylinderGeometry(R+.015,R+.015,3.15,64,1,true),k.mat('#91cede',.139),[0,1.575,0],g),
-   k.ring(R+.015,.048,iron,[0,3.15,0],g)
+   k.mesh(wall,k.mat('#91cede',.075),[0,0,0],g),
+   turned(k,[[inner,0],[outer,0],[.789,.014],[.789,.043],[outer,.057],[inner,.057],[inner,0]],iron,[0,3.15,0],g)
   ],'透明筒壁','左右两幅图记录同一个量筒放入石块前后的样子。透过筒壁，检查石块有没有完全浸入水中。')
   const liquid=name(k.cyl(R,R,amount*unit,k.mat('#17aca9',.39,.1,.29),[0,amount*unit/2,0],g),'level-'+i)
   studyPart(liquid,i?'放入后的水位':'起初的水位',i?
    '石块在水里占了地方，水面升高了。右边的读数包括原来的水和浸没的石块占的空间。':
    '量筒里还没有石块，先记下水有多少毫升。点击左边的量筒可以改变起初的水量。')
-  studyPart(k.ring(R,.028,jade,[0,amount*unit,0],g),'水面标记环','圆环标出模型中平平的水面。把视线放到和圆环一样高，再找对齐的刻度。')
+  studyPart(k.ring(R-.025,.021,jade,[0,amount*unit,0],g),'水面标记环','圆环标出模型中平平的水面。把视线放到和圆环一样高，再找对齐的刻度。')
   if(i)studyPart(pebble(k,v*PI*R**2*unit,0,0,g),'小石块','石块完全浸没，不吸水，也没有水溅出。它排开的水有多大体积，石块就有多大体积。')
   // Keep the flat scale outside the curved wall, including its inner edge.
-  const ticks=[k.soft([.789,3.192,.017],ivory,[-.672,1.501,R],g,.018)],numerals=[]
+  const ticks=[],numerals=[]
   for(const j of range(21)){
    const y=j*unit*5,long=j%2===0
-   ticks.push(k.box([long?.248:.117,.024,.043],graphite,[long?-.461:-.516,y,R+.044],g))
-   if(j%4===0)numerals.push(number(k,j*5,[-.846,y,R+.05],.134,graphite,g))
+   ticks.push([long?.248:.117,.024,.02,long?-.461:-.516,y,R+.0185])
+   if(j%4===0)numerals.push(number(k,j*5,[-.846,y,R+.0105],.134,graphite,g))
   }
-  studyPart(ticks,'量筒刻度尺','两条相邻长线之间相差 10 毫升。中间的短线把它分成两格，每格 5 毫升。')
+  studyPart([k.soft([.789,3.1,.017],ivory,[-.672,1.525,R],g,.007),
+   ...[.24,2.87].map(h=>k.mesh(clip,iron,[0,h,0],g)),graduations(k,ticks,g)],
+   '量筒刻度尺','两条相邻长线之间相差 10 毫升。中间的短线把它分成两格，每格 5 毫升。')
   studyPart(numerals,'毫升刻度值','相邻两个数字相差 20 毫升。先找水面下方最近的数字，再往上数小格。')
   const level=k.label((i?'放入后 ':'放入前 ')+amount+' mL',[.321,amount*unit,.72],aqua,g)
   // Leave the current graduation and its numeral readable as the view turns.
@@ -524,20 +554,34 @@ function eclipse(k,[i],s){
 }
 
 function pendulum(k,[l],s){
+ k.grounded=true
  k.view([.282,.116,-.173,.01][s],[.122,.032,.1,.019][s],1.074)
- const top=1.484,unit=.029
+ const top=1.484,unit=.029,back=-.28
  const stand=[k.soft([5.932,.214,1.37],graphite,[0,-1.817,0])]
- studyPart(k.soft([5.83,.193,.348],iron,[0,top,.002]),'悬摆横梁','两个悬点固定在同一高度。改变右边的摆长时，横梁和悬点的位置都保持不变。')
+ const beam=[k.soft([5.83,.193,.348],iron,[0,top,back])]
  for(const x of [-2.654,2.654]){
-  stand.push(k.rod([x,-1.762,0],[x,top,0],.074,iron),
-   k.cyl(.284,.356,.187,jade,[x,-1.635,0]))
+  stand.push(k.rod([x,-1.482,back],[x,top-.0965,back],.074,iron),
+   k.cyl(.237,.292,.187,jade,[x,-1.6165,back]),
+   k.cyl(.118,.164,.041,silver,[x,-1.5025,back]))
+  beam.push(k.cyl(.078,.106,.037,graphite,[x,top+.115,back]))
  }
+ studyPart(beam,'悬摆横梁','两个悬点固定在同一高度。改变右边的摆长时，横梁和悬点的位置都保持不变。')
  studyPart(stand,'摆架与底座','支架托住横梁，摆动时保持静止。以竖直的立柱作参照，判断摆线偏向了哪边。')
+ const marker=new T.TorusGeometry(.124,.02,8,48)
+ const stud=new T.CylinderGeometry(.043,.043,.018,8).rotateX(PI/2)
  for(const j of [0,1]){
   const x=j?1.33:-1.33,cm=j?l:25,L=unit*cm,c=j?brass:jade
-  studyPart(disk(k,.158,.461,c,[x,top,0]),'悬点转轴','摆线绕着转轴中心左右摆动。量摆长时，从转轴中心量到摆球中心。')
   const arm=name(k.group([x,top,0]),'arm-'+j)
-  studyPart(k.rod([0,0,0],[0,-L,0],.022,iron,arm),j?'可调摆线':'对照摆线',j?
+  const eye=journal(k,.068,.128,.106,c,[0,0,0],arm)
+  eye.rotation.x=PI/2
+  studyPart([disk(k,.065,.177,iron,[x,top,-.0175]),eye,
+   disk(k,.087,.046,graphite,[x,top,.094]),
+   k.mesh(stud,silver,[x,top,.126]),
+   disk(k,.079,.039,graphite,[x,top,back-.1935])],
+   '悬点转轴','摆线绕着转轴中心左右摆动。量摆长时，从转轴中心量到摆球中心。')
+  studyPart([k.cyl(.039,.027,.05,c,[0,-.153,0],arm),
+   k.rod([0,-.178,0],[0,-L+.259,0],.022,iron,arm),
+   k.cyl(.031,.054,.053,iron,[0,-L+.2325,0],arm)],j?'可调摆线':'对照摆线',j?
    '右摆的长度可以改变。每次都从偏离竖直方向 10 度的位置松开，比较一次往返用时。':
    '左摆长度固定在 25 厘米，作为对照。比较两边摆线和竖直方向的夹角，找出相同的起摆角。')
   const bob=name(k.ball(.206,c,[0,-L,0],arm),'bob-'+j)
@@ -545,10 +589,12 @@ function pendulum(k,[l],s){
    '点击右摆球改变摆长。当右摆长 100 厘米时，左摆完成两次往返，它才完成一次。':
    '盯住左摆球，从一侧最高处出发，经过另一侧最高处再回到起点，才算一个周期。')
   if(j)k.bind(arm,0,next(l,25,100,25))
-  studyPart(ring(k,.124,.02,k.basic(j?amber:aqua),[0,0,.155],bob),
+  studyPart(k.mesh(marker,k.basic(j?amber:aqua),[0,0,.185],bob),
    '摆球跟踪环','正面观察亮环的中心，它与摆球中心上下对齐。比较两个亮环先后经过最低点的时刻。')
-  const path=range(21).map(n=>[x+L*sin((n-10)*PI/180),top-L*cos((n-10)*PI/180),0])
-  studyPart(k.tube(path,.021,c),'摆球运动圆弧','摆球中心沿圆弧来回运动。摆长越大，相同摆角对应的弧就越长。')
+  // The guide lies behind the swing. Its front projection uses the same
+  // pivot and radius as the bob, even at the two release positions.
+  const path=new T.TorusGeometry(L,.021,8,40,PI/9).rotateZ(-PI/2-PI/18)
+  studyPart(k.mesh(path,c,[x,top,back]),'摆球运动圆弧','从正面看，摆球中心沿后方标出的圆弧来回运动。摆长越大，相同摆角对应的弧就越长。')
   k.label(cm+' cm · 约 '+round(period(cm))+' s',[0,0,0],j?amber:aqua,bob)
   k.tick(t=>arm.rotation.z=-(PI/18)*cos(tau*t*period(100)/period(cm)))
  }

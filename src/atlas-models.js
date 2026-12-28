@@ -208,35 +208,69 @@ function dialMark(k,h,point,parent){
 function timezone(k,[h,z],s){
  k.view([-.19,.02,.16,0][s],.13,1.09)
  const result=local(h,z)
+ const caseRing=turned([[1.484,.10],[1.59,.10],[1.59,.147],[1.561,.182],[1.507,.182],[1.484,.159],[1.484,.10]],80)
+ const back=turned([[1.27,-.32],[1.27,-.345],[1.32,-.363],[1.439,-.363],[1.467,-.32]],72)
+ const pin=new T.CylinderGeometry(.044,.044,.022,10).rotateX(PI/2)
+ // A flat hand clears the travelling bead. Its two circular ends
+ // seat on the centre spindle and under the illuminated hour cap.
+ const outline=new T.Shape()
+ outline.absarc(0,1.29,.101,-2*PI/3,-PI/3,true)
+ outline.lineTo(.13,.91);outline.lineTo(.045,.91)
+ outline.absarc(0,0,.18,Math.acos(.25),PI-Math.acos(.25),true)
+ outline.lineTo(-.045,.91);outline.lineTo(-.13,.91);outline.closePath()
+ const handShape=plate(outline,.052,12)
  for(const j of range(2)){
   const hourValue=j?result.h:h,x=j?1.85:-1.85,g=k.group([x,0,0])
   const c=j?amber:ice
-  const pt=(n,r,d=.21)=>[sin(n*tau/24)*r,cos(n*tau/24)*r,d]
-  part([disk(k,1.59,.42,ink,[0,0,-.11],g),rim(k,1.535,.068,steel,[0,0,.118],g)],'钟壳与外框','左右两只钟采用相同大小的表盘，便于比较两个时区在同一时刻的指针位置。')
-  part(disk(k,1.46,.05,'#243f4d',[0,0,.123],g),j?'当地时间表盘':'UTC 基准表盘',j?'右盘给出基准时刻加上时区偏移后的当地时间，跨过零时还要核对日期。':'左盘采用协调世界时，一圈表示二十四小时。点选刻度可设定基准时刻。')
-  part([rim(k,.96,.014,teal,[0,0,.165],g),rim(k,.69,.011,steel,[0,0,.17],g)],'读时内圈','两条同心圆围出时数标注区，沿同一半径向外可找到对应的整点刻度。')
+  const pt=(n,r,d=.178)=>[sin(n*tau/24)*r,cos(n*tau/24)*r,d]
+  const shell=part(k.group(undefined,g),'钟壳与外框','左右两只钟采用相同大小的表盘，便于比较两个时区在同一时刻的指针位置。')
+  disk(k,1.59,.42,ink,[0,0,-.11],shell)
+  k.mesh(caseRing,steel,undefined,shell)
+  k.mesh(back,steel,undefined,shell)
+  const screws=new T.InstancedMesh(pin,k.mat(fog),6)
+  for(let i=0;i<6;i++)screws.setMatrixAt(i,new T.Matrix4().setPosition(...pt(4*i,1.375,-.374)))
+  shell.add(screws)
+  disk(k,.309,.051,steel,[0,0,-.3455],shell)
+  disk(k,.203,.08,teal,[0,0,-.411],shell)
+  part(disk(k,1.482,.048,'#243f4d',[0,0,.124],g),j?'当地时间表盘':'UTC 基准表盘',j?'右盘给出基准时刻加上时区偏移后的当地时间，跨过零时还要核对日期。':'左盘采用协调世界时，一圈表示二十四小时。点选刻度可设定基准时刻。')
+  const track=(r,w,m)=>k.mesh(turned([[r+w,.148],[r+w,.156],[r-w,.156],[r-w,.148]],72),m,undefined,g)
+  part([track(.96,.014,teal),track(.69,.011,steel)],'读时内圈','两条同心圆围出时数标注区，沿同一半径向外可找到对应的整点刻度。')
+  // Only the left face has individual hit targets.
+  const fixed=j?new T.InstancedMesh(new T.BoxGeometry(),k.mat('#ffffff'),23):null
+  if(fixed){
+   g.add(fixed)
+   part(fixed,'当地整点刻度','读右盘亮起的刻度。沿顺时针方向从二十三时再走一格，就到了次日零时。')
+  }
   for(const i of range(24)){
    const active=hourValue===i,cardinal=i%6===0
+   if(cardinal)dialMark(k,i,pt(i,.79,.149),g)
+   const size=[active?.157:cardinal?.136:.078,cardinal?.356:.24,.06]
+   if(fixed&&!active){
+    const n=i<hourValue?i:i-1
+    fixed.setMatrixAt(n,new T.Matrix4().makeRotationZ(-tau*i/24).scale(new T.Vector3(...size)).setPosition(...pt(i,1.286)))
+    fixed.setColorAt(n,new T.Color(cardinal?sand:fog))
+    continue
+   }
    const tick=k.group(pt(i,1.286),g);tick.rotation.z=-tau*i/24
    part(tick,j?'当地整点刻度':'基准整点刻度',j?'读右盘亮起的刻度。沿顺时针方向从二十三时再走一格，就到了次日零时。':'左盘相邻刻度相差一小时。点选任一整点，两只钟会同时更新。')
-   k.box([active?.157:cardinal?.136:.078,cardinal?.356:.24,.085],active?led(k,c,.5):cardinal?sand:fog,[0,0,0],tick)
+   k.box(size,active?led(k,c,.5):cardinal?sand:fog,[0,0,0],tick)
    if(j===0){
     // Wider invisible hit area keeps each one-hour increment touchable.
     k.box([.28,.54,.12],k.basic(ink,0),[0,0,0],tick)
     k.bind(tick,0,i)
    }
-   if(cardinal)dialMark(k,i,pt(i,.79,.227),g)
   }
-  const hand=k.arrow([0,0,.32],pt(hourValue,1.185,.32),led(k,c,.29),.057,g)
-  const tip=named(disk(k,.082,.056,k.basic(c),pt(hourValue,1.29,.308),g),'hour-'+j)
+  const hand=named(k.mesh(handShape,led(k,c,.29),[0,0,.341],g),'hand-'+j)
+  hand.rotation.z=-hourValue*tau/24
+  const tip=named(disk(k,.082,.038,k.basic(c),pt(hourValue,1.29,.386),g),'hour-'+j)
   part([hand,tip],j?'当地时间指针':'UTC 基准指针',j?'相对左盘指针，正时差顺时针推，负时差逆时针推。比较指针还要对照日期。':'指针标出两地换算的起点。只调整时区偏移时，这根指针保持不动。')
-  part([disk(k,.214,.192,steel,[0,0,.324],g),disk(k,.13,.057,k.basic(c),[0,0,.435],g)],'指针转轴','表盘中心是指针转动的轴心。相邻整点对应的圆心角为十五度。')
+  part([disk(k,.214,.167,steel,[0,0,.2315],g),disk(k,.13,.057,k.basic(c),[0,0,.3955],g)],'指针转轴','表盘中心是指针转动的轴心。相邻整点对应的圆心角为十五度。')
   k.label((j?zone(z):'UTC')+'　'+hour(hourValue),[0,.65,.3],c,g)
   k.label(j?result.when+' · 当地时间':'基准日 · 点选刻度',[0,-.82,.3],c,g)
-  const bead=light(k,[0,0,0],.065,c,g)
+  const bead=named(light(k,[0,0,0],.054,c,g),'zone-bead-'+j)
   part(bead,j?'时差示踪点':'基准示踪点',j?'从基准时刻出发，按时差的正负方向移到当地时刻。时差为零时停在原处。':'从零时顺时针数到所选基准时刻，经过的每一格代表一小时。')
-  k.tick(t=>bead.position.fromArray(pt(j?h+t*z:h*t,.959,.199)))
-  if(j&&z)part(k.tube(range(25).map(i=>pt(h+z*i/24,.959,.194)),.031,led(k,orange),g),'时差弧线','沿弧线数过的小时格数就是时差的绝对值。跨越零时的位置可提示日期变化。')
+  k.tick(t=>bead.position.fromArray(pt(j?h+t*z:h*t,.959,.249)))
+  if(j&&z)part(k.tube(range(25).map(i=>pt(h+z*i/24,.959,.174)),.018,led(k,orange),g),'时差弧线','沿弧线数过的小时格数就是时差的绝对值。跨越零时的位置可提示日期变化。')
  }
 }
 
@@ -673,87 +707,145 @@ function pulley(k,[w,h],s){
 
 // Each half unit on the model is one metre along the simply supported span.
 function bridge(k,[x,w],s){
+ k.grounded=true
  k.view([-.18,.07,.0,.0][s],[.232,.132,.183,.236][s],1.02)
  const [L,R]=reactions(x,w),d=1.285
- part([k.soft([6.391,.164,d],ink,[0,.0,0]),k.soft([6.381,.047,d-.1],steel,[0,.096,0])],'桥面板','水平桥面承受小车向下的载荷。这道题忽略桥梁自重，计算小车引起的支座反力。')
+ part([k.soft([6.391,.164,d],ink,[0,.0,0]),named(k.soft([6.381,.047,d-.1],steel,[0,.1055,0]),'road')],'桥面板','水平桥面承受小车向下的载荷。这道题忽略桥梁自重，计算小车引起的支座反力。')
+ const marks=new T.InstancedMesh(new T.BoxGeometry(.021,.008,.07),k.mat(sand),26)
+ const pins=new T.InstancedMesh(new T.CylinderGeometry(.042,.042,.017,10).rotateX(PI/2),k.mat(ink),26)
+ const braces=new T.InstancedMesh(new T.CylinderGeometry(.046,.046,Math.hypot(.5,.3565),10),k.mat(fog),24)
+ k.root.add(marks,pins,braces)
+ part(marks,'桥面距离刻度','从左支点起沿桥面每米设一道刻度。量到小车中心下方，得到载荷对左支点的力臂。')
+ part([pins,braces],'桁架斜杆','斜杆在上下弦杆间构成三角形。把整座桥作为研究对象时，无需求各杆内力。')
  for(const sign of [-1,1]){
   const z=sign*d*.5
-  part([k.box([6.307,.065,.083],sea,[0,-.48,z]),k.box([6.319,.083,.086],teal,[0,-.096,z])],'上下弦杆','沿桥长方向布置的弦杆与斜杆组成桁架，共同把桥面载荷传给两端支座。')
-  for(const j of range(12)){
-   const a=-3+j*.5
-   part(k.rod([a,j%2?-.471:-.092,z],[a+.5,j%2?-.092:-.471,z],.046,fog),'桁架斜杆','斜杆在上下弦杆间构成三角形。把整座桥作为研究对象时，无需求各杆内力。')
-   part(k.box([.021,.018,.134],sand,[a,.125,z*.726]),'桥面距离刻度','从左支点起沿桥面每米设一道刻度。量到小车中心下方，得到载荷对左支点的力臂。')
-  }
   const p=sign*3
-  const pier=k.soft([.754,.851,d+.032],steel,[p,-1.178,0])
-  const foot=k.soft([.955,.182,d+.188],ink,[p,-1.648,0])
-  const cap=k.soft([.826,.107,d+.128],ink,[p,-.811,0])
-  part([pier,foot,cap],'桥墩与基础','桥墩托住支座，将桥梁传来的力传给地基。两座桥墩上方的支点相距十二米。')
-  if(sign===1)part(disk(k,.124,d+.15,amber,[p,-.638,0]),'右端滚动支座','滚动支座允许桥端沿水平方向移动，在本题中只对桥提供竖直支反力。')
-  else{
-   const pin=k.cyl(.078,.265,.25,amber,[p,-.634,0])
-   part(pin,'左端铰支座','铰支座允许桥端转动。以这里为力矩参考点，左支反力的力臂为零。')
-   pin.scale.z=1.86
+  const chords=part(k.group(),'上下弦杆','沿桥长方向布置的弦杆与斜杆组成桁架，共同把桥面载荷传给两端支座。')
+  k.box([6.307,.065,.083],sea,[0,-.48,z],chords)
+  k.box([6.319,.083,.086],teal,[0,-.1235,z],chords)
+  named(k.box([.285,.065,d-.083],sea,[p,-.48,0],chords),'bearing-beam-'+sign)
+  for(const side of [-1,1])k.box([.094,.2825,.075],teal,[p,-.30625,side*d/2],chords)
+  for(const j of range(13)){
+   const a=-3+j*.5
+   const index=j+(sign>0?13:0)
+   marks.setMatrixAt(index,new T.Matrix4().setPosition(a,.133,sign*.523))
+   pins.setMatrixAt(index,new T.Matrix4().setPosition(a,j%2?-.48:-.1235,z+sign*.05))
+   if(j<12)braces.setMatrixAt(j+(sign>0?12:0),new T.Matrix4().makeRotationZ(Math.atan2(-.5,j%2?.3565:-.3565)).setPosition(a+.25,-.30175,z))
   }
-  const reaction=sign===1?R:L,base=[p,-1.61,.898]
-  const arrow=named(k.arrow(base,[p,-1.014+reaction*.034,.898],led(k,sea,.33),.077),'reaction-'+(sign===1?'right':'left'))
+  const pier=k.soft([.754,.6895,d+.032],steel,[p,-1.21225,0])
+  const foot=k.soft([.955,.182,d+.188],ink,[p,-1.648,0])
+  const cap=named(k.soft([.826,.107,d+.128],ink,[p,-.814,0]),'pier-cap-'+sign)
+  part([pier,foot,cap],'桥墩与基础','桥墩托住支座，将桥梁传来的力传给地基。两座桥墩上方的支点相距十二米。')
+  if(sign===1)part(named(disk(k,.124,d+.15,amber,[p,-.6365,0]),'roller-bearing'),'右端滚动支座','滚动支座允许桥端沿水平方向移动，在本题中只对桥提供竖直支反力。')
+  else{
+   const pin=named(k.group([p,-.5915,0]),'hinge-bearing')
+   part(pin,'左端铰支座','铰支座允许桥端转动。以这里为力矩参考点，左支反力的力臂为零。')
+   const saddle=new T.Shape([[-.263,-.169],[.263,-.169],[.094,-.079],[-.094,-.079]].map(v=>new T.Vector2(...v)))
+   k.mesh(plate(saddle,1.223),amber,undefined,pin)
+   disk(k,.079,d+.15,amber,[0,0,0],pin)
+   for(const side of [-1,1])disk(k,.045,.021,ink,[0,0,side*(d+.171)/2],pin)
+  }
+  const reaction=sign===1?R:L,base=[p,-1.61,.99]
+  const arrow=named(k.arrow(base,[p,-1.014+reaction*.034,.99],led(k,sea,.33),.077),'reaction-'+(sign===1?'right':'left'))
   part(arrow,sign===1?'右支反力':'左支反力',sign===1?'右支反力对左支点的力臂为十二米。其力矩大小与载荷对左支点的力矩相等。':'左支座向上托住桥梁。竖直合力为零，用总载荷减去右支反力就得到左支反力。')
   k.label((sign===1?'右支力 ':'左支力 ')+reaction+' kN',[p,-.882,.91],ice)
  }
- const cart=named(k.group([(x-6)/2,.118,0]),'cart')
+ const cart=named(k.group([(x-6)/2,.129,0]),'cart')
  part(cart,'载荷小车','拖动小车改变集中载荷的位置。小车停下后，比较两端支座读数如何随位置改变。')
  k.dragXY(cart,x=>({0:clamp(Math.round(6+x*2),2,10)}))
- k.soft([1.087,.137,.787],teal,[0,.216,0],cart)
- k.soft([.862,.393,.721],orange,[0,.464,0],cart)
- k.soft([.923,.082,.764],amber,[0,.675,0],cart)
+ named(k.soft([1.087,.118,.527],teal,[0,.236,0],cart),'chassis')
+ named(k.soft([.862,.36,.721],orange,[0,.475,0],cart),'cargo')
+ k.soft([.923,.082,.764],amber,[0,.696,0],cart)
+ const tyre=turned([[.078,-.0785],[.129,-.0785],[.144,-.0635],[.144,.0635],[.129,.0785],[.078,.0785],[.078,-.0785]],32)
+ const hub=new T.CylinderGeometry(.078,.078,.172,32).rotateX(PI/2)
  for(const sign of [-1,1]){
-  k.soft([.082,.475,.782],ink,[sign*.221,.48,0],cart)
-  for(const z of [-.374,.374]){
-   disk(k,.144,.157,ink,[sign*.369,.144,z],cart)
-   disk(k,.078,.172,fog,[sign*.369,.144,z],cart)
+  named(disk(k,.033,.576,ink,[sign*.369,.144,0],cart),'axle')
+  for(const side of [-1,1]){
+   k.box([.082,.36,.032],ink,[sign*.221,.475,side*.3765],cart)
+   const pos=[sign*.369,.144,side*.374]
+   named(k.mesh(tyre,ink,pos,cart),'tyre')
+   k.mesh(hub,fog,pos,cart)
   }
  }
  part(k.arrow([0,1.406+w*.008,0],[0,.777,0],led(k,orange),.079,cart),'集中载荷','把各车轮对桥的压力合成一个竖直向下的力。箭头指示方向，力的大小看千牛读数。')
  k.label(w+' kN · 拖动小车',[0,1.254,0],amber,cart)
  k.label('距左支点 '+x+' m',[(x-6)/2,-.223,.697],sand)
- const sweep=light(k,[-3,-.089,.698],.076,amber)
+ const sweep=light(k,[-3,-.089,.79],.076,amber)
  part(sweep,s===1?'跨度示踪点':'力臂示踪点',s===1?'从左支点扫到右支点，标出两支座之间的跨度，也是右支反力对左支点的力臂。':'从左支点移动到载荷作用线，走过的水平距离就是载荷对左支点的力臂。')
  k.tick(t=>sweep.position.x=-3+(s===1?6:x/2)*t)
 }
 
+// Mesh the actual side port instead of running a closed tube through
+// both moving columns. The connector lands on a curved cylinder wall.
+function portWall(radius,top){
+ const verts=[],idx=[],arc=Math.asin(.14/radius)
+ function strip(a,b,above){
+  let prev
+  for(const [z,h] of a){
+   const x=above===undefined?radius*cos(z):sqrt(radius*radius-z*z)
+   const depth=above===undefined?radius*sin(z):z
+   const start=verts.length/3
+   verts.push(x,h,depth,x,b,depth)
+   if(prev!==undefined)idx.push(prev,prev+1,start,start,prev+1,start+1)
+   prev=start
+  }
+ }
+ strip(range(49).map(i=>[arc+(tau-2*arc)*i/48,.05]),top)
+ for(const sign of [-1,1]){
+  const cut=range(17).map(i=>[.14*sin(i*PI/16-PI/2),.246+sign*.14*sin(i*PI/16)])
+  strip(cut,sign<0?.05:top,true)
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals()
+ return geo
+}
+function portTube(radii,r,span){
+ const geo=new T.CylinderGeometry(r,r,1,32,1,true).rotateZ(-PI/2)
+ const p=geo.attributes.position
+ for(let i=0;i<p.count;i++){
+  const sign=Math.sign(p.getX(i)),R=radii[sign>0?1:0]
+  p.setX(i,sign*(span-sqrt(R*R-p.getZ(i)**2)))
+ }
+ return geo
+}
 function hydraulics(k,[ratio,force],s){
+ k.grounded=true
  k.view([.234,-.22,.124,0][s],[.205,.25,.149,.182][s],1.03)
  const [output,travel]=lift(ratio,force),span=1.51,base=-1.409,stroke=.91
  const fluid=k.mat('#00adb0',.826,.053,.184),glass=k.mat('#9adbd9',.147,.18,.138)
- part([k.soft([5.898,.228,2.277],ink,[0,base-.145,0]),k.soft([5.561,.045,2.057],steel,[0,base-.021,0])],'液压台底座','底座固定两个缸体，作为观察两侧活塞相对缸体上下移动的参照。')
+ part([k.soft([5.898,.228,2.277],ink,[0,base-.159,0]),k.soft([5.561,.045,2.057],steel,[0,base-.0225,0])],'液压台底座','底座固定两个缸体，作为观察两侧活塞相对缸体上下移动的参照。')
  const tube=[[ -span,base+.246,0],[span,base+.246,0]]
- part(k.rod(...tube,.14,fluid),'管内液体','两缸内的液体通过这里连为一体。在理想密闭系统中，施加的压强增量传到各处。')
- const pipe=k.rod(...tube,.182,glass)
- const joints=[-1,1].map(sign=>k.rod([sign*.276,base+.246,0],[sign*.38,base+.246,0],.198,steel))
+ const radii=[.436,.436*sqrt(ratio)],axis=[0,base+.246,0]
+ part(named(k.mesh(portTube(radii,.14,span),fluid,axis),'pipe-water'),'管内液体','两缸内的液体通过这里连为一体。在理想密闭系统中，施加的压强增量传到各处。')
+ const pipe=named(k.mesh(portTube(radii.map(r=>r+.012),.182,span),glass,axis),'pipe-wall')
+ const joint=turned([[.182,-.052],[.199,-.052],[.211,-.04],[.211,.04],[.199,.052],[.182,.052],[.182,-.052]],32).rotateY(PI/2)
+ const joints=[-1,1].map(sign=>k.mesh(joint,steel,[sign*.328,base+.246,0]))
  part([pipe,...joints],'连通管与接头','管道密封两缸之间的通路。忽略泄漏和管壁形变，流出小缸的液体全部进入大缸。')
  const bead=light(k,[0,0,0],.077,ice)
  part(bead,'液流示踪点','小活塞压下时，光点提示液体从小缸流向大缸。光点的速度不表示压强变化的传播速度。')
  k.tick(t=>bead.position.fromArray(lerp(...tube,t)))
  for(const i of range(2)){
-  const x=i?span:-span,r=.436*sqrt(i?ratio:1)
+  const x=i?span:-span,r=radii[i]
   const begin=i?-.232:.441,step=i?stroke/ratio:-stroke,col=i?orange:teal
   const shell=named(k.group([x,0,0]),'cylinder-'+i)
   part(shell,i?'输出缸筒':'输入缸筒',i?'点选右缸改变截面积倍数。在相同压强增量下，作用面积越大，输出力越大。':'小缸筒限定输入端的横截面积。点选左缸改变输入力，比较压强增量。')
   k.bind(shell,i?0:1,i?(ratio===5?2:ratio+1):(force===30?10:force+5))
   const rimY=begin+Math.max(step,0)+.114
-  const sleeve=new T.CylinderGeometry(r+.012,r+.012,rimY-base,48,1,true)
-  k.mesh(sleeve,glass,[0,(rimY+base)/2,0],shell)
-  for(const y of [base+.087,rimY])k.ring(r+.013,.052,steel,[0,y,0],shell)
+  const sleeve=named(k.mesh(portWall(r+.012,rimY-base-.036),glass,[0,base,0],shell),'sleeve-'+i)
+  if(i)sleeve.rotation.y=PI
+  const ring=turned([[r+.006,0],[r+.063,0],[r+.075,.012],[r+.075,.042],[r+.063,.05],[r+.006,.05],[r+.006,0]],64).rotateX(-PI/2)
+  for(const y of [base,rimY-.036])named(k.mesh(ring,steel,[0,y,0],shell),'collar-'+i)
   const water=named(k.cyl(r,r,1,fluid,[0,0,0],shell),'water-'+i)
   part(water,i?'大缸液柱':'小缸液柱',i?'大缸增加的液体体积与小缸排出的相同。截面积越大，液柱升高得越少。':'液体近似不可压缩。小缸排出的液体体积等于小活塞面积乘下压距离。')
   const piston=named(k.group([0,begin,0],shell),'piston-'+i)
   part(piston,i?'大活塞':'小活塞',i?'大活塞受到液体向上的推力。忽略自重与摩擦，输出力等于压强增量乘大活塞面积。':'小活塞把向下的力传给液体。用输入力除以小活塞面积，得到压强增量。')
-  k.cyl(r,r,.13,ink,[0,.065,0],piston)
-  k.cyl(r*.983,r*.983,.056,col,[0,.076,0],piston)
+  for(const y of [.021,.109])named(k.cyl(r,r,.042,ink,[0,y,0],piston),'piston-plate')
+  named(k.cyl(r+.002,r+.002,.046,col,[0,.065,0],piston),'seal')
   const rod=i?.561:1.096
-  part(k.cyl(.133,.133,rod,fog,[0,rod/2+.127,0],piston),'活塞杆','刚性活塞杆连接活塞和台面。同一侧台面的行程与活塞的行程相等。')
+  part(named(k.cyl(.133,.133,rod-.07,fog,[0,rod/2+.095,0],piston),'ram'),'活塞杆','刚性活塞杆连接活塞和台面。同一侧台面的行程与活塞的行程相等。')
   const platform=k.cyl(r+.13,r+.13,.14,ink,[0,rod+.13,0],piston)
-  const pad=k.cyl(r+.077,r+.077,.048,col,[0,rod+.219,0],piston)
+  const pad=k.cyl(r+.077,r+.077,.048,col,[0,rod+.224,0],piston)
+  platform.name='platform';pad.name='pad'
   part([platform,pad],i?'升降平台':'下压台面',i?'大活塞顶起平台。面积放大几倍，平台上升距离就是输入行程的几分之一。':'输入端下压十二厘米。计算输入功时，要把这一距离换算成米再乘输入力。')
   const button=rod+.276
   if(i)part(k.arrow([0,button,0],[0,button+.712,0],led(k,orange),.076,piston),'输出力箭头','向上箭头表示平台能施加的力。输出力虽增大，行程却缩短，理想情况下两端做功相等。')

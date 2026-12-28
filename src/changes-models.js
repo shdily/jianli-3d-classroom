@@ -482,35 +482,43 @@ function dynamicbalance(k,[a,b],step){
 function phscale(k,[a,b],step){
  const colors=['#d92746','#ea5237','#ef8616','#e5ae13','#32b846','#00a19d','#0383db','#5957d9','#9360c4']
  const x=n=>(n-7)*.64
+ // Leave a clear channel for the brass uprights between neighbouring keys.
+ const dots=new T.SphereGeometry(.028,9,7)
+ const swatches=colors.map(c=>k.mat(c,1,.183,.147))
+ const border=new T.Shape()
+ border.moveTo(-.344,-.354).lineTo(.344,-.354).lineTo(.344,.354).lineTo(-.344,.354).closePath()
+ const opening=new T.Path()
+ opening.moveTo(-.302,-.238).lineTo(-.302,.238).lineTo(.302,.238).lineTo(.302,-.238).closePath()
+ border.holes.push(opening)
+ const bezel=new T.ExtrudeGeometry(border,{depth:.17,bevelSize:.003,bevelThickness:.004,bevelSegments:1})
  for(const [i,n,y] of [[0,a,.841],[1,b,-.841]]){
   const lane=part(k,i===0?'甲标尺':'乙标尺',[0,y,0])
   studyPart(lane,i===0?'甲标尺':'乙标尺',i===0
    ?'上排读甲的 pH。数值取负后作为 10 的指数，就得到甲的氢离子活度。'
    :'下排读乙的 pH。计算甲与乙的氢离子活度之比时，乙的活度放在分母。')
   k.soft([6.143,.629,.583],navy,[0,0,-.172],lane,.119)
-  k.soft([5.99,.496,.057],silver,[0,0,.108],lane,.028)
+  k.soft([5.99,.496,.041],silver,[0,0,.14],lane,.014)
+  for(const side of [-1,1]){
+   k.soft([5.73,.058,.037],steel,[0,side*.155,-.482],lane,.015)
+   k.soft([.085,.328,.055],silver,[2.927*side,0,-.491],lane,.022)
+  }
   for(let j=3;j<=11;j++){
-   const block=part(k,'pH '+j,[x(j),0,.183],lane)
+   const block=part(k,'pH '+j,[x(j),0,.2425],lane)
    studyPart(block,'pH 色块','合拢后点选色块设置 pH。向右移一格，氢离子活度变为原来的十分之一，颜色只帮助辨认刻度。')
-   const glass=k.mat(colors[j-3],1,.183,.147)
-   k.soft([.598,.434,.164],glass,[0,0,0],block,.064)
+   k.soft([.576,.434,.164],swatches[j-3],[0,0,0],block,.057)
    for(let s=0;s<j;s++){
     const col=s%4,row=Math.floor(s/4)
-    studyPart(orb(k,block,[(col-1.5)*.116,(1-row)*.112,.087],.028,pearl,9),
+    studyPart(k.mesh(dots,pearl,[(col-1.5)*.116,(1-row)*.112,.087],block),
      '读数白点','每个色块上的白点数等于该格的 pH 值。白点越多，氢离子活度反而越小。')
    }
    block.userData.phValue=j
-  k.bind?.(block,i,j)
+   k.bind?.(block,i,j)
   }
   const handle=part(k,'读数标记',[x(n),0,.042],lane)
   studyPart(handle,'选中刻度框','分别读出上下两个金框内的 pH。两个框上下对齐时，两份溶液的氢离子活度相同。')
   handle.userData.ph=n
-  k.soft([.73,.711,.132],gold,[0,0,.043],handle,.062)
-  for(const j of [-1,1]){
-   k.soft([.742,.082,.281],gold,[0,j*.298,.162],handle,.037)
-   k.soft([.066,.607,.281],gold,[j*.329,0,.162],handle,.03)
-  }
-  const finger=cue(k,handle,[0,i===0?.372:-.372,.134],colors[n-3])
+  k.mesh(bezel,gold,[0,0,.1225],handle)
+  const finger=cue(k,handle,[0,i===0?.372:-.372,.2525],colors[n-3])
   studyPart(finger,'读数调节钮','合拢后左右拖动调节钮，固定另一排的读数，观察两份溶液的氢离子活度比怎样变化。')
   const project=u=>({[i]:fit(u/.64+7,3,11)})
   project.planeZ=handle.position.z+finger.position.z+.159
@@ -524,7 +532,7 @@ function phscale(k,[a,b],step){
   k.rod([x(j),-.169,.143],[x(j),.169,.143],.018,steel,travel)
   if(j<r)k.rod([x(j),0,.153],[x(j+1),0,.153],.023,amber,travel)
  }
- const glow=orb(k,travel,[x(a),0,.151],.094,gold)
+ const glow=orb(k,travel,[x(a),0,.292],.094,gold)
  studyPart(glow,'活度比较光点','从甲走到乙，向右说明甲的活度较大，向左说明甲的活度较小。两者相同时光点留在原位。')
  const tag=['每格相差 10 倍','a甲 = '+powerOfTen(-a),'相差 '+(r-l)+' 格','活度比 '+powerOfTen(b-a)][step]
  k.label(tag,[(x(a)+x(b))*.5,0,.205],gold)
@@ -621,7 +629,10 @@ function leafBlade(k,g,base,tip,width,color,bend=0){
  for(let i=0;i<=14;i++)for(let j=0;j<=N;j++){
   vertices.push(...point(i/14,2*j/N-1))
   const a=i*(N+1)+j,b=a-N-1
-  if(i*j)triangles.push(a-1,b-1,b,a-1,b,a)
+  if(i*j){
+   if(i>1)triangles.push(a-1,b-1,b)
+   if(i<14)triangles.push(a-1,b,a)
+  }
  }
  const shape=new T.BufferGeometry()
  shape.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
@@ -633,6 +644,7 @@ function leafBlade(k,g,base,tip,width,color,bend=0){
   veins.push(pipe(k,g,line(5,t=>point(s+.154*t,side*.78*t)),.006,lime,7))
  }
  studyPart(veins,'叶脉','沿叶片中央的主脉找两侧的分支。叶脉能向叶片输送水，也能把光合作用形成的糖运往其他部位。')
+ return point
 }
 function lightSource(k,pos){
  const source=part(k,'太阳',pos)
@@ -649,51 +661,64 @@ function productivity(k,[G,P],step){
  const plant=part(k,'植物',[0,-.727,-.372])
  studyPart(plant,'植株样地','这株植物代表样地内的生产者。各项收支都按同一地块每平方米每天的能量比较。')
  ax(k,plant,[0,-.094,0],.884,.221,navy,1.068)
- ax(k,plant,[0,.019,0],1.031,.079,'#955c32',.973)
+ ax(k,plant,[0,.038,0],1.031,.043,'#955c32',.983)
  ax(k,plant,[0,.081,0],.983,.043,leaf)
- studyPart(pipe(k,plant,[[0,.081,0],[-.069,.568,-.017],[.061,1.126,.011],[.014,1.927,.024]],.048,'#428121',29),
+ const stem=pipe(k,plant,[[0,.081,0],[-.069,.568,-.017],[.061,1.126,.011],[.014,1.927,.024]],.048,'#428121',29)
+ studyPart(stem,
   '植株主茎','茎支撑叶片和花盘，连接各器官的输导组织。茎中活细胞的呼吸也计入植物呼吸。')
+ const targets=[]
  for(const s of [-1,1])for(let i=0;i<3;i++){
-  const h=.321+.471*i+.137*(s+1)/2
-  leafBlade(k,plant,[i===0?-.034:.026,h,.041],[s*(1.313-i*.214),h+.252+.21*i,.142],.252-i*.032,i===1?leaf:'#0b9f5b',s*.156)
+  // Each petiole starts on the same curved centreline used for the stem.
+  const node=stem.geometry.parameters.path.getPoint(.16+.278*i+.083*(s+1)/2)
+  const base=[node.x+s*.127,node.y+.048,node.z+.043]
+  const stalk=k.rod(node,base,.022,'#428121',plant)
+  stalk.userData.assembly=stem.userData.assembly
+  const point=leafBlade(k,plant,base,[s*(1.313-i*.214),node.y+.252+.21*i,.142],.252-i*.032,i===1?leaf:'#0b9f5b',s*.156)
+  if(s<0)targets.push(v(point((11-i*2)/14,-.25)).add(plant.position))
  }
  const bloom=part(k,'花盘',[.014,1.94,.023],plant)
  studyPart(bloom,'花盘','花盘生长需要有机物。净生产可供植株生长和繁殖，不能把全部净生产都算作花盘的增长。')
+ orb(k,bloom,[0,0,-.043],[.198,.201,.086],'#428121')
+ const petal=new T.SphereGeometry(1,16,10),seed=new T.SphereGeometry(.024,9,7)
  for(let i=0;i<12;i++){
   const a=i*turn/12
-  orb(k,bloom,[.237*cos(a),.237*sin(a),0],[.171,.084,.071],i%2?gold:amber).rotation.z=a
+  const o=k.mesh(petal,i%2?gold:amber,[.237*cos(a),.237*sin(a),0],bloom)
+  o.scale.set(.171,.084,.071);o.rotation.z=a
  }
  orb(k,bloom,[0,0,.067],[.189,.191,.071],'#734122')
  for(let i=0;i<15;i++){
   const a=i*2.399,r=.14*sqrt(i/15)
-  orb(k,bloom,[r*cos(a),r*sin(a),.134],.024,gold,9)
+  k.mesh(seed,gold,[r*cos(a),r*sin(a),.067+.071*sqrt(1-(r/.189)**2)],bloom)
  }
  const sun=lightSource(k,[-2.254,1.077,-.11])
  studyPart(sun,'太阳','太阳是光合作用的能量来源。题目给的是植物已经固定的能量，不能直接用全部入射光能代替。')
  const paths=[]
  for(let j=0;j<3;j++){
-  const path=new T.CatmullRomCurve3([v([-2.076+.177*j,.636+.117*j,-.017]),v([-1.514+.15*j,.286+.211*j,.071]),v([-1.141+.241*j,-.051+.178*j,.165])])
+  const target=targets[j]
+  const start=target.clone().sub(sun.position).setLength(.584).add(sun.position)
+  start.z=-.008
+  const path=new T.LineCurve3(start,target)
   const ray=k.mesh(new T.TubeGeometry(path,24,.013,7),gold,[0,0,0])
   const pulse=orb(k,k.root,[0,0,0],.059,gold,14)
   studyPart([ray,pulse],'入射光路','沿金色光点找到受光叶片。光点表示能量传入的方向，不能按光点数计算固定的能量。')
   paths.push([path,pulse])
  }
- const rows=part(k,'初级生产力收支',[0,-1.447,.554])
+ const rows=part(k,'初级生产力收支',[0,-1.516,.554])
  studyPart(rows,'生产力收支台','十格平分总初级生产力，每格占一成。改变总量后，先用新的总量除以十，再按格数计算。')
  rack(k,rows,[0,-.117,0],5.988,1.019,mint)
  const tokenScale=.199+.311*G/240
- const boundary=part(k,'收支分界',[(P/10-5)*.571,.023,.337],rows)
- k.box([.033,tokenScale+.024,.025],pearl,[0,tokenScale/2,0],boundary)
+ const boundary=part(k,'收支分界',[(P/10-5)*.571,-.002,.357],rows)
+ k.box([.033,tokenScale+.026,.025],pearl,[0,(tokenScale+.026)/2,0],boundary)
  k.box([.118,.038,.044],navy,[0,tokenScale+.045,0],boundary)
  studyPart(boundary,'收支分界标','白线左侧表示呼吸消耗，右侧表示净生产。只改变呼吸占比时，观察分界怎样在十格之间移动。')
  for(let i=0;i<10;i++){
   const cost=i<P/10
-  const g=part(k,cost?'呼吸份额':'净生产份额',[(i-4.5)*.571,.023,0],rows)
+  const g=part(k,cost?'呼吸份额':'净生产份额',[(i-4.5)*.571,-.002,0],rows)
   if(cost)studyPart(g,'呼吸份额','橙色格表示植物自身呼吸消耗的份额。数出格数，乘每格代表的能量，就能求出呼吸消耗。')
   else studyPart(g,'净生产份额','绿色格表示总固定量扣除植物呼吸后的部分。它没有扣除动物和微生物的呼吸消耗。')
   g.userData.energy=G/10
   k.soft([.518,tokenScale,.654],cost?amber:mint,[0,tokenScale*.5,0],g,.049)
-  k.soft([.41,.026,.373],cost?gold:lime,[0,tokenScale+.012,0],g,.013)
+  k.soft([.41,.026,.373],cost?gold:lime,[0,tokenScale+.013,0],g,.013)
   k.bind?.(g,1,bounded((i+1)*10,10,80))
  }
  const output=part(k,'呼吸消耗示意',[1.627,.184,.033])
@@ -721,16 +746,21 @@ function island(k,g,pos,w,l){
  k.soft([w+.047,.151,l+.047],'#67b732',[x,y+.188,z],g,.074)
  k.soft([w+.091,.193,l+.091],cyan,[x,y-.199,z],g,.093)
 }
-function tree(k,g,pos,size,palette){
+function tree(k,g,pos,size,palette,woodland){
  const plant=part(k,'树木',pos,g)
  plant.scale.setScalar(size)
- ax(k,plant,[0,.593,0],.139,1.186,'#744029',.074,15)
+ if(woodland)k.mesh(woodland.trunk,'#744029',[0,0,0],plant)
+ else ax(k,plant,[0,.593,0],.139,1.186,'#744029',.074,15)
+ const cluster=(pos,size,color,n)=>{
+  if(woodland)k.mesh(woodland.crown,color,pos,plant).scale.set(...size)
+  else orb(k,plant,pos,size,color,n)
+ }
  for(let j=0;j<3;j++){
   const a=turn*j/3,x=.354*cos(a),z=.317*sin(a)
   k.rod([0,.592,0],[x,1.024,z],.043,'#934625',plant)
-  orb(k,plant,[x*.941,1.172,z],[.475,.504,.421],palette[j],15)
+  cluster([x*.941,1.172,z],[.475,.504,.421],palette[j],15)
  }
- orb(k,plant,[0,1.546,0],[.513,.527,.528],palette[2],17)
+ cluster([0,1.546,0],[.513,.527,.528],palette[2],17)
  return plant
 }
 function population(k,[natural,migration],step){
@@ -788,19 +818,25 @@ function population(k,[natural,migration],step){
 }
 
 function canopy(k,[a,b],step){
+ k.grounded=true
  const forest=part(k,'垂直分层林地',[-1.61,-1.427,0])
  studyPart(forest,'林地样方','以同一块林地为比较范围，依次看树冠上方、树冠和灌木之间以及近地面的光量。')
  island(k,forest,[0,-.166,0],2.938,2.313)
- const high=part(k,'上层树冠',[0,.107,0],forest)
- const low=part(k,'下层灌木',[0,.107,0],forest)
+ const ground=-.166+.188+.151/2
+ const woodland={
+  trunk:new T.LatheGeometry([[0,0],[.204,0],[.154,.072],[.128,.186],[.074,1.186],[0,1.186]].map(p=>new T.Vector2(...p)),15),
+  crown:new T.SphereGeometry(1,15,10)
+ }
+ const high=part(k,'上层树冠',[0,ground,0],forest)
+ const low=part(k,'下层灌木',[0,ground,0],forest)
  studyPart(high,'上层乔木','树冠先接收上方的光。合拢后点选乔木改变上层透光率，观察层间和林下的亮点怎样一起变化。')
  studyPart(low,'下层灌木','灌木接收到的是穿过树冠的光。只改下层透光率时，层间读数不变，林下读数才会改变。')
  for(const [x,z,r] of [[-.898,-.316,1.093],[.019,-.731,1.391],[.833,-.163,1.177]]){
-  tree(k,high,[x,0,z],r,['#006d57','#059646','#36b528'])
+  tree(k,high,[x,0,z],r,['#006d57','#059646','#36b528'],woodland)
  }
  for(let j=0;j<6;j++){
   const x=-1.177+j*.478,z=.517+.136*sin(j*2.142)
-  tree(k,low,[x,0,z],.283+.206*(j%2),['#208932','#72a821','#a4da11'])
+  tree(k,low,[x,0,z],.283+.206*(j%2),['#208932','#72a821','#a4da11'],woodland)
  }
  const cover=seq(10,j=>orb(k,forest,[-1.279+.267*j,.116,.951],[.083,.087,.098],j%2?lime:mint,12))
  studyPart(cover,'林下地被','前排低矮的地被标出林下位置。这里读的是穿过上面两层的光量，没有再扣除地被截留的光。')
@@ -808,12 +844,23 @@ function canopy(k,[a,b],step){
  k.bind?.(low,1,b===90?10:b+10)
  const {middle,floor}=lightBudget(a,b)
  const shafts=[]
+ // Two continuous rear rails hold the three equal-count panels. Keep the
+ // front edges clear so the rightmost column remains visible at every step.
+ const rails=k.group([1.633,.049,0])
+ studyPart(rails,'百格光量板','三块板使用相同的基准。每排二十格，每板五排，亮点数表示相对冠层上方入射光还剩多少份。')
+ for(const side of [-1,1])k.soft([.104,3.034,.084],steel,[1.107*side,0,-.1385],rails,.024)
  for(let j=0;j<3;j++){
   const y=1.24-1.191*j,n=[100,middle,floor][j]
   const name=['上方','层间','林下'][j],color=[gold,amber,azure][j]
   const tile=part(k,name,[1.633,y,0])
-  studyPart(tile,'百格光量板','三块板使用相同的基准。每排二十格，每板五排，亮点数表示相对冠层上方入射光还剩多少份。')
+  tile.userData.assembly=rails.userData.assembly
   k.soft([2.769,.867,.193],navy,[0,0,0],tile,.072)
+  k.box([1.946,.019,.012],color,[0,.349,.1025],tile)
+  for(const side of [-1,1]){
+   const head=ax(k,tile,[1.107*side,0,-.19],.049,.019,silver,.049,12)
+   head.rotation.x=PI/2
+   k.box([.055,.011,.004],ink,[1.107*side,0,-.2015],tile)
+  }
   const points=seq(100,i=>[(i%20-9.5)*.127,.284-Math.floor(i/20)*.141,.098])
   const lit=beadBatch(k,tile,'光量 '+name,points.slice(0,n),[.051,.051,.052],color)
   studyPart(lit,name+'光量',[
@@ -829,7 +876,7 @@ function canopy(k,[a,b],step){
    const cuts=new T.InstancedMesh(new T.BoxGeometry(.077,.017,.009),k.basic(amber),middle-floor)
    for(let i=floor;i<middle;i++){
     const [x,y]=points[i]
-    cuts.setMatrixAt(i-floor,new T.Matrix4().makeTranslation(x,y-.046,.109))
+    cuts.setMatrixAt(i-floor,new T.Matrix4().makeTranslation(x,y-.046,.101))
    }
    tile.add(studyPart(cuts,'灌木截光标记','林下暗格中的橙色短线只标出被灌木层截去的部分。短线数加蓝色亮点数，应等于层间亮点数。'))
   }

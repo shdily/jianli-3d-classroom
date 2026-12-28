@@ -491,50 +491,77 @@ function chloroplast(k,[n],s){
  studyPart(thylakoid,greenParts[1],'从堆叠处移出的薄片代表一个扁囊。包围扁囊的类囊体膜上分布着光合色素，是光反应的场所。')
  studyPart(grana,greenParts[2],'多个扁平的类囊体叠在一起形成一个基粒。对照移出的单个类囊体，认清单片和整叠的区别。')
  studyPart(stroma,greenParts[3],'内膜以内、类囊体以外的液体区域是基质。这里进行卡尔文循环，利用光反应提供的 ATP 和 NADPH。')
+ const half=new T.SphereGeometry(1,60,32,PI,PI)
  for(let j=0;j<2;j++){
-  const sheet=k.mesh(new T.SphereGeometry(1,60,32,PI,PI),k.mat(j?'#89c334':'#158e53',1,.08,.39),[0,0,0],envelope)
+  const sheet=k.mesh(half,k.mat(j?'#89c334':'#158e53',1,.08,.39),[0,0,0],envelope)
   sheet.scale.set(3.137-.159*j,1.74-.139*j,1.281-.14*j)
   sheet.material.side=T.DoubleSide
   const edge=k.ring(1,.021,j?'#72b929':'#168853',[0,0,.006],envelope)
   edge.rotation.x=0;edge.scale.set(sheet.scale.x,sheet.scale.y,1)
  }
- const fluid=oval(k,[0,0,-.121],[2.87,1.521,1.041],shell('#7fcf57',n===4?.302:.114,.74),stroma)
- const dots=arc(142,t=>{
-  const r=sqrt(t)*.959
-  return [[r*2.754*sin(t*340.8),r*1.413*cos(t*340.8),-.331+.137*sin(923*t)],.021+.011*sin(54*t)]
- })
+ const fluid=oval(k,[0,0,-.021],[2.918,1.546,1.088],shell('#7fcf57',n===4?.302:.114,.74),stroma)
+ const stacks=[[-1.846,-.361,0],[-.689,.162,.216],[.632,-.21,-.041],[1.85,.242,.011],[-1.788,.515,-.094],[1.727,-.658,-.07]]
+ const pitch=.149,counts=[5,7,7,5,3,3]
+ const dots=[]
+ for(let i=1;i<=900&&dots.length<143;i++){
+  const r=sqrt(i*.618034%1)*.94
+  const x=r*2.754*sin(i*2.4),y=r*1.413*cos(i*2.4),z=-.283+.208*sin(i*6.5)
+  if(Math.hypot(x/2.918,y/1.546,(z+.021)/1.088)>.93)continue
+  if(stacks.some(([a,b,c],j)=>Math.hypot(x-a,z-c)<.544&&Math.abs(y-b)<counts[j]*pitch/2+.05))continue
+  dots.push([[x,y,z],.021+.011*sin(i*.38)])
+ }
  specks(k,dots,k.mat('#669131',.64),stroma)
- const stacks=[[-1.846,-.361,0],[-.689,.162,.216],[.632,-.21,-.041],[1.85,.242,.011],[-1.788,.571,-.331],[1.727,-.732,-.223]]
+ const rim=new T.TorusGeometry(.471,.018,7,40)
+ const stackEdge=k.mat('#63c637'),surface=k.mat('#53ae31')
+ const sac=new T.LatheGeometry([[0,-.054],[.432,-.054],[.466,-.042],[.477,-.022],
+  [.477,.022],[.466,.042],[.432,.054],[0,.054]].map(p=>new T.Vector2(...p)),36)
+ const textureDots=[]
  for(const [j,[x,y,z]] of stacks.entries()){
   const group=k.group([x,y,z],grana)
   group.name='granum'
-  const discs=j>3?3:j===0||j===3?5:7
+  const discs=counts[j],bands=[]
   for(let i=0;i<discs;i++){
    const top=j===1&&i===discs-1,d=top?thylakoid:group
-   const h=(i-(discs-1)/2)*.149,pos=top?[x,y+h,z]:[0,h,0]
-   const plate=k.cyl(.477,.477,.108,top?'#aacc2e':i%2?'#108941':'#147e44',pos,d)
+   const h=(i-(discs-1)/2)*pitch,pos=top?[x,y+h,z]:[0,h,0]
+   const plate=k.mesh(sac,top?'#aacc2e':i%2?'#108941':'#147e44',pos,d)
    plate.name='thylakoid'
-   k.ring(.466,.029,top?gold:'#63c637',pos,d)
-   if(i===discs-1&&!top){
-    const speck=arc(45,t=>[[.421*sqrt(t)*sin(110.4*t),h+.059,.421*sqrt(t)*cos(110.4*t)],[.037,.017,.037]])
-    specks(k,speck,k.mat('#53ae31'),d)
-   }
    if(top){
-    const pigments=arc(24,t=>[[x+.386*cos(t*tau),y+h+.083,z+.386*sin(t*tau)],[.027,.044,.026]])
+    k.mesh(rim,gold,pos,d).rotation.x=PI/2
+    const pigments=Array.from({length:25},(_,m)=>[[x+.386*cos(m*tau/25),y+h+.073,z+.386*sin(m*tau/25)],[.027,.036,.026]])
     studyPart(specks(k,pigments,k.mat('#1b7433'),d),'光合色素','这些小点示意分布在类囊体膜上的光合色素，能吸收光能。小点的数目和排列只作示意。')
+   }else{
+    bands.push([pos,1,[PI/2,0,0]])
+    if(i===0||i===discs-1){
+     const sign=i===0?-1:1
+     for(let m=0;m<46;m++){
+      const r=.411*sqrt(m/46),a=m*2.4
+      textureDots.push([[x+r*sin(a),y+h+sign*.059,z+r*cos(a)],[.033,.017,.033]])
+     }
+    }
    }
   }
-  if(j>0){
-   const [a,b,c]=stacks[j===4?1:j===5?2:j-1]
-   for(const dy of [-.121,.121]){
-    const dv=.133*Math.sign(y-b)
-    const arc=[[a,b+dy+dv,c],[.416*x+.584*a,(b+y)*.5+dy,c*.52+z*.48],[x,y+dy-dv,z]]
-    const ribbon=k.tube(arc,.05,'#439f37',grana)
-    studyPart(ribbon,'基质片层','基粒之间有未堆叠的类囊体膜穿过基质。沿着这些片层可以从一叠类囊体找到相邻的一叠。')
-    ribbon.scale.z=1.42
-   }
+  batch(k,rim,stackEdge,bands,group)
+ }
+ specks(k,textureDots,surface,grana)
+ // Pick two actual, fixed discs at each end. Stop inside their rounded
+ // rims, with the wide axis of each lamella parallel to the disc face.
+ const sheets=[]
+ for(const [a,b,lo,hi] of [[0,1,1,-2],[1,2,-1,1],[2,3,0,-2],[1,4,1,-1],[2,5,-3,0]]){
+  const along=vec(stacks[b]).sub(vec(stacks[a])).setY(0).normalize()
+  const across=vec([-along.z,0,along.x])
+  for(let i=0;i<2;i++){
+   const p=vec(stacks[a]).addScaledVector(along,.446)
+   const q=vec(stacks[b]).addScaledVector(along,-.446)
+   p.y+=(lo+i)*pitch
+   q.y+=(hi+i)*pitch
+   const u=q.clone().sub(p).normalize()
+   const basis=new T.Matrix4().makeBasis(u,across.clone().cross(u),across)
+   const {x,y,z}=new T.Euler().setFromRotationMatrix(basis)
+   sheets.push([p.clone().lerp(q,.5).toArray(),[p.distanceTo(q),.048,.163],[x,y,z]])
   }
  }
+ studyPart(batch(k,new RoundedBoxGeometry(1,1,1,2,.12),k.mat('#439f37'),sheets,grana),
+  '基质片层','基粒之间有未堆叠的类囊体膜穿过基质。沿着这些片层可以从一叠类囊体找到相邻的一叠。')
  const parts=[envelope,thylakoid,grana,stroma]
  const pins=[[-2.45,.996,.138],[-.689,.693,.487],[1.844,.202,.468],[.304,1.187,.078]]
  for(let j=0;j<4;j++){
@@ -553,12 +580,14 @@ function sarcomere(k,[l],s){
  k.view([.183,-.176,.087,0][s],[.189,.228,.097,.034][s],1.031)
  const unit=.00231,L=l*unit,A=1600*unit,F=1000*unit,H=L-2*F
  const layers=[-.666,.666],heads=[],filaments=[],thin=[],thick=[]
+ const socket=new T.TorusGeometry(.06,.021,6,14)
  for(const x of [-L/2,L/2]){
   const side=Math.sign(x),g=k.group([x,0,0])
   g.name='Z-disc'
   studyPart(g,'Z 盘','相邻两块 Z 盘界定一个肌节。拖动任一端，观察两块 Z 盘怎样一起靠近或远离中央。')
   k.soft([.139,2.298,1.611],k.mat('#105e67',1,.38,.247),[0,0,0],g)
   for(const q of [-1,1])k.rod([0,-1.098,q*.822],[0,1.098,q*.822],.051,mint,g)
+  const anchors=[]
   const project=x=>({0:clamp(Math.round(Math.abs(x)*2/unit/100)*100,2000,2800)})
   k.dragXY(g,project)
   for(const y of [...layers,0])for(const z of [-.414,.414]){
@@ -566,8 +595,14 @@ function sarcomere(k,[l],s){
    const thread=k.rod([0,y,z],[end,y,z],.039,mint,g)
    thread.name='thin'
    thin.push(thread)
-   for(let i=0;i<23;i++)filaments.push([[x+end*i/22,y+.042*sin(i*2.131),z+.042*cos(i*2.131)],.069])
+   for(const face of [-1,1])anchors.push([[face*.075,y,z],1,[0,PI/2,0]])
+   // Keep the terminal beads inside the measured length, even at H = 0.
+   for(let i=0;i<23;i++){
+    const d=.154+(F-.216)*i/22
+    filaments.push([[x-side*d,y+.031*sin(i*2.131),z+.031*cos(i*2.131)],.057])
+   }
   }
+  batch(k,socket,k.mat('#70e4bf'),anchors,g)
  }
  thin.push(specks(k,filaments,luminous(k,'#10b495',.106,.164)))
  studyPart(thin,'细肌丝','每侧细肌丝从 Z 盘伸向中央，长度固定为 1000 nm。肌节缩短时，它与粗肌丝重叠的部分增多。')
@@ -577,16 +612,25 @@ function sarcomere(k,[l],s){
   thick.push(thread)
   for(const sign of [-1,1])for(let i=0;i<7;i++){
    const x=sign*(A/2-.146-i*.183)
-   for(const dy of [-1,1])heads.push([[x,y+dy*.159,z],[.047,.108,.064],[0,0,-dy*sign*.4]])
+   for(const dy of [-1,1])heads.push([[x,y+dy*.147,z],[.047,.093,.064],[0,0,-dy*sign*.4]])
   }
  }
  studyPart(thick,'粗肌丝','粗肌丝横跨肌节中央。两侧细肌丝相对它滑动时，粗肌丝两端的距离保持不变。')
  studyPart(specks(k,heads,k.mat('#ef6733')),'肌球蛋白头部','这些突起从粗肌丝向外伸出。在重叠区，肌球蛋白头部可以结合细肌丝并将它拉向肌节中央。')
- studyPart(k.soft([.058,1.789,1.213],k.mat('#9b8379',.52),[0,0,0]),'M 线','M 线位于肌节中央，连接相邻粗肌丝。观察两侧细肌丝的末端到这条线还有多远。')
+ // The web joins the thick filaments at their axes. Leave both planes of
+ // sliding thin filaments clear when their two ends meet in the middle.
+ const mid=k.group(),braces=[]
+ k.soft([.058,1.789,.487],k.mat('#9b8379',.52),[0,0,0],mid)
+ for(const y of [-.333,.333]){
+  braces.push([[0,y,0],[.06,.972,.06],[PI/2,0,0]])
+  for(const z of [-.414,.414])braces.push([[0,y,z],[.102,.096,.102],[0,0,PI/2]])
+ }
+ batch(k,new T.CylinderGeometry(1,1,1,12),k.mat('#9b8379'),braces,mid)
+ studyPart(mid,'M 线','M 线位于肌节中央，连接相邻粗肌丝。观察两侧细肌丝的末端到这条线还有多远。')
  const lengthMarks=[],aMarks=[],hMarks=[]
  for(const [len,y,c,marks] of [[L,1.447,cyan,lengthMarks],[A,-1.407,coral,aMarks],[H,-1.763,gold,hMarks]]){
   if(len>0)marks.push(k.rod([-len/2,y,0],[len/2,y,0],.022,c))
-  for(const q of [-1,1])marks.push(k.rod([q*len/2,y-.096,0],[q*len/2,y+.096,0],.024,c))
+  for(const q of len>0?[-1,1]:[0])marks.push(k.rod([q*len/2,y-.096,0],[q*len/2,y+.096,0],.024,c))
  }
  if(H>.001)hMarks.push(k.soft([H,1.919,1.414],k.mat(gold,s===3?.127:.047),[0,0,0]))
  studyPart(aMarks,'A 带宽度','两端标线对准粗肌丝的两端。A 带包含与细肌丝重叠的区域，宽度始终是 1600 nm。')
@@ -713,50 +757,58 @@ function membrane(k,[n],s){
  const core=Array.from({length:2},()=>({chains:[],beads:[]}))
  const caps=[],necks=[],bridges=[],links=[],oxygen=[],hydrogen=[],Hbond=[]
  const countX=12,countZ=5,dx=.506,dz=.473
+ const surface=(x,z)=>.09*sin(1.364*x)+.061*cos(2.276*z-.69*x)
  for(const sign of [-1,1])for(let col=0;col<countX;col++)for(let row=0;row<countZ;row++){
   const x=(col-5.5)*dx+.047*sin(row*2.871)+.032*sign,z=(row-2)*dz
-  const bend=.09*sin(1.364*x)+.061*cos(2.276*z-.69*x),jitter=.035*sin(row*46.313+col*7.375+sign)
+  const bend=surface(x,z),jitter=.035*sin(row*46.313+col*7.375+sign)
   const height=1.103+jitter
   const head=[x,bend+sign*height,z]
   caps.push([head,[.241,.217,.222]])
-  const neck=[x,bend+sign*(height-.185),z]
-  necks.push([neck,[.147,.108,.163]])
-  links.push([[x-.111,bend+sign*(height-.25),z],[x+.111,bend+sign*(height-.25),z]])
+  const neck=[x,bend+sign*(height-.202),z],fork=[]
+  necks.push([neck,[.134,.094,.127]])
   for(let j=0;j<2;j++){
    const strand=core[j]
    let last
    for(let m=0;m<9;m++){
     const u=m/8
     const side=j?1:-1
-    const kink=j?.09*Math.max(0,2*u-1):0
-    const p=[x+.106*side+.032*(m%2?1:-1)+kink*.235,
-     bend+sign*((1-u)*(height-.248)+u*.079),
+    const kink=j?.104*Math.max(0,2*u-1):0
+    const p=[x+.106*side+.029*(m%2?1:-1)+kink*.53,
+     bend+sign*((1-u)*(height-.316)+u*.079),
      z+.028*sin(m*2.374+col)+kink+.023*u*cos(3*row)]
     strand.beads.push([p,m===8?.063:.0575])
     if(last)strand.chains.push([last,p])
-    else bridges.push([neck,p])
+    else{
+     bridges.push([neck,p])
+     fork.push(p)
+    }
     last=p
    }
   }
+  links.push(fork)
  }
- const glossy=new T.SphereGeometry(1,21,14)
+ const glossy=new T.SphereGeometry(1,20,13)
  const layer=batch(k,glossy,lacquer('#00a69a',.209,.46),caps,heads)
  layer.name='polar-heads'
  studyPart([
   batch(k,new T.SphereGeometry(1,10,7),lacquer('#206c7c'),necks,heads),
   sticks(k,bridges,k.mat('#997338',1,.28,.252),heads,.043),
-  sticks(k,links,k.mat('#bb7643',1,.23,.251),heads,.059)
+  sticks(k,links,k.mat('#bb7643',1,.23,.251),heads,.04)
  ],'头尾连接处','从一个亲水头部沿连接处找到两条疏水尾部。它们同属一个磷脂分子，这个分子具有两亲性。')
+ const bead=new T.SphereGeometry(1,7,5)
  for(const [j,d] of core.entries()){
   const c=j?'#ffaf23':'#ef6737'
   const chain=sticks(k,d.chains,lacquer(c),tails,.046,7)
   chain.name='tail-links-'+j
-  const beads=batch(k,new T.SphereGeometry(1,7,5),k.mat(c,1,.092,.286),d.beads,tails)
+  const beads=batch(k,bead,k.mat(c,1,.092,.286),d.beads,tails)
   beads.name='tail-beads-'+j
  }
  // Individual water symbols are dispersed only on the two aqueous surfaces.
  for(const sign of [-1,1])for(let i=0;i<15;i++){
-  const p=new T.Vector3(-2.947+i*.421+.077*sin(i*27.31),sign*(1.626+.196*cos(i*8.7+sign)),1.107*sin(i*4.534+sign))
+  // Reference the same bent surface as the heads. Reserve space for the
+  // hydrogen tips as well as the full vertical and lateral drift.
+  const x=-2.947+i*.421+.077*sin(i*27.31),z=1.107*sin(i*4.534+sign)
+  const p=new T.Vector3(x,surface(x,z)+sign*(1.765+.113*cos(i*8.7+sign)),z)
   oxygen.push([p.toArray(),.092])
   const q=new T.Quaternion().setFromEuler(new T.Euler(i*.845+sign*.143,.559*cos(i*3.717),i*.921))
   for(const a of [-1,1]){
@@ -766,7 +818,7 @@ function membrane(k,[n],s){
    Hbond.push([p.toArray(),h.toArray()])
   }
  }
- batch(k,new T.SphereGeometry(1,18,12),lacquer('#eb4244'),oxygen,water).name='water-O'
+ batch(k,glossy,lacquer('#eb4244'),oxygen,water).name='water-O'
  batch(k,new T.SphereGeometry(1,15,10),lacquer('#bedfeb'),hydrogen,water).name='water-H'
  sticks(k,Hbond,k.mat('#9abbd4'),water,.027)
  const parts=[water,heads,tails]

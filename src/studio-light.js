@@ -1,4 +1,30 @@
 import * as T from 'three'
+// Only assemblies with a fixed base opt in. Measure once after the first
+// update, so parameter-dependent bases keep contact throughout playback.
+export function supportHeight(k){
+ if(k.groundY!==undefined)return k.groundY
+ if(!k.grounded)return -2.22
+ k.root.updateWorldMatrix(true,true)
+ const box=new T.Box3(),m=new T.Matrix4(),instance=new T.Matrix4()
+ let lowest=Infinity
+ k.root.traverseVisible(o=>{
+  if(!o.isMesh||!o.layers.isEnabled(0)||o.material?.opacity<.27)return
+  const geometry=o.geometry
+  if(!geometry.boundingBox)geometry.computeBoundingBox()
+  for(let i=0;i<(o.isInstancedMesh?o.count:1);i++){
+   if(o.isInstancedMesh){
+    o.getMatrixAt(i,instance)
+    m.multiplyMatrices(o.matrixWorld,instance)
+   }
+   box.copy(geometry.boundingBox).applyMatrix4(o.isInstancedMesh?m:o.matrixWorld)
+   lowest=Math.min(lowest,box.min.y)
+  }
+ })
+ // The shadow plane sits .01 above the floor. Keep it just below the base.
+ k.groundY=Number.isFinite(lowest)?lowest-.012:-2.22
+ return k.groundY
+}
+
 // A soft footprint on a seamless surface. Render depth once per lesson/pose,
 // blur in separable passes, then composite below the apparatus. The shadow
 // is a visual cue, never a physical light ray in the optics lessons.
@@ -59,7 +85,7 @@ export function createFootprint(scene,renderer){
  pool.rotation.x=-Math.PI/2;pool.position.y=-2.23;pool.renderOrder=-13;scene.add(pool)
  let last=null,prev=0,pose=-1
  return (k,t,u,pitch,theme)=>{
-  const ground=k.groundY??-2.22
+  const ground=supportHeight(k)
   shade.uniforms.floorY.value=ground
   plane.position.y=ground+.01;pool.position.y=ground-.01
   pool.visible=pitch>.035&&theme==='amber'

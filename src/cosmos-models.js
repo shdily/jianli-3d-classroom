@@ -92,10 +92,38 @@ function sparkles(k,positions){
  }
 }
 
+// Repeated graduations share one geometry. Each batch remains inside its
+// original selectable assembly and uses its own local coordinate system.
+function repeat(k,geometry,color,positions,parent){
+ const copies=new T.InstancedMesh(geometry,k.mat(color),positions.length)
+ const pose=new T.Object3D()
+ positions.forEach(([p,rotation=0],i)=>{
+  pose.position.fromArray(p)
+  pose.rotation.z=rotation
+  pose.updateMatrix()
+  copies.setMatrixAt(i,pose.matrix)
+ })
+ parent.add(copies)
+ return copies
+}
 function parallax(k,[q],step){
+ k.grounded=true
  k.view(.21,.252,.938)
  const h=-.894,r=2.23,starY=.79+1.04*(200-q)/175
- studyPart(dial(k,r+.51,h-.475),'轨道方位盘','用盘缘的刻度对照地球绕日走过的角度。相隔半年的站位相差半圈。')
+ const plate=dial(k,r+.51,h-.475,undefined,.071)
+ studyPart(plate,'轨道方位盘','用盘缘的刻度对照地球绕日走过的角度。相隔半年的站位相差半圈。')
+ k.ring(2.044,.036,slate,[0,-.169,0],plate)
+ // Mark monthly positions on the observed half of the orbit.
+ const marks=[]
+ for(let j=1;j<6;j++){
+  const a=j*PI/6
+  marks.push([polar(r,a,-.062)])
+ }
+ repeat(k,new T.CylinderGeometry(.048,.059,.031,16),cream,marks,plate)
+ for(const dir of [-1,1]){
+  k.cyl(.075,.099,.054,dir<0?mint:gold,[dir*r,-.047,0],plate)
+  k.cyl(.034,.045,.032,cream,[dir*r,-.006,0],plate)
+ }
  const sun=orb(k,.417,'#ff7a00','#ffe86d',[0,h,0])
  studyPart(sun,'太阳','太阳位于圆轨道中心，也是半年观测基线的中点。')
  studyPart(k.ring(r,.025,mint,[0,h,0]),'地球公转轨道','圆环表示地球一年的公转路径，动画演示地球在半年内走过半圈。')
@@ -105,22 +133,31 @@ function parallax(k,[q],step){
  const earth=named(k.group(),'earth')
  studyPart(earth,'地球','观测者随地球沿轨道运动，指向同一颗近星的视线也随站位改变。')
  k.ball(.193,azure,[0,0,0],earth)
+ const terrain=new T.IcosahedronGeometry(1,1)
  for(let i=0;i<7;i++){
   const a=1.9*i,el=.96*sin(i*.91),c=cos(el)
-  k.mesh(new T.IcosahedronGeometry(.067,0),mint,[.147*cos(a)*c,.147*sin(el),.147*sin(a)*c],earth)
+  const normal=new T.Vector3(cos(a)*c,sin(el),sin(a)*c)
+  const patch=k.mesh(terrain,mint,normal.clone().multiplyScalar(.185),earth)
+  patch.scale.set(.058,.015,.074)
+  patch.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),normal)
  }
- k.ring(.223,.012,cream,[0,0,0],earth).rotation.set(.8,.08,.25)
+ const rim=k.ring(.223,.012,cream,[0,0,0],earth)
+ rim.rotation.set(.8,.08,.25)
+ for(const d of [-1,1])k.rod([0,d*.184,0],[0,d*.222,0],.012,cream,rim)
  const stations=[],sights=[],baseline=[]
+ const segment=new T.CylinderGeometry(.012,.012,.58*r/9,12)
  for(const dir of [-1,1]){
   const p=[dir*r,h,0]
   stations.push(k.ball(.092,dir<0?mint:gold,p))
   sights.push(k.rod(p,[0,starY,0],step===1?.026:.017,dir<0?teal:gold))
-  baseline.push(dash(k,p,[0,h,0],9,ice))
+  baseline.push(repeat(k,segment,ice,Array.from({length:9},(_,i)=>[[dir*r*(1-(i+.29)/9),h,0],PI/2]),k.root))
  }
  studyPart(stations,'半年观测站位','两点是同一颗地球相隔半年的位置，分居轨道直径两端。')
  studyPart(sights,'两次观测视线','两条线分别从基线两端指向同一颗近星，夹角等于周年视差的两倍。')
  studyPart(baseline,'观测基线','两段虚线连起两次站位，全长约 2 AU。计算周年视差时取半条基线。')
- studyPart(dash(k,[0,h,0],[0,starY,0],11,slate),'日星距离线','从太阳连到近星的虚线垂直平分基线，也平分两次视线的夹角。')
+ const bisector=repeat(k,new T.CylinderGeometry(.012,.012,.58*(starY-h)/11,12),slate,
+  Array.from({length:11},(_,i)=>[[0,lerp(h,starY,(i+.29)/11),0]]),k.root)
+ studyPart(bisector,'日星距离线','从太阳连到近星的虚线垂直平分基线，也平分两次视线的夹角。')
  const angle=Math.atan2(r,starY-h)
  const arc=k.tube(Array.from({length:16},(_,i)=>[.61*sin(angle*i/15),starY-.61*cos(angle*i/15),0]),step===1?.041:.023,red)
  studyPart(arc,'周年视差角','弧线标出半条基线在近星处所张的角 p。图中角度放大，计算取毫角秒读数。')
@@ -324,45 +361,60 @@ function binarystars(k,[a,t],step){
 }
 
 function magnitude(k,[a,b],step){
+ k.grounded=true
  k.view(.16,.18,1.055)
  const ratio=fluxRatio(a,b),floor=-1.322,dy=2.43
  const base=[k.soft([5.83,.27,2.08],midnight,[0,floor-.21,0],undefined,.12),
-  k.soft([5.55,.114,1.87],slate,[0,floor-.081,0]),
+  k.soft([5.55,.128,1.87],slate,[0,floor-.064,0]),
   k.soft([1.6,.072,.108],gold,[0,floor-.15,1.03])]
- for(let i=-2;i<=2;i++)base.push(k.ball(.034,i===0?gold:mint,[i*.24,floor-.15,1.096]))
+ const jewel=new T.SphereGeometry(.034,14,10)
+ for(let i=-2;i<=2;i++)base.push(k.mesh(jewel,i===0?gold:mint,[i*.24,floor-.15,1.096]))
  studyPart(base,'测光台底座','两根测光柱从同一高度量起，方便直接比较观测者接收到的相对亮度。')
  const detectors=[],scale=[],light=[]
+ const bezel=new T.LatheGeometry([[.359,.135],[.409,.135],[.417,.157],[.417,.266],
+  [.399,.285],[.359,.285],[.359,.135]].map(p=>new T.Vector2(...p)),48)
+ const photonShape=new T.SphereGeometry(.046,16,10)
+ const cap=new T.TorusGeometry(.184,.003,8,48)
+ const graduation=new T.BoxGeometry(.065,.019,.02)
  for(const index of [0,1]){
   const dir=2*index-1,x=dir*1.95,m=index?b:a,c=index?ice:gold,tint=index?azure:red
   const sun=orb(k,.49,tint,c,[x,.67,-.04])
   if(index)studyPart(sun,'比较星乙','点选改变乙的视星等。这里乙的星等数值总比甲大，观测到的亮度较低。')
   else studyPart(sun,'基准星甲','点选改变甲的视星等。每次都把甲的亮度定为 100%，用它衡量乙的亮度。')
   k.bind(sun,index,index?cycle(b,3,5):cycle(a,0,2))
-  detectors.push(k.cyl(.393,.503,.15,midnight,[x,floor+.064,0]),
-   k.cyl(.37,.37,.136,tint,[x,floor+.21,0]),k.ring(.407,.026,c,[x,floor+.27,0]))
-  const lightCone=k.cyl(.074,.348,1.14,k.basic(c,.216/(index?sqrt(ratio):1)),[x,-.451,0])
+  detectors.push(k.cyl(.393,.503,.15,midnight,[x,floor+.074,0]),
+   k.cyl(.37,.37,.136,tint,[x,floor+.21,0]),k.ring(.407,.026,c,[x,floor+.27,0]),
+   k.mesh(bezel,slate,[x,floor,0]),k.cyl(.354,.354,.024,c,[x,floor+.289,0]))
+  const face=floor+.301,source=.204
+  const lightCone=k.cyl(.074,.348,source-face,k.basic(c,.216/(index?sqrt(ratio):1)),[x,(source+face)/2,0])
   k.bind(lightCone,index,index?cycle(b,3,5):cycle(a,0,2))
   const h=dy/(index?ratio:1),at=dir*.548
-  const post=k.soft([.695,dy+.18,.163],midnight,[at,floor+dy/2,-.29])
+  const post=k.soft([.695,dy+.134,.163],midnight,[at,floor+dy/2+.023,-.29])
   scale.push(post)
   k.bind(post,index,index?cycle(b,3,5):cycle(a,0,2))
+  const minor=[]
+  scale.push(k.box([.019,dy+.027,.024],slate,[at+.207*dir,floor+dy/2,-.202]))
   for(let j=0;j<=10;j++){
    const start=at+.21*dir
-   scale.push(k.rod([start,floor+j*dy/10,-.192],[start+dir*(j%5===0?.119:.063),floor+j*dy/10,-.192],.012,cream))
+   if(j%5===0)scale.push(k.rod([start,floor+j*dy/10,-.186],[start+dir*.119,floor+j*dy/10,-.186],.012,cream))
+   else minor.push([[start+dir*.032,floor+j*dy/10,-.195]])
   }
+  scale.push(repeat(k,graduation,cream,minor,k.root),
+   k.box([.084,dy,.024],slate,[at,floor+dy/2,-.38]))
   const pillar=named(k.cyl(.183,.183,h,tint,[at,floor+h/2,.05]),'column-'+index)
   k.bind(pillar,index,index?cycle(b,3,5):cycle(a,0,2))
-  const rim=k.cyl(.18,.18,.01,c,[at,floor+h,.05])
+  const rim=k.mesh(cap,c,[at,floor+h-.003,.05])
+  rim.rotation.x=-PI/2
   if(index)studyPart([pillar,rim],'乙星亮度柱','柱高是甲柱的 10^(−0.4×星等差) 倍。星等相差五等时，乙柱只有甲柱的百分之一。')
   else studyPart([pillar,rim],'甲星基准柱','甲柱始终占满十格。改变甲的视星等会改变比较基准，乙柱也会随之调整。')
-  const packets=Array.from({length:4},()=>k.ball(.046,c,[x,0,.016]))
+  const packets=Array.from({length:4},()=>k.mesh(photonShape,c,[x,0,.016]))
   light.push(lightCone,...packets)
   tick(k,u=>{
    sun.rotation.y=u*2.4
    packets.forEach((photon,i)=>{
     const phase=(u+i/4)%1
     photon.visible=index===0||phase<1/ratio
-    photon.position.set(x+.13*sin(i*1.9)*phase,.07-1.065*phase,.194*phase)
+    photon.position.set(x+.13*sin(i*1.9)*phase,lerp(.131,face+.046,phase),.194*phase)
    })
   })
   label(k,(index?'乙 · ':'甲 · ')+m+' 等',[x,.88,0],c,dir*64,-36)
@@ -659,12 +711,19 @@ function runlength(k,[w,n],step){
 }
 
 function voxels(k,[n,l,bits],step){
+ k.grounded=true
  k.view(.632,.388,1.02)
  const pitch=2.395/n,yStep=.404,x=-.51,low=-(l-1)*yStep/2
  const cells=new RoundedBoxGeometry(pitch*.943,.34,pitch*.943,2,.035)
  const groups=[]
+ const mount=Math.max(low-.333,-1.19)
  studyPart([k.soft([2.931,.167,2.955],midnight,[x,low-.333,0],undefined,.107),
-  k.soft([2.696,.068,2.721],teal,[x,low-.232,0])],'切片堆叠底座','底座标出切片叠放的方向。清点体素时从第一层彩色方格开始，层间空隙仅供观察。')
+  k.soft([2.696,.068,2.721],teal,[x,low-.23,0]),
+  k.soft([.886,.119,.192],slate,[1.194,mount,.337],undefined,.032),
+  k.soft([.163,.158,.284],teal,[.906,mount,.377],undefined,.024)],
+  '切片堆叠底座','底座标出切片叠放的方向。清点体素时从第一层彩色方格开始，层间空隙仅供观察。')
+ const tray=k.mat('#87e4ef',.24,.16,.2)
+ const dot=new T.CylinderGeometry(.012,.012,.011,10).rotateX(PI/2)
  const colors=[azure,'#10b6c1',mint,gold,red,grape]
  for(let j=0;j<l;j++){
   const layer=named(k.group([x,low+yStep*j,0]),'slice-'+j)
@@ -677,14 +736,23 @@ function voxels(k,[n,l,bits],step){
    const cell=named(k.mesh(cells,colors[band],[pitch*a,0,pitch*b],layer),'voxel-'+j)
    k.bind(cell,0,cycle(n,3,6))
   }
-  const tab=k.soft([.295,.227,.29],j%2?gold:red,[1.218,.002,1.218],layer)
+  // Each layer sits on its own thin transparent carrier. The numbered
+  // index tab lies entirely beyond the cells, including the 6 × 6 case.
+  k.soft([2.45,.026,2.565],tray,[0,-.183,.067],layer,.011)
+  const tab=k.soft([.295,.227,.129],j%2?gold:red,[1.039,-.0565,1.281],layer,.026)
   studyPart(tab,'层号标记','每层角上都有一个标记。点选改变切片层数，标记本身不占用体素的数据空间。')
   k.bind(tab,1,cycle(l,2,6))
+  repeat(k,dot,midnight,Array.from({length:j+1},(_,i)=>[[(i-j/2)*.04,0,.067]]),tab)
  }
  const panel=k.group([2.046,-.04,.085])
  studyPart(panel,'单格位数面板','面板表示一个体素需要的存储位数。按亮起的位数计容量，颜色深浅不改变每格所占空间。')
  panel.rotation.y=.61
  k.soft([1.154,2.478,.235],midnight,[0,0,0],panel)
+ k.soft([.956,2.241,.071],slate,[0,0,-.143],panel,.031)
+ k.box([.033,1.902,.026],teal,[0,0,.121],panel)
+ const screws=[]
+ for(const d of [-1,1])for(const side of [-1,1])screws.push([[.396*d,side*1.034,-.18]])
+ repeat(k,new T.CylinderGeometry(.033,.033,.018,6).rotateX(PI/2),ice,screws,panel)
  for(let j=0;j<16;j++){
   const bit=named(k.soft([.326,.169,.155],j<bits?(j<8?mint:gold):slate,[j<8?-.236:.236,.784-.225*(j%8),.129],panel,.036),'bit-'+j)
   if(j<8)studyPart(bit,'首字节位灯','左列八盏灯代表八个存储位，合为一个字节。两种位数设置下都需要这一列。')

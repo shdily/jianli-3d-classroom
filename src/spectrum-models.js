@@ -198,22 +198,37 @@ function logscale(k,[a,b],step){
  const x0=-3.061,pitch=3.061,X=v=>pitch*log10(v)
  const dark=paint(k,navy),goldM=paint(k,gold)
  const frame=[k.soft([6.816,2.083,.273],dark,[0,0,-.29],undefined,.092)]
- for(const sign of [-1,1])frame.push(k.rod([x0-.168,sign*1.067,-.174],[-x0+.168,sign*1.067,-.174],.027,goldM))
+ for(const sign of [-1,1]){
+  frame.push(k.rod([x0-.168,sign*1.067,-.174],[-x0+.168,sign*1.067,-.174],.027,goldM))
+  frame.push(k.soft([6.598,.089,.103],gray,[0,sign*1.025,-.247],undefined,.018))
+  for(const side of [-1,1])frame.push(k.box([.095,.235,.24],steel,[side*3.269,sign*.987,-.164]))
+ }
+ const fastener=new T.CylinderGeometry(.049,.049,.023,6).rotateX(PI/2)
+ frame.push(copies(k.root,fastener,goldM,[0,1,2,3],(o,i)=>o.position.set(i%2?3.19:-3.19,i<2?.811:-.811,-.438)))
  studyPart(frame,'平移导轨与尺座','两把尺沿同一方向排列，滑尺移动时各段长度不变，才能把两段对数距离首尾相接。')
  const upper=named(k.group(),'slider')
+ const tickShape=new T.CylinderGeometry(.014,.014,.286,10)
  for(const sliding of [false,true]){
   const g=sliding?upper:k.group([x0,0,0]),sign=sliding?1:-1,N=sliding?10:100,width=X(N)
   if(sliding)studyPart(g,'上方滑尺','从 1 量到第二个因数 b，长度为 lg b 个对数单位。这段长度随滑尺一起移到新的起点。')
   else studyPart(g,'下方固定尺','固定尺从 1 排到 100。由 1 到 10 和由 10 到 100 距离相等，两段都表示乘以十。')
-  k.soft([width+.184,.747,.149],sliding?goldM:k.basic(cream),[width/2,sign*.473,0],g,.054)
-  const digits=[],ticks=[],marks=[]
+  for(const h of [.259,.674])k.box([width+.056,.085,.079],steel,[width/2,sign*h,-.114],g)
+  k.soft([width+.244,.747,.166],sliding?goldM:k.basic(cream),[width/2,sign*.473,.0085],g,.054)
+  const digits=[],ticks=[],marks=[],minor=[]
   for(let i=1;i<=N;i++){
    const x=X(i),major=i<11||i%10===0
-   const mark=k.rod([x,sign*.12,.092],[x,sign*(major?.406:.26),.092],major?.014:.008,navy,g)
-   marks.push(mark)
+   if(major){
+    const mark=k.mesh(tickShape,navy,[x,sign*.263,.092],g)
+    mark.scale.x=mark.scale.z=min(1,.46*(X(i+1)-x)/.014)
+    marks.push(mark)
+    if(i<=9&&i>=2)k.bind(mark,sliding?1:0,i)
+   }else minor.push(i)
    if(major&&i!==70&&i!==90)digits.push([i,x,.594*sign,.094,i<9?.141:.091])
-   if(i<=9&&i>=2)k.bind(mark,sliding?1:0,i)
   }
+  if(minor.length)marks.push(copies(g,new T.CylinderGeometry(.008,.008,.14,8),k.basic(navy),minor,(o,i)=>{
+   const r=min(.008,.305*(X(i+1)-X(i)))
+   o.position.set(X(i),sign*.19,.092);o.scale.set(r/.008,1,r/.008)
+  }))
   for(let j=1;j<10;j++)for(let i=1;i<10;i++){
    const x=X(j+i*.1)
    ticks.push([[x,sign*.12,.092],[x,sign*(i===5?.291:.218),.092]])
@@ -224,9 +239,20 @@ function logscale(k,[a,b],step){
  }
  const cursor=named(k.group(),'cursor')
  studyPart(cursor,'对齐游标','滑尺的 1 对准 a 后，让游标穿过上尺的 b。沿竖线向下读，固定尺对应的数就是 ab。')
- for(const [y1,y2] of [[-.972,-.733],[-.445,.445],[.733,.971]])k.rod([0,y1,.159],[0,y2,.159],.014,coral,cursor)
+ // The cut-out above the top scale straddles its drag knob, even when
+ // both controls coincide at the start. The rail shoes stay on the rails.
+ k.soft([.126,1.57,.02],k.mat(sky,.22),[0,0,.143],cursor,.009)
+ const hairline=k.rod([0,-.445,.159],[0,.445,.159],.014,coral,cursor)
  const cursorDepth=.185
- for(const y of [-.961,.961])jewel(k,[0,y,cursorDepth],.105,coral,cursor)
+ for(const side of [-1,1]){
+  const depth=side>0?.334:cursorDepth
+  k.box([.113,.062,depth+.126],dark,[0,side*1.056,(depth-.174)/2],cursor)
+  k.box([.113,.29,.025],steel,[0,side*.93,depth-.0445],cursor)
+  k.rod([0,side*.733,depth-.026],[0,side*.961,depth-.026],.014,coral,cursor)
+  jewel(k,[0,side*.961,depth],.105,coral,cursor)
+ }
+ k.box([.113,.038,.149],steel,[0,.775,.2275],cursor)
+ k.soft([.15,.151,.088],goldM,[0,.89,.069],upper,.022)
  const pivot=jewel(k,[0,.917,.145],.096,teal,upper)
  studyPart(pivot,'滑尺起点','滑尺最左边的 1 对应 lg 1 = 0。把它与下尺的 a 对齐，滑尺就移动了 lg a 个对数单位。')
  k.dragXY(pivot,Object.assign(x=>({0:clamp(Math.round(10**((x-x0)/pitch)),2,9)}),{planeZ:pivot.position.z}))
@@ -238,12 +264,13 @@ function logscale(k,[a,b],step){
   upper.position.x=x0+X(a)*(step===0?0:step===1?ease(u):1)
   cursor.position.x=upper.position.x+X(b)*(step===0?ease(u):step===1?0:step===2?ease(u):1)
   cursor.visible=step!==1
-  if(step===3)cursor.scale.y=1+.05*sin(PI*u)
+  if(step===3)hairline.scale.y=1+.05*sin(PI*u)
  })
 }
 
 
 function sinerule(k,[d,A],step){
+ k.grounded=true
  k.view(.081,.903,.936)
  const cot=deg=>1/tan(D*deg),cotSum=cot(A)+cot(60)
  const W=min(5.27,3.29*cotSum)*(.79+.21*(d-30)/50),H=W/cotSum
@@ -252,28 +279,38 @@ function sinerule(k,[d,A],step){
  studyPart(terrain,'测区底座','三点共用同一水平面，三条边按同一比例绘制。改变基线长度时，模型会自动调整显示比例。')
  const goldM=paint(k,gold),dark=paint(k,navy),grass=paint(k,'#79c96e',.07,.045)
  const bank=H/2+.104,depth=2*bank+.864
- k.soft([6.918,.242,depth],dark,[0,-.397,0],terrain,.091)
+ k.soft([6.918,.1725,depth],dark,[0,-.43175,0],terrain,.076)
  k.soft([6.803,.169,depth-.087],steel,[0,-.261,0],terrain,.047)
- const river=k.soft([6.663,.119,H+.085],k.mat('#19c2cf',.918,.17,.15),[0,-.104,0],terrain,.034)
+ copies(terrain,new T.CylinderGeometry(.151,.117,.056,16),dark,[0,1,2,3],(o,i)=>{
+  o.position.set(i%2?3.11:-3.11,-.546,(i<2?-1:1)*(bank+.135))
+ })
+ const waterDepth=H-.511
+ const river=k.soft([6.663,.132,waterDepth],k.mat('#19c2cf',.918,.17,.15),[0,-.1105,0],terrain,.016)
  const ripples=[]
  for(let j=0;j<41;j++){
-  const x=2.975*sin(2.316*j),z=.385*H*cos(4.618*j)
+  const x=2.975*sin(2.316*j),z=.43*waterDepth*cos(4.618*j)
   ripples.push([[x,-.034,z],[x+.086+.175*sin(j)**2,-.034,z]])
  }
  studyPart([river,segments(k,ripples,cream,.84,terrain)],'河面','河水把观测站和目标隔开。沿岸量基线再测两个角，就能求出跨河的直线距离 AC。')
- const banks=[],landmarks=[]
+ const banks=[],landmarks=[],stones=new T.DodecahedronGeometry(1)
  for(const side of [-1,1]){
-  banks.push(k.soft([6.684,.203,.719],cream,[0,-.085,side*bank],terrain,.061),
-   k.soft([6.57,.069,.57],grass,[0,.024,side*(bank+.033)],terrain,.031))
+  banks.push(k.soft([6.684,.193,.719],cream,[0,-.08,side*bank],terrain,.041),
+   k.soft([6.57,.042,.666],grass,[0,.0375,side*bank],terrain,.02))
   for(let i=0;i<7;i++){
-   const x=(i%2?-1:1)*(2.893+.194*cos(i*1.3)),z=side*(bank-.18+.312*sin(i*2.09)),s=.056+.068*sin(i*5.1)**2
-   landmarks.push(k.mesh(new T.DodecahedronGeometry(s),i%2?steel:cream,[x,-.006,z],terrain))
+   const x=(i%2?-1:1)*(2.742+.083*i),z=side*(waterDepth/2-.072-.084*sin(i*2.09)),s=.056+.047*sin(i*5.1)**2
+   const rock=k.mesh(stones,i%2?steel:cream,[x,-.044,z],terrain)
+   rock.scale.setScalar(s);landmarks.push(rock)
   }
  }
- for(const [x,z,s] of [[-2.99,-bank,.69],[-2.643,-bank-.042,.43],[2.79,-bank,.54],[3.067,-bank+.103,.39],[-3.016,bank,.39]]){
-  landmarks.push(k.cyl(.037,.046,s*.63,'#a25c40',[x,.07+s*.24,z],terrain))
-  for(let j=0;j<2;j++)landmarks.push(k.mesh(new T.ConeGeometry((.341-.077*j)*s,s*.68,9),j?teal:'#116653',[x,s*(.616+.324*j),z],terrain))
- }
+ const trees=[[-2.99,-bank,.69],[-2.589,-bank-.042,.43],[2.77,-bank,.54],[3.086,-bank+.103,.39],[-3.016,bank,.39]]
+ landmarks.push(copies(terrain,new T.CylinderGeometry(.037,.046,1,12),paint(k,'#a25c40'),trees,(o,[x,z,s])=>{
+  o.position.set(x,.0585+s*.265,z);o.scale.y=s*.53
+ }))
+ const crown=new T.ConeGeometry(1,1,9)
+ for(let j=0;j<2;j++)landmarks.push(copies(terrain,crown,paint(k,j?teal:'#116653'),trees,(o,[x,z,s])=>{
+  const r=(.341-.077*j)*s
+  o.position.set(x,s*(.616+.324*j),z);o.scale.set(r,s*.68,r)
+ }))
  studyPart(banks,'两侧河岸','A、B 在同一侧岸上，C 在对岸。所求的 AC 斜跨河面，通常比两岸间的垂直距离更长。')
  studyPart(landmarks,'岸边树木与岩石','树木和岩石帮助辨认河岸的方位。两台仪器必须瞄准同一个旗标，不能各选一处景物作目标。')
  const base=k.rod(a,b,.039,paint(k,blue),terrain)
@@ -283,6 +320,15 @@ function sinerule(k,[d,A],step){
  studyPart(ac,'待测边 AC','从 A 到目标 C 的视线正对 B 处的 60° 角。由正弦定理，AC 等于 AB 乘以 sin 60° 再除以 sin C。')
  studyPart(k.rod(b,c,.029,dark,terrain),'观测线 BC','从 B 瞄向 C 的方向和 BA 成 60°。这条视线与 AC 相交，交点确定目标的位置。')
  k.bind(ac,1,next(A,30,75,5))
+ const pad=new T.CylinderGeometry(.025,.033,.025,12),thirds=[0,1,2]
+ const leg=new T.CylinderGeometry(.019,.019,hypot(.153*.64,.222),12)
+ const brace=new T.CylinderGeometry(.009,.009,hypot(.153*.69,.025),10)
+ const tripod=(g,shape,mat,radius,y,slope=0)=>copies(g,shape,mat,thirds,(o,i)=>{
+  const q=i*tau/3
+  o.position.set(radius*cos(q),y,radius*sin(q))
+  o.rotation.set(0,-q,slope)
+ })
+ const barrel=new T.CylinderGeometry(1,1,1,24).rotateZ(-PI/2)
  for(const [p,start,span,color] of [[a,0,A,coral],[b,120,60,blue],[c,180+A,120-A,gold]]){
   const target=p===c,g=k.group(p,terrain)
   const radius=min(.653,H*.316)
@@ -292,9 +338,12 @@ function sinerule(k,[d,A],step){
   else if(p===a)studyPart(angle,'观测角 A','在 A 站从 AB 转向 AC，量得夹角 '+A+'°。固定基线和角 B 后，改变这个角会移动两条视线的交点。')
   else studyPart(angle,'观测角 B','B 站以 BA 为起始方向，转向 BC 得到 60°。与这个角配对的边是 AC。')
   studyPart(g,'测点三脚架','三个支架的中心标明三角形的顶点。用这三个点连线，仪器和旗杆本身的高度不计入边长。')
-  for(let i=0;i<3;i++)k.rod([0,-.025,0],[.153*cos(i*tau/3),-.28,.153*sin(i*tau/3)],.019,dark,g)
-  k.cyl(.119,.12,.062,dark,[0,-.028,0],g)
-  k.cyl(.105,.112,.063,goldM,[0,.028,0],g)
+  tripod(g,leg,dark,.153*.68,-.159,atan2(.153*.64,.222))
+  tripod(g,pad,goldM,.153,-.271)
+  tripod(g,brace,dark,.153*.345,-.1515,atan2(.153*.69,.025))
+  k.cyl(.018,.018,.11,dark,[0,-.102,0],g)
+  k.cyl(.119,.12,.056,dark,[0,-.028,0],g)
+  k.cyl(.105,.112,.052,goldM,[0,.026,0],g)
   if(target){
    studyPart([
     k.cyl(.02,.026,.428,dark,[0,.234,0],g),
@@ -306,8 +355,10 @@ function sinerule(k,[d,A],step){
    const sight=k.group([0,.117,0],g);sight.rotation.y=q
    studyPart(sight,'测角仪镜筒','两台镜筒从不同位置瞄向同一目标。各自的瞄准方向与通向另一测站的方向围成一个底角。')
    k.soft([.269,.131,.14],goldM,O,sight,.022)
-   k.rod([.128,0,0],[.213,0,0],.071,dark,sight)
-   k.rod([.211,0,0],[.217,0,0],.052,aqua,sight)
+   for(const [x1,x2,r,m] of [[.1345,.213,.071,dark],[.213,.222,.052,aqua],
+    [-.185,-.1345,.043,dark],[-.212,-.185,.055,teal],[-.216,-.212,.032,sky]]){
+    k.mesh(barrel,m,[(x1+x2)/2,0,0],sight).scale.set(x2-x1,r,r)
+   }
    k.bind(g,p===a?1:0,p===a?next(A,30,75,5):next(d,30,80,10))
   }
  }
@@ -321,13 +372,16 @@ function sinerule(k,[d,A],step){
 }
 
 function arithmetic(k,[n,d],step){
+ k.grounded=true
  k.view(.173,.164,1.035)
  const {last}=arithmeticValue(n,d),height=last+2,unit=3.045/height,pitch=min(.976,5.88/n),base=-1.599
- const plate=k.soft([pitch*n+.45,.273,1.004],paint(k,navy),[0,base-.138,0],undefined,.059)
+ const plate=k.soft([pitch*n+.45,.273,1.004],paint(k,navy),[0,base-.1365,0],undefined,.059)
  k.bind(plate,1,next(d,1,3))
  const cube=new RoundedBoxGeometry(pitch*.891,unit*.943,.706,1,min(unit*.142,.037))
  const metal=[paint(k,blue),paint(k,gold)],groups=[]
- const marker=[]
+ const marker=[],indices=Array.from({length:n},(_,i)=>i)
+ const spine=[paint(k,navy),paint(k,amber)]
+ const badge=new RoundedBoxGeometry(1.91,1.511,.204,1,.089)
  for(let i=0;i<n;i++){
   const x=(i-(n-1)/2)*pitch,length=2+i*d
   marker.push([i+1,x,base-.143,.509,.127])
@@ -341,24 +395,35 @@ function arithmetic(k,[n,d],step){
    else if(i===n-1)studyPart(col,'末项柱','从第一列到第 '+n+' 列只增加了 '+(n-1)+' 次。因此末项是 2 + '+(n-1)+' × '+d+' = '+last+'。')
    else if(2*i===n-1)studyPart(col,'居中项柱','项数为奇数，倒序后正中间仍是这一项。把两个 '+length+' 相加，正好也是首末两项的和 '+height+'。')
    else studyPart(col,'中间各项柱','蓝柱每向右一列增加 '+d+' 个单位。从首项走到第 k 项，要在 2 上加 (k − 1) 个公差。')
-   for(let j=0;j<count;j++)k.mesh(cube,metal[layer],[0,unit*(j+.5),0],col)
+   copies(col,cube,metal[layer],Array.from({length:count},(_,j)=>j),(o,j)=>o.position.set(0,unit*(j+.5),0))
+   // The inset core supports every rounded block through its reveal.
+   // Its end faces are the exact integer multiples used by the lesson.
+   k.box([pitch*.726,1,.565],spine[layer],[0,unit*count/2,0],col).scale.y=unit*count
    const labelY=count*unit/2,size=min(.157,count*unit*.421)
-   k.soft([size*1.91,size*1.511,.032],navy,[0,labelY,.363],col,.014)
-   engraving(k,[[count,0,labelY,.387,size]],snow,col)
+   for(const side of [-1,1])k.mesh(badge,navy,[0,labelY,side*.367],col).scale.set(size,size,.157)
+   const numeral=engraving(k,[[count,0,labelY,.385,size]],snow,col)
+   k.mesh(numeral.geometry,numeral.material,O,col).rotation.y=PI
    k.bind(col,layer?1:0,layer?next(d,1,3):next(n,3,9))
    pair.push({col,y})
   }
   groups.push(pair)
  }
- studyPart([plate,engraving(k,marker,cream)],'项序标尺','底座上的数字从 1 数到 '+n+'，表示各项在数列中的位置。柱身上的数字才是每项的值。')
+ const divisions=copies(k.root,new T.BoxGeometry(.012,.136,.01),metal[1],indices.slice(1),(o,i)=>{
+  o.position.set((i-n/2)*pitch,base-.136,.504)
+ })
+ const guide=k.soft([pitch*n+.264,.047,.094],gray,[0,base-.032,.532],undefined,.014)
+ studyPart([plate,divisions,guide,engraving(k,marker,cream)],'项序标尺','底座上的数字从 1 数到 '+n+'，表示各项在数列中的位置。柱身上的数字才是每项的值。')
  const left=groups[0][0].col,right=groups[n-1][0].col
  k.label('首项 2',[0,2*unit,.25],blue,left)
  k.label('末项 '+last,[0,last*unit,.25],teal,right)
  if(step>0)k.label(step===1?'倒序副本':'合计 '+height,[0,(height-2)*unit,.25],amber,groups[0][1].col)
  const high=named(k.group(),'scanner')
  studyPart(high,'配对总高标杆','标杆依次经过各列，每列叠好后总高都为 '+height+'。用这个高度乘列数，得到原数列总和的两倍。')
- k.rod([0,0,0],[0,3.044,0],.018,paint(k,coral),high)
- k.ball(.052,gold,[0,3.044,0],high)
+ const red=paint(k,coral)
+ k.soft([.136,.062,.106],red,[0,.022,0],high,.018)
+ k.rod([0,0,0],[0,3.045,0],.018,red,high)
+ k.ball(.052,gold,[0,3.045,0],high)
+ k.rod([0,3.045,0],[-.213*pitch,3.045,0],.013,red,high)
  animate(k,t=>{
   const gap=step===1?.379:step===2?.379*(1-ease(t)):0
   const selected=min(n-1,Math.floor(n*t))
@@ -368,7 +433,7 @@ function arithmetic(k,[n,d],step){
    col.position.z=i===selected?.072*sin(PI*(n*t-selected)):0
   }
   high.visible=step===3
-  high.position.set((selected+.5-n*.5)*pitch+.474*pitch,base,.392)
+  high.position.set((selected+.5-n*.5)*pitch+.474*pitch,base,.532)
  })
 }
 

@@ -5,6 +5,7 @@ import {createFootprint} from './studio-light.js'
 import {dispose,makeKit} from './primitives.js'
 import {handLabel,layoutLabels,obstacles} from './label-layout.js'
 import {makeGizmo} from './gizmo.js'
+import {facePoint,lessonBack} from './model-faces.js'
 
 const clamp=(v,m,M)=>Math.max(m,Math.min(v,M))
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -62,15 +63,22 @@ export class Stage {
   this.models[course.id](k,values,step)
   if(this.k){this.scene.remove(this.k.root);dispose(this.k.root)}
   this.k=k;this.scene.add(k.root)
-  this.labels.replaceChildren();this.labelObstacles=null
-  for(const l of k.labels){
+  this.backLabels=null
+  this.labelObstacles=null
+  this.showMarkers(k.labels)
+  if(fit){this.pan=[0,0];this.change(k.pose,!this.ready)}
+  this.ready=true
+  this.ask()
+ }
+ showMarkers(rows){
+  this.labelRows=rows
+  this.labels.replaceChildren()
+  for(const l of rows){
+   if(l.el){this.labels.append(l.el);continue}
    const el=document.createElement('span');el.className='tag';el.style.setProperty('--t',l.color)
    const txt=document.createElement('b');txt.textContent=l.text;el.append(txt)
    l.el=el;this.labels.append(el)
   }
-  if(fit){this.pan=[0,0];this.change(k.pose,!this.ready)}
-  this.ready=true
-  this.ask()
  }
  change(pose,jump=false){
   this.target=[...pose]
@@ -149,10 +157,17 @@ export class Stage {
  locate(){
   const v=new T.Vector3(),w=this.w,h=this.h,points=[],clear=[]
   const bottom=h-this.dock-7
+  // Defer the single part lookup until the model is first turned over.
+  const yaw=this.pose[0],rear=Math.cos(yaw)<0
+  if(rear)this.backLabels??=lessonBack(this.course.id,this.k.root)
+  const rows=rear&&this.backLabels.length?this.backLabels:this.k.labels
+  if(this.labelRows!==rows)this.showMarkers(rows)
   let readings
-  for(const label of this.k.labels){
+  for(const label of rows){
    const el=label.el
-   label.anchor.getWorldPosition(v).project(this.camera)
+   if(label.offset)v.copy(facePoint(label.text,label.offset,yaw,label.anchor)).applyMatrix4(label.anchor.matrixWorld)
+   else label.anchor.getWorldPosition(v)
+   v.project(this.camera)
    const x=(1+v.x)*w/2,y=(1-v.y)*h/2
    let show=Math.abs(v.x)<1&&Math.abs(v.z)<1&&y>0&&y<bottom+3
    for(let o=label.anchor;o&&show;o=o.parent)if(!o.visible)show=false

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {handLabel,layoutLabels,obstacles} from './label-layout.js'
 import {bounds} from './parts.js'
 import {visibleLineage} from './museum.js'
+import {rearLabels,facePoint} from './model-faces.js'
 import {$,esc} from './ui.js'
 // Keep the text near its moving part, in the same CSS coordinate frame as the SVG.
 const accents=['#fc6d2f','#118f9e','#3676e7','#a368da','#cc4b6d','#2582a5']
@@ -33,17 +34,6 @@ const watchLabels={
  shell:[['表链','表链链节',[0,0,.11],3],['分针','分针',[0,1.11,.026]],['时针','时针',[0,.76,.026]],['秒针','秒针',[0,1.38,.012]],['表冠','表冠与柄轴',[0,0,.16]]],
  cut:[['发条盒','发条盒轮'],['摆轮','摆轮'],['跨轮','跨轮'],['走时轮','走时传动轮'],['擒纵轮','擒纵轮']],
  flow:[['分轮','分轮与管轴'],['跨轮','跨轮'],['时轮','时轮与套管'],['跨轮齿轴','跨轮齿轴']]
-}
-// Surface samples from the backs of the assemblies. Keep them local to the
-// picked part, so animation and the spread slider move the label with it.
-const rearLabels={
- watch:[['表扣','折叠表扣',[0,0,-.187]],['后盖','后盖',[1.37,0,-.111]],['表链','表链链节',[0,0,.124],11],['表冠','表冠与柄轴',[.195,0,.042]]],
- piston:[['进气歧管','进气歧管',[.29,1.04,-1.785]],['缸体','缸体剖视件',[.141,-.654,-.889]],['油底壳','油底壳',[.289,-1.901,-.662]],['飞轮','飞轮盘与齿圈',[.149,-.461,.436]]],
- edrive:[['电机主壳','电机主壳',[-1.349,-.499,-1.219]],['端盖','电机端盖',[-2.889,-.312,-.418]],['半轴','半轴轴杆',[2.758,.013,-.105],2],['减速器','减速器后箱体',[.348,-1.055,1.04]]],
- submarine:[['耐压舱','耐压舱球壳',[.321,-.183,-1.002]],['推进导管','推进导管外筒',[.434,-.376,.529],2],['侧舱','侧舱包覆板',[.36,.036,.377]],['底部护板','底部设备护板',[-.015,-.035,-.023]]],
- turbofan:[['尾喷管','尾喷管',[2.933,-.267,-.792]],['核心机机匣','核心机机匣',[1.421,-.246,-.894]],['外涵道','外涵道',[-.227,-.609,-1.441]],['进气唇口','进气唇口',[-2.033,-.621,-1.625]]],
- station:[['太阳翼','太阳电池板',[.197,-.054,-.022],13],['辅助舱环','辅助舱环',[.141,-.518,-.223]],['居住环','旋转居住环',[.52,-1.133,-.134]]],
- drone:[['机身下壳','机身下壳',[.152,-.088,-1.108]],['防护环','旋翼防护外环',[.177,.148,-1.034],4],['机臂','机臂',[-1.24,-.033,-.882],3],['滑橇','着陆滑橇',[.013,-.054,-.041],2]]
 }
 function cylinderLabels(t,c,n){
  const {drive,head,power,h}=c
@@ -101,9 +91,7 @@ export function callouts(view,table,choose){
  }
  const position=e=>{
   if(!e.node||!visibleLineage(e.node))return
-  // Use the near rim so the bracelet does not cover the back-cover pin.
-  if(e.label==='后盖')e.offset.x=Math.sin(view.yaw)<0?-1.37:1.37
-  const v=e.offset.clone().applyMatrix4(e.node.matrixWorld).project(view.camera)
+  const v=facePoint(e.label,e.offset,view.yaw,e.node).clone().applyMatrix4(e.node.matrixWorld).project(view.camera)
   return v.z<1&&v.z>-1?v:null
  }
  function build(t,n,w,side){

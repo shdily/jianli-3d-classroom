@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {wheel as sine} from './wheel.js'
 import {measure,trace} from './lesson-trace.js'
 import {studyPart} from './study-part.js'
@@ -85,21 +86,28 @@ function solid(k,[r,h],step,cone=false){
  top.name='top-plane';base.name='base-plane'
  const lid=cone?base:top
  lid.userData.assembly={name:cone?'圆锥底面':'带半径标记的上底面',note:'橙色线段从圆心通向圆周，长度为 r。圆的面积是 πr²。'}
- k.cyl(R,R,.016,k.mat(honey,step===1?.81:.612,.14,.26),O,lid)
+ // One plane per exposed end. Its vertices coincide with the side's rim.
+ const circle=new T.CircleGeometry(R,cone?128:96).rotateX(-PI/2)
+ const cap=(parent,y,material)=>{
+  material.forceSinglePass=true
+  return k.mesh(circle,material,[0,y,0],parent)
+ }
+ cap(lid,0,k.mat(honey,step===1?.81:.612,.14,.26))
  k.ring(R,.029,brass,O,lid)
  k.rod(O,[-R,0,0],.029,brass,lid)
  button(k,[-R,0,0],orange,.067,lid)
  k.ball(.047,ink,O,lid)
  k.bind(lid,0,next(r,1,8))
  const ticks=[]
- for(let i=1;i<r;i++)ticks.push([[-i*s,.021,-.05],[-i*s,.021,.05]])
+ for(let i=1;i<r;i++)for(const y of [-.03,.03])ticks.push([[-i*s,y,-.05],[-i*s,y,.05]])
  batch(k,ticks,ink,.97,lid)
  k.label('r = '+r+' cm',[-R*.704,.044,0],orange,lid)
  if(cone){
   // Open cutaway avoids intercepting a click on the interior of the base.
-  const geo=new T.CylinderGeometry(0,R,H,104,1,true,PI*.258,PI*1.596)
+  const start=16*tau/128,end=118*tau/128
+  const geo=new T.CylinderGeometry(0,R,H,102,1,true,start,end-start)
   const side=k.mesh(geo,k.mat(jade,.54,.23,.2))
-  const cutaway=k.mesh(new T.CylinderGeometry(0,R,H,34,1,true,PI*1.854,PI*.404),k.mat(jade,.214,.22,.25))
+  const cutaway=k.mesh(new T.CylinderGeometry(0,R,H,26,1,true,end,tau+start-end),k.mat(jade,.214,.22,.25))
   studyPart([side,cutaway],'圆锥侧面','侧面从底面圆周收拢到锥顶。较透明的部分方便看清里面的高，圆锥仍是完整的。')
   k.bind(side,1,next(h,1,12))
   const height=k.rod([0,-half,0],[0,half,0],.023,k.basic('#c94530'))
@@ -110,38 +118,54 @@ function solid(k,[r,h],step,cone=false){
    k.rod([0,-half+length,0],[length,-half+length,0],.012,ink),
    k.rod([length,-half,0],[length,-half+length,0],.012,ink)
   ],'圆锥高与直角标记','小方角标明高与底面垂直。从锥顶到底面圆心的距离是 '+h+' cm，计算体积时用这个长度。')
-  studyPart([PI*.258,PI*1.854].map(angle=>k.rod([0,half,0],[R*sin(angle),-half,R*cos(angle)],.013,line)),
+  studyPart([start,end].map(angle=>k.rod([0,half,0],[R*sin(angle),-half,R*cos(angle)],.013,line)),
    '圆锥母线','母线沿侧面从锥顶连到底面圆周。它斜着走，比从锥顶垂直到底面的高更长。')
   if(step>0){
    const rim=k.ring(R,.019,k.basic(slate,.89),O,top)
-   const dashed=[]
-   for(let j=0;j<8;j++)for(let i=0;i<12;i++){
+   const dashed=[],count=max(3,round(H/.24))
+   for(let j=0;j<8;j++)for(let i=0;i<count;i++){
     const p=t=>[R*cos(j*tau/8),H*(t-.5),R*sin(j*tau/8)]
-    dashed.push([p(i/12),p((i+.55)/12)])
+    dashed.push([p(i/(count-.45)),p((i+.55)/(count-.45))])
    }
    studyPart([rim,batch(k,dashed,slate,.911)],'同底等高的圆柱','上方圆环和虚线勾出对照圆柱。它和圆锥底面积相同、高相等，体积是圆锥的三倍。')
    k.label('同底等高',[R,0,0],jade,top)
   }
-  const slice=k.ring(R,.017,enamel(k,red,.15))
+  const slice=k.group()
+  const rim=k.mesh(new T.TorusGeometry(R,.017,8,128),enamel(k,red,.15),O,slice)
+  rim.rotation.x=-PI/2
+  cap(slice,0,k.basic(red,.26))
+  // Keep the section clear of the two end markers even on very flat cones.
+  const low=max(.117,(length+.015)/H,.055/H),high=min(.903,1-.07/H,1-.04/R)
   studyPart(slice,'平行截面圆周','沿与底面平行的方向切开圆锥，截面是圆。截面越靠近锥顶，圆的半径越小。')
   k.tick(t=>{
-   const u=.51-.393*cos(tau*t)
-   slice.position.y=H*(u-.5);slice.scale.setScalar(1-u)
+   const u=low+(high-low)*(.5-.5*cos(tau*t))
+   slice.position.y=H*(u-.5);slice.scale.set(1-u,1,1-u)
   })
   k.label('h = '+h+' cm',[0,H*.174,0],red)
  }else{
-  const parts=[]
-  const sliceGeo=new T.CylinderGeometry(R,R,s,96)
+  const parts=[],cuts=[],upperEdges=[]
+  const sliceGeo=new T.CylinderGeometry(R,R,s,96,1,true)
   const layers=[k.mat('#00b39f',.727,.19,.27),k.mat('#28cabb',.652,.16,.25)]
-  const seam=k.basic('#006f63',.813)
+  const seam=k.basic('#006f63',.813),upper=k.basic('#02796d',.65)
+  seam.forceSinglePass=upper.forceSinglePass=true
+  const edge=new T.TorusGeometry(R,.011,6,96).rotateX(-PI/2)
+  const separates=h>1&&step>=2
+  const cutMaterial=separates?layers.map(m=>m.clone()):[]
   for(let i=0;i<h;i++){
    const part=k.group()
    part.name='centimetre-layer'
    part.userData.assembly={name:'第'+(i+1)+'个圆柱薄层',note:'厚度是 1 cm，底面半径和原圆柱相同。合拢时各层紧贴，观察间隙不计入体积。'}
    const disk=k.mesh(sliceGeo,layers[i%2],O,part)
    disk.userData.lengthPerUnit=s
-   k.ring(R,.011,seam,[0,-s/2,0],part)
-   if(i<h-1&&step>=2)k.ring(R,.009,k.basic('#02796d',.65),[0,s/2,0],part)
+   if(i>0)k.mesh(edge,seam,[0,-s/2,0],part)
+   else cap(part,-s/2,layers[0].clone())
+   if(separates){
+    if(i>0)cuts.push(cap(part,-s/2,cutMaterial[i%2]))
+    if(i<h-1){
+     cuts.push(cap(part,s/2,cutMaterial[i%2]))
+     upperEdges.push(k.mesh(edge,upper,[0,s/2,0],part))
+    }
+   }
    k.bind(part,1,next(h,1,12));parts.push(part)
   }
   studyPart(base,'下底面','圆环勾出了下底面的边界。上下两个底面是大小相同的圆，面积都是 '+(r===1?'':r*r)+'π cm²。')
@@ -149,9 +173,9 @@ function solid(k,[r,h],step,cone=false){
   const x=R+.245,ruler=k.group()
   studyPart(ruler,'圆柱高度尺','每格表示 1 cm。各层紧贴时，上下底面之间的垂直距离就是圆柱的高，这里是 '+h+' cm。')
   rail(k,[x,-half,0],[x,half,0],ink,ruler)
-  const divisions=[]
+  const divisions=[-half,half].map(y=>[[R+.026,y,0],[x,y,0]])
   for(let i=1;i<h;i++)divisions.push([[x-.066,-half+i*s,0],[x+.066,-half+i*s,0]])
-  batch(k,divisions,ink,.95,ruler)
+  const scaleLines=batch(k,divisions,ink,.95,ruler)
   k.bind(ruler,1,next(h,1,12))
   if(step===1)k.label('S = '+r*r+'π cm²',[.416*R,.05,.377*R],teal,top)
   else k.label((step===2?'合拢高 ':'h = ')+h+' cm',[x,0,0],teal)
@@ -161,6 +185,12 @@ function solid(k,[r,h],step,cone=false){
   if(step===1||step===0)trace(k,t=>[-R*cos(tau*t),.101,R*sin(tau*t)],{parent:top})
   k.tick(t=>{
    const gap=spread*(step===2?.382+.618*sin(PI*t):step===3?.382*(1-ease(t)):0)
+   const spacing=gap/(h-1||1)
+   // Fade the opposed surfaces before they meet, then draw neither.
+   for(let i=0;i<cutMaterial.length;i++)cutMaterial[i].opacity=layers[i].opacity*ease(spacing/.02)
+   for(const cut of cuts)cut.visible=spacing>1e-6
+   for(const edge of upperEdges)edge.visible=spacing>.022
+   scaleLines.geometry.setDrawRange(gap>.001?4:0,Infinity)
    for(let i=0;i<h;i++)parts[i].position.y=s*(i+.5-h/2)+gap*(i/(h-1||1)-.5)
    top.position.y=half+gap/2;base.position.y=-half-gap/2
   })
@@ -428,9 +458,8 @@ function net(k,[a,degrees],step){
  k.view([.086,.375,.457,.51][step],[.849,.703,.576,.653][step],zoom)
  const makeFace=(parent,p,color,base=false)=>{
   const tile=k.group(p,parent)
-  // With a half-gap of .03 each hinge has room for its .028 barrel, even
-  // at 90 degrees where adjacent leaves meet along the same axis.
-  const face=k.soft([s-.06,.034,s-.06],enamel(k,color,.084,.173),O,tile,.015)
+  // The flat part of the edge meets the hinge tab on both sides.
+  const face=k.soft([s-.06,.034,s-.06],enamel(k,color,.084,.173),O,tile,.006)
   face.name='cube-face';faces.push(face)
   tile.userData.assembly={name:base?'中心底面':'第 '+(faces.length-1)+' 片翻折面',note:'面板沿共用棱翻折，边长和面积保持不变。轴边留有示意间隙。'}
   k.bind(tile,base?0:1,base?next(a,1,8):next(degrees,0,90,5))
@@ -449,13 +478,23 @@ function net(k,[a,degrees],step){
   batch(k,grid,ink,.426,tile)
   return tile
  }
+ // Each leaf owns its knuckles. Only the middle knuckle rotates with the
+ // folding face. A continuous pin passes through all three bored barrels.
+ const stride=.296*s,width=stride-.008,pinEnd=stride+width/2+.007
+ const profile=new T.Shape(),hole=new T.Path(),theta=Math.asin(.01/.028)
+ profile.moveTo(.03,.01)
+ profile.absarc(0,0,.028,theta,tau-theta,false)
+ profile.lineTo(.03,-.01);profile.closePath()
+ hole.absarc(0,0,.0125,0,tau,true);profile.holes.push(hole)
+ const moving=new T.ExtrudeGeometry(profile,{depth:width,curveSegments:8,bevelEnabled:false})
+ moving.translate(0,0,-width/2).rotateY(-PI/2)
+ const ends=mergeGeometries([-stride,stride].map(x=>moving.clone().rotateY(PI).translate(x,0,0)))
  const hinge=(p,parent,lid=false)=>{
-  const g=k.group(p,parent);joints.push(g)
-  for(let i=0;i<3;i++){
-   const x=(i-1)*s*.296
-   k.rod([x-.126,0,0],[x+.126,0,0],.028,i%2?silver:ink,g)
-  }
-  studyPart(g,lid?'顶面翻折轴':'底面翻折轴',
+  const fixed=k.group(p,parent),g=k.group(O,fixed);joints.push(g)
+  k.mesh(ends,ink,O,fixed).name='hinge-ends'
+  k.mesh(moving,silver,O,g).name='hinge-centre'
+  k.rod([-pinEnd,0,0],[pinEnd,0,0],.011,honey,fixed).name='hinge-pin'
+  studyPart(fixed,lid?'顶面翻折轴':'底面翻折轴',
    lid?'第六个面连在侧面的另一条边上。侧面立起时，它也跟着移动，再绕这条边盖住顶部。':'底面四条边上各有一条翻折轴。把四个侧面沿轴转过直角，它们就都和底面垂直。')
   return g
  }

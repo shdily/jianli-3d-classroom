@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {round} from './courses.js'
 import {planets,planetType,poles,organs,route,elements,imageDistance} from './nature.js'
@@ -30,7 +31,19 @@ function pathMarker(k,points,c,r=.056){
  return b
 }
 function planet(k,i,pos,r){
- if(i===3)return sphere(k,r,pos,[.48,.26,.837],'#04d6eb','#0c1750',true)
+ if(i===3){
+  // The same graticule appears at two scales. Fit both strokes inside
+  // the atmosphere rather than drawing full-size rods on the small globe.
+  const circles=new Map()
+  const grid={...k,ring:(radius,t,m,center,body)=>{
+   const ratio=r*1.006/Math.hypot(radius,center[1])
+   if(!circles.has(radius))circles.set(radius,new T.TorusGeometry(radius*ratio,r*.004,6,r<.5?40:80))
+   const line=k.mesh(circles.get(radius),m,[0,center[1]*ratio,0],body)
+   line.rotation.x=-PI/2
+   return line
+  }}
+  return sphere(grid,r,pos,[.48,.26,.837],'#04d6eb','#0c1750',true)
+ }
  const colors=['#ff4405','#796b6c','#dc7e20','#02a5ee','#d74820','#ad4826','#d78741','#08bfcf','#1933cb']
  const highs=['#fff036','#e4c6a4','#ffdab2','#bceddf','#ffaf5d','#ffe9ca','#ffe9bb','#baffea','#1674ff']
  const material=new T.ShaderMaterial({
@@ -56,13 +69,26 @@ function planet(k,i,pos,r){
     #include <colorspace_fragment>
    }`
  })
- const o=k.mesh(new T.SphereGeometry(r,48,32),material,pos)
+ const o=k.mesh(new T.SphereGeometry(r,r<.5?32:56,r<.5?20:36),material,pos)
  if(i===6){
-  const axis=k.group([0,0,0],o)
-  axis.rotation.z=.31
+  // Tilt the planet and its rings together. Each side of the broad
+  // division has its own radial colour profile, visible on both faces.
+  o.rotation.z=.31
+  const bands=[]
   for(const [inner,outer,c] of [[1.18,1.35,'#a78678'],[1.36,1.61,'#ffc67e'],[1.67,1.81,'#e7b48b']]){
-   k.mesh(new T.RingGeometry(r*inner,r*outer,96),k.basic(c,.84),[0,0,0],axis).rotation.x=PI/2
+   const segments=r<.5?48:96
+   const band=new T.RingGeometry(r*inner,r*outer,segments,6)
+   const tint=new T.Color(c),colors=[]
+   for(const value of [.56,.94,.77,1,.68,.93,.62]){
+    for(let n=0;n<=segments;n++)colors.push(tint.r*value,tint.g*value,tint.b*value)
+   }
+   band.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+   bands.push(band)
   }
+  const material=k.basic(white,.88)
+  material.vertexColors=true
+  k.mesh(mergeGeometries(bands),material,[0,0,0],o).rotation.x=PI/2
+  bands.forEach(b=>b.dispose())
  }
  return o
 }
@@ -81,7 +107,12 @@ function solar(k,[i],step){
   part(o,planets[j-1],'从太阳向外数，这是第 '+j+' 颗行星，属于'+planetType(j)+'。')
   k.bind?.(o,0,j)
   k.rod([x,-1.66,0],[x,-1.56,0],.014,k.basic(j===i?gold:blue),scale)
-  if(i===j)select(k,[x,-1.2,0],.34)
+  if(i===j){
+   const marker=k.group([x,-1.2,0])
+   marker.userData.helper=true
+   if(i===6)marker.scale.x=1.2
+   select(k,[0,0,0],.34,marker)
+  }
  }
  const chosen=planet(k,i,[0,.48,0],1.07)
  part(chosen,'放大图 · '+planets[i-1],'这颗行星也出现在下方的顺序尺上。放大图用于观察外观，尺寸另外缩放。')
@@ -92,28 +123,59 @@ function solar(k,[i],step){
  k.label('第 '+i+' 颗 · '+planets[i-1],[rail(i),-1.02,0],gold)
  k.label('放大观察 · '+planetType(i),[.48,1.22,.44],mint)
 }
+// Clip the long straight sides at the colour boundary. Rotating the same
+// half-shell gives one continuous bar, without rounded ends at its centre.
+function poleShell(){
+ const whole=new RoundedBoxGeometry(2.391,.94,.91,2,.098)
+ const p=whole.attributes.position,n=whole.attributes.normal
+ const vertices=[],normals=[]
+ for(let j=0;j<p.count;j+=3){
+  if(Math.max(p.getX(j),p.getX(j+1),p.getX(j+2))<=0)continue
+  for(let v=j;v<j+3;v++){
+   vertices.push(Math.max(0,p.getX(v)),p.getY(v),p.getZ(v))
+   normals.push(n.getX(v),n.getY(v),n.getZ(v))
+  }
+ }
+ whole.dispose()
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ g.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+ return g
+}
 function magnets(k,[a,b],step){
+ k.grounded=true
  k.view([.18,-.12,0,.18][step],[.31,.13,.18,.4][step],1.09)
  const stand=part(k.group(),'磁棒支架','支架把两根磁棒保持在同一条直线上，便于比较相对两端的磁极。')
  k.soft([6.82,.18,1.58],k.mat(navy,1,.55,.2),[0,-.63,0],stand)
  for(const z of [-.68,.68])k.rod([-3.32,-.52,z],[3.32,-.52,z],.021,k.basic(blue),stand)
  const repels=a===b
+ const block=poleShell(),letters=[
+  [[-.188,-.274],[-.188,.274],[-.11,.274],[.11,-.102],[.11,.274],[.188,.274],[.188,-.274],[.11,-.274],[-.11,.102],[-.11,-.274]],
+  [[.188,.274],[-.188,.274],[-.188,-.039],[.11,-.039],[.11,-.196],[-.188,-.196],[-.188,-.274],[.188,-.274],[.188,.039],[-.11,.039],[-.11,.196],[.188,.196]]
+ ].map(path=>new T.ExtrudeGeometry(new T.Shape(path.map(p=>new T.Vector2(...p))),{depth:.032,bevelEnabled:false}))
+ const ink=k.basic(white),polesMat=['#ff2353','#0b72fd'].map(c=>luminous(k,c,.21,.37))
+ const cradle=k.mat('#375c83',1,.51,.27),feet=[],screws=[]
  for(const side of [-1,1]){
   const inner=side<0?a:b,x=side*1.89
   const g=k.group([x,0,0])
   part(g,(side<0?'左':'右')+'侧磁棒','靠近另一根磁棒的一端是 '+poles[inner-1]+' 极。合拢后点击磁棒可对调两极。')
-  k.soft([1.7,.07,.69],k.mat('#375c83'),[x,-.505,0],stand,.025)
+  k.soft([1.7,.07,.92],cradle,[x,-.505,0],stand,.025)
+  for(const z of [-1,1]){
+   k.soft([1.72,.138,.093],cradle,[x,-.471,z*.5065],stand,.021)
+   for(const s of [-1,1]){
+    feet.push([[x+s*.702,-.758,z*.476]])
+    screws.push([[x+s*.702,-.417,z*.5065]])
+   }
+  }
   k.bind?.(g,side<0?0:1,3-inner)
   for(const dir of [-1,1]){
    const pole=dir===-side?inner:3-inner,c=pole===1?'#ff2353':'#0b72fd'
-   k.soft([1.195,.94,.91],luminous(k,c,.21,.37),[dir*.598,0,0],g,.098)
+   k.mesh(block,polesMat[pole-1],[0,0,0],g).rotation.y=dir<0?PI:0
    // Reversible three-dimensional N/S stencil, readable from either face.
-   const paths=pole===1?[[0,0],[0,1],[1,0],[1,1]]:[[1,1],[0,1],[0,.5],[1,.5],[1,0],[0,0]]
    for(const z of [-1,1]){
-    const path=paths.map(([u,v])=>[dir*.598+(u-.5)*.298*z,(v-.5)*.47,z*.465])
-    for(let j=1;j<path.length;j++)k.rod(path[j-1],path[j],.039,k.basic(white),g)
+    k.mesh(letters[pole-1],ink,[dir*.598,0,z*.455],g).rotation.y=z<0?PI:0
    }
-   k.soft([1.06,.026,.15],k.basic(c),[dir*.6,.463,0],g)
+   k.box([.99,.012,.15],k.basic(c),[dir*.6,.476,0],g)
   }
   k.label(poles[inner-1]+' 极',[x-.99*side,.36,.42],inner===1?'#ff9a92':'#7bd6ff')
   const direction=side*(repels?1:-1)
@@ -121,8 +183,10 @@ function magnets(k,[a,b],step){
   part(k.arrow(from,to,k.basic(repels?gold:mint),.048),'磁力方向',repels?'同名磁极相对，两根磁棒受到的力分别朝外。':'异名磁极相对，两根磁棒受到的力分别朝向对方。')
   const dot=beacon(k,from,repels?gold:mint)
   dot.userData.helper=true
-  k.tick(t=>dot.position.x=from[0]+1.18*direction*(t*2%1))
+  k.tick(t=>dot.position.x=from[0]+(to[0]-from[0])*(t===1?1:t*2%1))
  }
+ batch(k,new T.CylinderGeometry(.097,.089,.076,24),k.mat('#172238'),feet,stand)
+ batch(k,new T.CylinderGeometry(.029,.029,.044,6),k.mat('#9ec1dc',1,.78,.26),screws,stand)
  k.label(repels?'相互排斥':'相互吸引',[0,1.11,0],repels?gold:mint)
 }
 
@@ -481,18 +545,27 @@ function salt(k,[d,type],step){
  k.label(2*d+' 个最近邻已显示',[-1.46,-.37,0],white)
 }
 function lens(k,[u],step){
+ k.grounded=true
  k.view([.16,-.19,.11,.0][step],[.18,.21,.076,.016][step],1.04)
  const f=1,v=imageDistance(u)/10,d=u/10,h=.64,imageH=-h*v/d
  const lens=k.group()
  part(lens,'凸透镜和镜框','透镜光心在镜框中央，左右两个焦点到光心的距离相同。')
- ellipse(k,[0,0,0],[.177,1.51,1.51],shell('#55ccff',.29,1.32),lens)
- const rim=k.ring(1.51,.046,luminous(k,'#15bfff',.2),[0,0,0],lens)
- rim.rotation.set(0,PI/2,0)
+ // The two spherical caps meet a short cylindrical edge in the bore.
+ // The illustrated rays still follow the ideal thin-lens construction.
+ const aperture=1.46,sag=.148,R=(aperture**2+sag**2)/(2*sag)
+ const face=arc(8,t=>new T.Vector2(aperture*t,.177-(R-Math.sqrt(R*R-(aperture*t)**2))))
+ const glass=[...face.map(p=>new T.Vector2(p.x,-p.y)),...face.reverse()]
+ k.mesh(new T.LatheGeometry(glass,64),shell('#55ccff',.29,1.32),[0,0,0],lens).rotation.z=-PI/2
+ const edge=[[aperture,-.055],[1.54,-.055],[1.556,-.039],[1.556,.039],[1.54,.055],[aperture,.055],[aperture,-.055]]
+ k.mesh(new T.LatheGeometry(edge.map(p=>new T.Vector2(...p)),64),k.mat(navy,1,.61,.21),[0,0,0],lens).rotation.z=-PI/2
+ const rim=new T.TorusGeometry(1.516,.017,6,64),rimMat=luminous(k,'#15bfff',.2)
+ for(const side of [-1,1])k.mesh(rim,rimMat,[side*.055,0,0],lens).rotation.y=PI/2
  const axis=part(k.group(),'主光轴与焦点','金色小球标出焦点，到光心的距离为 10 cm。更外侧的刻度标出两倍焦距。')
  k.rod([-3.49,0,0],[3.49,0,0],.013,k.basic('#b0cbff',.75),axis)
+ const focus=new T.SphereGeometry(.052,16,12)
  for(const x of [-2,-1,1,2]){
   k.rod([x,-.093,0],[x,.093,0],.018,k.basic(white),axis)
-  if(Math.abs(x)===1)k.ball(.052,k.basic(gold),[x,0,0],axis)
+  if(Math.abs(x)===1)k.mesh(focus,k.basic(gold),[x,0,0],axis)
  }
  const source=[-d,h,0],target=[v,imageH,0]
  const object=k.arrow([-d,0,0],source,gold,.043)
@@ -500,16 +573,28 @@ function lens(k,[u],step){
  k.dragXY?.(object,(x)=>({0:Math.max(15,Math.min(30,Math.round(-x*10)))}))
  part(k.arrow([v,0,0],target,mint,.043),'倒立的实像','像高与物高的比值取绝对值后，等于像距与物距的比值。比较原尺寸请先合拢。')
  const bench=part(k.group(),'带刻度的光具座','蓝色按钮可以改变物距，透镜固定在光具座中央。')
- k.soft([6.79,.14,.67],navy,[0,-1.77,0],bench)
- for(let j=0;j<=30;j++){
-  const x=(j-15)*.2
-  k.rod([x,-1.73,.335],[x,j%5?-1.8:-1.834,.335],.012,k.basic(blue),bench)
-  if(x<=-1.5){
-   const key=k.box([.17,.092,.55],k.basic('#2c80ff'),[x,-1.654,0],bench)
-   k.bind?.(key,0,-Math.round(x*10))
+ k.soft([6.79,.14,.67],navy,[0,-1.77,0],bench,.014)
+ const marks=[],keyMat=k.basic('#2c80ff'),steel=k.mat('#81a8c7',1,.75,.22)
+ for(let cm=-30;cm<=30;cm++){
+  const x=cm/10,len=cm%10===0?.104:cm%2===0?.068:.038
+  for(const z of [-1,1])marks.push([[x,-1.718-len/2,z*.338],[cm%10===0?.024:.013,len,.006]])
+  if(cm<=-15&&cm%2===0){
+   const key=k.box([.17,.092,.55],keyMat,[x,-1.654,0],bench)
+   k.bind?.(key,0,-cm)
   }
  }
- k.rod([0,-1.7,0],[0,-1.552,0],.084,blue,bench)
+ batch(k,new T.BoxGeometry(),k.basic(blue),marks,bench)
+ const pointer=new T.Shape([[-.067,.11],[0,0],[.067,.11]].map(p=>new T.Vector2(...p)))
+ const index=new T.ExtrudeGeometry(pointer,{depth:.024,bevelEnabled:false})
+ for(const side of [-1,1]){
+  k.soft([.31,.104,.705],steel,[side*3.19,-1.892,0],bench,.022)
+  for(const [x,c] of [[-d,gold],[v,mint]]){
+   k.mesh(index,c,[x,-1.714,side<0?-.327:.303],bench)
+  }
+ }
+ k.cyl(.096,.139,.052,steel,[0,-1.674,0],bench)
+ k.cyl(.066,.066,.068,blue,[0,-1.614,0],bench)
+ k.box([.112,.027,.182],steel,[0,-1.5665,0],bench)
  for(const [j,mid] of [[0,[0,h,0]],[1,[0,0,0]]]){
   const c=j?mint:'#ffb64d'
   const ray=part(k.group(),j?'通过光心的光线':'平行入射光线',j?'在薄透镜模型里，这条光线通过光心后沿原方向传播。':'平行主光轴入射的光线经过凸透镜后通过另一侧的焦点。')

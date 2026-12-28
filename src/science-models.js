@@ -570,7 +570,7 @@ function buoyancy(k,[rho],step){
 // In external wires positive test charges go from the left (+) terminal to
 // the right (−) terminal. Deliberately do not depict individual electrons.
 function circuit(k,params,step,type){
- const {soft,rod,ball,mat,basic,label,view}=k
+ const {soft,rod,mat,basic,label,view}=k
  const parallel=type==='parallel',series=type==='series'
  const [a,b]=params,U=type==='ohm'?a:6,R=type==='ohm'?b:series?a+b:a*b/(a+b)
  const top=parallel?1.31:1,bottom=-1.24,X=2.42
@@ -580,9 +580,23 @@ function circuit(k,params,step,type){
  const wires=part(k.group(),'导线与绝缘层','导线连接电源和电阻。模型忽略导线电阻，光点只指示约定电流方向。')
  const contacts=part(k.group(),'接线柱',parallel?'支路接在同一对节点之间，支路两端电压相等。':'接线柱把相邻导线连接成连续的通路。')
  const supply=part(k.group(),'直流电源','正负极间的电压为 '+U+' V。外电路的约定电流从正极流向负极。')
+ // Radial profiles leave a bore through each crimp. The front shoulder
+ // grips the jacket, the narrow part admits just the bare conductor.
+ const sleeve=profile=>new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),24)
+ const ferrule=sleeve([[.043,-.008],[.119,-.008],[.119,.037],[.108,.052],[.108,.072],
+  [.116,.078],[.116,.112],[.107,.13],[.093,.13],[.093,.082],[.043,.082],[.043,-.008]])
+ const sockets=[]
  const wire=(start,end)=>{
-  rod(start,end,.041,core,wires)
-  rod(start,end,.09,insulator,wires)
+  const length=Math.hypot(start[0]-end[0],start[1]-end[1])
+  const cut=(p,q)=>{
+   const post=Math.abs(p[0])===X
+   const seat=post?.134:0
+   if(post)sockets.push([xyz(p,q,seat/length),1,[0,0,Math.atan2(p[0]-q[0],q[1]-p[1])]])
+   return [xyz(p,q,(post?.155:0)/length),xyz(p,q,(seat+.081)/length)]
+  }
+  const [a,c]=cut(start,end),[b,d]=cut(end,start)
+  rod(a,b,.041,core,wires)
+  rod(c,d,.09,insulator,wires)
  }
  const lugs=[]
  const L=[-1.0075,bottom,0],Rterm=[1.0075,bottom,0]
@@ -590,7 +604,12 @@ function circuit(k,params,step,type){
  // Stop each conductor at the resistor end cap. A through-wire here would
  // visually short the two terminals when inspected in the exploded view.
  const half=series?.615:.825,pin=half+.212
- for(const i of [0,1,3,4])wire(path[i],path[i+1])
+ for(const i of [0,1,3,4]){
+  if(parallel&&(i===1||i===3)){
+   const node=[path[i][0],.06,0]
+   wire(path[i],node);wire(node,path[i+1])
+  }else wire(path[i],path[i+1])
+ }
  for(const y of parallel?[top,.06]:[top]){
   const end=series?1.09+pin:pin
   wire([-X,y,0],[-end,y,0]);wire([end,y,0],[X,y,0])
@@ -598,27 +617,45 @@ function circuit(k,params,step,type){
  }
  const anchors=path.slice(1,-1)
  if(parallel)anchors.push([-X,.06,0],[X,.06,0])
+ batch(k,ferrule,metal,sockets,contacts)
+ const rings=[],branchRings=[]
  for(const [x,y] of anchors){
   rod([x,y,-.186],[x,y,.153],.169,metal,contacts)
   for(const side of [-1,1]){
    const face=side>0?.153:.186
    rod([x,y,side*face],[x,y,side*(face+.02)],.133,shade,contacts)
-   k.ring(.106,.015,basic(y===.06?yellow:pale),[x,y,side*(face+.03)],contacts).rotation.x=0
+   const pair=y===.06?branchRings:rings
+   pair.push([[x,y,side*(face+.03)]])
    lugs.push([[x,y,side*(face+.031)],[.131,.025,.018],[0,0,x<0?.62:-.62]])
   }
  }
+ const recess=new T.TorusGeometry(.106,.015,7,32)
+ batch(k,recess,basic(pale),rings,contacts)
+ if(parallel)batch(k,recess,basic(yellow),branchRings,contacts)
  batch(k,new T.BoxGeometry(),metal,lugs,contacts)
  // Stylised direct current source with explicit polarity.
  soft([1.43,.83,.76],mat('#183869',1,.52,.22),[0,bottom,0],supply)
  soft([1.29,.58,.099],metal,[0,bottom,.38],supply)
  soft([1.225,.51,.089],mat('#02102a',1,.42,.18),[0,bottom,.401],supply)
  for(const y of [-.36,.36])rod([-.64,bottom+y,.373],[.64,bottom+y,.373],.011,basic('#38c6fc'),supply)
- for(let j=-3;j<=3;j++)soft([.085,.492,.027],metal,[j*.146,bottom,-.387],supply,.012)
+ const back=mat('#0b234b',1,.46,.25)
+ soft([1.309,.596,.031],back,[0,bottom,-.388],supply,.014)
+ for(let j=-3;j<=3;j++)soft([.085,.492,.027],metal,[j*.146,bottom,-.411],supply,.012)
+ const screws=[],slots=[]
+ for(const x of [-.579,.579])for(const y of [-.211,.211]){
+  screws.push([[x,bottom+y,-.409],1,[PI/2,0,0]])
+  slots.push([[x,bottom+y,-.421],[.053,.012,.008],[0,0,x>0?.55:-.55]])
+ }
+ batch(k,new T.CylinderGeometry(.043,.043,.021,16),metal,screws,supply)
+ batch(k,new T.BoxGeometry(),back,slots,supply)
+ const ends=(x,y,span)=>[-1,1].map(s=>[[x+s*span,y,0],1,[0,0,-s*PI/2]])
+ batch(k,ferrule,metal,ends(0,bottom,Rterm[0]),supply)
+ const polarity=basic(ivory)
  for(const x of [-.86,.86]){
   soft([.295,.78,.73],luminous(k,x<0?'#ff264b':'#006bcf',.33),[x,bottom,0],supply)
   for(const z of [-.379,.379]){
-   rod([x-.093,bottom,z],[x+.093,bottom,z],.024,basic(ivory),supply)
-   if(x<0)rod([x,bottom-.093,z],[x,bottom+.093,z],.024,basic(ivory),supply)
+   rod([x-.093,bottom,z],[x+.093,bottom,z],.024,polarity,supply)
+   if(x<0)rod([x,bottom-.093,z],[x,bottom+.093,z],.024,polarity,supply)
   }
  }
  // Seven-segment readout is driven by the same voltage used for I = U/R.
@@ -628,11 +665,15 @@ function circuit(k,params,step,type){
  for(const [idx,char] of [...String(U)].entries())for(const key of digits[+char]){
   const [x,y,across]=line[key]
   const offset=(idx-(String(U).length-1)/2)*.307-.132
-  display.push([[offset+.15*x,bottom+.163*y,.454],across?[.172,.027,.012]:[.026,.143,.012]])
+  display.push([[offset+.15*x,bottom+.163*y,.45],across?[.172,.027,.012]:[.026,.143,.012]])
  }
  batch(k,new T.BoxGeometry(),basic(pale),display,supply)
  for(const sign of [-1,1])rod([.309+.084*sign,bottom+.092,.454],[.309,bottom-.1,.454],.017,basic(pale),supply)
  label(U+' V',[0,bottom,.458],yellow)
+ const collar=sleeve([[.142,0],[.202,0],[.202,.044],[.178,.071],[.142,.071],[.142,0]])
+ const fin=sleeve([[.228,-.0155],[.284,-.0155],[.293,-.009],[.293,.009],
+  [.284,.0155],[.228,.0155],[.228,-.0155]])
+ const gasket=mat(shade)
  function resistor(x,y,value,index,hot){
   const c=index===2?'#08d6bb':'#ff8315'
   const body=luminous(k,c,hot?.62:.21,.56)
@@ -642,15 +683,17 @@ function circuit(k,params,step,type){
   const resistor=part(k.group(),['定值电阻','电阻R₁','电阻R₂'][index]+' '+value+' Ω',info)
   const n=half
   rod([x-n+.05,y,0],[x+n-.05,y,0],.238,body,resistor)
+  batch(k,ferrule,metal,ends(x,y,pin),resistor)
+  batch(k,collar,gasket,ends(x,y,n+.085),resistor)
+  const edge=basic(index===2?pale:yellow)
   for(const dir of [-1,1]){
    rod([x+dir*(n-.05),y,0],[x+dir*(n+.085),y,0],.292,metal,resistor)
-   rod([x+dir*(n+.085),y,0],[x+dir*(n+.156),y,0],.202,shade,resistor)
-   rod([x+dir*(n+.156),y,0],[x+dir*(n+.212),y,0],.14,metal,resistor)
-   rod([x+dir*(n-.084),y,0],[x+dir*(n-.052),y,0],.265,basic(index===2?pale:yellow),resistor)
+   rod([x+dir*(n+.085),y,0],[x+dir*pin,y,0],.14,metal,resistor)
+   rod([x+dir*(n-.084),y,0],[x+dir*(n-.052),y,0],.265,edge,resistor)
   }
   // Fins rather than decorative color-code bands.
-  const fins=arc(10,t=>[[x+(t-.5)*n*1.52,y,0],[.293,.031,.293],[0,0,PI/2]])
-  batch(k,new T.CylinderGeometry(1,1,1,24),body,fins,resistor)
+  const fins=arc(10,t=>[[x+(t-.5)*n*1.52,y,0],1,[0,0,PI/2]])
+  batch(k,fin,body,fins,resistor)
   k.tick(t=>body.emissiveIntensity=hot?.48+.19*sin(tau*t):.19)
   label((index?index===1?'R₁  ':'R₂  ':'R  ')+value+' Ω',[x,y,.282],index===2?pale:yellow)
  }
@@ -668,6 +711,7 @@ function circuit(k,params,step,type){
   label(qty,[X,parallel&&step===1?.93:-.51,0],ivory)
  }
  // Traverse each polyline by arclength so changes of direction are exact.
+ const bead=new T.SphereGeometry(.076,14,10),lit=basic('#fff6ce'),dim=basic(mint,.83)
  function pulses(points,n,focus){
   let length=0
   const segments=points.slice(1).map((p,i)=>{
@@ -676,7 +720,7 @@ function circuit(k,params,step,type){
    return {a:points[i],b:p,start,end:length}
   })
   const spots=Array.from({length:n},(_,i)=>{
-   const dot=ball(.076,basic(focus?'#fff6ce':mint,focus?1:.83))
+   const dot=k.mesh(bead,focus?lit:dim)
    dot.userData.helper=true
    if(i%2===0)k.glow([0,0,0],focus?'#52eaff':'#1773ff',.465,dot)
    return dot
@@ -694,7 +738,7 @@ function circuit(k,params,step,type){
   pulses([left,path[2],path[3],right],8,step!==2)
   pulses([left,right],5,step!==1)
  }else pulses(path,14,true)
- for(const x of [-X,X])part(k.arrow([x,x<0?-.84:-.29,.124],[x,x<0?-.29:-.84,.124],gold,.04),'电流方向','正极一侧流出，负极一侧流入。光点运动速度不对应真实电流大小。')
+ for(const x of [-X,X])part(k.arrow([x,x<0?-.84:-.29,.211],[x,x<0?-.29:-.84,.211],gold,.04),'电流方向','正极一侧流出，负极一侧流入。光点运动速度不对应真实电流大小。')
 }
 
 

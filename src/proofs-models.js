@@ -379,7 +379,13 @@ function polygonangles(k,[n],s){
  const m=n-2,anchor=pts[0]
  if(!s)for(const v of pts.slice(2,-1))measure(k,[anchor,v].map(([x,y])=>[x,y,.42]),{parent:h,radius:.061})
  if(s===3)measure(k,[...pts,anchor].map(([x,y])=>[x,y,.42]),{parent:h})
- const parts=[]
+ const parts=[],face=.173/2,frameZ=.191
+ // Both faces of a counting stud sit on the plate and are selectable.
+ const studFace=new T.LatheGeometry([[0,face],[.075,face],[.075,face+.015],
+  [.062,face+.034],[0,face+.034]].map(p=>new T.Vector2(...p)),20).rotateX(PI/2)
+ const studBack=studFace.clone().rotateX(PI)
+ const stud=mergeGeometries([studFace,studBack])
+ studFace.dispose();studBack.dispose()
  for(let i=0;i<m;i++){
   const verts=[anchor,pts[i+1],pts[i+2]]
   const centroid=[0,1].map(a=>verts.reduce((sum,v)=>sum+v[a],0)/3)
@@ -388,30 +394,43 @@ function polygonangles(k,[n],s){
   else studyPart(part,'扇面中间的三角形','中间的每一片都夹在两条对角线之间，第三条边是原多边形的一条边。')
   plate(k,verts,.173,s===0?blue:shades[i%shades.length],part)
   pts.slice(i+1,i+3).forEach(([x,y],j)=>{
-   const line=k.rod([0,r,.095],[x,y,.095],.015,pale,part)
+   // Give each side of a shared diagonal its own half of the stripe.
+   const length=hypot(x,y-r),nx=(j?-1:1)*(r-y)/length,ny=(j?-1:1)*x/length
+   const along=t=>[x*t+.013*nx,r+(y-r)*t+.013*ny,face+.011]
+   const line=k.rod(along(.17/length),along(1-.17/length),.011,pale,part)
    if(i+j===0||i+j===m)studyPart(line,'顶点相邻边','这两条边本来就在多边形的轮廓上。从同一顶点数对角线时，要先排除这两个邻点。')
    else studyPart(line,'扇面分割线','合拢后相邻两片共用一条对角线。从选定顶点共画出 '+(n-3)+' 条，把多边形分成 '+m+' 个三角形。')
   })
   const [cx,cy]=centroid
-  const spot=disc(k,.075,.034,s===0?sky:ink,[cx,cy,.119],part,24)
+  const spot=k.mesh(stud,s===0?sky:ink,[cx,cy,0],part)
   studyPart(spot,'扇片计数点','每块三角形各有一个圆点，数圆点就能核对扇片数。点选圆点可以改变多边形的边数。')
   k.bind(spot,0,n===10?4:n+1)
   parts.push(part)
  }
+ // Keep the original outline above both layers of moving triangles.
+ const bead=new T.SphereGeometry(1,18,8,0,tau,0,PI/2).rotateX(PI/2)
  for(let i=0;i<n;i++){
-  const [x,y]=pts[i],p=k.group([x,y,.118],h)
-  const corner=cap(k,0,0,.004,i===0?orange:teal,i===0?.124:.072,p)
+  const [x,y]=pts[i],p=k.group([x,y,frameZ],h)
+  const corner=k.group(O,p),radius=i===0?.124:.072
+  const [tx,ty]=pts[(i+1)%n],len=hypot(tx-x,ty-y)
+  const at=d=>[(tx-x)*d/len,(ty-y)*d/len,0]
+  k.rod(at(.027),at(len-.027),.012,slate,corner)
+  disc(k,radius*1.09,.028,ink,[0,0,.026],corner,24)
+  disc(k,radius*.91,.009,snow,[0,0,.0445],corner,24)
+  k.mesh(bead,enamel(k,i===0?orange:teal,.162),[0,0,.049],corner).scale.set(radius*.78,radius*.78,radius*.6)
   if(i===0)studyPart(corner,'扇面公共顶点','所有三角形都在这里相接。把这个顶点处分开的角合起来，正好是原来的一个内角。')
   else studyPart(corner,'其余顶点','从这些顶点中去掉紧邻公共顶点的两个，剩下的每个顶点都能接出一条扇面分割线。')
   if(s>=2){
    const a=PI/2+tau*i/n+PI,b=(n-2)*PI/(2*n)
-   studyPart(arc(k,.236,a-b,a+b,gold,[0,0,.029],p,.028),'原多边形内角','每段圆弧都夹在相邻两边之间。把所有扇片的角按顶点拼回，正好得到这 '+n+' 个内角。')
+   studyPart(arc(k,.236,a-b,a+b,gold,[0,0,.04],p,.028),'原多边形内角','每段圆弧都夹在相邻两边之间。把所有扇片的角按顶点拼回，正好得到这 '+n+' 个内角。')
   }
  }
  if(s===1||s===2)k.tick(t=>parts.forEach((part,i)=>{
   const [cx,cy]=part.userData.centroid
   const amount=s===1?ease(t,.019*i,.77+.019*i):1-ease(t)
-  part.position.set(.116*amount*cx,.096*amount*cy,.049*(i%2)*amount)
+  // Stagger translations about the shared tip, then recenter as a unit.
+  const all=s===1?ease(t,0,.77+.019*(m-1)):amount
+  part.position.set(.096*amount*cx,.096*(amount*(cy-r)+r*all),.049*(i%2)*amount)
  }))
  k.label('同一顶点',[0,r,.2],orange,h)
  k.label((n-2)+' 个三角形',[-.4,-.68,.16],blue,h)
@@ -553,7 +572,8 @@ function pointdistance(k,[x,y],s){
 function binocube(k,[a,b],s){
  k.view(.626,.423,.88)
  const unit=2.947/(a+b),half=unit*(a+b)/2
- const groups=[[],[],[],[]],nodes=[]
+ const groups=[[],[],[],[]],nodes=[],insideDots=[]
+ const scaleParts=s===0?k.group():null
  for(let code=0;code<8;code++){
   const bits=[code&1,(code>>1)&1,(code>>2)&1]
   const i=bits.reduce((u,v)=>u+v,0),c=[blue,teal,orange,rose][i]
@@ -562,12 +582,38 @@ function binocube(k,[a,b],s){
   const block=named(k.group(center),'cuboid-'+code,{bits,dims,volume:dims.reduce((x,y)=>x*y,1)/unit**3})
   block.userData.assembly={name:'拼块'+(code+1)+' · '+['a³','a²b','ab²','b³'][i],note:'沿三个方向的边长依次是 '+bits.map(bit=>bit?b:a).join('、')+'。这块的体积为 '+Math.round(block.userData.volume)+'。'}
   const body=k.soft(dims,enamel(k,c,.11),O,block,.044)
-  const edges=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(...dims)),new T.LineBasicMaterial({color:ink,transparent:true,opacity:.39}))
-  block.add(edges)
+  // Border lines follow the flat of the rounded faces, rather than
+  // hovering on the corners of an imaginary sharp-edged box.
+  const borders=[],ticks=[]
+  for(let axis=0;axis<3;axis++){
+   const w=(axis+1)%3,h=(axis+2)%3
+   const x=dims[w]/2-.055,y=dims[h]/2-.055
+   const p=(u,v)=>{
+    const a=[0,0,0]
+    a[axis]=(bits[axis]?1:-1)*(dims[axis]/2+.001)
+    a[w]=u;a[h]=v
+    return a
+   }
+   for(const sign of [-1,1]){
+    borders.push([p(-x,y*sign),p(x,y*sign)],[p(x*sign,-y),p(x*sign,y)])
+   }
+   for(let j=1;j<(bits[w]?b:a);j++){
+    const u=j*unit-dims[w]/2
+    ticks.push([p(u,-y),p(u,-y+.066)])
+   }
+  }
+  lattice(k,borders,ink,.49,block)
+  lattice(k,ticks,snow,.92,block)
   k.bind(body,i%2,i%2?(b===3?1:b+1):(a===5?2:a+1))
   if(i===0||i===3)for(let j=0;j<4;j++){
    const x=dims[0]*(j%2===0?-.324:.324),y=dims[1]*(j<2?-.324:.324)
-   disc(k,min(.045,dims[0]*.052),.022,i===0?sky:gold,[x,y,dims[2]/2],block,16)
+   const radius=min(.045,dims[0]*.052)
+   const dot=disc(k,radius,.022,i===0?sky:gold,[x,y,dims[2]/2+.011],block,16)
+   if(!i){
+    dot.visible=false
+    insideDots.push(dot)
+    disc(k,radius,.022,sky,[x,y,-dims[2]/2-.011],block,16)
+   }
   }
   groups[i].push(block);nodes.push({block,body,center,bits,i})
  }
@@ -576,17 +622,31 @@ function binocube(k,[a,b],s){
   k.label(str,[0,0,item.userData.dims[2]*.5+.075],[blue,teal,orange,rose][i],item)
  }
  if(s===0){
-  studyPart(k.rod([-half,-half-.094,half],[a*unit-half,-half-.094,half],.036,sky),'边长 a 段','从左端量到分界点长为 '+a+'。三个方向都取这段，就得到体积为 a³ 的拼块。')
-  studyPart(k.rod([a*unit-half,-half-.094,half],[half,-half-.094,half],.036,orange),'边长 b 段','剩余一段长为 '+b+'，两段拼成总边长 a＋b。三个方向都取这段就得到 b³。')
-  k.label('a = '+a,[-b*unit*.5,-half-.094,half],blue)
-  k.label('b = '+b,[a*unit*.5,-half-.094,half],orange)
+  const ruler=(lo,hi,c,name,note)=>{
+   const g=studyPart(k.group(O,scaleParts),name,note)
+   k.rod([lo,-half-.094,half],[hi,-half-.094,half],.036,c,g)
+   const sleeve=new T.LatheGeometry([[.036,-.01],[.052,-.01],[.052,.01],[.036,.01],[.036,-.01]]
+    .map(p=>new T.Vector2(...p)),12).rotateZ(PI/2)
+   for(const x of [lo+.01,hi-.01])k.mesh(sleeve,snow,[x,-half-.094,half],g)
+  }
+  ruler(-half,a*unit-half,sky,'边长 a 段','从左端量到分界点长为 '+a+'。三个方向都取这段，就得到体积为 a³ 的拼块。')
+  ruler(a*unit-half,half,orange,'边长 b 段','剩余一段长为 '+b+'，两段拼成总边长 a＋b。三个方向都取这段就得到 b³。')
+  k.label('a = '+a,[-b*unit*.5,-half-.094,half],blue,scaleParts)
+  k.label('b = '+b,[a*unit*.5,-half-.094,half],orange,scaleParts)
  }else if(s===1){label(0,'a³ = '+a**3);label(3,'b³ = '+b**3)}
  else if(s===2){label(1,'3 块 a²b');label(2,'3 块 ab²')}
  else{label(0,'a³');label(1,'3a²b');label(2,'3ab²');label(3,'b³')}
  k.tick(u=>{
   const t=s===0?.46*ease(u):s===1?.46+.54*ease(u):s===2?1-.26*sin(PI*u)**2:1-ease(u,.055,.96)
+  const shift=.394*t
+  if(scaleParts)scaleParts.position.y=-shift
+  for(const dot of insideDots){
+   const depth=min(.022,shift)
+   dot.visible=depth>1e-5
+   dot.scale.y=depth/.022
+   dot.position.z=dot.parent.userData.dims[2]/2+depth/2
+  }
   for(const {block,body,center,bits,i} of nodes){
-   const shift=.394*t
    block.position.fromArray(center.map((x,j)=>x+shift*(2*bits[j]-1)))
    const fade=s===1?(i===1||i===2):s===2?(i===0||i===3):false
    const m=body.material
@@ -726,9 +786,28 @@ function pascalpath(k,[n,r],s){
   const h=possible&&s>0?active:link
   h.push([pos(i,j),pos(i+1,j+right)])
  }
- studyPart(lattice(k,link,slate,.72),s?'偏离目标的支路':'逐层选择路径',s?
+ // Each branch terminates on the rear shoulder of a counter. Trim
+ // adjacent branches short of the hub so they do not cross one another.
+ const links=(pairs,radius,color)=>{
+  const length=hypot(pitch/2,dy),inset=.042
+  const rods=new T.InstancedMesh(new T.CylinderGeometry(radius,radius,length-2*inset,8),
+   enamel(k,color),pairs.length)
+  const m=new T.Matrix4()
+  pairs.forEach(([[x,y],[u,v]],i)=>{
+   m.makeRotationZ(Math.atan2(x-u,v-y))
+   m.setPosition((x+u)/2,(y+v)/2,-.024-radius)
+   rods.setMatrixAt(i,m)
+  })
+  k.root.add(rods)
+  return rods
+ }
+ studyPart(links(link,.008,slate),s?'偏离目标的支路':'逐层选择路径',s?
   '走过这些支路后，向右下的次数已超过目标，或剩下的步数不足以到达目标列。':'从每个结点可以向左下或右下走一步，每走一步就对应展开式中一个括号的选择。')
- studyPart(active.map(([a,b])=>k.rod(a,b,.015,sky)),'通往目标的支路','亮线包含所有能走到目标结点的路径，每走一次右下支路就多选一次 b。')
+ if(active.length)studyPart(links(active,.015,sky),'通往目标的支路','亮线包含所有能走到目标结点的路径，每走一次右下支路就多选一次 b。')
+ const base=new T.LatheGeometry([[0,-.103],[rad*.45,-.103],[rad*.45,-.0575],
+  [rad,-.0575],[rad,.0575],[0,.0575]].map(p=>new T.Vector2(...p)),24).rotateX(PI/2)
+ const face=new T.CylinderGeometry(rad*.86,rad*.896,.043,24).rotateX(PI/2)
+ const colors=new Map()
  const list=[]
  for(let i=0;i<=n;i++)for(let j=0;j<=i;j++){
   const point=pos(i,j,.079)
@@ -743,29 +822,30 @@ function pascalpath(k,[n,r],s){
   else if(!valid)studyPart(o,'目标外的系数','这些数也记录了到达各自结点的路径总数，但从这里不能继续走到指定终点。')
   else if(j===0||j===i)studyPart(o,'两侧边界系数','沿同一方向一直走才能到达边界，每个边界结点的路径数都为 1。')
   else studyPart(o,'中间路径数','每个数字都等于左上和右上两个数之和，分别对应最后一步选 b 和选 a。')
-  disc(k,rad,.115,ink,O,o,28)
-  disc(k,rad*.896,.063,enamel(k,c),[0,0,.069],o,30)
-  numerals(k,String(count),rad*.88,.107,o,goal||!valid?ink:snow)
+  k.mesh(base,ink,O,o)
+  if(!colors.has(c))colors.set(c,enamel(k,c))
+  k.mesh(face,colors.get(c),[0,0,.079],o)
+  numerals(k,String(count),rad*.88,.1015,o,goal||!valid?ink:snow)
   if(i===n&&j>=1&&j<=3)k.bind(o,1,j)
   else if(i>=4&&i!==n)k.bind(o,0,i)
   if(feeder&&s>0)k.label(count+' 条',[0,0,.155],teal,o)
   if(goal){
-   rim(k,rad*1.146,.027,gold,O,o)
+   k.mesh(new T.TorusGeometry(rad+.024,.024,8,48),gold,O,o)
    k.label('系数 '+count,[0,0,.166],orange,o)
   }
   list.push({i,o})
  }
  if(s===0||s===3){
-  const route=k.ball(.106,gold,pos(0,0,.287))
+  const route=k.ball(.106,gold,pos(0,0,.305))
   studyPart(route,'选取顺序示例',s===0?'小球先走完所有右下步，再走左下步。它演示的是先取 b 再取 a 的一种选法。':'小球先走左下步，再走右下步。调整选取次序不改变 a、b 各自出现的次数。')
   k.tick(t=>{
    const column=i=>s===0?min(i,r):max(0,i-(n-r))
    const v=t*n,i=min(n-1,Math.floor(v)),a=column(i),b=column(i+1)
-   route.position.fromArray(pos(v,mix(a,b,v-i),.287))
+   route.position.fromArray(pos(v,mix(a,b,v-i),.305))
   })
  }
  if(s===1)for(const j of [r-1,r])measure(k,[pos(n-1,j,.298),pos(n,r,.298)],{radius:.054})
- if(s===2)k.tick(t=>list.forEach(({i,o})=>{const z=1+.125*max(0,1-abs(t*n-i));o.scale.setScalar(z)}))
+ if(s===2)k.tick(t=>list.forEach(({i,o})=>{const z=1+.125*max(0,1-abs(t*n-i));o.scale.set(z,z,1)}))
  k.label('第 0 层',pos(0,0,.22),blue)
 }
 function focalparabola(k,[p,x],s){

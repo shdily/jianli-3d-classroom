@@ -170,32 +170,49 @@ function argand(k,[factor,degrees],step){
 function centripetal(k,[radius,v],step){
  const {acc,period}=calc.centripetal(radius,v),r=1.07+.25*radius
  k.view([.28,-.32,.07,.22][step],[.64,.96,1.08,.81][step],[1.03,.94,.91,.99][step])
- const track=k.mesh(new T.RingGeometry(r-.265,r+.265,144),k.mat('#343e44',1,.32,.38))
- track.rotation.x=-PI/2
+ const section=[[r-.265,0],[r-.265,-.064],[r-.247,-.083],[r+.247,-.083],
+  [r+.265,-.064],[r+.265,0],[r-.265,0]]
+ const track=k.mesh(new T.LatheGeometry(section.map(p=>new T.Vector2(...p)),144),k.mat('#343e44',1,.32,.38))
  bind(k,track,0,next(radius,2,5))
  studyPart([track,k.ring(r-.265,.016,k.basic(orange)),k.ring(r+.265,.017,metal)],'水平环形车道','点选车道路面改变轨道半径。保持速率不变，弯道越急，速度方向改变得越快。')
  studyPart(radialTicks(k,r+.31,0,100),'转角刻度','一周分成 100 等份，每小格对应 3.6°。小车转过相同角度，速度方向也转过相同角度。')
  const lanes=[]
  for(let i=0;i<72;i++)lanes.push([point(r,i*turn/72,.014),point(r,(i+.51)*turn/72,.014)])
  studyPart(ruling(k,lanes,'#efeee4',.92),'圆形轨迹线','小车质心沿车道中线绕行，一周的路程为 2πr。用它除以速率 v，得到周期。')
- const arm=k.group(),train=k.group([r,.157,0],arm)
- studyPart(k.rod(O,[r,0,0],.014,metal,arm),'轨道半径','连线指示小车相对圆心的径向位置。它随车转动，始终与瞬时速度垂直。')
+ const arm=k.group(),train=k.group([r,.151,0],arm)
+ studyPart(k.rod([0,.039,0],[r,.039,0],.014,metal,arm),'轨道半径','连线指示小车相对圆心的径向位置。它随车转动，始终与瞬时速度垂直。')
  studyPart([k.cyl(.186,.242,.092,metal,O),k.cyl(.111,.132,.104,orange,[0,.042,0])],'轨道圆心','圆心位置固定。观察小车到它的距离和方向，能看出半径不变而方向一直在变。')
  studyPart(train,'匀速小车','点选小车改变速率。每步动画都展示一圈，比较运动快慢时要根据速率或周期读数。')
- k.soft([.32,.146,.59],enamel(k,orange),O,train)
- k.soft([.282,.118,.31],metal,[0,.096,0],train)
+ k.soft([.264,.146,.59],enamel(k,orange),[0,.013,0],train)
+ k.soft([.252,.118,.31],metal,[0,.104,0],train)
+ const tire=new T.LatheGeometry([[.028,-.028],[.073,-.028],[.084,-.019],
+  [.084,.019],[.073,.028],[.028,.028]].map(p=>new T.Vector2(...p)),32)
+ const front=k.basic('#fff3ac'),rear=k.basic(coral),wheels=[]
+ for(const z of [-.185,.185])k.rod([-.178,-.067,z],[.178,-.067,z],.014,metal,train)
  for(const d of [-1,1]){
-  k.rod([d*.113,.031,-.26],[d*.113,.031,-.325],.022,k.basic('#fff3ac'),train)
-  for(const z of [-.185,.185])k.cyl(.084,.084,.059,ink,[d*.164,-.067,z],train).rotation.z=PI/2
+  k.rod([d*.095,.031,-.26],[d*.095,.031,-.316],.022,front,train)
+  k.box([.051,.026,.025],rear,[d*.086,.032,.294],train)
+  for(const z of [-.185,.185]){
+   const x=d*.178,knuckle=k.group([x,-.067,z],train),wheel=k.group(O,knuckle)
+   // Each spindle points at the same turn centre. Outer wheels travel farther.
+   knuckle.rotation.y=-atan2(z,r+x)
+   k.mesh(tire,ink,O,wheel).rotation.z=PI/2
+   k.rod([-.032,0,0],[.032,0,0],.0295,stone,wheel)
+   k.box([.005,.013,.036],brass,[d*.033,0,.006],wheel)
+   wheels.push([wheel,hypot(r+x,z)])
+  }
  }
  bind(k,train,1,next(v,2,6))
- const V=[0,.169,-.273*v],C=[-.27*sqrt(acc),.169,0]
- studyPart(k.arrow([0,.169,0],V,enamel(k,jade,.21),.038,train),'瞬时速度','箭头沿轨迹切线指向前进方向。转过半圈后，速度大小相同，方向正好相反。')
- if(step>0)studyPart(k.arrow([0,.169,0],C,enamel(k,coral,.23),.038,train),'向心加速度','箭头始终指向圆心，长度只示意大小变化。用 a＝v²/r 计算，半径一定时速率加倍会让加速度变为四倍。')
+ const V=[0,.222,-.273*v],C=[-.27*sqrt(acc),.222,0]
+ studyPart(k.arrow([0,.222,0],V,enamel(k,jade,.21),.038,train),'瞬时速度','箭头沿轨迹切线指向前进方向。转过半圈后，速度大小相同，方向正好相反。')
+ if(step>0)studyPart(k.arrow([0,.222,0],C,enamel(k,coral,.23),.038,train),'向心加速度','箭头始终指向圆心，长度只示意大小变化。用 a＝v²/r 计算，半径一定时速率加倍会让加速度变为四倍。')
  k.label(v+' m/s',V,jade,train)
  k.label(step===3?'周期 ≈ '+round(period)+' s':'r = '+radius+' m',O,orange)
  if(step>0)k.label('a '+fmt(acc)+' m/s²',C,coral,train)
- k.tick(t=>arm.rotation.y=turn*t)
+ k.tick(t=>{
+  arm.rotation.y=turn*t
+  for(const [wheel,rho] of wheels)wheel.rotation.x=-turn*t*rho/.084
+ })
 }
 
 // The track y=Hx²/81 has a nonzero initial slope. Parameterizing x by
@@ -340,15 +357,24 @@ function coaster(k,[H,h],step){
 }
 
 function standing(k,[L,n],step){
+ k.grounded=true
  const {shape,frequency,wavelength,nodes}=calc.standing(L,n),w=3.7+.75*L
  k.view([.15,.04,-.25,.08][step],[.22,.11,.23,.08][step],1.08)
  k.root.position.y=.24
  studyPart(dock(k,w+.66,1.07,-1.47),'弦架底座','底座支承两端的弦架。弦长 L 取两个固定点之间的水平距离，不含底座伸出的部分。')
  const x=u=>w*(u-.5)
+ const spindle=enamel(k,orange),bolt=new T.CylinderGeometry(.045,.045,.026,6)
  for(const s of [-1,1]){
   const peg=k.group([w*s/2,0,0])
-  k.soft([.248,1.56,.46],metal,[0,-.668,0],peg)
-  k.cyl(.159,.159,.48,enamel(k,orange),O,peg).rotation.x=PI/2
+  const offset=.194*s
+  k.soft([.286,.082,.64],ink,[offset,-1.434,0],peg,.018)
+  k.soft([.18,1.5,.39],metal,[offset,-.67,0],peg,.025)
+  k.cyl(.104,.104,.436,spindle,[offset,0,0],peg).rotation.x=PI/2
+  k.rod([s*.045,0,0],[offset,0,0],.032,stone,peg)
+  for(const d of [-1,1]){
+   k.mesh(bolt,stone,[offset,0,.23*d],peg).rotation.x=PI/2
+   k.mesh(bolt,stone,[offset,-1.381,.257*d],peg)
+  }
   if(s<0)studyPart(peg,'弦长调节端','左端是位移始终为零的波节。点选这里改变弦长，保持 n 不变，弦越长，波长越长。')
   else studyPart(peg,'谐波选择端','右端同样固定。点选这里切换谐波序号 n，观察两端之间能容纳几个半波长。')
   bind(k,peg,s===1?1:0,s===1?next(n,1,5):next(L,1,3,.5))
@@ -357,8 +383,12 @@ function standing(k,[L,n],step){
  for(const q of [-1,1])for(let i=0;i<128;i++)envelope.push([trace(i/128,q),trace((i+.59)/128,q)])
  studyPart(ruling(k,envelope,'#738985',.95),'振动极限曲线','两条虚线记录相隔半个周期的两种极限形状。在同一位置，两条虚线的竖直间距等于振幅的两倍。')
  studyPart(k.rod([x(0),0,0],[x(1),0,0],.011,k.basic(metal,.5)),'平衡位置线','沿垂直于这条直线的方向量出弦的位移。弦经过平衡位置时，波腹处的质点运动最快。')
- const string=new T.CylinderGeometry(.034,.034,w,10,192,true);string.rotateZ(-PI/2)
+ // Every node and antinode lies on a sampled ring, including harmonic five.
+ const segments=Math.ceil(192/(2*n))*2*n
+ const string=new T.CylinderGeometry(.034,.034,w,10,segments,true);string.rotateZ(-PI/2)
  const pos=string.attributes.position,original=pos.array.slice(),normal=string.attributes.normal,rest=normal.array.slice()
+ const sections=seq(segments,u=>[x(1-u),shape(L*(1-u)),PI*n/w*cos(PI*n*(1-u))])
+ string.boundingSphere=new T.Sphere(new T.Vector3(),hypot(w/2,1)+.034)
  const cable=k.mesh(string,enamel(k,jade,.25));cable.frustumCulled=false
  studyPart(cable,'驻波弦','均匀弦上只激发一种振动模式。行波波速取 60 m/s，用波速除以波长得到振动频率。')
  bind(k,cable,1,next(n,1,5))
@@ -369,13 +399,15 @@ function standing(k,[L,n],step){
  k.label(step===3?'f '+fmt(frequency)+' Hz':'λ '+fmt(wavelength)+' m',[0,1,0],jade)
  k.tick(t=>{
   const a=cos(2*turn*t)
-  // Deformation is a vertical shear. Its inverse transpose keeps normals
-  // perpendicular to the tangent without recalculating the entire mesh.
-  for(let j=0;j<pos.count;j++){
-   const u=original[3*j]/w+.5
-   pos.setY(j,original[3*j+1]+a*shape(L*u))
-   const ny=rest[3*j+1],nz=rest[3*j+2],nx=-a*PI*n/w*cos(PI*n*u)*ny,d=hypot(nx,ny,nz)
-   normal.setXYZ(j,nx/d,ny/d,nz/d)
+  // Turn each cross-section into the plane normal to the local tangent.
+  // A vertical shear alone would pinch the string near steep nodes.
+  for(let i=0;i<sections.length;i++){
+   const [cx,y,gradient]=sections[i],slope=a*gradient,c=1/hypot(1,slope)
+   for(let j=i*11;j<(i+1)*11;j++){
+    const dy=original[3*j+1]*c,ny=rest[3*j+1]*c
+    pos.setXYZ(j,cx-slope*dy,a*y+dy,original[3*j+2])
+    normal.setXYZ(j,-slope*ny,ny,rest[3*j+2])
+   }
   }
   pos.needsUpdate=normal.needsUpdate=true
   points.forEach((bead,j)=>bead.position.set(...trace((j+.5)/n,a)))
@@ -386,6 +418,7 @@ function standing(k,[L,n],step){
 // One complete pedestrian ramp. The centre stripe is the measured curve.
 // Railings and support posts remain at fixed world positions throughout.
 function helix(k,[R,H],step){
+ k.grounded=true
  const {length,plan,point:coords}=calc.helix(R,H),s=min(2.46/(R+.72),2.7/(H+.85))
  const at=(t,extra=0,above=0)=>{
   const [x,y,z]=coords(turn*t)
@@ -394,35 +427,76 @@ function helix(k,[R,H],step){
  k.view([.67,-.91,.54,.28][step],[.56,.24,.34,.64][step],step===3?.905:.94)
  k.root.position.y=.42
  const lane=0.54,baseY=-H*s/2-.35
- const deck=new T.PlaneGeometry(1,1,128,1),v=deck.attributes.position
- for(let i=0;i<129;i++){
-  v.setXYZ(i,...at(i/128,-lane));v.setXYZ(i+129,...at(i/128,lane))
+ const deck=new T.BufferGeometry(),vertices=[],faces=[],N=180
+ // Separate normals on the underside and edges of the sloping slab.
+ const section=[[-lane,0],[lane,0],[lane,-.055],[-lane,-.055]]
+ for(let j=0;j<4;j++){
+  const start=vertices.length/3
+  for(let i=0;i<=N;i++){
+   for(const [edge,dy] of [section[j],section[(j+1)%4]]){
+    const [x,y,z]=at(i/N,edge)
+    vertices.push(x,y+dy,z)
+   }
+   const n=start+2*i
+   if(i<N)faces.push(n,n+1,n+3,n,n+3,n+2)
+  }
  }
+ deck.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ deck.setIndex(faces)
  deck.computeVertexNormals()
- const mat=k.mat('#bcc7be',1,.45,.37);mat.side=T.DoubleSide
- const ramp=k.mesh(deck,mat)
+ const ramp=k.mesh(deck,k.mat('#bcc7be',1,.45,.37))
  studyPart(ramp,'螺旋坡面','步道沿圆周均匀升高。内外两边的绕行半径不同，题目指定沿坡面正中的路线测量。')
  bind(k,ramp,0,next(R,3,5))
  const foundation=k.cyl((R+.82)*s,(R+.82)*s,.132,k.mat('#293335',1,.47,.31),[0,baseY-.089,0])
  bind(k,foundation,0,next(R,3,5))
  studyPart([foundation,k.ring((R+.71)*s,.013,orange,[0,baseY-.02,0])],'水平投影底板','底板承接步道的水平投影。它的外沿超出步道，测量时应认准中心线投影所在的圆。')
  studyPart(k.ring(s*R,.015,jade,[0,baseY-.016,0]),'中心线投影圆','将中心线竖直投到底板上得到半径 R 的圆。走完一圈，水平方向累计行程为 2πR。')
- studyPart(k.tube(seq(156,u=>at(u,0,.018)),.021,coral),'步道中心线','把中心线所在的圆柱侧面展开，螺旋线变成直线段。用 2πR 和 H 作直角边，斜边长就是一圈弧长。')
- const ties=[],rails=[],supports=[]
+ const sweep=(e,dy,radius,material)=>{
+  const curve=new T.Curve()
+  curve.getPointAt=(t,v=new T.Vector3())=>v.set(...at(t,e,dy/s))
+  curve.getTangentAt=(t,v=new T.Vector3())=>v.set(-(R+e)*sin(turn*t),H/turn,-(R+e)*cos(turn*t)).normalize()
+  return k.mesh(new T.TubeGeometry(curve,N,radius,10),material)
+ }
+ studyPart(sweep(0,.021,.021,coral),'步道中心线','把中心线所在的圆柱侧面展开，螺旋线变成直线段。用 2πR 和 H 作直角边，斜边长就是一圈弧长。')
+ const rails=[],supports=[],steel=k.mat(metal),beamY=-.076
+ const columns=new T.InstancedMesh(new T.CylinderGeometry(.04,.04,1,16),steel,24)
+ const ties=new T.InstancedMesh(new T.CylinderGeometry(.012,.012,.61*s,10),steel,78)
+ k.root.add(columns,ties)
+ supports.push(columns)
+ let post=0,tie=0
  for(const side of [-1,1]){
   const e=side*lane
-  supports.push(k.tube(seq(150,u=>at(u,e,-.043)),.046,metal))
-  const rail=k.tube(seq(150,u=>at(u,e,.61)),.026,enamel(k,side<0?jade:orange,.21))
+  supports.push(sweep(e,beamY,.04,steel))
+  const finish=enamel(k,side<0?jade:orange,.21)
+  const rail=sweep(e,.61*s,.026,finish)
   bind(k,rail,1,next(H,2,5))
-  rails.push(rail,k.tube(seq(144,u=>at(u,e,.28)),.011,metal))
-  for(let i=0;i<=36;i++)ties.push([at(i/36,e,0),at(i/36,e,.61)])
+  rails.push(rail,sweep(e,.28*s,.011,steel))
+  for(let i=0;i<=36;i++)ties.setMatrixAt(tie++,new T.Matrix4().makeTranslation(...at(i/36,e,.305)))
   for(let i=0;i<12;i++){
-   const p=at(i/12,e,-.06)
-   supports.push(k.rod(p,[p[0],baseY,p[2]],.04,metal))
+   const [x,y,z]=at(i/12,e),bottom=baseY-.026,top=y+beamY
+   columns.setMatrixAt(post++,new T.Matrix4().makeScale(1,top-bottom,1).setPosition(x,(bottom+top)/2,z))
+  }
+  for(const t of [0,1]){
+   const z=t?-.348:.348
+   const [x,y]=at(t,e,.305)
+   ties.setMatrixAt(tie++,new T.Matrix4().makeTranslation(x,y,z))
+   for(const h of [.28,.61]){
+    const p=at(t,e,h)
+    rails.push(k.rod(p,[x,p[1],z],h===.61?.026:.011,h===.61?finish:steel))
+   }
   }
  }
+ // Carry the upper landing from inside the well to clear the lower path.
+ const pier=(R-lane)*s-.148,top=H*s/2-.115
+ supports.push(k.rod([pier,baseY-.026,-.245],[pier,top,-.245],.04,steel),
+  k.rod([pier,top,-.245],[(R+.48)*s,top,-.245],.033,steel),
+  k.rod([pier,top-.238,-.245],[(R+.3)*s,top,-.245],.023,steel))
+ for(const d of [-1,1]){
+  const x=(R+d*.33)*s
+  supports.push(k.rod([x,baseY-.026,.263],[x,-H*s/2-.082,.263],.035,steel))
+ }
  studyPart(supports,'步道梁柱','立柱绕轴等角度排列。沿同一侧依次比较柱高，每转过相同角度，步道升高相同的距离。')
- studyPart([...rails,ruling(k,ties,metal,.97)],'内外护栏','两边扶手绕一周都升高 H，外侧的水平绕行距离更长。点选上方扶手可改变高差。')
+ studyPart([...rails,ties],'内外护栏','两边扶手绕一周都升高 H，外侧的水平绕行距离更长。点选上方扶手可改变高差。')
  for(const t of [0,1]){
   const P=at(t),z=t?-.19:.19
   const landing=k.soft([lane*s*2,.088,.38],metal,[P[0],P[1]-.043,z],undefined,.013)
@@ -432,14 +506,16 @@ function helix(k,[R,H],step){
  const rise=[k.rod([x,-s*H/2,0],[x,s*H/2,0],.016,coral)]
  for(const y of [-s*H/2,s*H/2])rise.push(k.rod([x-.087,y,0],[x+.087,y,0],.015,metal))
  studyPart(rise,'一圈高差标尺','上下横线分别对齐终点和起点。高差 H 垂直于投影所在的水平面，走半圈就升高 H/2。')
- studyPart(k.rod([0,baseY+.004,0],[R*s,baseY+.004,0],.015,jade),'投影半径','从圆心量到中心线的投影得到 R。转过一弧度时，中心线在水平面上的投影走过 R 米。')
+ studyPart(k.rod([0,baseY-.016,0],[R*s,baseY-.016,0],.015,jade),'投影半径','从圆心量到中心线的投影得到 R。转过一弧度时，中心线在水平面上的投影走过 R 米。')
  const marker=tip(k,O,coral,.083)
+ marker.rotation.x=-PI/2
  studyPart(marker,'沿线行进点','动点沿中心线从下层走向上层。转过 θ 弧度时，相对起点升高 Hθ/(2π)。')
  bind(k,marker,1,next(H,2,5))
  k.label('升高 '+H+' m',[x,0,0],coral)
  k.label('R = '+R+' m',[.47*R*s,baseY,0],jade)
  k.label(step===3?'弧长 ≈ '+round(length)+' m':'投影周长 ≈ '+round(plan)+' m',at(.56),orange)
- k.tick(t=>marker.position.set(...at(t,0,.106)))
+ const lift=.021+(.021+.083)*hypot(1,H/(turn*R))
+ k.tick(t=>marker.position.set(...at(t,0,lift/s)))
 }
 
 function tangentplane(k,[a,b],step){

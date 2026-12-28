@@ -144,7 +144,8 @@ function slate(k,width,depth,stride,height){
 }
 function ellipse(k,[a,c],step){
  const {b,d}=calc.ellipse(a,c),scale=2.13/a
- studyPart(slate(k,5.16,2*b*scale+.47,scale,-.035),'椭圆绘图板','方格沿长轴和短轴排列。俯视并对照方格，可以比较两条半轴的长度。')
+ const board=studyPart(slate(k,5.16,2*b*scale+.47,scale,-.035),'椭圆绘图板','方格沿长轴和短轴排列。俯视并对照方格，可以比较两条半轴的长度。')
+ for(const side of [-1,1])k.box([4.87,.038,.091],'#24353a',[0,-.1155,side*(b*scale+.06)],board)
  const f1=[-c*scale,0,0],f2=[c*scale,0,0],top=[0,0,-b*scale]
  const point=t=>[a*cos(t)*scale,0,-b*sin(t)*scale]
  k.view([.25,.1,.03,0][step],[.81,1,1.22,1.4][step],1.1)
@@ -153,25 +154,34 @@ function ellipse(k,[a,c],step){
  const axes=part('长短轴与刻度','两轴相交于椭圆中心。焦点落在长轴上，短轴所在的直线垂直平分两焦点的连线。')
  axes(k.rod([-2.5,0,0],[2.5,0,0],.012,grid),k.rod([0,0,b*scale+.19],[0,0,-b*scale-.19],.012,grid))
  for(let i=-a;i<=a;i++)axes(k.rod([scale*i,0,-.05],[scale*i,0,.05],.009,grid))
- studyPart(choose(k,k.tube(sample(120,t=>point(t*tau)),.033,brass),0,cycle(a,5,7)),
+ const loop=new T.CatmullRomCurve3(Array.from({length:120},(_,i)=>new T.Vector3(...point(i*tau/120))),true)
+ studyPart(choose(k,k.mesh(new T.TubeGeometry(loop,240,.033,8,true),brass),0,cycle(a,5,7)),
   '椭圆轨迹','笔尖沿这条闭合曲线移动。曲线上每一点到两焦点的距离之和都等于长轴长度 '+d+'。')
  const pins=part('两枚焦点针','两枚针固定在横坐标 −'+c+' 和 '+c+' 处，相距 '+(2*c)+'。点选焦点针改变半焦距 c。')
  for(const [n,f] of [[1,f1],[2,f2]]){
   const pin=pins(choose(k,k.group(f),1,cycle(c,1,4)))
-  k.cyl(.047,.06,.42,steel,[0,.046,0],pin)
-  k.ball(.11,enamel(k,'#ff3972'),[0,.255,0],pin);k.glow([0,.255,0],'#ff2775',.79,pin)
-  k.ring(.11,.014,brass,O,pin)
+  // Broad shoulder on the board and retaining nut underneath.
+  const profile=[[0,-.044],[.117,-.0485],[.117,-.031],[.095,-.017],[.06,-.017],[.06,.041],
+   [.046,.055],[.046,.101],[.057,.103],[.057,.107],[.046,.109],[.046,.157],[.064,.17],[.064,.202],[0,.202]]
+  k.mesh(new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),32),steel,O,pin)
+  k.mesh(new T.CylinderGeometry(.079,.079,.024,6),steel,[0,-.143,0],pin)
+  k.ball(.11,enamel(k,'#ff3972'),[0,.275,0],pin);k.glow([0,.275,0],'#ff2775',.79,pin)
+  k.ring(.106,.012,brass,[0,-.025,0],pin)
   k.label('F'+(n===1?'₁':'₂'),[0,.15,0],red,pin)
  }
  const pen=choose(k,k.group(),0,cycle(a,5,7))
  studyPart(pen,'描点笔','用笔尖 P 拉紧细线。笔尖到达短轴顶点时，左右两段线等长，都等于长半轴 a。')
  const threads=part('两条焦半径','笔尖把细线分成 PF₁ 和 PF₂ 两段。一段变长时，另一段就缩短同样的长度。')
  const left=segment(k,.023,k.basic(ice),k.root,threads),right=segment(k,.023,k.basic(amber),k.root,threads)
- k.cyl(.069,.012,.2,brass,[0,.1,0],pen)
- k.cyl(.076,.076,.54,steel,[0,.47,0],pen)
- for(let j=0;j<4;j++)k.ring(.075,.012,k.basic(ice),[0,.24+.045*j,0],pen)
- k.cyl(.075,.075,.06,gold,[0,.735,0],pen)
- spark(k,O,ivory,.07,pen)
+ k.cyl(.069,.012,.228,brass,[0,.128,0],pen)
+ const grip=k.group(O,pen),rubber=k.basic(ice)
+ k.cyl(.076,.076,.54,steel,[0,.47,0],grip)
+ for(let j=0;j<4;j++){
+  const band=k.mesh(new T.TorusGeometry(.075,.012,8,40),rubber,[0,.24+.045*j,0],grip)
+  band.rotation.x=-PI/2
+ }
+ k.cyl(.075,.075,.06,gold,[0,.735,0],grip)
+ spark(k,[0,.025,0],ivory,.046,pen)
  k.label(step>1?'P · 短轴顶点':step===1?'两段和 = '+d:'P',O,ice,pen)
  if(step>=2){
   studyPart([sheet(k,[O,f2,top],mint,.17),k.rod(O,top,.028,mint),k.rod(O,f2,.022,gold),
@@ -181,19 +191,29 @@ function ellipse(k,[a,c],step){
  }
  k.tick(t=>{
   const p=point(step>=2?PI/2:.91+tau*t)
-  pen.position.set(...p);left(f1,p);right(f2,p);if(step>=2)pen.position.y=.013+.055*sin(PI*t)**2
+  pen.position.set(...p)
+  // Two grooves keep the threads distinct at either major-axis vertex.
+  left([f1[0],.078,0],[p[0],.078,p[2]])
+  right([f2[0],.132,0],[p[0],.132,p[2]])
+  if(step>=2)grip.position.y=.031*sin(PI*t)**2
  })
 }
 
 function projectile(k,[v,a],step){
+ k.grounded=true
  const {vx,vy,peak,flight,range}=calc.projectile(v,a)
  const s=min(5.7/range,3/peak),R=range*s,H=peak*s,y=-max(.77,H/2)
  const path=u=>[R*(u-.5),y+H*4*u*(1-u),0]
  k.view([-.23,.16,-.25,.03][step],[.28,.15,.34,.13][step],1.08)
- const pitch=choose(k,k.group([0,y-.14,0]),0,cycle(v,12,28,2)),line=k.basic(ice,.81),marks=[]
+ const floor=y-.206
+ const pitch=choose(k,k.group([0,floor,0]),0,cycle(v,12,28,2)),line=k.basic(ice,.81),marks=[]
  studyPart(pitch,'水平测距场','起点和落点的高度相同。沿地面刻线比较水平距离，刻度会随射程一起缩放。')
  k.soft([R+.84,.139,1.83],k.mat('#1c3535',.99,.39,.33),[0,-.07,0],pitch)
- for(const z of [-.858,.858])k.rod([-R/2-.34,0,z],[R/2+.34,0,z],.018,k.basic('#00f4ed'),pitch)
+ const edge=k.basic('#00f4ed')
+ for(const z of [-.858,.858]){
+  k.rod([-R/2-.34,0,z],[R/2+.34,0,z],.018,edge,pitch)
+  k.box([R+.48,.04,.13],deep,[0,-.1595,z*.78],pitch)
+ }
  for(let i=0;i<=16;i++){
   const x=R*(i/16-.5)
   marks.push([[x,.006,-.793],[x,.006,.793]])
@@ -210,11 +230,35 @@ function projectile(k,[v,a],step){
   mark(k.ring(.224,.016,k.basic(col),[x,.015,0],pitch),
    k.ring(.32,.009,k.basic(col),[x,.015,0],pitch),k.cyl(.21,.21,.017,k.basic(col,.36),[x,.01,0],pitch))
   k.glow([x,0,0],col,.93,pitch)
-  for(const z of [-.859,.859])mark(k.rod([x,-.058,z],[x,.105,z],.021,k.basic(col),pitch))
+  const paint=k.basic(col)
+  for(const z of [-.859,.859]){
+   mark(k.rod([x,0,z],[x,.105,z],.021,paint,pitch),
+    k.mesh(new T.CylinderGeometry(.033,.04,.028,12),paint,[x,.014,z],pitch))
+  }
  }
- k.ring(.495,.012,line,O,pitch)
- studyPart(k.tube(sample(88,path),.016,k.basic('#ffcc70',.86)),'抛物线轨迹','忽略空气阻力，球在水平方向做匀速运动，在竖直方向做匀变速运动，合成的轨迹是抛物线。')
- const track=k.tube(sample(88,path),.033,enamel(k,'#ffae16',.54,.2))
+ k.ring(.495,.012,line,[0,.012,0],pitch)
+ // TubeGeometry normally divides by arc length. Here the parameter must
+ // be flight time, since horizontal speed, not total speed, is constant.
+ const curve=new T.Curve(),segments=176,sides=8
+ curve.getPointAt=(t,out=new T.Vector3())=>out.fromArray(path(t))
+ curve.getTangentAt=(t,out=new T.Vector3())=>out.set(R,4*H*(1-2*t),0).normalize()
+ const tube=r=>new T.TubeGeometry(curve,segments,r,sides)
+ studyPart(k.mesh(tube(.016),k.basic('#ffcc70',.86)),'抛物线轨迹','忽略空气阻力，球在水平方向做匀速运动，在竖直方向做匀变速运动，合成的轨迹是抛物线。')
+ const track=k.mesh(tube(.033),enamel(k,'#ffae16',.54,.2))
+ const {position:points,normal:normals}=track.geometry.attributes
+ const initial=normals.array.slice()
+ let last=0
+ function cut(i,t){
+  const [x,y]=path(t),dy=4*H*(1-2*t)
+  const angle=Math.atan2(dy,R)-Math.atan2(4*H*(1-2*i/segments),R)
+  const c=cos(angle),s=sin(angle)
+  for(let j=i*(sides+1);j<(i+1)*(sides+1);j++){
+   const u=initial[3*j],v=initial[3*j+1],w=initial[3*j+2]
+   const nx=c*u-s*v,ny=s*u+c*v
+   normals.setXYZ(j,nx,ny,w)
+   points.setXYZ(j,x+.033*nx,y+.033*ny,.033*w)
+  }
+ }
  studyPart(track,'已经飞过的弧线','这段弧线从起点延伸到球的当前位置。弧长记录路程，水平投影才对应水平位移。')
  const flashes=part('等时位置点','把飞行时间分成十六等份。相邻点之间的水平距离相等，靠近顶点时竖直间距变小。')
  const beads=[]
@@ -228,13 +272,13 @@ function projectile(k,[v,a],step){
  studyPart(ball,'飞行中的球','观察球心的运动。上升时竖直速度逐渐减小，到顶点时球仍有向前的水平速度。')
  k.mesh(new T.SphereGeometry(.141,44,32),enamel(k,'#ff9830',.25,.15),O,ball)
  for(let j=0;j<3;j++){
-  const hoop=k.ring(.139,.009,deep,O,ball);hoop.rotation.set(0,j*PI/3,0)
+  const hoop=k.mesh(new T.TorusGeometry(.139,.009,8,56),deep,O,ball);hoop.rotation.y=j*PI/3
  }
  k.ring(.14,.01,deep,O,ball);k.glow(O,gold,1.03,ball)
  const shadow=part('球的地面投影','沿竖线找到球在地面上的投影。它匀速前进，上升和下降阶段各走完全程的一半。')
  const guide=shadow(k.group(O,pitch))
- k.rod([0,.018,-.831],[0,.018,.831],.018,k.basic(ice),guide)
- k.ring(.18,.015,k.basic(amber),[0,.022,0],guide)
+ k.rod([0,.046,-.831],[0,.046,.831],.012,k.basic(ice),guide)
+ k.ring(.18,.012,k.basic(amber),[0,.046,0],guide)
  const vertical=segment(k,.01,k.basic('#00977e',.95),k.root,shadow)
  const apex=k.label(step===2?'滞空 ≈ '+round(flight)+' s':'最高点 ≈ '+round(peak)+' m',path(.5),ice)
  const landing=k.label('水平射程 ≈ '+round(range)+' m',path(1))
@@ -256,8 +300,13 @@ function projectile(k,[v,a],step){
  k.tick(t=>{
   const p=path(t)
   ball.position.set(...p);guide.position.x=p[0]
-  vertical([p[0],y-.118,0],p)
-  track.geometry.setDrawRange(0,Math.floor(t*track.geometry.index.count/3)*3)
+  vertical([p[0],floor+.046,0],p)
+  const index=Math.ceil(t*segments)
+  if(last!==index)cut(last,last/segments)
+  cut(index,t)
+  last=index
+  points.needsUpdate=normals.needsUpdate=true
+  track.geometry.setDrawRange(0,index*sides*6)
  })
 }
 function derivative(k,[a,h],step){
@@ -404,30 +453,43 @@ function cross(k,[degrees,b],step){
 
 
 function wave(k,[lambda,f],step){
+ k.grounded=true
  const {v,period,phase}=calc.wave(lambda,f)
  // Bend a reusable cylinder. Material points stay at fixed x.
  const L=13.5,W=6.15,A=1.05,X=x=>W*(x/L-.5)
  k.view([.2,.02,-.19,.05][step],[.18,.07,.19,.06][step],1)
- const data=new T.CylinderGeometry(.036,.036,W,10,175,true)
+ const intervals=216
+ const data=new T.CylinderGeometry(.036,.036,W,10,intervals,false)
  data.rotateZ(-PI/2)
  const pos=data.attributes.position,normal=data.attributes.normal
  const rest=pos.array.slice(),original=normal.array.slice()
+ const knot=Uint16Array.from({length:pos.count},(_,i)=>Math.round((rest[3*i]/W+.5)*intervals))
+ const height=new Float64Array(intervals+1),slope=height.slice(),stretch=height.slice(),change=height.slice()
  const rope=k.mesh(data,enamel(k,'#00bea2',.21,.3));rope.frustumCulled=false
  choose(k,rope,0,cycle(lambda,2,4,.5))
  studyPart(rope,'振动的绳','绳上各点在不同相位上下振动。把同一时刻各点的位置连起来，就能看到向右传播的正弦波形。')
- const ribbon=new T.PlaneGeometry(W,1,176,1),locations=ribbon.attributes.position
+ const ribbon=new T.BufferGeometry()
+ const locations=new T.BufferAttribute(new Float32Array(18*intervals),3).setUsage(T.DynamicDrawUsage)
+ ribbon.setAttribute('position',locations)
  const shade=new T.MeshBasicMaterial({color:'#05aa92',side:T.DoubleSide,opacity:.18,transparent:true,depthWrite:false})
+ shade.forceSinglePass=true
  const strip=k.mesh(ribbon,shade);strip.frustumCulled=false
+ data.boundingSphere=new T.Sphere(new T.Vector3(),Math.hypot(W/2,A+.12))
+ ribbon.boundingSphere=data.boundingSphere.clone()
  studyPart(strip,'横向位移色带','色带从平衡位置延伸到瞬时波形。固定横坐标，看色带在横轴上下交替出现。')
  const nodes=lights(k,sample(54,t=>[[X(t*L),0,0],ice,9]),k.root,
   part('绳上各质点','相邻亮点的水平间隔固定为 0.25 m。追踪任一点，可以看到它只沿竖直方向振动。'))
  const axis=k.basic('#3a565c',.792)
  const origin=part('平衡位置线','绳上各质点的平衡位置排成这条水平线。相邻刻度相距一米，向右是 x 轴正向。')
- origin(k.arrow([X(0)-.14,0,0],[X(L)+.26,0,0],axis,.016))
- for(let i=0;i<=13;i++)origin(k.rod([X(i),-.054,0],[X(i),.054,0],.009,axis))
+ origin(k.arrow([X(0)-.14,0,-.08],[X(L)+.26,0,-.08],axis,.016))
+ const graduations=new T.InstancedMesh(new T.CylinderGeometry(.009,.009,.108,8),axis,14)
+ for(let i=0;i<=13;i++)graduations.setMatrixAt(i,new T.Matrix4().makeTranslation(X(i),0,-.08))
+ origin(graduations);k.root.add(graduations)
  const px=6.6
  const marker=part('定点振动标记','小球在 x = 6.6 m 处沿竖线上下振动。它每完成一次振动，波形就向前传一个波长。')
- marker(k.rod([X(px),-1.35,0],[X(px),1.35,0],.01,k.basic('#cc6110',.91)))
+ const guide=k.basic('#cc6110',.91),postZ=.089,peakZ=-.103
+ marker(k.rod([X(px),-1.55,postZ],[X(px),1.35,postZ],.01,guide),
+  k.cyl(.035,.071,.09,deep,[X(px),-1.51,postZ]),k.cyl(.032,.026,.042,guide,[X(px),1.35,postZ]))
  const bead=choose(k,spark(k,O,'#ff7113',.112),1,cycle(f,1,4,.5))
  marker(bead)
  k.label('质点 x = '+px+' m',O,amber,bead)
@@ -435,15 +497,19 @@ function wave(k,[lambda,f],step){
  studyPart(peaks,'相邻波峰间距','两颗标记跟随相邻波峰，它们的水平间距是一个波长，当前为 '+lambda+' m。')
  if(step){
   for(const i of [0,1]){
-   spark(k,[i*gap,A,0],'#008c77',.073,peaks)
-   k.rod([i*gap,A,0],[i*gap,A+.32,0],.014,'#047e76',peaks)
+   spark(k,[i*gap,A,peakZ],'#008c77',.073,peaks)
+   k.rod([i*gap,A,peakZ],[i*gap,A+.32,peakZ],.014,'#047e76',peaks)
   }
-  k.rod([0,A+.27,0],[gap,A+.27,0],.019,'#047e76',peaks)
-  k.label(step===2?'T ≈ '+round(period)+' s':'λ = '+lambda+' m',[gap/2,A+.27,0],ice,peaks)
+  k.rod([0,A+.27,peakZ],[gap,A+.27,peakZ],.019,'#047e76',peaks)
+  k.label(step===2?'T ≈ '+round(period)+' s':'λ = '+lambda+' m',[gap/2,A+.27,peakZ],ice,peaks)
  }
  const end=[X(L),-1.34,0]
  studyPart(k.arrow([X(L)-1.31,-1.34,0],end,'#08786b',.025),'波的传播方向','箭头指向波形移动的方向。波速等于波长乘以频率，方向与质点振动方向垂直。')
  const baseline=k.soft([W+.368,.112,.81],k.mat('#24353a',1,.42,.33),[0,-1.611,0])
+ for(const side of [-1,1]){
+  k.box([.26,.046,.66],deep,[side*(W/2-.08),-.079,0],baseline)
+  k.box([.045,.022,.68],'#7ebeff',[side*(W/2+.09),.058,0],baseline)
+ }
  choose(k,baseline,1,cycle(f,1,4,.5))
  const ticks=[]
  for(let i=0;i<=54;i++)ticks.push([[X(i/4),-1.548,.321],[X(i/4),-1.548,i%4?.226:-.255]])
@@ -451,19 +517,34 @@ function wave(k,[lambda,f],step){
  k.label(step===3?'波速 '+v+' m/s':'传播方向',end,ice)
  k.tick(t=>{
   const time=2*period*t
+  const w=tau*L/(lambda*W)
+  // All layers share the quarter-metre nodes. A mild vertical stretch
+  // compensates for foreshortening on steep slopes without folding the tube.
+  for(let i=0;i<=intervals;i++){
+   const angle=phase(i*L/intervals,time)
+   height[i]=A*sin(angle)
+   slope[i]=A*w*cos(angle)
+   stretch[i]=Math.sqrt(1+.16*slope[i]**2)
+   change[i]=-.16*slope[i]*w*w*height[i]/stretch[i]
+  }
   for(let i=0;i<pos.count;i++){
-   const phi=phase((rest[3*i]/W+.5)*L,time),dy=A*tau*L*cos(phi)/(lambda*W)
-   pos.setY(i,rest[3*i+1]+A*sin(phi))
-   // Apply the inverse transpose of the local shear to the radial normal.
-   const ny=original[3*i+1],nz=original[3*i+2],nx=-dy*ny,l=Math.hypot(nx,ny,nz)
+   const j=knot[i],y=rest[3*i+1],dy=slope[j]+change[j]*y
+   pos.setY(i,y*stretch[j]+height[j])
+   // The axial component is essential for the two end caps.
+   const ny=original[3*i+1]/stretch[j],nz=original[3*i+2],nx=original[3*i]-dy*ny,l=Math.hypot(nx,ny,nz)
    normal.setXYZ(i,nx/l,ny/l,nz/l)
   }
-  for(let i=0;i<=176;i++){
-   locations.setY(i,A*sin(phase(i*L/176,time)));locations.setY(177+i,0)
+  // At a zero crossing, meet at a single point. A regular quad would
+  // double-draw a bow tie on one side of the crossing.
+  for(let i=0;i<intervals;i++){
+   const j=6*i,x=X(i*L/intervals),z=X((i+1)*L/intervals),a=height[i],b=height[i+1]
+   const split=a*b<0,cross=split?x+(z-x)*a/(a-b):z
+   locations.setXYZ(j,x,a,0);locations.setXYZ(j+1,x,0,0);locations.setXYZ(j+2,cross,0,0)
+   locations.setXYZ(j+3,split?cross:x,split?0:a,0);locations.setXYZ(j+4,z,0,0);locations.setXYZ(j+5,z,b,0)
   }
-  for(let i=0;i<=54;i++)nodes.setY(i,A*sin(phase(i*L/54,time)))
+  for(let i=0;i<=54;i++)nodes.setY(i,height[i*4])
   pos.needsUpdate=normal.needsUpdate=locations.needsUpdate=nodes.needsUpdate=true
-  bead.position.set(X(px),A*sin(phase(px,time)),.06)
+  bead.position.set(X(px),A*sin(phase(px,time)),postZ)
   peaks.position.x=X(lambda*(.25+f*time))
  })
 }

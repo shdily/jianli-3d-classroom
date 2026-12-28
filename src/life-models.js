@@ -45,22 +45,34 @@ function stomata(k,[d],s){
  // including when the two inner walls touch at the closed setting.
  const cells=[],walls=[k.mat('#5dbb77',.79,.08,.39),k.mat('#69c489',.77,.08,.4)]
  const skin=part(k.group(),'周围的表皮细胞','这些表皮细胞围绕在一对保卫细胞的外侧，中间留出气孔所在的位置。')
+ const boundary=(col,u)=>[(1.21+.081*d)*Math.max(0,1-u*u)**.58+.019,2+.12*sin(9*u),2.862][col]
  for(const side of [-1,1])for(let i=0;i<5;i++){
-  const line=(col,t)=>{
-   const u=2*(i+t)/5-1
-   const edge=(1.21+.081*d)*Math.max(0,1-u*u)**.58
-   const x=[edge+.019,2+.12*sin(9*u),2.862][col]
-   return new T.Vector2(side*x,1.53*u)
+  const line=(col,t,inset=0)=>{
+   const u=2*(i+.008+.984*t)/5-1
+   return new T.Vector2(side*(boundary(col,u)+inset),1.53*u)
   }
   for(const col of [0,1]){
-   const points=[...arc(24,t=>line(col,t)),...arc(24,t=>line(col+1,1-t))]
+   const points=[...arc(16,t=>line(col,t,.005)),...arc(16,t=>line(col+1,1-t,-.005))]
    const geo=new T.ExtrudeGeometry(new T.Shape(points),{depth:.482,bevelEnabled:false})
    k.mesh(geo,walls[(i+col)%2],[0,0,-.497],skin)
-   const border=points.map(p=>[p.x,p.y,-.007])
-   k.tube([...border,border[0]],.009,'#31825d',skin)
    const center=line(col,.5).lerp(line(col+1,.5),.5)
-   cells.push([[center.x,center.y,-.097],[.118,.096,.062]])
+   cells.push([[center.x,center.y,-.211],[.118,.096,.079]])
   }
+ }
+ // Single shared seams on both faces. Neighbouring transparent cells
+ // stop just short of each other instead of drawing coincident walls.
+ const seam=k.mat('#31825d'),crossbars=[],surfaces=[]
+ for(const side of [-1,1])for(const z of [-.011,-.501]){
+  surfaces.push([[0,0,z],1,[0,side<0?PI:0,0]])
+  for(let i=0;i<=5;i++){
+   const u=2*i/5-1,x=boundary(0,u)
+   crossbars.push([[side*(x+2.862)/2,1.53*u,z],[.009,2.862-x,.009],[0,0,PI/2]])
+  }
+ }
+ batch(k,new T.CylinderGeometry(1,1,1,8),seam,crossbars,skin)
+ for(let col=0;col<3;col++){
+  const path=arc(64,t=>new T.Vector3(boundary(col,2*t-1),1.53*(2*t-1),0))
+  batch(k,new T.TubeGeometry(new T.CatmullRomCurve3(path),80,.009,7),seam,surfaces,skin)
  }
  for(const y of [-1.716,1.716])for(let x=-3;x<=3;x++)k.soft([.802,.346,.485],walls[Math.abs(x)%2],[x*.816,y,-.252],skin)
  specks(k,cells,k.mat('#497849',.72),skin)
@@ -72,7 +84,8 @@ function stomata(k,[d],s){
    pos.push(side*(inner+thickness*.5*(1+cos(a))),1.53*u,.45*w*sin(a))
    if(i&&j){
     const h=i*(m+1)+j
-    tri.push(h-m-2,h-m-1,h,h-m-2,h,h-1)
+    if(side<0)tri.push(h-m-2,h-m-1,h,h-m-2,h,h-1)
+    else tri.push(h-m-2,h,h-m-1,h-m-2,h-1,h)
    }
   }
   const geo=new T.BufferGeometry()
@@ -80,7 +93,7 @@ function stomata(k,[d],s){
   geo.setIndex(tri);geo.computeVertexNormals()
   const mat=shell('#19c04d',.72,1.22);mat.side=T.DoubleSide
   const guard=k.mesh(geo,mat)
-  const points=[]
+  const points=[],half=.605-.0485*d,center=gap+half
   guard.name='guard'
   guard.userData.assembly={name:(side===-1?'左':'右')+'侧保卫细胞',note:'两枚保卫细胞围成孔隙。改变开度只改变通道宽度，不能由开度直接读出蒸腾速率。'}
   if(!d||s<2)trace(k,t=>{
@@ -89,14 +102,17 @@ function stomata(k,[d],s){
   },{color:lime})
   k.dragXY?.(guard,x=>({0:clamp(Math.round((Math.abs(x)-.605)/.1295),0,4)}))
   for(let j=0;j<12;j++){
-   const u=(j-5.5)/7,w=(1-u*u)**.58
-   const x=side*w*(gap+(.605-.0485*d)*(1+.34*cos(j*3.4)))
-   points.push([[x,1.53*u,.18*sin(j)],[.107,.14,.114],[0,0,j*.6]])
+   const u=(j-5.5)/7.85,w=(1-u*u)**.58
+   // Follow the tangent of the cell and its decreasing cross section.
+   // Route the central chloroplasts over the nucleus, clear of its shell.
+   const x=center+half*.36*cos(j*3.4)
+   const tilt=Math.atan(side*1.16*x*u*(1-u*u)**(-.42)/1.53)
+   const z=Math.abs(u)<.25?.241:.164*sin(j*2.3)
+   points.push([[side*w*x,1.53*u,z*w],[.095*w,.11,.078*w],[0,0,tilt]])
   }
   const edge=arc(48,t=>[side*gap*(1-(t*2-1)**2)**.58,(t*2-1)*1.526,0])
   if(d||side===1)k.tube(edge,.021,'#136b41',guard)
-  const nucleus=egg(k,[side*(gap+.605-.0485*d),0,-.089],[.213,.28,.211],luminous(k,'#b1e737',.18))
-  nucleus.userData.assembly=guard.userData.assembly
+  const nucleus=egg(k,[side*center,0,-.11],[.208,.28,.194],luminous(k,'#b1e737',.18),guard)
   specks(k,points,luminous(k,'#3ca432'),guard)
   k.dragXY?.(nucleus,x=>({0:clamp(Math.round((Math.abs(x)-.605)/.1295),0,4)}))
   const slot=gap+.605-.0485*d
@@ -699,17 +715,27 @@ function diversity(k,[a,b],s){
  const counts=[a,b,4],tones=['#fb7224','#008eb9','#cb3b69'],names=['甲','乙','丙']
  const water=k.mat('#259fa6',.089,.1,.39),glass=k.mat('#2f9886',.46,.18,.23)
  const rock=k.mat('#3d6664',1,.32,.26),eye=k.mat('#142830',1,.16,.18)
+ const bodyShape=new T.SphereGeometry(1,22,14),small=new T.SphereGeometry(1,12,8)
+ const sclera=k.mat(ivory),posts=[],sides=[-1,1]
+ const floor=-1.228+.113/2,level=1.511
+ for(const x of sides)for(const z of sides)posts.push([[1.034*x,.1925,.419*z],[.033,2.732,.033]])
  for(let j=0;j<3;j++){
   const x=2.319*(j-1),N=counts[j],tone=tones[j]
   const tank=k.group([x,0,0])
   part(tank,'观察水箱','三个水箱分别显示三个物种，便于比较各自的个体数量。')
-  k.soft([2.121,2.836,.915],water,[0,.189,0],tank,.117)
+  k.soft([2.121,level-floor,.915],water,[0,(floor+level)/2,0],tank,.048)
   for(const yy of [-1.228,1.613])k.soft([2.152,.113,.951],glass,[0,yy,0],tank)
-  for(const sign of [-1,1])k.rod([sign*1.026,-1.2,-.385],[sign*1.026,1.593,-.385],.036,glass,tank)
+  batch(k,new T.CylinderGeometry(1,1,1,10),glass,posts,tank)
+  const lip=[]
+  for(const sign of sides)lip.push([[0,level-.022,sign*.446],[2.056,.016,.012]])
+  batch(k,new T.BoxGeometry(),glass,lip,tank)
   const bubbles=arc(15,t=>[[.83*sin(91*t),1.207*cos(27*t)+.18,-.33],.018+(.012*cos(64*t))])
   const bubble=specks(k,bubbles,k.mat('#7ce4cf',.46),tank)
   k.tick(t=>bubble.position.y=.065*sin(tau*t))
-  const gravel=arc(32,t=>[[.922*sin(39*t),-1.0915,.32*sin(81*t)],[.096,.08,.081]])
+  const gravel=Array.from({length:33},(_,i)=>{
+   const row=Math.floor(i/11),x=(i%11-5)*.184
+   return [[x+.013*sin(i*7),floor+.08,(row-1)*.269+.032*cos(i*5)],[.096,.08,.081]]
+  })
   specks(k,gravel,rock,tank).name='gravel'
   for(let i=0;i<3;i++){
    const x0=.728-.087*i
@@ -724,17 +750,24 @@ function diversity(k,[a,b],s){
    fish.name='fish-'+j
    fish.rotation.y=left?PI:0
    const h=[.167,.138,.221][j]
-   egg(k,[.038,0,0],[.288,h,.113],body,fish)
+   k.mesh(bodyShape,body,[.038,0,0],fish).scale.set(.288,h,.113)
    const tail=k.group([-.207,0,0],fish)
-   for(const sign of [-1,1]){
-    egg(k,[-.098,.061*sign,0],[.117,.062,.051],trim,tail).rotation.z=-.511*sign
-    k.ball(.06,ivory,[.186,.037,.092*sign],fish)
-    k.ball(.038,eye,[.206,.034,.134*sign],fish)
-    egg(k,[-.008,-.041,sign*.112],[.075,.032,.024],trim,fish).rotation.z=.309
+   const fins=[],pale=[],markings=[],lobes=[[[0,0,0],[.08,.062,.048]]]
+   for(const sign of sides){
+    lobes.push([[-.098,.061*sign,0],[.117,.062,.051],[0,0,-.511*sign]])
+    pale.push([[.186,.037,.092*sign],.06])
+    markings.push([[.206,.034,.134*sign],.038])
+    // Slender gill covers behind each eye, visible from either side.
+    markings.push([[.116,0,.107*sign],[.009,.41*h,.012],[0,0,-.12]])
+    fins.push([[-.008,-.041,sign*.112],[.075,.032,.024],[0,.15*sign,.309]])
    }
-   if(j===0)for(const u of [-.103,.073])egg(k,[u,0,0],[.04,u<0?.16:.173,.12],ivory,fish)
-   if(j===1)egg(k,[-.056,.103,0],[.136,.062,.047],trim,fish).rotation.z=-.202
-   if(j===2)egg(k,[.018,.028,0],[.085,.122,.117],trim,fish)
+   if(j===0)for(const u of [-.103,.073])pale.push([[u,0,0],[.04,u<0?.16:.173,.12]])
+   if(j===1)fins.push([[-.056,.103,0],[.136,.062,.047],[0,0,-.202]])
+   if(j===2)fins.push([[.018,.028,0],[.085,.122,.117]])
+   batch(k,small,trim,lobes,tail)
+   batch(k,small,sclera,pale,fish)
+   batch(k,small,eye,markings,fish)
+   batch(k,small,trim,fins,fish)
    k.tick(t=>{
     const p=t*tau+f*1.978+j
     fish.position.set(X+.046*sin(p),Y+.027*cos(p),.12*sin(p+j*.813))
@@ -752,6 +785,7 @@ function diversity(k,[a,b],s){
    k.bind?.(notch,j,n)
   }
   const cursor=k.cyl(0,.096,.174,luminous(k,tone),[(N-4)*.284,-1.748,.47],menu)
+   k.soft([.139,.185,.16],ink,[cursor.position.x,-1.715,.354],menu,.019)
   k.dragXY?.(cursor,Object.assign(u=>select(u),{planeZ:cursor.position.z}))
  }
  const D=diversityIndex(a,b)
@@ -759,6 +793,7 @@ function diversity(k,[a,b],s){
 }
 
 function boyle(k,[v],s){
+ k.grounded=true
  k.view([.28,.098,-.14,.04][s],[.247,.202,.134,.097][s],1.038)
  const X=-1.779,base=-1.604,H=.477*v,R=1.076
  const vessel=k.group([X,base,0])
@@ -768,28 +803,38 @@ function boyle(k,[v],s){
  plate.name='cylinder-base'
  part(plate,'缸底','活塞的下表面和固定缸底之间是本课研究的气体。')
  k.ring(1.17,.018,brass,[0,-.025,0],vessel).userData.assembly=plate.userData.assembly
+ const foot=k.mesh(new T.TorusGeometry(1.069,.046,8,48),metal,[0,-.162,0],vessel)
+ foot.rotation.x=-PI/2;foot.userData.assembly=plate.userData.assembly
  const wall=shell('#17a3bb',.18,.94)
  wall.side=T.DoubleSide
  k.mesh(new T.CylinderGeometry(R,R,3.045,64,1,true),wall,[0,1.5225,0],vessel)
  // Keep the rim and guide rods clear of the entire piston sweep, including
  // V = 6 L where the top face of the piston comes close to the rim.
  k.ring(R+.054,.054,metal,[0,3.045,0],vessel)
+ const collars=[]
  for(const sign of [-1,1]){
   k.rod([sign*(R+.04),0,0],[sign*(R+.04),3.0,0],.037,metal,vessel)
+  for(const y of [.035,2.966])collars.push([[sign*(R+.065),y,0],[.06,.088,.06]])
  }
+ batch(k,new T.CylinderGeometry(.92,1,1,16),brass,collars,vessel)
  const setVolume=q=>({0:clamp(Math.round(q*2)*.5,1,6)})
  const piston=k.group([0,H,0],vessel)
  piston.name='piston'
  part(piston,'活塞与手柄','上下拖动活塞改变体积。每个位置对应一种等温平衡状态。')
  for(const y of [.025,.123])k.cyl(R-.022,R-.022,.05,metal,[0,y,0],piston)
- k.cyl(R-.051,R-.051,.048,metal,[0,.074,0],piston)
+ // Open waist between the two flanges. The pressure face stays at y=H.
+ k.mesh(new T.CylinderGeometry(R-.051,R-.051,.048,64,1,true),metal,[0,.074,0],piston)
  k.ring(R-.027,.024,luminous(k,gold,.33),[0,.074,0],piston)
- k.cyl(.176,.237,.2425,brass,[0,.26925,0],piston)
+ k.cyl(.176,.237,.256,brass,[0,.26925,0],piston)
+ k.cyl(.246,.329,.053,metal,[0,.167,0],piston)
  const grip=k.cyl(.572,.471,.133,luminous(k,gold,.111,.49),[0,.457,0],piston)
- k.ring(.458,.029,metal,[0,.5525,0],piston)
+ k.ring(.458,.029,metal,[0,.543,0],piston)
+ k.cyl(.408,.444,.037,brass,[0,.535,0],piston)
+ k.cyl(.125,.149,.04,metal,[0,.56,0],piston)
  k.dragXY?.(piston,(_,y)=>setVolume((y-base-.074)/.477))
  k.dragXY?.(grip,(_,y)=>setVolume((y-base-.457)/.477))
  const ruler=arc(12,t=>[[-R-.12,.477*6*t,.054],[Math.round(12*t)%2?.124:.221,.022,.094]])
+ k.box([.048,2.9,.052],brass,[-R-.124,1.442,.015],vessel)
  batch(k,new T.BoxGeometry(),metal,ruler,vessel)
  // A fixed set of illustrative rays reflects inside the cylinder. Pattern speed
  // stays independent of V. These are successive equilibrium states, not a
@@ -819,7 +864,7 @@ function boyle(k,[v],s){
  const grid=[]
  for(let j=0;j<=6;j++){
   grid.push([[x0+j*.49,.045,-.115],[.012,2.865,.019]])
-  grid.push([[1.552,y0+.4775*j,-.115],[2.94,.012,.019]])
+  grid.push([[1.552,y0+.4775*j,-.12],[2.94,.012,.019]])
  }
  const axes=part(k.group(),'压强与体积坐标系','横轴表示气体体积，纵轴表示绝对压强。两轴都从零开始。')
  batch(k,new T.BoxGeometry(),k.mat('#5a8887',.62),grid,axes)
@@ -829,8 +874,9 @@ function boyle(k,[v],s){
  const graph=part(k.group(),'等温线','在这条曲线上，压强与体积的乘积恒为 300 kPa·L。')
  const project=x=>setVolume((x-x0)/.49)
  for(const o of outline(k,curve,mint,.036,graph))k.dragXY?.(o,project)
+ const markerShape=new T.SphereGeometry(.066,18,12)
  for(let j=1;j<=6;j++){
-  const marker=k.ball(.066,j===3?gold:'#07584a',chart(j),graph)
+  const marker=k.mesh(markerShape,j===3?gold:'#07584a',chart(j),graph)
   k.bind?.(marker,0,j)
  }
  const [x,y]=chart(v)

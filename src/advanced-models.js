@@ -174,28 +174,42 @@ function incline(k,[degrees,m],step){
 function capacitor(k,[A,d],step){
  const {side,pf}=calc.capacitor(A,d),size=side*.207,y=d*.29
  k.view([.47,.31,.73,.44][step],[.34,.83,.16,.38][step],.99)
- const arrows=[]
+ const arrows=[],field=k.basic(oLabel),ink=k.basic(white),thickness=.113
+ const contact=enamel(k,'#ffd27e',.083,.72),insulator=k.mat('#173746')
+ // Each terminal opens outwards. Its collar and well remain entirely on
+ // the far side of the plate, even at the smallest separation.
+ const socket=new T.LatheGeometry([[.078,.025],[.078,.097],[.068,.109],[.044,.109],
+  [.038,.103],[.038,.025],[.078,.025]].map(([r,h])=>new T.Vector2(r,h)),24)
  for(const s of [-1,1]){
-  const col=s>0?pink:cyan,board=k.group([0,s*(y+.058),0])
+  const col=s>0?pink:cyan,board=k.group([0,s*(y+thickness/2),0])
   if(s>0)studyPart(board,'正极板','上板带正电。点选板面可同步改变两板的正对面积，板间距不变时面积越大，电容越大。')
   else studyPart(board,'负极板','下板带负电，电荷量的绝对值与上板相等。点选下板可调节板间距。')
-  const slab=k.soft([size,.113,size],k.mat(s>0?'#ff3065':'#166ffd',s>0?.38:.72,.36,.21),O,board,.042)
+  const slab=k.soft([size,thickness,size],k.mat(s>0?'#ff3065':'#166ffd',s>0?.38:.72,.36,.21),O,board,.042)
   k.bind?.(slab,s>0?0:1,s>0?cycle(A,100,400,50):cycle(d,1,4))
-  const segments=[]
+  const post=k.group([0,s*thickness/2,-size*.38],slab)
+  if(s<0)post.rotation.x=PI
+  k.cyl(.111,.134,.038,insulator,[0,.016,0],post)
+  k.mesh(socket,contact,O,post)
+  const segments=[],surface=s*(thickness/2+.002)
   for(let i=-2;i<=2;i++){
-   const u=i*size/5
-   segments.push([[-size/2,0,u],[size/2,0,u]],[[u,0,-size/2],[u,0,size/2]])
+   const u=i*size/5,h=size/2-.027
+   segments.push([[-h,surface,u],[h,surface,u]],[[u,surface,-h],[u,surface,h]])
   }
   studyPart(ruling(k,segments,col,.5,board),'正对面积网格','两板正对部分的面积 A 只算一次。面积从平方厘米换成平方米要除以一万。')
-  const signs=[]
+  // An inlaid cross has one continuous outline on either face.
+  const signs=[],edge=k.basic(col)
+  const outline=s>0?[[-5,-1],[-1,-1],[-1,-5],[1,-5],[1,-1],[5,-1],[5,1],[1,1],[1,5],[-1,5],[-1,1],[-5,1]]:
+   [[-5,-1],[5,-1],[5,1],[-5,1]]
+  const stamp=new T.ExtrudeGeometry(new T.Shape(outline.map(([a,b])=>new T.Vector2(a*.02,b*.02))),
+   {depth:thickness-.002,bevelEnabled:false}).center().rotateX(PI/2)
   for(const e of [-1,1]){
-   k.rod([size/2*e,0,-size/2],[size/2*e,0,size/2],.022,k.basic(col),board)
-   k.rod([-size/2,0,size/2*e],[size/2,0,size/2*e],.022,k.basic(col),board)
+   const h=size/2-.022
+   k.rod([h*e,0,-h],[h*e,0,h],.022,edge,board)
+   k.rod([-h,0,h*e],[h,0,h*e],.022,edge,board)
    for(const t of [-1,1]){
-    const corner=[size*.39*e,.062,size*.39*t]
-    signs.push(k.rod(plus(corner,[-.102,0,0]),plus(corner,[.102,0,0]),.021,k.basic(white),board))
-    if(s>0)signs.push(k.rod(plus(corner,[0,0,-.102]),plus(corner,[0,0,.102]),.02,k.basic(white),board))
-    k.glow(corner,col,.69,board)
+    const corner=[size*.39*e,0,size*.39*t]
+    signs.push(k.mesh(stamp,ink,corner,slab))
+    k.glow(plus(corner,[0,.067,0]),col,.69,board)
    }
   }
   studyPart(signs,'极性标志','加号和减号分别标明两块极板所带电荷的正负，符号个数不表示电荷量。')
@@ -203,13 +217,14 @@ function capacitor(k,[A,d],step){
  }
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
   const x=i*.255*size,z=j*.255*size
-  arrows.push(k.arrow([x,y-.028,z],[x,-y+.028,z],k.basic(oLabel),.021))
+  arrows.push(k.arrow([x,y-.028,z],[x,-y+.028,z],field,.021))
  }
  studyPart(arrows,'电场方向','忽略边缘效应时，板间电场垂直极板，从正极板指向负极板。箭头的脉动只为突出方向。')
  if(step===2){
   const x=size*.5+.19,z=size*.5
   const gauge=[k.rod([x,y,z],[x,-y,z],.014,white)]
-  for(const s of [-1,1])gauge.push(k.rod([x-.14,y*s,z],[x+.14,y*s,z],.015,white))
+  for(const s of [-1,1])gauge.push(k.rod([x-.179,y*s,z],[x+.14,y*s,z],.015,white))
+  for(let j=1;j<d;j++)gauge.push(k.rod([x-.052,.58*j-y,z],[x+.052,.58*j-y,z],.011,white))
   studyPart(gauge,'板间距标尺','两端短线标出两板相对的内表面，垂直距离为 d。图中间距已放大，计算时把毫米换成米。')
   k.label('d = '+d+' mm',[x,0,z],white)
  }else k.label(step===3?'C ≈ '+round(pf)+' pF':'A = '+A+' cm²',[size*.13,y,size*.5],oLabel)
@@ -307,7 +322,8 @@ function torus(k,[R,r],step){
  const s=2.56/(R+r),a=R*s,b=r*s
  k.view([.46,.77,.09,.29][step],[.56,.38,.99,.57][step],1.04)
  // Rotating the local XY torus by −π/2 makes the world Y axis the rotation axis.
- const skin=lens(k,new T.TorusGeometry(a,b,56,128),'#0ad8ff',.75,k.root,[28,14])
+ const rows=48,cols=128
+ const skin=lens(k,new T.TorusGeometry(a,b,rows,cols),'#0ad8ff',.75,k.root,[28,14])
  studyPart(skin,'圆环体表面','圆盘边界旋转一周，形成圆环体的表面。转轴到表面最近的距离为 R − r，最远为 R + r。')
  skin.rotation.x=-PI/2
  k.bind?.(skin,0,cycle(R,3,5))
@@ -318,28 +334,61 @@ function torus(k,[R,r],step){
  k.bind?.(slice,1,cycle(r,1,2,.5))
  const edge=k.ring(b,.026,k.basic(oLabel),D,g);edge.rotation.x=0
  studyPart(edge,'圆盘边界','这条圆周围出旋转前的截面。求圆环体体积时，需要计算圆周所围的面积。')
- studyPart(k.rod(O,D,.025,enamel(k,orange),g),'圆心到轴的垂线','这段垂线的长度 R 是圆心轨迹的半径。截面面积不变时，体积与 R 成正比。')
+ const arm=studyPart(k.group(O,g),'圆心到轴的垂线','这段垂线的长度 R 是圆心轨迹的半径。截面面积不变时，体积与 R 成正比。')
+ k.rod(O,D,.025,enamel(k,orange),arm)
+ const right=k.basic(oLabel)
+ k.rod([.16,0,0],[.16,.16,0],.011,right,arm)
+ k.rod([.16,.16,0],[0,.16,0],.011,right,arm)
  studyPart(k.rod(D,[a,b,0],.024,k.basic(white),g),'圆盘半径','从圆心到圆周的白线长 r。保持圆心轨迹不变，体积随 r 的平方成正比地变化。')
  studyPart(spark(k,D,oLabel,.089,g),'圆盘形心','圆盘的形心就在圆心。应用帕普斯体积定理时，要跟踪这个点绕轴一周走过的路程。')
- const ramp=new T.TorusGeometry(a,b*.994,40,152)
+ const ramp=new T.TorusGeometry(a,b*.994,rows,cols)
  const shade=k.mat('#1485ff',step===3?.46:.28,.31,.25)
  shade.forceSinglePass=true
  const sweep=k.mesh(ramp,shade)
  studyPart(sweep,'圆盘扫过区域',step===3?'圆盘旋转整周扫出圆环体。圆盘面积乘以形心走过的路程得到体积 2π²Rr²。':'蓝色部分标出圆盘已经扫过的范围。转过半周时，扫出的体积恰好是整个圆环体的一半。')
  sweep.rotation.x=-PI/2
+ const start=step===3?null:k.mesh(new T.CircleGeometry(b*.994,rows),k.basic('#76c9ff',.21),D)
+ if(start)start.userData.assembly=sweep.userData.assembly
  // TorusGeometry is indexed by cross-section first. Reorder whole quads
  // so a draw range for a partial turn always reveals complete cross-sections.
  const order=[]
- for(let col=0;col<152;col++)for(let row=0;row<40;row++){
-  const i=(row*152+col)*6
+ for(let col=0;col<cols;col++)for(let row=0;row<rows;row++){
+  const i=(row*cols+col)*6
   for(let n=0;n<6;n++)order.push(ramp.index.array[i+n])
  }
  ramp.setIndex(order)
+ ramp.setDrawRange(0,order.length)
+ // The final column can stop anywhere between samples. Reconstruct the
+ // previous one from the first meridian before a seek in either direction.
+ const {position,normal}=ramp.attributes
+ function meridian(j,q){
+  const x=cos(q),y=sin(q)
+  for(let row=0;row<=rows;row++){
+   const i=row*(cols+1)
+   position.setXY(i+j,x*position.getX(i),y*position.getX(i))
+   normal.setXY(i+j,x*normal.getX(i),y*normal.getX(i))
+  }
+ }
+ let partial=0
+ if(start){
+  position.setUsage(T.DynamicDrawUsage)
+  normal.setUsage(T.DynamicDrawUsage)
+  ramp.setDrawRange(0,0)
+  start.visible=false
+ }
  k.label('R = '+R+' cm',mul(D,.48),oLabel,g);k.label('r = '+r+' cm',[a,b,0],white,g)
  if(step>1)k.label(step===2?'圆心走过 2πR':'V ≈ '+round(volume)+' cm³',[-a,0,0],cLabel)
  k.tick(t=>{
   g.rotation.y=full*t
-  ramp.setDrawRange(0,step===3?order.length:Math.floor(152*t)*40*6)
+  if(!start)return
+  const end=Math.ceil(cols*t)
+  if(partial&&partial!==end)meridian(partial,full*partial/cols)
+  if(end)meridian(end,full*t)
+  partial=end
+  position.needsUpdate=normal.needsUpdate=true
+  ramp.setDrawRange(0,end*rows*6)
+  start.visible=t>0&&t<1
+  start.material.opacity=.21*min(1,100*t,100*(1-t))
  })
 }
 
@@ -488,25 +537,34 @@ function crystal(k,[n],step){
  const wire=k.mat('#304650',1,.36,.32)
  // One eighth of a ball, including the three perpendicular cut faces.
  // SphereGeometry's first octant lies at (−x,+y,+z) before mirroring.
- const octant=new T.SphereGeometry(r,23,14,0,PI/2,0,PI/2)
- const quarter=(a,b)=>{
-  const arc=sample(24,t=>plus(mul(a,r*cos(t*PI/2)),mul(b,r*sin(t*PI/2))))
-  const geo=new T.BufferGeometry(),pts=[O,...arc]
+ // Every cut rim uses the same angular samples as the adjacent spherical
+ // patch. Tint its outer band in the cut plane, without a second decal.
+ const subdivisions=18
+ const octant=new T.SphereGeometry(r,subdivisions,subdivisions,0,PI/2,0,PI/2)
+ const section=(a,b,angle=PI/2,count=subdivisions)=>{
+  const arc=sample(count,t=>plus(mul(a,r*cos(t*angle)),mul(b,r*sin(t*angle))))
+  const geo=new T.BufferGeometry(),pts=[O,...arc.map(p=>mul(p,.9)),...arc]
   geo.setAttribute('position',new T.Float32BufferAttribute(pts.flat(),3))
-  const tri=[];for(let i=1;i<pts.length-1;i++)tri.push(0,i,i+1)
+  geo.setAttribute('color',new T.Float32BufferAttribute(pts.flatMap((p,i)=>i>arc.length?[.45,.5,.53]:[1,1,1]),3))
+  const tri=[]
+  for(let i=1;i<=count;i++){
+   const j=i+arc.length
+   tri.push(0,i,i+1,i,j,j+1,i,j+1,i+1)
+  }
   geo.setIndex(tri);geo.computeVertexNormals()
   return geo
  }
  const cut=step===1||step===3?[
-  quarter([-1,0,0],[0,1,0]),quarter([0,1,0],[0,0,1]),quarter([0,0,1],[-1,0,0])
+  section([-1,0,0],[0,1,0]),section([0,1,0],[0,0,1]),section([0,0,1],[-1,0,0])
  ]:[]
- cap.side=face.side=T.DoubleSide
+ cap.vertexColors=face.vertexColors=true
  const atom=new T.SphereGeometry(r,36,24)
- const dome=new T.SphereGeometry(r,36,20,0,full,0,PI/2)
- const flat=new T.CircleGeometry(r,36);flat.rotateX(-PI/2)
- const signs=[-1,1],lit=[]
+ const dome=new T.SphereGeometry(r,36,16,0,full,0,PI/2)
+ const flat=section([1,0,0],[0,0,1],full,36)
+ const signs=[-1,1],lit=[],internal=[]
  for(let i=0;i<n;i++){
   const shift=i-(n-1)/2,g=k.group([side*shift,0,0])
+  const shared=d=>d>0?i<n-1:i>0
   k.bind(g,0,cycle(n,1,3))
   for(const d of signs)for(const e of signs){
    for(const axis of [0,1,2]){
@@ -514,11 +572,13 @@ function crystal(k,[n],step){
     if(axis===1)a.push(a.shift())
     if(axis===2)a.unshift(a.pop())
     const b=a.slice();b[(3-axis)%3]=half
-    k.rod(a,b,.012,wire,g)
+    const edge=k.rod(a,b,.012,wire,g)
+    if(axis&&a[0]>0&&i<n-1)internal.push(edge)
    }
   }
   const transparent=k.basic('#20b89d',.043)
-  const boundary=k.mesh(new T.BoxGeometry(side,side,side),transparent,O,g)
+  // Inset the translucent panes slightly behind the atom cut faces.
+  const boundary=k.mesh(new T.BoxGeometry(side-.005,side-.005,side-.005),transparent,O,g)
   boundary.renderOrder=1
   if(step!==2)for(const x of signs)for(const y of signs)for(const z of signs){
    if(!step&&i>0&&x===-1)continue
@@ -528,7 +588,10 @@ function crystal(k,[n],step){
    else{
     dot.scale.set(x,-y,-z)
     k.mesh(octant,amber,O,dot)
-    for(const piece of cut)k.mesh(piece,cap,O,dot)
+    for(const piece of cut){
+     const plane=k.mesh(piece,cap,O,dot)
+     if(piece===cut[1]&&shared(x))internal.push(plane)
+    }
    }
    if(!i&&x===-1&&y===1&&z===1)k.label(step?'顶点 · 1/8':'顶点',O,oLabel,dot)
   }
@@ -540,14 +603,16 @@ function crystal(k,[n],step){
    if(!step)k.mesh(atom,teal,O,dot)
    else{
     dot.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(...v).negate())
-    k.mesh(dome,teal,O,dot);k.mesh(flat,face,O,dot)
+    k.mesh(dome,teal,O,dot)
+    const plane=k.mesh(flat,face,O,dot)
+    if(!axis&&shared(d))internal.push(plane)
    }
    if(i===n-1&&axis===0&&d===1)k.label(step?'面心 · 1/2':'面心',O,cLabel,dot)
   }
   if(step===1&&i===0)k.label('顶点贡献 '+n+' 个',[half,-half,half],oLabel,g)
   if(step===2&&i===0)k.label('面心贡献 '+3*n+' 个',[-half,0,0],cLabel,g)
   if(step===3&&i===n-1)k.label('合计 '+4*n+' 个原子',[0,-half,half],white,g)
-  lit.push({g,shift,transparent})
+  lit.push({g,shift,transparent,boundary})
  }
  // Count sites on the front face without moving an atom off its lattice site.
  const q=half,z=half+r+.096
@@ -555,13 +620,21 @@ function crystal(k,[n],step){
   if(step!==2)measure(k,[[-q,-q,z],[q,-q,z],[q,q,z],[-q,q,z],[-q,-q,z]],{parent:g,color:orange})
   if(step!==1)trace(k,t=>[1.31*r*cos(full*t),1.31*r*sin(full*t),z],{parent:g,color:cyan})
  }
- k.tick(t=>{
+ const placeCells=t=>{
   const fraction=step?sin(PI*t)**2:0
-  for(const {g,shift,transparent} of lit){
+  const closed=fraction<1e-7
+  for(const item of internal)item.visible=!closed
+  for(const {g,shift,transparent,boundary} of lit){
    g.position.x=shift*(side+.417*fraction)
    transparent.opacity=.024+.061*sin(PI*t)**2
+   // BoxGeometry's first two triangles are the +X face. Keep one pane
+   // and one set of edges at a joined face, expose both when separated.
+   const skip=closed&&shift<(n-1)/2?6:0
+   boundary.geometry.setDrawRange(skip,36-skip)
   }
- })
+ }
+ placeCells(0)
+ k.tick(placeCells)
  if(!step||step===2){octant.dispose();cap.dispose()}
  if(!step||step===1){dome.dispose();flat.dispose();face.dispose()}
  if(step)atom.dispose()

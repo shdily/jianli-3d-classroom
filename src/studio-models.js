@@ -381,6 +381,7 @@ export function distribution(values){
  return result
 }
 function mean(k,v,step){
+ k.grounded=true
  k.view(-.151,.156,1.029)
  const sum=v.reduce((a,b)=>a+b,0),unit=.389/3,base=-1.733
  const origin=(i,j)=>[(i-1)*1.825,base+(j+.5)*unit,0]
@@ -390,13 +391,14 @@ function mean(k,v,step){
   k.soft([6.181,.211,1.708],platform,[0,base-.154,0],undefined,.098),
   k.soft([6.026,.047,1.587],gilt,[0,base-.045,0],undefined,.022)
  ],'共用底座','三座塔从同样高的地方往上搭。只要比较塔顶的位置，就知道哪座塔的层数多。')
- const cubes=new RoundedBoxGeometry(1.214,unit-.006,1.067,1,.022)
+ const cubes=new RoundedBoxGeometry(1.214,unit,1.067,1,.018)
+ const edged=new RoundedBoxGeometry(1.214,unit-.017,1.067,1,.018)
  const bands=new RoundedBoxGeometry(1.219,.017,1.074,1,.008)
  const moving=[],kept=[],spare=[],dividers=[]
  for(const [i,n] of v.entries()){
   const plate=k.group([(i-1)*1.825,base,0])
   studyPart(plate,'原层数牌','三个数字分别记录移平前的层数。点底座调高一座塔，看看总层数会怎样变。')
-  k.soft([1.407,.056,1.276],palette[i],[0,-.027,0],plate,.024)
+  k.soft([1.407,.056,1.276],palette[i],[0,-.028,0],plate,.024)
   badge(k,n,[0,-.158,.86],.406,.27,palette[i],plate)
   k.bind(plate,i,next(n,1,9))
   if(step<2)k.label(n+' 层',[0,n*unit*3,.253],palette[i],plate)
@@ -405,12 +407,19 @@ function mean(k,v,step){
  for(const piece of distribution(v)){
   const {i,j,dest,level}=piece
   const g=name(k.group(origin(i,j)),'third',piece)
-  const slice=k.mesh(cubes,colors[i],O,g)
+  const marked=j%3===2
+  const slice=k.mesh(marked?edged:cubes,colors[i],marked?[0,-.0085,0]:O,g)
   if(i===dest)kept.push(slice)
   else spare.push(slice)
-  if(j%3===2)dividers.push(k.mesh(bands,platform,[0,unit*.5-.009,0],g))
+  if(marked)dividers.push(k.mesh(bands,platform,[0,unit*.5-.0085,0],g))
   if(step<2)k.bind(g,i,next(v[i],1,9))
-  if(i!==dest)moving.push({g,from:origin(i,j),to:origin(dest,level)})
+  if(i!==dest){
+   const from=origin(i,j),to=origin(dest,level)
+   // A transfer across two bays must clear the original middle tower
+   // as well as any thirds that a previous transfer has already placed.
+   const obstacle=abs(i-dest)===2?base+(max(3*v[1],sum)+.5)*unit:from[1]
+   moving.push({g,from,to,high:max(from[1],obstacle)+.065})
+  }
  }
  studyPart(kept,'原位小片','这些小片留在原来的塔上。三片合成一层，所以平均高度也可以比整层多出一片或两片。')
  studyPart(spare,'补给矮塔的小片','高塔超出平均高度的部分要补给矮塔。跟着颜色找一找，搬走几片，别处就添了几片。')
@@ -428,22 +437,36 @@ function mean(k,v,step){
  avg.visible=step>=2
  if(step>=2)k.label('平均 '+(sum%3?sum+'/3':sum/3)+' 层',[2.69,0,.686],gold,avg)
  const scaleMarks=[]
- for(let i=0;i<=9;i++)scaleMarks.push(k.rod([-2.862,base+i*.389,-.28],[-2.721,base+i*.389,-.28],.012,slate))
- scaleMarks.push(k.rod([-2.861,base,-.28],[-2.861,base+9*.389,-.28],.011,slate))
+ for(let i=0;i<=9;i++)scaleMarks.push(k.rod([-2.862,base+i*.389,-.28],[-2.751,base+i*.389,-.28],.012,slate))
+ for(const sign of [-1,1]){
+  const x=sign*2.861
+  scaleMarks.push(k.cyl(.086,.108,.088,platform,[x,base+.0225,-.28]),
+   k.rod([x,base,-.28],[x,base+9*.389+.083,-.28],.022,slate),
+   k.cyl(.043,.043,.036,gilt,[x,base+9*.389+.083,-.28]))
+  k.rod([x,0,-.28],[sign*2.71,0,-.28],.021,navy,avg)
+  k.cyl(.048,.048,.089,gilt,[x,0,-.28],avg)
+ }
  studyPart(scaleMarks,'层高尺','最下面一条短线和塔底对齐。相邻两条短线之间正好是一层，可以放下三片。')
  const track=k.ball(.049,paint(k,coral))
  studyPart(track,step<2?'数层小球':'等高检查球',step<2?'红球依次从三座塔的底部升到顶部。每次到顶时，对照底座上的层数读一读。':'红球沿水平框从左向右走。等小片搬完，看看三个塔顶能不能都碰到这个高度。')
  function animate(t){
-  const count=moving.length
-  for(const [index,{g,from,to}] of moving.entries()){
-   const f=step<2?0:step===3?1:ease((t-.039-.361*index/count)/.568)
-   const p=lerp(from,to,f)
-   g.position.set(p[0],p[1]+.232*sin(PI*f),1.206*sin(PI*f))
+  // distribution removes the topmost piece first and fills each gap
+  // bottom up. Lift, traverse, then lower before starting the next pick.
+  const progress=step<2?0:step===3?moving.length:clamp((t-.018)/.955,0,1)*moving.length
+  for(const [index,{g,from,to,high}] of moving.entries()){
+   const f=progress-index
+   if(f<=0)g.position.fromArray(from)
+   else if(f>=1)g.position.fromArray(to)
+   else{
+    const cross=ease((f-.25)/.47)
+    g.position.set(from[0]+(to[0]-from[0])*cross,
+     from[1]+(high-from[1])*ease(f/.25)+(to[1]-high)*ease((f-.72)/.28),.056*sin(PI*cross))
+   }
   }
   if(step<2){
    const j=min(2,floor(3*t)),u=3*t-j
-   track.position.set((j-1)*1.825,base+v[j]*.389*u,.576)
-  }else track.position.set(5.42*(ease(t)-.5),base+unit*sum,.72)
+   track.position.set((j-1)*1.825,base+v[j]*.389*u,.705)
+  }else track.position.set(5.42*(ease(t)-.5),base+unit*sum,.804)
  }
  animate(0);k.tick(animate)
 }
@@ -453,17 +476,29 @@ function mean(k,v,step){
 function grid(k,[column,row],step){
  k.view(0,.002,1.032)
  const dx=.824,dy=.693,X=x=>(x-4)*dx+.207,Y=y=>(y-3)*dy+.204
- const p=[X(column),Y(row),.135]
+ const p=[X(column),Y(row),.276]
  const board=name(k.group(),'board',{dx,dy,x1:X(1),y1:Y(1)})
  studyPart(board,'定位底板','正对底板看，下边排着列号，左边排着行号。先找左下角的第一列第一行。')
  const deep=paint(k,navy),inner=paint(k,'#285874'),tealM=paint(k,mint)
  k.soft([6.766,4.202,.243],deep,[0,0,-.242],board,.112)
  k.soft([6.652,4.102,.107],k.basic('#cee9e9'),[0,0,-.107],board,.05)
  for(const x of [-3.223,3.223])for(const y of [-1.927,1.927])cap(k,[x,y,-.06],.05,slate,board)
+ // Continuous key seats and rear reinforcement share the board assembly.
+ trim(k,board,slate,[
+  [X(4),Y(1)-.611,-.047,dx*7-.22,.329,.026],
+  [X(1)-.699,Y(3),-.047,.378,dy*5-.18,.026],
+  ...[-1,1].flatMap(sign=>[
+   [0,sign*1.846,-.3935,6.45,.123,.06],
+   [sign*3.067,0,-.3935,.125,3.567,.06]
+  ])
+ ])
+ trim(k,board,navy,[-1,1].flatMap(i=>[-1,1].map(j=>[i*3.067,j*1.846,-.4575,.285,.213,.068])))
  const area=name(k.group(undefined,board),'coordinate-field')
  studyPart(area,'站点网格','七列和五行合起来有 35 个位置。点击或拖到网格中的另一个位置，看看哪一个数变了。')
- k.soft([dx*7,dy*5,.034],deep,[X(4),Y(3),-.04],area,.013)
+ k.soft([dx*7,dy*5,.031],deep,[X(4),Y(3),-.038],area,.013)
  const panel=new RoundedBoxGeometry(.762,.633,.045,1,.023)
+ const halo=new T.TorusGeometry(.111,.016,6,24),locator=new T.CylinderGeometry(.052,.052,.03,16).rotateX(PI/2)
+ const light=k.basic(ice),spot=k.basic(sky)
  const labels=[]
  for(let i=1;i<=7;i++){
   const tab=k.soft([.609,.366,.091],i===column?orange:deep,[X(i),Y(1)-.611,.005],board,.044)
@@ -474,8 +509,8 @@ function grid(k,[column,row],step){
    const cell=name(k.group([X(i),Y(j),0],area),'station',{i,j})
    studyPart(cell,'空间站格点','每个圆点都是一座空间站的位置。只说列号能找到一列，补上行号才能确定其中的一个点。')
    k.mesh(panel,i===column&&j===row?tealM:inner,O,cell)
-   loop(k,.111,.016,k.basic(ice),[0,0,.037],cell,24)
-   disk(k,.052,.023,k.basic(sky),[0,0,.041],cell,16)
+   k.mesh(halo,light,[0,0,.0385],cell)
+   k.mesh(locator,spot,[0,0,.0375],cell)
    if(i===1){
     const tab=k.soft([.417,.504,.089],j===row?teal:deep,[X(1)-.699,Y(j),.005],board,.036)
     studyPart(tab,'行号键','左边的按键从下往上排。点选一个行号，探测器会在原来那一列换到选定的行。')
@@ -485,61 +520,73 @@ function grid(k,[column,row],step){
   }
  }
  studyPart(numerals(k,labels,snow,board),'行列编号','两边的编号都从 1 开始。写数对时，先写下方读出的列号，再写左边读出的行号。')
- if(step!==1)studyPart(k.rod([X(column),Y(1)-.351,.076],[X(column),Y(5)+.317,.076],.021,k.basic(brass),area),
+ if(step!==1)studyPart(name(k.rod([X(column),Y(1)-.351,.082],[X(column),Y(5)+.317,.082],.019,k.basic(brass),area),'column-guide'),
   '列定位线','沿金色竖线从下往上看，线上五个点都在第 '+column+' 列。它们的数对里，第一个数都是 '+column+'。')
- if(step>0)studyPart(k.rod([X(1)-.398,Y(row),.082],[X(7)+.351,Y(row),.082],.021,k.basic('#5dffbc'),area),
+ if(step>0)studyPart(name(k.rod([X(1)-.398,Y(row),.129],[X(7)+.351,Y(row),.129],.019,k.basic('#5dffbc'),area),'row-guide'),
   '行定位线','沿绿色横线从左往右看，线上七个点都在第 '+row+' 行。它们的数对里，第二个数都是 '+row+'。')
  const pod=name(k.group(p,area),'probe',{column,row})
  studyPart(pod,'探测器','探测器停在第 '+column+' 列第 '+row+' 行。横着移动只改变列号，竖着移动只改变行号。')
  const window=paint(k,'#093e6c',.133,.45)
  k.soft([.39,.297,.191],paint(k,snow),O,pod,.084)
+ k.soft([.263,.199,.031],deep,[0,.004,-.099],pod,.014)
+ trim(k,pod,slate,[-1,0,1].map(i=>[0,.004+i*.046,-.12,.176,.019,.011]))
  k.soft([.301,.17,.061],window,[0,.019,.085],pod,.025)
  for(const sign of [-1,1]){
   k.rod([sign*.164,0,0],[sign*.31,0,0],.022,orange,pod)
-  k.soft([.108,.241,.063],paint(k,gold),[sign*.299,0,0],pod,.025)
-  k.ball(.034,k.basic(sky),[.066*sign,.029,.128],pod)
+  k.soft([.108,.241,.063],gold,[sign*.299,0,0],pod,.025)
+  k.ball(.034,spot,[.066*sign,.029,.128],pod)
   k.cyl(.043,.062,.081,navy,[sign*.091,-.166,0],pod)
+  k.cyl(.04,.047,.013,slate,[sign*.091,-.213,0],pod)
  }
+ trim(k,pod,orange,[-1,1].flatMap(side=>[-1,1].flatMap(face=>
+  [-1,1].map(i=>[side*.299,i*.041,face*.0335,.073,.011,.004]))))
  k.rod([0,.127,0],[.036,.223,0],.013,snow,pod)
  k.ball(.037,coral,[.036,.236,0],pod)
  k.dragXY(area,(x,y)=>({0:clamp(round((x-X(1))/dx)+1,1,7),1:clamp(round((y-Y(1))/dy)+1,1,5)}))
  k.label('第 '+column+' 列',[X(column),Y(1)-.606,.066],orange)
  k.label('第 '+row+' 行',[X(1)-.705,Y(row),.066],teal)
  if(step>=2)k.label('('+column+', '+row+')',[0,.159,.12],mint,pod)
- const dot=k.ball(.05,k.basic(step===1?sky:gold))
+ const dot=name(k.ball(.05,k.basic(step===1?sky:gold)),'finder')
  studyPart(dot,'寻点小球',step===0?'小球从下方选中的列号向上走。跟着它找探测器，先确定数对里的第一个数。':
   step===1?'小球从左边选中的行号向右走。跟着它找探测器，再确定数对里的第二个数。':
   '小球先沿竖线找，再从左边沿横线找。两次都到达同一个站点，就找到了两条线的交点。')
  k.tick(t=>{
-  pod.position.z=.135+.084*sin(PI*t)
+  pod.position.z=p[2]+.084*sin(PI*t)
   const u=step>=2?min(1,t*2):t
-  if(step===0||step>=2&&t<.5)dot.position.set(p[0],Y(1)-.34+(p[1]-Y(1)+.34)*ease(u),.108)
-  else dot.position.set(X(1)-.387+(p[0]-X(1)+.387)*ease(step===1?t:2*t-1),p[1],.108)
+  if(step===0||step>=2&&t<.5)dot.position.set(p[0],Y(1)-.34+(p[1]-Y(1)+.34)*ease(u),.586)
+  else dot.position.set(X(1)-.387+(p[0]-X(1)+.387)*ease(step===1?t:2*t-1),p[1],.586)
  })
-}
-function pipDots(k,n,r,g,color){
- const pattern={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]}
- const geo=new T.CylinderGeometry(.124*r,.124*r,.043*r,16)
- for(const i of pattern[n]){
-  const o=k.mesh(geo,color,[(i%3-1)*.49*r,(1-floor(i/3))*.49*r,0],g)
-  o.rotation.x=PI/2
- }
 }
 function chance(k,[n],step){
  k.view(0,.029,1.003)
  const side=.561,x=i=>-3.062+i*side,y=i=>-1.683+i*side
  const base=paint(k,navy),tile=paint(k,'#daf0ee'),orangeM=paint(k,orange)
+ const pip=new T.CylinderGeometry(.109,.124,.037,16).rotateX(PI/2),pipPaint=k.mat(snow)
+ const patterns=[[],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]]
+ // A common, slightly bevelled pip sits flush against the face. Reuse
+ // the shape on the headings and on all six sides of every pair.
+ function dots(value,r,parent,z){
+  const pattern=patterns[value],m=new T.Matrix4().makeScale(r,r,r)
+  const marks=name(new T.InstancedMesh(pip,pipPaint,value),'pips',{value})
+  pattern.forEach((i,j)=>marks.setMatrixAt(j,m.setPosition((i%3-1)*.49*r,(1-floor(i/3))*.49*r,z+.0185*r)))
+  parent.add(marks)
+ }
  const frame=k.group([-.026,0,-.049])
  studyPart(frame,'双骰结果表','表内六列、六行组成 36 个结果格。两枚骰子均匀且相互独立，所以每格出现的概率都是 1/36。')
- k.soft([4.111,4.119,.213],base,[x(3),y(3),-.148],frame,.076)
+ name(k.soft([4.111,4.119,.213],base,[x(3),y(3),-.1655],frame,.076),'result-back')
+ trim(k,frame,slate,[-1,1].flatMap(sign=>[
+  [x(3),sign*1.865,-.303,3.862,.116,.062],
+  [x(3)+sign*1.865,0,-.303,.114,3.614,.062]
+ ]))
  const digits=[],lit=[],pairs=[]
  const geo=new RoundedBoxGeometry(.508,.508,.118,1,.039)
+ const stem=new T.CylinderGeometry(.172,.19,1,20).rotateX(PI/2)
  for(let i=1;i<=6;i++){
   for(const horizontal of [true,false]){
    const g=k.group([x(horizontal?i:0),y(horizontal?0:i),0],frame)
    studyPart(g,horizontal?'蓝骰列标':'绿骰行标',horizontal?'下方六个蓝色点阵给出蓝骰的点数。选定一列后，这一列六格的第一个数都相同。':'左侧六个绿色点阵给出绿骰的点数。沿同一行看，绿骰点数不变，蓝骰点数依次增加。')
    k.mesh(geo,horizontal?blue:teal,O,g)
-   pipDots(k,i,.29,k.group([0,0,.068],g),snow)
+   dots(i,.29,g,.059)
   }
   for(let j=1;j<=6;j++){
    const active=i+j===n
@@ -550,12 +597,12 @@ function chance(k,[n],step){
    const text=[i+j,x(i),y(j),.067,.178]
    if(active){
     numerals(k,[[i+j,0,0,.066,.178]],navy,o)
-    lit.push(o);pairs.push([i,j])
+    lit.push({key:o,stem:name(k.mesh(stem,base,O,o),'key-plunger')});pairs.push([i,j])
    }else digits.push(text)
   }
  }
  studyPart(numerals(k,digits,navy,frame),'其他点数和','每个数字是所在列的蓝骰点数加上所在行的绿骰点数。点选一个格子可以换成那个和。')
- const samples=[]
+ const samples=[],paints=[paint(k,blue),paint(k,teal)]
  // The large dice illustrate one of the selected ordered pairs at a time.
  for(const [index,pair] of pairs.entries()){
   const choice=name(k.group(),'example',{pair})
@@ -563,17 +610,21 @@ function chance(k,[n],step){
    const die=k.group([1.606+which*1.156,.53,.048],choice)
    studyPart(die,which?'绿骰示例':'蓝骰示例',which?'绿骰正面是 '+n+' 点，对应表中从下往上第 '+n+' 行。示例轮流展示符合条件的数对，不统计投掷次数。':'蓝骰正面是 '+n+' 点，对应表中从左往右第 '+n+' 列。写有序数对时，把这个点数放在第一位。')
    die.rotation.set(-.232,which?-.314:.33,which?-.116:.107)
-   k.soft([.883,.883,.883],paint(k,which?teal:blue),O,die,.101)
+   k.soft([.883,.883,.883],paints[which],O,die,.101)
    const [top,used]=[[4,2],[1,4],[1,2],[1,5],[1,3],[3,2]][n-1]
    for(const [value,rot] of [[n,[0,0,0]],[7-n,[0,PI,0]],[top,[-PI/2,0,0]],[7-top,[PI/2,0,0]],[used,[0,-PI/2,0]],[7-used,[0,PI/2,0]]]){
     const face=k.group(O,die);face.rotation.set(...rot)
-    pipDots(k,value,.512,k.group([0,0,.444],face),snow)
+    dots(value,.512,face,.4415)
    }
   }
   samples.push(choice)
  }
  const count=favorable(n)
- studyPart(badge(k,step===3?count+'/36':n,[2.147,-.814,.054],2.102,.693,step===3?teal:navy),
+ const plaque=badge(k,step===3?count+'/36':n,[2.147,-.814,.054],2.102,.693,step===3?teal:navy)
+ // Seat the readout on a bracket fixed to the rear of the table.
+ k.soft([2.985,.303,.092],base,[-.559,0,-.421],plaque,.036)
+ trim(k,plaque,slate,[-1,1].map(sign=>[sign*.782,0,-.211,.184,.213,.328]))
+ studyPart(plaque,
   step===3?'概率分数牌':'目标点数和',step===3?'分子 '+count+' 是符合条件的有序数对个数，分母 36 是两枚骰子所有等可能结果的个数。':'牌上的 '+n+' 是要找的点数和。数一数全表有多少格得到这个和，就知道有几种符合条件的结果。')
  k.label('蓝骰 · 列',[x(3),y(0),.062],blue,frame)
  k.label('绿骰 · 行',[x(0),y(4),.062],mint,frame)
@@ -582,7 +633,11 @@ function chance(k,[n],step){
   const j=min(count-1,floor(count*t))
   for(let i=0;i<count;i++){
    samples[i].visible=i===j
-   lit[i].position.z=i===j?.084+.133*sin(PI*(count*t-j)):0
+   const {key,stem}=lit[i]
+   const rise=key.position.z=i===j?.084+.133*sin(PI*(count*t-j)):0
+   stem.visible=rise>0
+   stem.scale.z=rise
+   stem.position.z=-.059-rise/2
   }
  }
  turn(0);k.tick(turn)

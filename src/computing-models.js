@@ -23,7 +23,7 @@ const stations={
  C:[[.27,.36],[.13,.5],[-.15,.5],[-.29,.36],[-.29,-.36],[-.15,-.5],[.13,-.5],[.27,-.36]],
  D:[[-.25,-.5],[-.25,.5],[.04,.5],[.29,.24],[.29,-.24],[.04,-.5],[-.25,-.5]]
 }
-function write(k,parent,value,pos,size,color=ivory){
+function write(k,parent,value,pos,size,color=ivory,blocks){
  const group=k.group(pos,parent),m=k.basic(color)
  group.name='glyph-'+value
  group.scale.setScalar(size)
@@ -34,6 +34,12 @@ function write(k,parent,value,pos,size,color=ivory){
    if(previous&&a)k.rod(previous,a,.056,m,group)
    previous=a
   }
+ }else if(blocks){
+  // Leave a small insulating gap at the ends of adjacent LED strokes.
+  blocks(group,m,[...digits[value]].map(name=>{
+   const [x,y,w,h]=bars[name]
+   return [w,w<h?.398:h,.05,x,y,0]
+  }))
  }else{
   const text=String(value)
   for(const [i,n] of [...text].entries())for(const name of digits[+n]){
@@ -42,6 +48,18 @@ function write(k,parent,value,pos,size,color=ivory){
   }
  }
  return group
+}
+
+// Reuse one box for small fixed strips and spacers. Each batch stays
+// inside its own selectable component, including on the reverse face.
+function casework(){
+ const cube=new T.BoxGeometry(1,1,1),matrix=new T.Matrix4()
+ return (parent,material,parts)=>{
+  const batch=new T.InstancedMesh(cube,material,parts.length)
+  parts.forEach(([w,h,d,x,y,z],i)=>batch.setMatrixAt(i,matrix.makeScale(w,h,d).setPosition(x,y,z)))
+  parent.add(batch)
+  return batch
+ }
 }
 function plinth(k,x,y,w,d=1.8,color=ice){
  const g=k.group([x,y,0])
@@ -69,6 +87,10 @@ function movingLight(k,points,color,delay,lineInfo,lightInfo,clearance=0){
  }else k.tick(t=>dot.position.copy(curve.getPoint((t*2+delay)%1)))
 }
 function pixel(k,v,step){
+ k.grounded=true
+ const blocks=casework(),trim=k.mat(navy),liner=k.mat(base)
+ const socketBody=new T.CylinderGeometry(.097,.122,.11,24)
+ const gland=new T.CylinderGeometry(.079,.109,.08,24)
  const channels=['#ff3657','#32f599','#337bff']
  const code=rgbCode(v)
  const display='#'+code.map(c=>c.toString(16).padStart(2,'0')).join('')
@@ -81,35 +103,78 @@ function pixel(k,v,step){
   tower.name='channel-'+i
   studyPart(tower,name+'色灯柱',name+'色现在是 '+a+' 档，三格中亮了 '+a+' 格。合拢后点这根灯柱，只改变这一种颜色的强弱。')
   k.soft([.89,.75,.92],base,[0,-.07,0],tower,.095)
-  studyPart(write(k,tower,a,[0,-.075,.479],.39,c),name+'色档位牌',
+  // Bridge each gap with a recessed carrier, from the deck to the cap.
+  blocks(tower,trim,[
+   [.71,.02,.68,0,-.455,0],[.66,.14,.68,0,.375,0],
+   [.65,.08,.62,0,1.075,0],[.65,.08,.62,0,1.745,0],
+   [.65,.045,.62,0,2.3975,0]
+  ]).name='channel-seats'
+  blocks(tower,k.basic(c),[-1,1].map(s=>[.028,.43,.015,s*.308,-.075,-.4675]))
+  studyPart(write(k,tower,a,[0,-.075,.46975],.39,c,blocks),name+'色档位牌',
    '数字 '+a+' 表示灯柱的档位。每升一档，'+name+'色数值增加 85，这一档对应 '+code[i]+'。')
   for(let h=1;h<=3;h++){
    const lit=h<=a
    const tile=k.soft([.87,.59,.87],lit?led(k,c):navy,[0,.07+.67*h,0],tower,.09)
    tile.name=lit?'on':'off'
-   k.box([.58,.043,.025],k.basic(lit?'#ffffff':dim),[0,.21,.435],tile)
+   blocks(tile,k.basic(lit?'#ffffff':dim),[[.58,.043,.025,0,.18,.4475],[.48,.037,.014,0,0,-.442]])
    if(lit)k.glow([0,.06,.461],c,.54,tile)
   }
   k.soft([.88,.12,.91],k.basic(c),[0,2.48,0],tower,.05)
-  const cable=[[x,1.54,0],[x,1.77,-.45],[.1,1.48-i*.2,-.88],[.62,.75-i*.35,-.42]]
+  k.mesh(gland,trim,[0,2.58,-.2],tower)
+  // Stagger the runs so the descending cables clear neighbouring channels.
+  const y=.82-i*.54,back=-1.52+.3*i
+  const cable=[[x,1.69,-.2],[x,1.79,-.2],[x,1.79,-.59],[x,1.43,back+.18],
+   [x+.24,1.24-i*.39,back],[.4,1.22-i*.39,back],[.94,y,-.932],[.94,y,-.62]]
   const line=[name+'色通道线',name+'色数值 '+code[i]+' 送到右边的像素，排在 RGB 三个数的第 '+(i+1)+' 位。'+(a?'':'零档时线上没有光点。')]
-  if(a)movingLight(k,cable,c,.3*i,line,['传色光点','光点沿通道线移向屏幕，表示这一路有颜色送来。颜色有多强要看档位，不靠光点的快慢判断。'])
+  if(a)movingLight(k,cable,c,.3*i,line,['传色光点','光点沿通道线移向屏幕，表示这一路有颜色送来。颜色有多强要看档位，不靠光点的快慢判断。'],.082)
   else studyPart(k.tube(cable,.034,dim),...line)
  }
  const screen=studyPart(k.group([1.82,0,0]),'像素显示框','方框里只放大了一个像素。看框内整片颜色，试试只调一根灯柱会有什么变化。')
- k.soft([2.77,2.77,1.02],shell,[0,0,0],screen,.19)
- k.soft([2.57,2.57,.33],base,[0,0,.43],screen,.15)
+ k.soft([2.77,2.77,.925],shell,[0,0,-.0475],screen,.19)
+ const bezel=new T.Shape()
+ function frame(path,r,h){
+  const c=h-r
+  path.moveTo(c,-h)
+  for(let i=0;i<4;i++)path.absarc(i<2?c:-c,i===1||i===2?c:-c,r,i*PI/2-PI/2,i*PI/2)
+  path.closePath()
+ }
+ frame(bezel,.15,1.285)
+ const opening=new T.Path()
+ frame(opening,.116,1.178)
+ bezel.holes.push(opening)
+ const rim=k.mesh(new T.ExtrudeGeometry(bezel,{depth:.18,bevelEnabled:false,curveSegments:6}),liner,[0,0,.415],screen)
+ rim.name='pixel-bezel'
+ blocks(screen,liner,[
+  ...[-1,1].map(s=>[.56,.01,.47,s*.75,-1.39,0]),
+  ...range(6).map(i=>[.88,.046,.022,.35,-.35+.14*i,-.521])
+ ])
+ for(const i of range(3)){
+  const socket=k.mesh(socketBody,k.mat(channels[i]),[-.88,.82-i*.54,-.565],screen)
+  socket.rotation.x=-PI/2
+  socket.name='channel-port-'+i
+ }
  const panel=k.soft([2.33,2.33,.21],k.basic(display),[0,0,.55],screen,.125)
  panel.name='rgb-pixel'
  studyPart(panel,'像素发光面','红、绿、蓝的数值依次为 '+code.join('、')+'。三路合起来决定整片颜色，面板前后移动时数值不变。')
  // Keep the encoded sRGB swatch independent of the scene exposure.
  panel.material.toneMapped=false
- for(const side of [-1,1])for(const top of [-1,1])k.ball(.036,k.basic(ice),[1.19*side,1.19*top,.592],screen)
- studyPart(plinth(k,1.82,-1.56,3.1,1.86,display),'颜色对照台','底座前沿的细条也用这组三色数值。调一档，再比一比细条与上方发光面的颜色。')
+ const fastener=new T.SphereGeometry(.036,16,8,0,tau,0,PI/2).rotateX(PI/2)
+ const cap=k.basic(ice)
+ for(const side of [-1,1])for(const top of [-1,1])k.mesh(fastener,cap,[1.19*side,1.19*top,.595],screen)
+ const swatch=studyPart(plinth(k,1.82,-1.56,3.1,1.86,display),'颜色对照台','底座前沿的细条也用这组三色数值。调一档，再比一比细条与上方发光面的颜色。')
+ for(const piece of swatch.children)if(piece.material.isMeshBasicMaterial)piece.material.toneMapped=false
  k.label('RGB '+code.join(' · '),[1.85,.83,.71],ivory)
  k.label('点击灯柱调档',[-2.11,1.45,.47],mint)
  if(step===2)k.label('每个通道 2 位',[-2.9,-.86,.47],gold)
- k.tick(t=>{panel.position.z=.55+.022*sin(t*tau)})
+ const slide=k.cyl(.37,.37,1,liner,[0,0,.43],screen)
+ slide.rotation.x=PI/2
+ slide.scale.y=.03
+ slide.name='pixel-slide'
+ k.tick(t=>{
+  panel.position.z=.55+.022*sin(t*tau)
+  slide.scale.y=panel.position.z-.52
+  slide.position.z=.415+slide.scale.y/2
+ })
 }
 const turned=profile=>new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),40)
 
@@ -277,15 +342,23 @@ function logic(k,[a,b,g],step){
  if(step===0)k.label('点击输入',[-2.8,1.49,.43],mint)
 }
 function stack(k,[popped],step){
+ k.grounded=true
  k.view(step===1?.22:-.1,.18,1.04)
  const count=contents(popped).length
  const x=-2.1
- studyPart(plinth(k,x,-1.57,2.31,1.94),'栈底托台',
+ const blocks=casework(),trim=k.mat(navy),dark=k.mat(base)
+ const tray=studyPart(plinth(k,x,-1.57,2.31,1.94),'栈底托台',
   count?'托台上的积木还在栈里。起初有 5 块，已经取走 '+popped+' 块，现在还剩 '+count+' 块。':'五块积木都已取走。空栈没有栈顶元素，不能继续取出。')
- studyPart(plinth(k,1.43,-1.57,4.5,1.47,lilac),'出栈记录台',
+ const record=studyPart(plinth(k,1.43,-1.57,4.5,1.47,lilac),'出栈记录台',
   popped?'按取出时间从左向右摆，已取出的 '+popped+' 块不再计入栈内。':'还没有积木出栈。第一次取出的积木将放在记录台的最左边。')
+ blocks(tray,dark,[[1.45,.058,1.02,0,.194,0]]).name='stack-seat'
+ blocks(record,trim,range(5).map(i=>[.712,.058,.85,(i-2)*.842,.194,0])).name='record-seats'
+ blocks(record,k.basic(lilac),range(5).map(i=>[.42,.011,.042,(i-2)*.842,.1705,-.507]))
+ const shoe=new T.CylinderGeometry(.089,.095,.015,20),ferrule=new T.CylinderGeometry(.043,.069,.045,16)
  for(const dir of [-1,1]){
   studyPart([
+   k.mesh(shoe,trim,[x+dir*.969,-1.3975,-.45]),
+   k.mesh(ferrule,trim,[x+dir*.984,-1.3825,.28]),
    k.rod([x+dir*.969,-1.39,-.45],[x+dir*.969,1.84,-.45],.064,shell),
    k.ball(.109,k.basic(ice),[x+dir*.969,1.84,-.45]),
    k.rod([x+dir*.984,-1.36,.28],[x+dir*.984,1.72,.28],.017,k.basic(ice,.7))
@@ -297,13 +370,19 @@ function stack(k,[popped],step){
   const g=k.group([here?x:1.43+(3-i)*.842,y,0])
   g.name=(here?'inside-':'removed-')+i
   k.soft([here?1.73:.73,here?.518:.764,here?1.29:.87],led(k,palette[i-1],.09),[0,0,0],g,.102)
-  k.soft([here?.78:.49,here?.45:.61,.055],base,[0,0,here?.641:.426],g)
-  write(k,g,i,[0,0,here?.684:.464],here?.31:.375,ivory)
+  const front=here?.645:.435,size=here?.31:.375
+  if(here&&i>1)blocks(g,trim,[-1,1].map(s=>[.275,.072,.946,s*.55,-.295,0])).name='stack-feet'
+  // Reverse-side tactile marks preserve the identity of a block off the stack.
+  blocks(g,dark,range(i).map(j=>[.052,.181,.019,(j-(i-1)/2)*.101,0,-front-.0095]))
+  k.soft([here?.78:.49,here?.45:.61,.055],base,[0,0,front+.0275],g)
+  write(k,g,i,[0,0,front+.055+size*.025],size,ivory,blocks)
   if(top){
    studyPart(g,'栈顶 '+i+' 号','最后放入且尚未取出的积木是 '+i+' 号。合拢后点它，'+(i===1?'取出这一块，栈就空了。':(i-1)+' 号就会成为新栈顶。'))
    k.bind(g,0,popped+1)
    const halo=studyPart(pulse(k,g,.8,[0,.296,0],yellow),'栈顶提示环','金环标出唯一能直接取出的积木。每少一块，栈顶就向下移动一层。')
-   halo.scale.z=.73
+   // A horizontal torus uses its local Y axis for front-to-back depth.
+   halo.scale.y=.73
+   k.tick(()=>{halo.scale.y=.73*halo.scale.x})
   }else if(here){
    studyPart(g,'栈内 '+i+' 号',i+' 号上方还压着 '+(count-i)+' 块。必须先把这些后来放入的积木全部取走，才能取它。')
   }else if(i===count+1){
@@ -320,14 +399,16 @@ function stack(k,[popped],step){
  }
  // This arrow marks order, not another move in the operation history.
  studyPart(k.arrow([-.45,-.21,0],[3.42,-.21,0],lilac,.022),'记录次序箭头','从箭尾向箭头读取出记录。最先取出的在左边，新取出的接在已有记录的右边。')
- const cue=studyPart(k.ball(.067,k.basic(yellow),[-.45,-.21,0]),'记录引导点','光点从左向右扫过记录台，帮助按先后顺序读编号。每扫一遍，出栈次数仍然不变。')
+ const cue=studyPart(k.ball(.067,k.basic(yellow),[-.45,-.21,.148]),'记录引导点','光点从左向右扫过记录台，帮助按先后顺序读编号。每扫一遍，出栈次数仍然不变。')
  k.tick(t=>cue.position.x=-.45+3.77*t)
  k.label(count?'栈顶 '+count+' · 点击取出':'空栈',[x,-1.09+.59*Math.max(0,count-1),.71],yellow)
  k.label('取出记录 · '+popped+' 块',[1.41,-.22,.07],lilac)
  if(popped&&step>1)k.label('点最后一块可回退',[1.43+(2-count)*.842,-.946,.49],ice)
 }
 function bubble(k,[n],step){
+ k.grounded=true
  const {row,next,fixed}=bubbleState(n)
+ const blocks=casework(),trim=k.mat(navy),liner=k.mat(base)
  k.view(step===2?-.18:.156,.22,1.01)
  studyPart(plinth(k,0,-1.66,7.41,1.98),'排序队列台','从初始视角的左边读到右边。完成 '+n+' 次比较后，五座塔的高度依次为 '+row.join('、')+'。')
  for(const [i,num] of row.entries()){
@@ -342,13 +423,21 @@ function bubble(k,[n],step){
   if(focus)studyPart(pad,'待比较底灯','金灯亮在第 '+(next+1)+' 和第 '+(next+2)+' 个位置。合拢后点其中任意一座塔就能完成下一次比较。')
   else if(done)studyPart(pad,'已确定底灯','已有 '+fixed+' 个位置确定。'+(next===null?'计划的十次比较已经结束，所有塔都按从矮到高排好。':'每轮把未确定部分的最高塔送到右端，下一轮跳过青灯所在的位置。'))
   else studyPart(pad,'未确定底灯','暗灯所在的位置尚未确定，也不在下一对比较对象中。即使暂时顺序正确，之后仍可能参与比较。')
+  const color=led(k,palette[num-1],.13),line=k.basic(whiteTint(palette[num-1]))
+  blocks(g,liner,[ [1.11,.013,1.24,0,.0015,0],[.874,.0465,.935,0,.22125,0],
+   ...range(num-1).map(j=>[.862,.044,.935,0,.7775+j*.555,0])
+  ]).name='tower-seats'
   for(let j=0;j<num;j++){
-   const unit=k.soft([1.083,.511,1.15],led(k,palette[num-1],.13),[0,.5+j*.555,0],g,.083)
+   const unit=k.soft([1.083,.511,1.15],color,[0,.5+j*.555,0],g,.083)
    unit.name='unit'
-   k.box([.665,.032,.01],k.basic(whiteTint(palette[num-1])),[0,-.128,.578],unit)
+   const strips=[[.665,.032,.01,0,-.128,-.58]]
+   if(j<num-1)strips.push([.665,.032,.01,0,-.128,.58])
+   blocks(unit,line,strips)
   }
-  k.soft([.74,.417,.075],base,[0,.5+(num-1)*.555,.582],g)
-  write(k,g,num,[0,.5+(num-1)*.555,.628],.27,ivory)
+  const y=.5+(num-1)*.555
+  blocks(g,trim,range(num).map(j=>[.068,.186,.021,(j-(num-1)/2)*.144,y+.027,-.5855]))
+  k.soft([.74,.417,.075],base,[0,y,.6125],g)
+  write(k,g,num,[0,y,.65675],.27,ivory,blocks)
  }
  if(next!==null){
   const x=(next-2)*1.42,y=1.995
