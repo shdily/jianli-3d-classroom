@@ -1,0 +1,214 @@
+import * as T from 'three'
+import {stringTone} from './music.js'
+
+const {PI,sin,cos}=Math
+const bridge=-2.43,nut=2.13,scale=nut-bridge
+const fretAt=n=>bridge+scale*2**(-n/12)
+const lineY=(i,x)=>(2.5-i)*(.113-.029*(x-bridge)/scale)
+const soundHole=-1.55
+
+// Uniformly spaced grain in model coordinates, including the curved sides.
+// Data textures keep the model usable by the offline geometry checker.
+function timber(k,color){
+ const w=192,h=256,bytes=new Uint8Array(w*h*4)
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const a=2*PI*x/w,b=2*PI*y/h
+  const q=b+.016*sin(a)*cos(4*b)+.008*cos(3*a+b)
+  const v=Math.round(231+11*sin(53*q)+8*cos(82*q)+5*cos(9*q))
+  bytes.set([v,v,v,255],4*(y*w+x))
+ }
+ const tex=new T.DataTexture(bytes,w,h)
+ tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(.22,.5)
+ tex.generateMipmaps=true;tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter
+ tex.needsUpdate=true
+ const m=k.mat(color,1,.03,.35)
+ m.map=tex
+ return m
+}
+
+function outline(){
+ const s=new T.Shape()
+ s.moveTo(-3.61,0)
+ s.bezierCurveTo(-3.61,1.01,-3.18,1.42,-2.50,1.42)
+ s.bezierCurveTo(-1.87,1.42,-1.86,.862,-1.49,.862)
+ s.bezierCurveTo(-1.23,.862,-1.16,1.064,-.886,1.064)
+ s.bezierCurveTo(-.364,1.064,-.155,.633,-.155,0)
+ s.bezierCurveTo(-.155,-.633,-.364,-1.064,-.886,-1.064)
+ s.bezierCurveTo(-1.16,-1.064,-1.23,-.862,-1.49,-.862)
+ s.bezierCurveTo(-1.86,-.862,-1.87,-1.42,-2.50,-1.42)
+ s.bezierCurveTo(-3.18,-1.42,-3.61,-1.01,-3.61,0)
+ return s
+}
+function scaled(shape,r){
+ const path=new T.Path(shape.getPoints(16).map(p=>new T.Vector2((p.x+1.87)*r-1.87,p.y*r)).reverse())
+ path.closePath()
+ return path
+}
+function polygon(points){return new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)))}
+
+// Deform only the tube centreline. Both bearing surfaces stay fixed.
+function sounding(k,start,end,r,m,g,name){
+ const dx=end[0]-start[0],geometry=new T.CylinderGeometry(r,r,dx,8,64)
+ geometry.rotateZ(-PI/2).translate(dx/2,0,0)
+ const pos=geometry.attributes.position,coords=pos.array.slice()
+ const mesh=k.mesh(geometry,m,start,g)
+ mesh.name=name;mesh.frustumCulled=false
+ const deform=amp=>{
+  for(let i=0;i<pos.count;i++){
+   const u=Math.min(1,Math.max(0,coords[i*3]/dx))
+   pos.setY(i,coords[i*3+1]+u*(end[1]-start[1])+amp*sin(PI*u))
+   pos.setZ(i,coords[i*3+2]+u*(end[2]-start[2]))
+  }
+  pos.needsUpdate=true
+ }
+ deform(0);geometry.computeBoundingSphere();geometry.boundingSphere.radius+=.25
+ return {mesh,deform}
+}
+
+export function guitar(k,[fret,tension],step){
+ const {base,frequency,length}=stringTone(fret,tension)
+ const stop=bridge+scale*length/.65
+ const {soft,rod,mesh,group,mat}=k
+ const maple=timber(k,'#ffbb5a'),rose=timber(k,'#71301e'),spruce=timber(k,'#e29b47')
+ const ebony=mat('#251d28',1,.06,.38),ivory=mat('#fff0c4',1,.12,.29)
+ const nickel=mat('#d8e2ee',1,.76,.235),brass=mat('#f8af42',1,.72,.27)
+ const blue=mat('#126796',1,.51,.32),cyan=k.basic('#02b4c1'),active=k.basic('#ff6316')
+ const wood=group([0,-.115,0])
+ wood.rotation.z=.161
+ const section=(name,note)=>{
+  const g=group([0,0,0],wood)
+  g.name=name;g.userData.assembly={name,note}
+  return g
+ }
+ function slab(shape,z,d,m,g){
+  return mesh(new T.ExtrudeGeometry(shape,{depth:d,steps:1,curveSegments:16,bevelEnabled:false}),m,[0,0,z],g)
+ }
+ function disk(x,y,z,r,d,m,g){
+  const part=k.cyl(r,r,d,m,[x,y,z+d/2],g)
+  part.rotation.x=PI/2
+  return part
+ }
+ const board=section('面板与音孔','琴桥把弦的振动传给面板。音孔让箱内外的空气相通，箱体与面板一起影响音色。')
+ const front=outline(),hole=new T.Path()
+ hole.absarc(soundHole,0,.344,0,PI*2,false)
+ front.holes.push(hole)
+ slab(front,.256,.044,maple,board).name='soundboard'
+ for(const [r,w,m] of [[.351,.007,ebony],[.373,.008,rose],[.398,.014,blue],[.423,.005,ebony],[.436,.006,ivory]]){
+  k.ring(r,w,m,[soundHole,0,.300+w],board).rotation.x=0
+ }
+ for(let j=0;j<24;j++){
+  const a=2*PI*j/24
+  disk(soundHole+.398*cos(a),.398*sin(a),.328,.012,.003,ivory,board)
+ }
+ const guard=new T.Shape()
+ guard.moveTo(-1.96,-.346)
+ guard.bezierCurveTo(-1.55,-.72,-1.19,-.326,-1.138,-.302)
+ guard.bezierCurveTo(-1.142,-.64,-1.55,-.799,-1.86,-.753)
+ guard.bezierCurveTo(-2.13,-.715,-2.089,-.442,-1.96,-.346)
+ slab(guard,.3,.012,rose,board)
+ const shell=section('侧板与背板','弯曲的侧板连接前后两片木板，围出中空琴箱。背面中线标出了拼板位置。')
+ const rim=outline()
+ rim.holes.push(scaled(outline(),.969))
+ slab(rim,-.36,.616,rose,shell)
+ slab(outline(),-.405,.045,rose,shell)
+ for(const [z,m,r] of [[.3,ivory,.979],[.305,ebony,.993],[-.411,ivory,.978],[-.416,brass,.993]]){
+  const contour=outline()
+  contour.holes.push(scaled(outline(),r))
+  slab(contour,z,.005,m,z>0?board:shell)
+ }
+ for(const [y,w,m] of [[0,.024,brass],[-.03,.011,ivory],[.03,.011,ivory]]){
+  soft([3.24,w,.008],m,[-1.9,y,-.409],shell,.003)
+ }
+ for(const x of [-2.98,-2.15,-1.39,-.66])soft([.07,x<-2?2.05:1.43,.09],spruce,[x,0,-.315],shell,.02)
+ for(const [x,r,w,m] of [[-3.616,.084,.024,brass],[-3.66,.047,.066,nickel],[-3.704,.076,.022,brass]]){
+  k.cyl(r,r,w,m,[x,0,-.06],shell).rotation.z=PI/2
+ }
+ const neck=section('琴颈与指板','深色指板支撑品丝。指板背后是琴颈，背面中央的拼条一直延伸到琴头。')
+ soft([2.283,.49,.258],rose,[.9875,0,.171],neck,.119)
+ soft([2.017,.028,.011],spruce,[1.12,0,.0365],neck,.005)
+ soft([.268,.447,.379],rose,[-.019,0,-.1475],neck,.069)
+ soft([.235,.365,.018],ivory,[-.023,0,-.346],neck,.009)
+ soft([3.176,.565,.109],ebony,[.542,0,.3545],neck,.016)
+ for(const s of [-1,1])soft([3.145,.014,.041],ivory,[.54,.2895*s,.367],neck,.006)
+ const keys=section('品丝与上弦枕','空弦从上弦枕起振。按弦后，所选品丝成为新端点。每升一品，有效弦长除以 2 的十二次方根。')
+ soft([.048,.566,.066],ivory,[nut+.024,0,.409],keys,.01)
+ const fretGroup=group([0,0,0],keys)
+ for(let n=1;n<=16;n++){
+  const x=fretAt(n)
+  const wire=soft([.021,.559,.03],n===fret?active:nickel,[x,0,.424],fretGroup,.01)
+  wire.name='fret-'+n
+  if([3,5,7,9,12,15].includes(n))for(const y of n===12?[-.081,.081]:[0]){
+   disk((x+fretAt(n-1))/2,y,.409,.029,.002,ivory,keys)
+  }
+ }
+ // Click anywhere in a fret space. The transparent targets are excluded
+ // from the visible inspection groups, but remain raycastable.
+ const pick=k.basic('#ffffff',0);pick.visible=false
+ for(let n=0;n<=12;n++){
+  const a=fretAt(n),b=n?fretAt(n-1):nut+.145
+  const pad=k.box([b-a,.58,.012],pick,[(a+b)/2,0,.543],keys)
+  pad.userData.helper=true
+  k.bind(pad,0,n)
+ }
+ const head=section('琴头与弦钮','旋转弦钮会卷起或放松琴弦，改变张力。在线密度和有效弦长相同时，张力越大，音越高。')
+ const face=polygon([[2.129,.236],[2.294,.353],[3.376,.343],[3.583,.413],[3.54,0],[3.583,-.413],[3.376,-.343],[2.294,-.353],[2.129,-.236]])
+ slab(face,.066,.22,rose,head)
+ slab(face,.286,.014,ebony,head)
+ for(const x of [3.185,3.35]){
+  const r=x===3.185?.056:.084
+  slab(polygon([[x-r,0],[x,r*.61],[x+r,0],[x,-r*.61]]),.3,.01,ivory,head)
+ }
+ const tail=section('琴桥与下弦枕','弦钉锚住琴弦，下弦枕确定另一端的位置。换品时这一端保持不动。')
+ soft([.351,1.202,.104],ebony,[bridge-.06,0,.352],tail,.038)
+ soft([.048,.711,.111],ivory,[bridge,0,.4595],tail,.012)
+ for(const y of [-.493,.493])disk(bridge-.073,y,.404,.043,.008,ivory,tail)
+ const strings=section('其余五根琴弦','各弦的构造和线密度不同。这里保留它们的位置作参照，只对第五弦进行音高计算。')
+ const fifth=section('第五弦','高亮段在两个固定端之间振动。上方的放大曲线只演示基频振型，方便看清位移。')
+ let vibrating
+ for(let i=0;i<6;i++){
+  const s=i<3?1:-1,j=Math.min(i,5-i),x=2.396+.378*j,y=s*.235
+  const selected=i===1,g=selected?fifth:strings,r=selected?.012:.0095-.0008*i,m=selected?active:i<3?brass:nickel
+  disk(x,y,.3,.094,.025,brass,head)
+  disk(x,y,.325,.042,.148,nickel,head)
+  disk(x,y,.473,.033,.01,brass,head)
+  disk(x,y,-.021,.103,.087,nickel,head)
+  disk(x,y,-.037,.07,.016,brass,head)
+  disk(x,y,-.045,.032,.008,ebony,head)
+  rod([x,y+s*.075,.021],[x,s*.458,.021],.031,nickel,head)
+  soft([.192,.099,.118],ivory,[x,s*.503,.021],head,.046)
+  const a=[bridge,lineY(i,bridge),.515+r],b=[nut,lineY(i,nut),.442+r]
+  const pin=[bridge-.142,a[1],.441]
+  disk(pin[0],pin[1],.404,.039,.037,ivory,tail)
+  disk(pin[0],pin[1],.441,.016,.005,ebony,tail)
+  rod(pin,a,r,m,g)
+  rod(b,[x,y,.431],r,m,g)
+  if(!selected){rod(a,b,r,m,g);continue}
+  const contact=fret?[stop,lineY(i,stop),.439+r]:b
+  if(fret)rod(contact,b,r,m,g)
+  vibrating=sounding(k,a,contact,r,m,g,'vibrating-string')
+  k.bind(vibrating.mesh,0,fret)
+  const marker=k.ring(.073,.013,cyan,[stop,contact[1],.536],g)
+  marker.rotation.x=0
+ }
+ const guide=section('基频振型示意','青线是放大并减速的横向位移。两端固定为波节，中央是波腹。音高以赫兹读数和试听为准。')
+ const y=1.61,z=.54
+ const wave=sounding(k,[bridge,y,z],[stop,y,z],.019,cyan,guide,'magnified-mode')
+ for(const x of [bridge,stop]){
+  k.ball(.045,brass,[x,y,z],guide)
+  for(let n=0;n<9;n++)rod([x,.37+.132*n,z],[x,.44+.132*n,z],.0065,blue,guide)
+ }
+ k.tick(u=>{
+  const cycle=(4*u)%1
+  const signal=sin(2*PI*3*frequency/110*cycle)*Math.exp(-2.9*cycle)*(1-cycle**6)
+  vibrating.deform(.046*signal)
+  wave.deform(.252*signal)
+ })
+ const label=(text,x,y,z,color='#c0651b')=>k.label(text,[x,y,z],color,wood)
+ label(fret?fret+' 品':'空弦',stop,.125,.551)
+ label('第五弦 · '+frequency.toFixed(1)+' Hz',(stop+bridge)/2,y,z,'#087b87')
+ if(step===0)label('下弦枕',bridge,-.33,.5)
+ if(step===1)label('有效弦长 '+(length*100).toFixed(1)+' cm',bridge+.55*(stop-bridge),.178,.529)
+ if(step===2)label('波腹 · 振幅放大',(stop+bridge)/2,y-.17,z)
+ if(step===3)label('空弦 '+base.toFixed(1)+' Hz',nut,0,.5)
+ k.view([-.15,.035,-.19,.18][step],[.28,.1,.18,.33][step],1.02)
+}
