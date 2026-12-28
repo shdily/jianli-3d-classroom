@@ -2,7 +2,6 @@
 // Bearing centres and piston wrist pins are constrained by the same crank radius
 // and rod length at every angle. No sampled animation or external model.
 import * as T from 'three'
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {batchRigidParts} from './batches.js'
 import {fastenerKit,markPiece as piece} from './fasteners.js'
 import {texture} from './primitives.js'
@@ -37,6 +36,47 @@ function finish(k){
  const ice=k.basic('#49f4ff'),fire=k.basic('#ff941e'),ink=k.basic('#172845')
  return {slate,peacock,bronzeLine,enamel,black,dark,gun,steel,alloy,white,chrome,tint,graphite,blue,red,crimson,brass,bronze,copper,ice,fire,ink}
 }
+// All fillets use the same two bevel segments and one flat span per axis.
+// Keep the indexed 5 x 5 face grid, including its separate UV seams. Signs,
+// unit normals and angular offsets are independent of the final dimensions.
+function roundedBoxes(){
+ const segments=5,inset=.5/segments
+ const grid=new T.BoxGeometry(1,1,1,segments,segments,segments)
+ const {position,normal,uv}=grid.attributes
+ const offsets=[],arcs=[]
+ const dir=new T.Vector3(),n=new T.Vector3(),projected=new T.Vector3()
+ for(let i=0;i<position.count;i++){
+  dir.fromBufferAttribute(normal,i)
+  n.fromBufferAttribute(position,i)
+  for(const axis of ['x','y','z'])n[axis]-=inset*Math.sign(n[axis])
+  n.normalize()
+  offsets.push(n.x,n.y,n.z)
+  normal.setXYZ(i,n.x,n.y,n.z)
+  // Project onto each face's U and V axes, preserving the direction of
+  // the original box mapping on mirrored faces.
+  const u=dir.x?2:0,v=dir.y?2:1
+  for(const axis of [u,v]){
+   projected.copy(n).setComponent(axis===u?v:u,0).normalize()
+   const angle=1-projected.angleTo(dir)/(PI/4)
+   const positive=n.getComponent(axis)>0
+   const flip=positive===(uv.array[arcs.length]>.5)
+   arcs.push({axis,angle,positive,flip})
+  }
+ }
+ return (size,radius)=>{
+  const r=Math.min(radius,Math.min(...size)/2),arc=PI*r/2
+  const half=size.map(s=>s/2-r),ratio=half.map(h=>arc*.5/(arc+2*h))
+  const flat=half.map(h=>2*h/(arc+2*h))
+  const g=grid.clone(),p=g.attributes.position.array,t=g.attributes.uv.array
+  for(let i=0;i<p.length;i++)p[i]=Math.sign(p[i])*half[i%3]+offsets[i]*r
+  for(let i=0;i<t.length;i++){
+   const {axis,angle,positive,flip}=arcs[i],a=ratio[axis]
+   const value=positive?angle*a:flat[axis]+a+a*(1-angle)
+   t[i]=flip?1-value:value
+  }
+  return g
+ }
+}
 function components(kit){
  const k=Object.create(kit)
  const geos=new Map()
@@ -44,7 +84,8 @@ function components(kit){
   if(!geos.has(key))geos.set(key,make())
   return geos.get(key)
  }
- k.soft=(size,m,p,g,r=.055)=>k.mesh(geometry('soft'+[...size,r],()=>new RoundedBoxGeometry(...size,2,r)),m,p,g)
+ const rounded=roundedBoxes()
+ k.soft=(size,m,p,g,r=.055)=>k.mesh(geometry('soft'+[...size,r],()=>rounded(size,r)),m,p,g)
  k.box=(size,m,p,g)=>k.mesh(geometry('box'+size,()=>new T.BoxGeometry(...size)),m,p,g)
  const cyl=(g,p,r,h,m,axis='y',n=48,r2=r)=>{
   const geom=geometry('c'+[r,h,n,r2],()=>new T.CylinderGeometry(r,r2,h,n))
@@ -200,6 +241,8 @@ function casting(c,base){
  // around the swept volume of the big ends and crank counterweights.
  k.soft([4.404,1.133,.318],gun,[0,.154,-.605],body,.074)
  k.soft([4.448,1.367,.168],dark,[0,-1.096,-.805],body,.063)
+ const shell=new T.CylinderGeometry(.434,.434,1.282,54,1,true,PI/2,PI)
+ const liner=new T.CylinderGeometry(.42,.42,1.26,54,1,true,PI/2,PI)
  for(const y of [-1.625,-.495])k.soft([4.371,.079,.079],gun,[0,y,-.89],body,.021)
  for(const y of [-.309,.511])k.soft([4.292,.048,.063],steel,[0,y,-.767],body,.018)
  for(let i=0;i<5;i++){
@@ -219,9 +262,8 @@ function casting(c,base){
   }
   rim(body,[x,-.157,-.841],.139,.018,steel,'z')
   cyl(body,[x,-.157,-.867],.071,.031,gun,'z',6)
-  const shell=new T.CylinderGeometry(.434,.434,1.282,54,1,true,PI/2,PI)
   k.mesh(shell,dark,[x,.088,0],body)
-  piece(k.mesh(new T.CylinderGeometry(.42,.42,1.26,54,1,true,PI/2,PI),tint,[x,.088,0],body),String(i+1)+' 号缸套剖面',[0,1,0],'活塞环沿缸套内表面往复滑动，观察环与缸壁的相对位置。这里只保留后半圆。')
+  piece(k.mesh(liner,tint,[x,.088,0],body),String(i+1)+' 号缸套剖面',[0,1,0],'活塞环沿缸套内表面往复滑动，观察环与缸壁的相对位置。这里只保留后半圆。')
   for(let s of [-1,1]){
    const edge=x+s*.431
    k.box([.026,1.283,.067],alloy,[edge,.09,.014],body)
@@ -431,11 +473,17 @@ function timingBelt(k,parent,x,runs,width,finish){
  geom.setAttribute('position',new T.Float32BufferAttribute(points,3));geom.setIndex(tri);geom.computeVertexNormals()
  k.mesh(geom,finish,origin,parent)
  const edge=new T.MeshStandardMaterial({color:'#37485e',roughness:.76,metalness:.13})
+ // The edges differ only in X, so each pair of corresponding lines has
+ // the same arc length. Keep Three's sampled values for both sides.
+ const lengths=[]
  for(const side of [-1,1]){
   const curve=new T.CurvePath()
   path.forEach(([y,z],i)=>{
    const a=x+width/2*side
-   curve.add(new T.LineCurve3(new T.Vector3(a,y,z),new T.Vector3(a,...path[(i+1)%path.length])))
+   const line=new T.LineCurve3(new T.Vector3(a,y,z),new T.Vector3(a,...path[(i+1)%path.length]))
+   if(side===-1)lengths.push(line.getLength())
+   else line.getLength=()=>lengths[i]
+   curve.add(line)
   })
   k.mesh(new T.TubeGeometry(curve,path.length*2,.009,6,true),edge,origin,parent)
   if(side===1)return curve
@@ -509,7 +557,6 @@ function transmission(c,base){
 export function buildMotor(k,[rpm,cylinder],step,preview=false){
  const base=k.group([0,.037,0]),c=components(k)
  const drive=powertrain(c,base),h=casting(c,base),head=twinCam(c,base),power=transmission(c,base)
- batchRigidParts(k,base)
  let mode='cut'
  const setMode=name=>{
   mode=name
@@ -552,6 +599,8 @@ export function buildMotor(k,[rpm,cylinder],step,preview=false){
  k.tick(t=>driveAt(phase+PI*(step+Math.min(t,1-1e-9))))
  const advanceAt=seconds=>driveAt(1.04+seconds*1.80)
  split(0);advanceAt(0)
+ // The first instance upload should already match the visible cutaway pose.
+ batchRigidParts(k,base)
  return {center:base,advanceAt,split,setMode,driveAt,drive,head,power,h}
 }
 export const motorModels={piston:buildMotor}
