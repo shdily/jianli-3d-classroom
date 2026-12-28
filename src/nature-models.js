@@ -7,6 +7,10 @@ const {batch,specks,luminous,shell,sphere,beacon,terrainNoise}=scienceFx
 const {PI,cos,sin}=Math,tau=2*PI
 const mint='#60ffef',gold='#ffbd3d',blue='#2cbafa',white='#fff6dc',pink='#ff4d74',navy='#132957'
 const arc=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
+function part(node,name,note){
+ node.userData.assembly={name,note}
+ return node
+}
 function ellipse(k,pos,size,m,parent=k.root){
  const o=k.ball(1,m,pos,parent)
  o.scale.set(...size)
@@ -14,6 +18,7 @@ function ellipse(k,pos,size,m,parent=k.root){
 }
 function select(k,pos,r,parent=k.root,color=gold){
  const mark=k.ring(r,.014,k.basic(color),pos,parent)
+ mark.userData.helper=true
  mark.rotation.x=0
  k.tick(t=>mark.scale.setScalar(1+.056*sin(tau*2*t)))
 }
@@ -63,19 +68,24 @@ function planet(k,i,pos,r){
 function solar(k,[i],step){
  k.view([.21,-.1,.07,0][step],[.25,.14,.34,.12][step],1.02)
  const sun=planet(k,0,[-3.35,-1.2,0],.35)
+ part(sun,'太阳','八颗行星都绕太阳公转。这里把它们排成一列，便于比较顺序。')
  k.glow([0,0,0],'#ff6426',1.78,sun)
  k.label('太阳',[-3.35,-1.48,0],gold)
  const rail=j=>-2.58+.811*(j-1)
- k.arrow([-2.95,-1.61,0],[3.57,-1.61,0],k.basic('#8ad9ff'),.016)
+ const scale=part(k.group(),'行星顺序尺','箭头从靠近太阳的一端指向较远的一端。格子等宽，不能从图中量出行星间距。')
+ k.arrow([-2.95,-1.61,0],[3.57,-1.61,0],k.basic('#8ad9ff'),.016,scale)
  for(let j=1;j<=8;j++){
   const x=rail(j)
   const o=planet(k,j,[x,-1.2,0],[0,.132,.17,.175,.146,.297,.19,.194,.19][j])
+  part(o,planets[j-1],'从太阳向外数，这是第 '+j+' 颗行星，属于'+planetType(j)+'。')
   k.bind?.(o,0,j)
-  k.rod([x,-1.66,0],[x,-1.56,0],.014,k.basic(j===i?gold:blue))
+  k.rod([x,-1.66,0],[x,-1.56,0],.014,k.basic(j===i?gold:blue),scale)
   if(i===j)select(k,[x,-1.2,0],.34)
  }
  const chosen=planet(k,i,[0,.48,0],1.07)
+ part(chosen,'放大观察 · '+planets[i-1],'这颗行星也出现在下方的顺序尺上。放大图用于观察外观，尺寸另外缩放。')
  const base=k.ring(i===6?2.02:1.42,.012,k.basic(blue,.75),[0,-.68,0])
+ base.userData.helper=true
  base.scale.y=.69
  k.tick(t=>{chosen.rotation.y=.22*sin(tau*t);base.material.opacity=.5+.24*cos(tau*t)})
  k.label('第 '+i+' 颗 · '+planets[i-1],[rail(i),-1.02,0],gold)
@@ -83,12 +93,15 @@ function solar(k,[i],step){
 }
 function magnets(k,[a,b],step){
  k.view([.18,-.12,0,.18][step],[.31,.13,.18,.4][step],1.09)
- k.soft([6.82,.18,1.58],k.mat(navy,1,.55,.2),[0,-.63,0])
- for(const z of [-.68,.68])k.rod([-3.32,-.52,z],[3.32,-.52,z],.021,k.basic(blue))
+ const stand=part(k.group(),'磁棒支架','支架把两根磁棒保持在同一条直线上，便于比较相对两端的磁极。')
+ k.soft([6.82,.18,1.58],k.mat(navy,1,.55,.2),[0,-.63,0],stand)
+ for(const z of [-.68,.68])k.rod([-3.32,-.52,z],[3.32,-.52,z],.021,k.basic(blue),stand)
  const repels=a===b
  for(const side of [-1,1]){
   const inner=side<0?a:b,x=side*1.89
   const g=k.group([x,0,0])
+  part(g,(side<0?'左':'右')+'侧磁棒','靠近另一根磁棒的一端是 '+poles[inner-1]+' 极。合拢后点击磁棒可对调两极。')
+  k.soft([1.7,.07,.69],k.mat('#375c83'),[x,-.505,0],stand,.025)
   k.bind?.(g,side<0?0:1,3-inner)
   for(const dir of [-1,1]){
    const pole=dir===-side?inner:3-inner,c=pole===1?'#ff2353':'#0b72fd'
@@ -104,8 +117,9 @@ function magnets(k,[a,b],step){
   k.label(poles[inner-1]+' 极',[x-.99*side,.36,.42],inner===1?'#ff9a92':'#7bd6ff')
   const direction=side*(repels?1:-1)
   const from=[x-.61*direction,1.11,0],to=[x+.61*direction,1.11,0]
-  k.arrow(from,to,k.basic(repels?gold:mint),.048)
+  part(k.arrow(from,to,k.basic(repels?gold:mint),.048),'磁力方向',repels?'同名磁极相对，两根磁棒受到的力分别朝外。':'异名磁极相对，两根磁棒受到的力分别朝向对方。')
   const dot=beacon(k,from,repels?gold:mint)
+  dot.userData.helper=true
   k.tick(t=>dot.position.x=from[0]+1.18*direction*(t*2%1))
  }
  k.label(repels?'相互排斥':'相互吸引',[0,1.11,0],repels?gold:mint)
@@ -145,18 +159,22 @@ function petal(k,rotation,leaf=false){
 function flower(k,[i],step){
  k.view([.355,-.22,.14,.41][step],i===1?.08:i===5?.18:[.678,.39,.36,.41][step],1.026)
  const green=luminous(k,'#169552',.09,.15)
- k.rod([0,-1.82,0],[0,-.72,0],.117,green)
- ellipse(k,[0,-.87,0],[.61,.24,.61],green)
+ const base=part(k.group(),'花柄与花托','花柄支撑花，顶部的花托承接萼片、花瓣、雄蕊和雌蕊。')
+ k.rod([0,-1.82,0],[0,-.72,0],.117,green,base)
+ ellipse(k,[0,-.87,0],[.61,.24,.61],green,base)
  const positions=[[1.25,-1.08,.36],[1.73,-.08,.31],[-.79,.69,0],[0,1.35,0],[0,-.52,0]]
  for(let j=0;j<5;j++){
   const a=j*tau/5-PI/2
   const leaf=petal(k,a+PI/5,true),p=petal(k,a)
+  part(leaf,'萼片','绿色的萼片位于花瓣外侧，在花蕾期保护内部结构。')
+  part(p,'花瓣','花瓣围绕雄蕊和雌蕊。许多虫媒花靠鲜艳的花瓣吸引传粉动物。')
   if(j===2){positions[0]=[1.5*sin(a+PI/5),-1.12,1.5*cos(a+PI/5)];positions[1]=[2*sin(a),-.03,2*cos(a)]}
   if(i===1||i===5){p.material.opacity=.232;p.material.transparent=true;p.material.depthWrite=false;p.children.forEach(c=>c.visible=false)}
   if(i===1)leaf.material.emissive.set('#16420c')
   const tx=.79*sin(a),tz=.79*cos(a)
-  k.tube([[.19*sin(a),-.6,.19*cos(a)],[.58*sin(a),-.08,.58*cos(a)],[tx,.63,tz]],.035,'#ffce93')
+  part(k.tube([[.19*sin(a),-.6,.19*cos(a)],[.58*sin(a),-.08,.58*cos(a)],[tx,.63,tz]],.035,'#ffce93'),'花丝','花丝支撑花药，两者合起来构成雄蕊。')
   const anther=k.group([tx,.69,tz])
+  part(anther,'花药','花药里形成花粉，成熟后可以释放花粉。')
   anther.rotation.y=a
   for(const s of [-1,1])ellipse(k,[s*.072,0,0],[.081,.189,.094],luminous(k,'#ec730b',.164),anther)
   const dust=arc(54,t=>{
@@ -167,10 +185,13 @@ function flower(k,[i],step){
   k.bind?.(anther,0,3)
  }
  const ov=ellipse(k,[0,-.46,0],[.334,.418,.334],shell('#73ff7c',i===5?.42:.96))
+ part(ov,'子房','雌蕊基部膨大的部分包围着胚珠。合拢后选择第 5 项可透过子房看内部。')
  k.bind?.(ov,0,5)
- for(const x of [-.115,.115])for(const y of [-.55,-.37])ellipse(k,[x,y,0],[.084,.084,.107],'#d8ffe7')
- k.cyl(.082,.116,1.53,green,[0,.523,0])
+ const seeds=part(k.group(),'胚珠','图中这四颗浅色小球表示子房里的胚珠，胚珠数目随植物种类而异。')
+ for(const x of [-.115,.115])for(const y of [-.55,-.37])ellipse(k,[x,y,0],[.084,.084,.107],'#d8ffe7',seeds)
+ part(k.cyl(.082,.116,1.53,green,[0,.523,0]),'花柱','花柱位于雌蕊中央，连接柱头和子房。')
  const stigma=ellipse(k,[0,1.34,0],[.248,.132,.246],luminous(k,'#e3ff36',.32))
+ part(stigma,'柱头','柱头在雌蕊顶端，能接收花粉。花粉落到柱头上，传粉过程就完成了。')
  const papillose=arc(54,t=>{
   const a=t*131.924,r=Math.sqrt(t)*.943
   return [[r*cos(a),Math.sqrt(1-r*r),r*sin(a)],[.056,.132,.064]]
@@ -178,6 +199,7 @@ function flower(k,[i],step){
  specks(k,papillose,k.mat('#c9bc11'),stigma)
  k.bind?.(stigma,0,4)
  const pollen=specks(k,arc(12,t=>[[.068*cos(17*t),.063*sin(12*t),.067*sin(17*t)],.026]),k.basic(gold))
+ part(pollen,'花粉','沿动画观察花粉离开花药、到达柱头。这里放大了花粉，便于追踪。')
  const curve=new T.CatmullRomCurve3([[-.79,.83,0],[-.8,1.44,.12],[-.39,1.73,.13],[0,1.5,0]].map(v=>new T.Vector3(...v)))
  k.tick(t=>curve.getPointAt(step>=2||i===4?t:0,pollen.position))
  select(k,positions[i-1],[0,.267,.32,.275,.285,.364][i])
@@ -193,17 +215,28 @@ function heart(k,[i],step){
  const nodes=[[-.57,.56,0],[-.57,-.56,0],[-2.57,.04,0],[.57,.56,0],[.57,-.56,0],[2.57,.04,0]]
  const edges=[[],[[-1.04,-1.37,0],[-2.29,-1.15,0]],[[-2.25,1.18,-.3],[-.1,1.47,-.34]],[],[[1.11,-1.37,0],[2.28,-1.11,0]],[[2.21,1.61,.34],[.15,1.94,.43]]]
  const ticker=[]
+ const notes=[
+  '接收从身体各处经腔静脉回流的血液，再送入右心室。',
+  '把含氧较少的血液泵入肺动脉，血液随后流到肺部。',
+  '血液在肺部与肺泡中的气体交换，含氧量升高，随后流向左心房。',
+  '接收由肺静脉送回的含氧较多的血液，再送入左心室。',
+  '把含氧较多的血液泵入主动脉，送往身体各处。',
+  '血液在这里向组织供氧，经静脉回流到右心房。'
+ ]
+ const flow=part(k.group(),'血液循环路径','蓝色标出含氧较少的血流，红色标出含氧较多的血流。白色箭头表示流向。')
  for(const [j,point] of nodes.entries()){
   const path=[point,...edges[j],nodes[(j+1)%6]]
   const src=j===0||j===1||j===5?blueBlood:redBlood
   const f=new T.CatmullRomCurve3(path.map(v=>new T.Vector3(...v)))
   const active=i===j+1||[0,1,3,5][step]===j
-  k.tube(path,.101,luminous(k,src,active?.43:.14,.21))
+  k.tube(path,.101,luminous(k,src,active?.43:.14,.21),flow)
   const marker=beacon(k,point,active?gold:mint,k.root,active?.157:.131)
+  marker.userData.helper=true
   const from=f.getPointAt(.48),to=f.getPointAt(.48+Math.min(.18,.38/f.getLength()))
-  k.arrow(from,to,k.basic(white),.057)
+  k.arrow(from,to,k.basic(white),.057,flow)
   ticker.push([f,marker])
   const g=k.group(point)
+  part(g,route[j],notes[j])
   if(j===2||j===5){
    const tint=j===2?'#e385fc':'#03cdcd'
    if(j===2){
@@ -264,12 +297,13 @@ function shells(k,[z],step){
   countRing.scale.setScalar(1+.42*sin(PI*phase))
   ball.material.emissiveIntensity=.28+(countRing.visible?.84:0)
  }))
+ const keyboard=part(k.group(),'元素选择键','从左到右依次对应原子序数 1 到 10。点亮的按钮表示选中的元素。')
  for(let n=1;n<=10;n++){
   const x=(n-5.5)*.59
-  const key=k.soft([.524,.25,.42],n===z?luminous(k,'#ff8c12'):navy,[x,-1.826,0])
+  const key=k.soft([.524,.25,.42],n===z?luminous(k,'#ff8c12'):navy,[x,-1.826,0],keyboard)
   k.bind?.(key,0,n)
   const pip=arc(n-1||1,j=>[[x+(j-.5)*Math.min(.42,(n-1)*.07),-1.824,.22],.017]).slice(0,n)
-  specks(k,pip,k.basic(n===z?white:mint))
+  specks(k,pip,k.basic(n===z?white:mint),keyboard)
  }
  k.label(elements[z-1],[(z-5.5)*.59,-1.826,0],gold)
 }
@@ -280,7 +314,7 @@ function salt(k,[d,type],step){
  const core=k.ball(radius,luminous(k,center,.23))
  core.userData.assembly={name:type===1?'中心钠离子':'中心氯离子',note:'只数到中心距离最近的异号离子，改变观察维数可以分开数每个方向。'}
  k.bind?.(core,1,3-type)
- k.ball(radius+.027,shell(center,.21))
+ k.ball(radius+.027,shell(center,.21)).userData.assembly=core.userData.assembly
  k.label('中心 '+(type===1?'Na⁺':'Cl⁻'),[0,.036,radius],center)
  const axes=[[1,0,0],[0,1,0],[0,0,1]],markers=[]
  for(const [j,axis] of axes.entries()){
@@ -288,7 +322,7 @@ function salt(k,[d,type],step){
    const pos=axis.map(n=>n*1.47*dir)
    if(j>=d)continue
    const dots=arc(10,t=>[pos.map(n=>n*t),.02])
-   specks(k,dots,k.basic(mint,.9))
+   specks(k,dots,k.basic(mint,.9)).userData.helper=true
    const r=type===1?.555:.317
    const sphere=k.ball(r,luminous(k,neighbor,.16))
    sphere.position.set(...pos)
@@ -306,35 +340,41 @@ function lens(k,[u],step){
  k.view([.16,-.19,.11,.0][step],[.18,.21,.076,.016][step],1.04)
  const f=1,v=imageDistance(u)/10,d=u/10,h=.64,imageH=-h*v/d
  const lens=k.group()
+ part(lens,'凸透镜和镜框','透镜光心在镜框中央，左右两个焦点到光心的距离相同。')
  ellipse(k,[0,0,0],[.177,1.51,1.51],shell('#55ccff',.29,1.32),lens)
  const rim=k.ring(1.51,.046,luminous(k,'#15bfff',.2),[0,0,0],lens)
  rim.rotation.set(0,PI/2,0)
- k.rod([-3.49,0,0],[3.49,0,0],.013,k.basic('#b0cbff',.75))
+ const axis=part(k.group(),'主光轴与焦点','金色小球标出焦点，到光心的距离为 10 cm。更外侧的刻度标出两倍焦距。')
+ k.rod([-3.49,0,0],[3.49,0,0],.013,k.basic('#b0cbff',.75),axis)
  for(const x of [-2,-1,1,2]){
-  k.rod([x,-.093,0],[x,.093,0],.018,k.basic(white))
-  if(Math.abs(x)===1)k.ball(.052,k.basic(gold),[x,0,0])
+  k.rod([x,-.093,0],[x,.093,0],.018,k.basic(white),axis)
+  if(Math.abs(x)===1)k.ball(.052,k.basic(gold),[x,0,0],axis)
  }
  const source=[-d,h,0],target=[v,imageH,0]
  const object=k.arrow([-d,0,0],source,gold,.043)
+ part(object,'物体','箭头顶端发出的两条光线，经过凸透镜后在像的顶端相交。')
  k.dragXY?.(object,(x)=>({0:Math.max(15,Math.min(30,Math.round(-x*10)))}))
- k.arrow([v,0,0],target,mint,.043)
- k.soft([6.79,.14,.67],navy,[0,-1.77,0])
+ part(k.arrow([v,0,0],target,mint,.043),'倒立的实像','像高与物高的比值取绝对值后，等于像距与物距的比值。比较原尺寸请先合拢。')
+ const bench=part(k.group(),'带刻度的光具座','蓝色按钮可以改变物距，透镜固定在光具座中央。')
+ k.soft([6.79,.14,.67],navy,[0,-1.77,0],bench)
  for(let j=0;j<=30;j++){
   const x=(j-15)*.2
-  k.rod([x,-1.73,.335],[x,j%5?-1.8:-1.834,.335],.012,k.basic(blue))
+  k.rod([x,-1.73,.335],[x,j%5?-1.8:-1.834,.335],.012,k.basic(blue),bench)
   if(x<=-1.5){
-   const key=k.box([.17,.092,.55],k.basic('#2c80ff'),[x,-1.676,0])
+   const key=k.box([.17,.092,.55],k.basic('#2c80ff'),[x,-1.654,0],bench)
    k.bind?.(key,0,-Math.round(x*10))
   }
  }
- k.rod([0,-1.75,0],[0,-1.51,0],.084,blue)
+ k.rod([0,-1.7,0],[0,-1.552,0],.084,blue,bench)
  for(const [j,mid] of [[0,[0,h,0]],[1,[0,0,0]]]){
   const c=j?mint:'#ffb64d'
+  const ray=part(k.group(),j?'通过光心的光线':'平行入射光线',j?'在薄透镜模型里，这条光线通过光心后沿原方向传播。':'平行主光轴入射的光线经过凸透镜后通过另一侧的焦点。')
   for(const [a,b] of [[source,mid],[mid,target]]){
-   k.rod(a,b,.017,k.basic(c))
-   k.rod(a,b,.039,k.basic(c,.19))
+   k.rod(a,b,.017,k.basic(c),ray)
+   k.rod(a,b,.039,k.basic(c,.19),ray)
   }
   const dot=beacon(k,source,c,k.root,.058)
+  dot.userData.helper=true
   k.tick(t=>{
    const x=(d+v)*t-d
    dot.position.set(x,x<0?h+(mid[1]-h)*(x+d)/d:mid[1]+(imageH-mid[1])*x/v,0)
@@ -347,31 +387,37 @@ function lens(k,[u],step){
 function pressure(k,[force,area],step){
  k.view([.47,.03,.31,.13][step],[.34,.89,.25,.45][step],1.06)
  const n=area/10,W=1.22,X=(n-4)*W/2
- k.soft([5.42,.228,2.17],k.mat(navy,1,.52,.18),[0,-1.074,0])
- k.soft([5.39,.045,2.181],k.basic('#1397fb'),[0,-1.109,0])
+ const bench=part(k.group(),'承载底座','四块等面积的方格并排放在同一底座上。')
+ k.soft([5.42,.228,2.17],k.mat(navy,1,.52,.18),[0,-1.074,0],bench)
+ for(const side of [-1,1])k.box([5.24,.045,.006],k.basic('#1397fb'),[0,-1.109,side*1.088],bench)
  const arrows=[]
  for(let j=1;j<=4;j++){
   const x=(j-2.5)*W
   const tile=k.box([W,.125,1.5],j<=n?luminous(k,'#03e2be',.25):navy,[x,-.891,0])
+  part(tile,'第 '+j+' 格 · '+(j<=n?'受力':'空置'),'每格面积为 10 cm²，计入亮起的方格就能得到当前受力面积。')
   k.bind?.(tile,1,j*10)
   const led=k.box([1.062,.068,.075],k.basic(j<=n?mint:'#2671f7'),[x,-.882,.786])
+  led.userData.assembly=tile.userData.assembly
   k.bind?.(led,1,j*10)
   if(j>n)continue
   const m=k.arrow([x,-.205,.87],[x,-.806,.87],k.basic(mint),.026)
+  part(m,'各格的压力方向','假设压力均匀分布，'+n+' 格共同分担 '+force+' N 的总压力。')
   arrows.push(m)
  }
  const width=n*W
  // Keep all loaded tiles contiguous. Only the thin line graphics separate them.
- const plate=k.box([width,.38,1.5],shell('#09aeff',.68),[X,-.6385,0])
- k.box([width,.086,1.5],luminous(k,'#155aad',.23),[X,-.406,0])
+ const top=part(k.group(),'压板','压板覆盖 '+n+' 格，受力面积为 '+area+' cm²。压板越宽，分担同一压力的方格越多。')
+ const plate=k.box([width,.38,1.5],shell('#09aeff',.68),[X,-.6385,0],top)
+ k.box([width,.086,1.5],luminous(k,'#155aad',.23),[X,-.4055,0],top)
  for(let j=0;j<=n;j++){
   const x=X-width/2+j*W
-  k.rod([x,-.836,.756],[x,-.36,.756],.013,k.basic(white))
-  k.rod([x,-.358,-.748],[x,-.358,.748],.014,k.basic(white))
+  k.rod([x,-.836,.756],[x,-.36,.756],.013,k.basic(white),top)
+  k.rod([x,-.358,-.748],[x,-.358,.748],.014,k.basic(white),top)
  }
- k.rod([X,-.349,0],[X,-.24,0],.186,k.mat('#b7c6d7',1,.72,.16))
+ k.rod([X,-.3625,0],[X,-.24,0],.186,k.mat('#b7c6d7',1,.72,.16),top)
  const tail=.47+.113*force
  const arrow=k.arrow([X,tail,0],[X,-.185,0],gold,.081)
+ part(arrow,'总压力箭头','拖动箭头可以改变总压力，合拢后观察受力面积是否保持不变。')
  k.dragXY?.(arrow,(_,y)=>({0:Math.max(2,Math.min(10,Math.round((y-.47)/.113)))}))
  k.label('总压力 '+force+' N',[X,tail,0],gold)
  k.label('接触面 '+area+' cm²',[X,-.858,.773],mint)
