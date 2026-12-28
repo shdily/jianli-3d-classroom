@@ -56,7 +56,38 @@ function motionInView(meshes,moving,s){
  return false
 }
 
-let frames=0,groups=0,views=0
+// A point cloud can have just one moving vertex. Compare the same drawn
+// vertex in both uploaded buffers, then cast only as far as its new centre.
+function pointMotionInView(meshes,points,s){
+ const ray=new T.Raycaster(),before=new T.Vector3(),now=new T.Vector3(),ndc=new T.Vector3()
+ for(const {o,prev,vertices,index,start,end} of points){
+  const g=o.geometry,pos=g.attributes.position,m=o.material
+  if(Array.isArray(m)||!m.colorWrite||m.size<=0||pos.isInterleavedBufferAttribute||pos.normalized||pos.itemSize!==3)continue
+  const original=new T.Matrix4().fromArray(prev.pose)
+  for(let i=Math.max(start,prev.pose[16]);i<Math.min(end,prev.pose[17]);i++){
+   const j=index.length?index[i]:i
+   if(j!==(prev.index.length?prev.index[i]:i)||g.attributes.diameter?.getX(j)<=0)continue
+   before.fromArray(prev.vertices,3*j).applyMatrix4(original)
+   now.fromArray(vertices,3*j).applyMatrix4(o.matrixWorld)
+   if(before.distanceToSquared(now)<=1e-12)continue
+   ndc.copy(now).project(s.camera)
+   if(!inFrame(ndc,s))continue
+   before.project(s.camera)
+   if(Math.hypot((ndc.x-before.x)*s.w,(ndc.y-before.y)*s.h)<2)continue
+   ray.setFromCamera(ndc,s.camera)
+   ray.far=ray.ray.origin.distanceTo(now)
+   const blocked=ray.intersectObjects(meshes,false).some(hit=>{
+    const mat=hit.object.material
+    const surface=Array.isArray(mat)?mat[hit.face.materialIndex]:mat
+    return visible(surface)&&!surface.transparent&&surface.depthWrite
+   })
+   if(!blocked)return true
+  }
+ }
+ return false
+}
+
+let frames=0,groups=0,views=0,pointViews=0
 const review=[]
 for(const x of activities)for(const [trial,values] of [['A',x.a],['B',x.b]]){
  const id=x.id+' / '+x.course+' 第 '+(x.step+1)+' 步 '+trial
@@ -69,12 +100,12 @@ for(const x of activities)for(const [trial,values] of [['A',x.a],['B',x.b]]){
    renderer:{render:()=>k.root.updateMatrixWorld(true)}}
   const initial=new Map(),frustum=new T.Frustum(),sphere=new T.Sphere(),projection=new T.Matrix4()
   let moved=false,seen=false
-  function sample(t,first=false){
+  function sample(t,first=false,checkPoints=false){
    s.u=t
    Stage.prototype.draw.call(s,frames*16)
    frames++
    frustum.setFromProjectionMatrix(projection.multiplyMatrices(s.camera.projectionMatrix,s.camera.matrixWorldInverse))
-   const meshes=[],moving=new Set()
+   const meshes=[],moving=new Set(),points=[]
    let count=0,changed=false,inView=false
    k.root.traverseVisible(o=>{
     const g=o.geometry
@@ -101,6 +132,8 @@ for(const x of activities)for(const [trial,values] of [['A',x.a],['B',x.b]]){
       mesh.matrixWorld.copy(world)
       meshes.push(mesh)
       if(diff)moving.add(mesh)
+     }else if(checkPoints&&o.isPoints&&prev&&diff){
+      points.push({o,prev,vertices,index,start,end})
      }
      count++
     }
@@ -116,14 +149,25 @@ for(const x of activities)for(const [trial,values] of [['A',x.a],['B',x.b]]){
    if(!first&&t===0)assert.ok(!changed&&count===initial.size,id+' 复位后几何漂移')
    if(t>0){
     moved ||= changed||count!==initial.size
-    seen ||= motionInView(meshes,moving,s)
+    seen ||= checkPoints?pointMotionInView(meshes,points,s):motionInView(meshes,moving,s)
    }
   }
   for(const [w,h,dock] of [[1000,700,100],[360,430,105]]){
    Object.assign(s,{w,h,dock})
    seen=false
    sample(0,!initial.size)
-   for(const t of [.0932,.291,.437,.677,.879,1,0])sample(t)
+   const times=[.0932,.291,.437,.677,.879,1]
+   for(const t of times)sample(t)
+   sample(0)
+   // Retry only after the full sequence has missed every moving mesh.
+   if(!seen){
+    for(const t of times){
+     sample(t,false,true)
+     if(seen)break
+    }
+    if(seen)pointViews++
+    sample(0)
+   }
    views++
    // A sparse ray sample cannot rule out visible edges, lines or sprites.
    if(!seen)review.push(id+' 宽 '+w)
@@ -133,5 +177,5 @@ for(const x of activities)for(const [trial,values] of [['A',x.a],['B',x.b]]){
  }finally{dispose(k.root)}
 }
 assert.ok(groups,'没有模型探究')
-if(review.length)console.warn('未射中可见运动网格，需复核默认视角',review)
-console.log('模型探究运动、复位与标注投影通过 · '+activities.length+' 项 · '+groups+' 组 · '+frames+' 帧 · '+(views-review.length)+'/'+views+' 个视图射中运动部件')
+if(review.length)console.warn('未射中可见运动网格或粒子，需复核默认视角',review)
+console.log('模型探究运动、复位与标注投影通过 · '+activities.length+' 项 · '+groups+' 组 · '+frames+' 帧 · '+(views-review.length)+'/'+views+' 个视图射中运动部件，其中 '+pointViews+' 个由移动粒子确认')

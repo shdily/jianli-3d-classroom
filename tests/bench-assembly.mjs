@@ -117,14 +117,14 @@ try{
   await tick()
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'横向溢出 '+page.url())
  }
- const opens=['instrument-balance','apparatus-spring','gas-piston','machine-planetary']
+ const opens=['instrument-balance','apparatus-spring','gas-piston','machine-planetary','thermal-calorimeter']
  const open=async id=>{
   await page.goto(base.href+'#'+id)
   await q('#bench[data-ready="'+id+'"]').waitFor()
  }
  for(const [i,id] of opens.entries()){
   if(ids.length&&!ids.includes(id))continue
-  await page.setViewportSize({width:[320,390,1280,1520][i],height:824})
+  await page.setViewportSize({width:[320,390,1280,1520,360][i],height:824})
   console.log('交互检查',id); await open(id)
   const exp=experiments.find(x=>x.id===id)
   assert.equal(await q('#bench').getAttribute('data-stage'),exp.stage)
