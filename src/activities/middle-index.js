@@ -13,4 +13,6 @@ import {activities as organisms} from './middle-organisms.js'
 import {activities as geometry} from './middle-geometry.js'
 import {activities as constructions} from './middle-constructions.js'
 import {activities as environment} from './middle-environment.js'
-export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment]
+import {activities as devices} from './middle-devices.js'
+import {activities as deduction} from './middle-deduction.js'
+export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction]
