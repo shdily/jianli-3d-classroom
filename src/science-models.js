@@ -816,9 +816,9 @@ function lungs(k,[p],step){
  label('毛细血管',[1.18,1.131,.32],'#ffbeb3')
 }
 const oxygen='#f04638',hydrogen='#fff7dd',carbon='#293440'
-function molecule(k,parent,kind,step){
+function molecule(k,parent,kind,step,count,reactant=false){
  const O=[0,0,0],a=rad(104.5/2)
- const atom=(point,color,size)=>{
+ const atom=(point,color,size,name,note)=>{
   const tint=color===oxygen?'#ff163d':color===carbon?'#172441':'#def7ff'
   const edge=color===oxygen?'#ff664e':color===carbon?'#87baff':'#6bdcff'
   const m=new T.ShaderMaterial({
@@ -842,46 +842,70 @@ function molecule(k,parent,kind,step){
   })
   // Keep element identity available to the structural regression tests.
   m.color=new T.Color(color)
-  const sphere=k.mesh(new T.SphereGeometry(size,40,28),m,point,parent)
+  const sphere=part(k.mesh(new T.SphereGeometry(size,48,32),m,point,parent),name,note)
+  sphere.name='atom-'+(color===oxygen?'O':color===hydrogen?'H':'C')
   const index=point[0]<0?0:point[0]>0?2:1
   k.tick(t=>{m.uniforms.emphasis.value=step===2||step===0?.65*Math.max(0,cos(t*tau-index*tau/3))**6:.15})
   return sphere
  }
- const bond=(from,to,dual=false)=>{
+ // Crop the visible rods at the atom surfaces. Each pair of parallel
+ // rods remains a single C=O or O=O bond when the model is taken apart.
+ const bond=(from,to,radii,dual,name,note)=>{
+  const group=part(k.group(O,parent),name,note)
+  group.name=dual?'双键':'单键'
+  const distance=Math.hypot(...to.map((x,i)=>x-from[i]))
+  const metal=k.mat('#afcdec',1,.64,.2),stripe=k.basic('#8cfbff'),rim=k.mat('#0e4167',1,.54,.18)
   for(const y of dual?[-.108,.108]:[0]){
-   const point=([x,v,z])=>[x,v+y,z]
-   const a=point(from),b=point(to),r=dual?.059:.079
-   k.rod(a,b,r,k.mat('#afcdec',1,.76,.18),parent)
-   k.rod(xyz(a,b,.455),xyz(a,b,.545),r*1.11,k.basic('#5ffffa'),parent)
-   for(const t of [.42,.58])k.rod(xyz(a,b,t-.014),xyz(a,b,t+.014),r*1.13,k.mat('#0e4167',1,.54,.18),parent)
+   const r=dual?.056:.074
+   const [start,end]=radii.map(R=>(sqrt(R*R-(Math.abs(y)+r)**2)-.006)/distance)
+   const point=t=>{
+    const [x,v,z]=xyz(from,to,t)
+    return [x,v+y,z]
+   }
+   const p=point(start),q=point(1-end)
+   const shaft=k.rod(p,q,r,metal,group)
+   shaft.name='键杆'
+   const cap=dual?.112:.169
+   for(const t of [cap,1-cap])k.rod(xyz(p,q,t-.046),xyz(p,q,t+.046),r*1.11,rim,group)
+   k.rod(xyz(p,q,.452),xyz(p,q,.548),r*1.08,stripe,group)
   }
  }
- function measure(angle,r){
-  const path=t=>[r*sin(angle*(2*t-1)),r*cos(angle*(2*t-1)),0]
-  k.tube(arc(56,path),.013,k.basic(gold),parent)
-  const ticks=arc(16,t=>[path(t),[.009,t*4%1?.024:.059,.015],[0,0,-angle*(2*t-1)]])
-  batch(k,new T.BoxGeometry(),k.basic(yellow),ticks,parent)
-  const pointer=beacon(k,path(0),gold,parent,.03)
+ function measure(degrees,r){
+  const group=part(k.group(O,parent),kind==='water'?'水分子键角尺':'二氧化碳键角尺',
+   '从一根键的方向起算，每隔 5° 画一条刻线。'+(kind==='water'?'最后一小段为 4.5°，整段圆弧表示气相水分子约 104.5° 的键角。':'半圆的两端方向相反，表示以碳为顶点的 180° 键角。'))
+  const angle=t=>rad(degrees*(t-.5))
+  const path=t=>[r*sin(angle(t)),r*cos(angle(t)),kind==='water'?.101:.178]
+  k.tube(arc(72,path),.013,k.basic(gold),group)
+  const marks=Array.from({length:Math.ceil(degrees/5)+1},(_,i)=>Math.min(i*5,degrees))
+  const ticks=marks.map(d=>[path(d/degrees),[.011,d%30===0||d===degrees?.065:.032,.015],[0,0,-angle(d/degrees)]])
+  batch(k,new T.BoxGeometry(),k.basic(yellow),ticks,group).name='键角刻度'
+  const pointer=beacon(k,path(0),gold,group,.03)
   k.tick(t=>pointer.position.set(...path(t)))
  }
  if(kind==='water'){
-  atom(O,oxygen,.5)
+  atom(O,oxygen,.5,reactant?'水中的氧原子':'中心氧原子',
+   '每个水分子的红球是两根 O—H 键共用的顶点。'+count+' 个水分子中有 '+count+' 个氧原子。')
   for(const sign of [-1,1]){
    const q=[sign*1.23*sin(a),1.23*cos(a),0]
-   bond(O,q);atom(q,hydrogen,.317)
+   bond(O,q,[.5,.317],false,'O—H 单键','每根棒连接一个氧和一个氢，表示共用一对电子。两根键在氧原子处形成折角，转动画面也不会把这个角拉直。')
+   atom(q,hydrogen,.317,reactant?'水中的氢原子':'两端氢原子',
+    '每个氧原子旁有两个浅色氢原子，它们各自与氧相连。'+count+' 个水分子里一共有 '+2*count+' 个氢原子。')
   }
-  if(step===1)measure(a,.84)
+  if(step===1)measure(104.5,.84)
  }else if(kind==='co2'){
-  atom(O,carbon,.472)
+  atom(O,carbon,.472,'中心碳原子','每个 CO₂ 的深灰色碳原子都在两个氧原子的中点。'+count+' 个分子共有 '+count+' 个碳原子。')
   for(const x of [-1.21,1.21]){
    const q=[x,0,0]
-   bond(O,q,true);atom(q,oxygen,.417)
+   bond(O,q,[.472,.417],true,'C＝O 双键','一对平行棒合起来表示一个碳氧双键，对应两对共用电子。一个 CO₂ 有两个这样的双键，分别伸向碳的两侧。')
+   atom(q,oxygen,.417,'两端氧原子','两个红球在碳原子两侧，到碳的距离相等。CO₂ 的下标 2 表示每个分子有两个氧原子，这里共有 '+2*count+' 个。')
   }
-  if(step===1)measure(PI/2,.697)
+  if(step===1)measure(180,.697)
  }else{
-  const h=kind==='h2',u=h?.413:.54
-  bond([-u,0,0],[u,0,0],!h)
-  for(const x of [-u,u])atom([x,0,0],h?hydrogen:oxygen,h?.318:.414)
+  const h=kind==='h2',u=h?.413:.54,r=h?.318:.414
+  bond([-u,0,0],[u,0,0],[r,r],!h,h?'H—H 单键':'O＝O 双键',
+   h?'下排每个氢分子里，两个氢原子由一根单键相连。':'下排每个氧分子里，两根平行棒表示连接两个氧原子的一个双键。')
+  for(const x of [-u,u])atom([x,0,0],h?hydrogen:oxygen,r,h?'氢气中的氢原子':'氧气中的氧原子',
+   '下排的 '+count+' 个'+(h?'氢':'氧')+'分子共有 '+2*count+' 个'+(h?'氢':'氧')+'原子。和上排水分子中同种原子的总数比一比。')
  }
 }
 function molecules(k,[n],step,isWater){
@@ -892,7 +916,7 @@ function molecules(k,[n],step,isWater){
   const x=n===1?0:(n===3&&j===2?0:j%2===0?-1.7:1.7)
   const y=(n>2?(j<2?.92:-.92):0)-(isWater?.284*scale:0)
   const g=group([x,y,0]);g.scale.setScalar(scale)
-  molecule(k,g,isWater?'water':'co2',step)
+  molecule(k,g,isWater?'water':'co2',step,n)
   tick(t=>{
    g.rotation.y=step===1?0:sin(t*tau)*(step===3?1.36:.48)
    g.rotation.x=step===1?0:.19*sin(t*tau+j*.31)
@@ -917,21 +941,22 @@ function conserve(k,[n],step){
  view([.18,.17,0,.03][step],[.18,.16,.05,.13][step],1.1)
  for(let j=0;j<n;j++){
   const x=(j-(n-1)/2)*6.38/n
-  if(j)dash(k,[x-3.19/n,-1.5,0],[x-3.19/n,1.5,0],12,.008,ivory)
+  if(j)dash(k,[x-3.19/n,-1.5,0],[x-3.19/n,1.5,0],12,.008,ivory,
+   part(group(),'反应组分界线','每组都从两个水分子开始。虚线方便逐组核对氢、氧原子的数量。'))
   for(const a of [-1.52,1.52]){
    const g=group([x+a*scale,.92-.22*scale,0])
    g.scale.setScalar(.89*scale)
-   molecule(k,g,'water',0)
+   molecule(k,g,'water',0,2*n,true)
    k.tick(t=>g.rotation.y=.4*sin(t*tau)*(step===0||step===2?1:.28))
   }
-  const arrows=group([x,.06,0])
+  const arrows=part(group([x,.06,0]),'水电解反应方向','从上排的水读到下排的氢气和氧气。箭头只说明总反应，亮点不代表原子的实际运动路线。')
   k.arrow([0,.255,0],[0,-.39,0],mint,.039,arrows)
   const p=beacon(k,[0,.23,0],pale,arrows,.048)
   k.tick(t=>p.position.y=.23-.54*(t*2%1))
   for(const a of [-1.95,0,1.95]){
    const g=group([x+a*scale,-1.03,0])
    g.scale.setScalar(scale)
-   molecule(k,g,a===0?'o2':'h2',0)
+   molecule(k,g,a===0?'o2':'h2',0,a===0?n:2*n)
    k.tick(t=>g.rotation.y=.46*sin(t*tau)*(step===1||step===2?1:.28))
   }
  }

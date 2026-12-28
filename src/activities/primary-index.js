@@ -32,4 +32,7 @@ import {activities as inquiry} from './primary-inquiry.js'
 import {activities as volumes} from './primary-volumes.js'
 import {activities as senses} from './primary-senses.js'
 import {activities as digits} from './primary-digits.js'
-export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays,...share,...weather,...counting,...measuring,...digital,...spacework,...tilespace,...instruments,...shares,...inquiry,...volumes,...senses,...digits]
+import {activities as sectors} from './primary-sectors.js'
+import {activities as horizon} from './primary-horizon.js'
+import {activities as quantities} from './primary-quantities.js'
+export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays,...share,...weather,...counting,...measuring,...digital,...spacework,...tilespace,...instruments,...shares,...inquiry,...volumes,...senses,...digits,...sectors,...horizon,...quantities]

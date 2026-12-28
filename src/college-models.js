@@ -709,45 +709,68 @@ function methane(k,[pairIndex,yaw],step){
  const {pair,angle}=calc.methane(pairIndex)
  const g=k.group(),R=1.07,points=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(u=>mul(u,R))
  k.view([.23,.41,.12,-.17][step],[.26,.41,.21,.26][step],1.09)
- const sphere=(radius,pos,tone,edge)=>{
-  k.mesh(new T.SphereGeometry(radius,64,36),enamel(k,tone,.11,.44),pos,g)
-  const coat=lens(k,new T.SphereGeometry(radius*1.018,64,42),edge,.97,g)
+ const section=(name,note)=>{
+  const node=k.group(O,g)
+  node.userData.assembly={name,note}
+  return node
+ }
+ const selected=pair.map(i=>'H'+(i+1)).join('、')
+ const rest=points.flatMap((_,i)=>pair.includes(i)?[]:['H'+(i+1)]).join('、')
+ const carbon=section('中心碳原子','碳在四个氢原子围成的正四面体中心。观察任意两条 C—H 键时，角的顶点都在碳原子中心。')
+ const bonds=[
+  section('测角的两条 C—H 键','这两条单键分别指向 '+selected+'。两条单位方向向量的点积为 −1/3，夹角约为 109.47°。'),
+  section('另两条 C—H 键','青色的键分别指向 '+rest+'。四条 C—H 键等长且等价，颜色只区分本次有没有选中它们。')
+ ]
+ const frame=section('正四面体辅助面和棱','六条细线连起四个氢的位置，围成四个等边三角形。它们用来检查对称性，两个氢之间没有画出新的化学键。')
+ const sphere=(radius,pos,tone,edge,parent,name)=>{
+  k.mesh(new T.SphereGeometry(radius,64,36),enamel(k,tone,.11,.44),pos,parent).name=name
+  const coat=lens(k,new T.SphereGeometry(radius*1.018,64,42),edge,.97,parent)
   coat.position.set(...pos)
  }
- sphere(.465,O,'#14193b','#4f81ff')
- k.glow(O,'#158ead',1.29,g)
+ sphere(.465,O,'#14193b','#4f81ff',carbon,'atom-C')
+ k.glow(O,'#158ead',1.29,carbon)
  choose(k,g,0,cycle(pairIndex,1,6))
  const metal=k.mat('#7386b9',1,.8,.16)
  for(let i=0;i<4;i++){
   const P=points[i],chosen=pair.includes(i),color=chosen?'#ffb227':'#6deaff'
-  sphere(.305,P,chosen?'#ff9b18':'#e7faff',color)
-  if(chosen)k.glow(P,'#ff9614',1.56,g)
+  // Keep H1 to H4 in vertex order, including when the selected pair changes.
+  const atoms=chosen
+   ?section('选中氢原子 '+selected,'橙色标出当前测角用的两个顶点。沿两颗氢的中心分别连到碳中心，就得到夹角的两条边。')
+   :section('另两颗氢 '+rest,'浅色氢和橙色氢属于同一种元素。切换键对编号，原来的浅色氢也能成为测角的端点。')
+  const sticks=bonds[chosen?0:1]
+  sphere(.305,P,chosen?'#ff9b18':'#e7faff',color,atoms,'atom-H'+(i+1))
+  if(chosen)k.glow(P,'#ff9614',1.56,atoms)
   const shaft=enamel(k,chosen?'#ff9932':'#1ad4f3',.41,.36)
-  k.rod(O,P,.084,shaft,g)
-  k.rod(mul(P,.22),mul(P,.346),.11,metal,g)
-  k.rod(mul(P,.309),mul(P,.328),.115,k.basic(color),g)
-  k.rod(mul(P,.744),mul(P,.87),.103,metal,g)
-  k.rod(mul(P,.752),mul(P,.77),.109,k.basic(color),g)
+  // End the collars just inside each atom instead of carrying the
+  // extracted bond through the atom centres.
+  k.rod(mul(P,.287),mul(P,.799),.084,shaft,sticks).name='C—H'+(i+1)
+  k.rod(mul(P,.24),mul(P,.346),.11,metal,sticks)
+  k.rod(mul(P,.309),mul(P,.328),.115,k.basic(color),sticks)
+  k.rod(mul(P,.744),mul(P,.848),.103,metal,sticks)
+  k.rod(mul(P,.752),mul(P,.77),.109,k.basic(color),sticks)
   if(chosen){
    const sign=Math.sign(P[1])
    const hydrogen=k.label('H'+(i+1),step===3?plus(P,[0,.2*sign,0]):P,amber,g)
    if(step===3)hydrogen.pin=[0,-36*sign]
   }
-  for(let j=i+1;j<4;j++)k.rod(P,points[j],.009,k.basic(ice,step===0?.67:.41),g)
-  sheet(k,points.filter((_,j)=>j!==i),i%2?'#7453ff':'#00baff',step===0?.116:.062,g)
+  for(let j=i+1;j<4;j++)k.rod(P,points[j],.009,k.basic(ice,step===0?.67:.41),frame)
+  sheet(k,points.filter((_,j)=>j!==i),i%2?'#7453ff':'#00baff',step===0?.116:.062,frame)
  }
  if(step===1){
   const cube=new T.BoxGeometry(2*R,2*R,2*R)
   const edges=new T.LineSegments(new T.EdgesGeometry(cube),new T.LineBasicMaterial({color:amber,transparent:true,opacity:.78}))
-  cube.dispose();g.add(edges)
+  cube.dispose()
+  section('外接立方体','把碳放在原点。从立方体八个顶点中，选出坐标符号乘积为正的四个顶点，就是四个氢的位置。').add(edges)
  }
  if(step>=2){
   const a=new T.Vector3(...points[pair[0]]).normalize(),b=new T.Vector3(...points[pair[1]]).normalize()
   const axis=new T.Vector3().crossVectors(a,b).normalize()
   const arc=(t,d=.89)=>a.clone().applyAxisAngle(axis,t*angle).multiplyScalar(d).toArray()
-  k.tube(sample(44,t=>arc(t)),.023,k.basic('#ff9970'),g)
-  sheet(k,[O,...sample(40,t=>arc(t))],'#ff5967',.3,g)
-  ruling(k,sample(16,t=>[arc(t),arc(t,.96)]),ivory,.82,g)
+  const gauge=section('H—C—H 键角尺','扇形通过碳和选中的两颗氢。刻线每隔 10° 排一条，最后从 100° 量到约 109.47°。转动模型时，扇形的投影会变。')
+  k.tube(sample(48,t=>arc(t)),.023,k.basic('#ff9970'),gauge)
+  sheet(k,[O,...sample(48,t=>arc(t))],'#ff5967',.3,gauge)
+  const marks=sample(10,t=>100*t*PI/180/angle).concat(1)
+  ruling(k,marks.map((t,i)=>[arc(t),arc(t,i%3&&t!==1?.95:1.01)]),ivory,.88,gauge)
   k.label('109.47°',arc(.5),red,g)
  }else k.label('碳 C',O,ice,g)
  // Keep opposite edges on either side of carbon during comparison.

@@ -32,4 +32,7 @@ import {activities as algebralab} from './middle-algebralab.js'
 import {activities as optical} from './middle-optical.js'
 import {activities as network} from './middle-network.js'
 import {activities as transmission} from './middle-transmission.js'
-export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction,...matter,...logic,...botany,...senses,...substances,...balance,...life,...lightpath,...electricity,...geometrylab,...forceslab,...patterns,...soundmotion,...algebralab,...optical,...network,...transmission]
+import {activities as planegeo} from './middle-planegeo.js'
+import {activities as earthlab} from './middle-earthlab.js'
+import {activities as computing} from './middle-computing.js'
+export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction,...matter,...logic,...botany,...senses,...substances,...balance,...life,...lightpath,...electricity,...geometrylab,...forceslab,...patterns,...soundmotion,...algebralab,...optical,...network,...transmission,...planegeo,...earthlab,...computing]

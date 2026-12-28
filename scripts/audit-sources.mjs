@@ -11,7 +11,7 @@ import {catalog,sources,stageOf} from '../src/library.js'
 import {activities} from '../src/activities.js'
 import {benches,levels,loadBench} from '../src/free-catalog.js'
 import {experiments} from './workshops.mjs'
-import {registered,text} from './quality.mjs'
+import {registered,text,sourceUrl} from './quality.mjs'
 
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const {values:args}=parseArgs({options:{
@@ -88,7 +88,7 @@ function add(kind,stage,id,title,refs){
   count.citations++
   try{
    if(!Array.isArray(ref))throw Error('缺少资料篇名和链接')
-   const name=text(ref[0]),url=text(ref[1])
+   const name=text(ref[0]),url=sourceUrl(ref[1],id)
    const {href,hostname:host,pathname}=documentURL(url)
    if(!documents.has(href))documents.set(href,{url:href,host,eligible:approved.has(host),uses:[]})
    documents.get(href).uses.push({...owner,name,url})

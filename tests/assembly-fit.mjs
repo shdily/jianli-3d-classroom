@@ -68,13 +68,19 @@ try{
   assert.equal(label,(first/columns+1)+' / '+Math.ceil(count/columns),id)
   return {indices,more:last<count}
  }
- for(const id of ['watch','submarine','riemannpair','canopy','piston','sine','guitar']){
+ const molecules=['water','co2','conserve','methane','ethane','molarmass','vsepr','octa','isomers']
+ for(const id of ['watch','submarine','riemannpair','canopy','piston','sine','guitar',...molecules]){
   await resize(320,750)
   await page.goto(new URL('../dist/lesson.html#'+id,import.meta.url).href)
   await q('#viewport[data-ready="'+id+'"]').waitFor()
   await q('#timeline').evaluate(el=>{el.value='347';el.dispatchEvent(new Event('input'))})
   await q('#disassemble').click()
   let state=await grid(id)
+  if(molecules.includes(id)){
+   const names=await q('#partShelf button').allTextContents()
+   assert(!names.some(s=>/球状结构|杆与线段|圆柱结构| · [AB]$/.test(s)),id+' '+names)
+   if(process.env.REVIEW_STUDIO)await q('#viewport').screenshot({path:'.cache/molecule-'+id+'.png'})
+  }
   while(state.more){
    await q('#nextPiece').click()
    state=await grid(id)

@@ -43,14 +43,14 @@ function badge(k,p,r,g){
  k.tick(t=>ring.scale.setScalar(1+.046*sin(tau*t)))
  return ring
 }
-function panel(k,values,selected,y=-1.755,items=values){
+function panel(k,values,selected,y,name,note){
  const spacing=Math.min(1.214,5.88/values.length)
  for(const [i,n] of values.entries()){
-  const tab=k.group([(i-(values.length-1)/2)*spacing,y,.216])
+  const tab=moleculePart(k.group([(i-(values.length-1)/2)*spacing,y,.216]),name,note)
   tab.name='tab-'+n
   k.soft([spacing-.089,.363,.49],n===selected?ink:slate,[0,0,0],tab)
-  const width=.777*spacing,step=Math.min(.161,width/items[i])
-  for(let j=0;j<items[i];j++)sphere(k,.046,k.basic(n===selected?gold:ivory),[(j-(items[i]-1)/2)*step,0,.246],tab)
+  const width=.777*spacing,step=Math.min(.161,width/n)
+  for(let j=0;j<n;j++)sphere(k,.046,k.basic(n===selected?gold:ivory),[(j-(n-1)/2)*step,0,.246],tab)
   if(n===selected)k.rod([-width/2,-.18,.23],[width/2,-.18,.23],.025,luminous(k,gold),tab)
   k.bind(tab,0,n)
  }
@@ -245,6 +245,35 @@ function leaf(k,[n],s){
 
 // Molecular coordinates use normalized directions. Display radii distinguish
 // elements only and do not encode atomic mass.
+function moleculePart(node,name,note){
+ node.userData.assembly={name,note}
+ return node
+}
+// Trim the two ends at the displayed spheres. Keep a small overlap so that
+// the polygonal surface of an atom never exposes the end of a bond.
+function bondRod(k,a,b,ra,rb,r,color,g,offset=0){
+ const u=b.clone().sub(a).normalize()
+ const trim=radius=>sqrt(radius*radius-(r+Math.abs(offset))**2)-.005
+ const start=a.clone().addScaledVector(u,trim(ra)),end=b.clone().addScaledVector(u,-trim(rb))
+ start.y+=offset;end.y+=offset
+ return k.rod(start,end,r,color,g)
+}
+function directionGauge(k,g,a,b,r,color,name,note){
+ const scale=moleculePart(k.group([0,0,0],g),name,note)
+ const theta=a.angleTo(b),normal=a.clone().cross(b)
+ if(normal.lengthSq()<1e-9)normal.set(0,0,a.x?1:-1)
+ normal.normalize()
+ const at=t=>a.clone().applyAxisAngle(normal,t*theta)
+ k.tube(arc(48,t=>at(t).multiplyScalar(r)),.022,luminous(k,color,.09),scale)
+ const marks=Math.ceil(theta*18/PI-1e-8)
+ for(let i=0;i<=marks;i++){
+  const v=at(Math.min(1,i*PI/(18*theta))),major=i%3===0||i===marks
+  k.rod(v.clone().multiplyScalar(r-.012),v.multiplyScalar(r+(major?.097:.056)),major?.013:.009,color,scale)
+ }
+ const bead=beacon(k,at(0).multiplyScalar(r),color,scale,.061)
+ bead.name='夹角指示点'
+ k.tick(t=>bead.position.copy(at(t)).multiplyScalar(r))
+}
 const tetra=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(p=>vec(p).normalize())
 const axes=[[1,0,0],[0,0,1],[-1,0,0],[0,0,-1],[0,-1,0],[0,1,0]].map(vec)
 function moleculeDirections(i){
@@ -274,17 +303,19 @@ function molarmass(k,[i],s){
  elem(central,[0,0,0],.442)
  for(const u of moleculeDirections(i)){
   const p=u.clone().multiplyScalar(i===4?1.278:1.407)
-  elem(outer,p,outer==='H'?.263:.367)
+  const radius=outer==='H'?.263:.367
+  elem(outer,p,radius)
   for(const dy of i===4?[-.091,.091]:[0]){
-   const start=new T.Vector3(0,dy,0)
-   k.rod(start,p.clone().add(start),.062,'#487678',g)
+   const rod=bondRod(k,new T.Vector3(),p,.442,radius,.062,'#487678',g,dy)
+   if(i===4)moleculePart(rod,'C＝O 双键','两根平行杆表示一条双键。两条双键共连着两个氧原子，计算相对分子质量时每个氧只计一次。')
+   else moleculePart(rod,central+'—H 单键','每条单键的一端连着一个氢，数出 '+counts.H+' 个氢。计算相对分子质量时只需加上各个原子的贡献。')
   }
  }
  k.bind(g,0,i%4+1)
  const unit=.081,base=.167
  for(const [j,[e,q]] of Object.entries(counts).entries()){
   const y=.927-j*1.024
-  k.soft([2.938,.082,.792],ink,[1.551,y-.263,0])
+  moleculePart(k.soft([2.938,.082,.792],ink,[1.551,y-.263,0]),'质量条底座','两行质量条从同一位置开始。比较彩色部分的长度，就能看出哪种元素对总数的贡献更大。')
   const sep=.009
   for(let r=0;r<q;r++){
    const bar=k.soft([unit*masses[e]-sep,.464,.661],luminous(k,colors[e],.15),[base+unit*masses[e]*(r+.5),y,0],k.root,.025)
@@ -297,9 +328,10 @@ function molarmass(k,[i],s){
  k.label(formula,[0,.463,.125],mint,g)
  k.label('Mᵣ = '+relativeMass(i),[1.387,-.761,0],gold)
  const trace=k.rod([.121,-.731,0],[.121+relativeMass(i)*.073,-.731,0],.042,luminous(k,gold))
+ moleculePart(trace,'相对分子质量合计','把两行的数相加，'+Object.entries(counts).map(([e,n])=>n*masses[e]).join(' + ')+' = '+relativeMass(i)+'。相对分子质量没有单位，合计线另用一个比例尺。')
  if(s>=2)measure(k,[[.121,-.731,.121],[.121+relativeMass(i)*.073,-.731,.121]])
  k.tick(t=>trace.material.emissiveIntensity=.183+.192*sin(t*PI)**2)
- panel(k,[1,2,3,4],i,-1.599)
+ panel(k,[1,2,3,4],i,-1.599,'分子选择键','按圆点数从一到四，依次选择水、氨、甲烷、二氧化碳。先数原子，再核对右边的质量条。')
 }
 
 function chloroplast(k,[n],s){
@@ -416,31 +448,25 @@ function vsepr(k,[n],s){
  k.view(n<4?.07:[.309,-.253,.482,.228][s],n<4?.135:[.241,.115,.289,.134][s],1.035)
  const center=k.ball(.291,luminous(k,ink,.084),[0,0,0],g)
  center.name='domain-center'
+ moleculePart(center,'中心原子','以它为角的顶点。这里只有 '+n+' 个成键电子域，没有孤电子对，所有成键方向按理想构型排列。')
  const dirs=sites.map(u=>u.clone().multiplyScalar(length))
  for(let i=0;i<n;i++){
   const col=n===5&&i<2?gold:mint
   const o=k.ball(.235,luminous(k,col,.143),dirs[i],g)
   o.name='domain'
-  k.rod([0,0,0],dirs[i],.054,'#157187',g)
+  if(n===5&&i<2)moleculePart(o,'轴向电子域','两个轴向位置相对，夹角为 180°。每个轴向方向都与三个赤道方向垂直。')
+  else if(n===5)moleculePart(o,'赤道电子域','三个方向围着中心排成一圈，任意两个赤道方向都成 120°。')
+  else moleculePart(o,geometries[n-2][0]+'电子域','这些球标出 '+n+' 个电子域的方向。以中心为顶点，能找到的夹角有 '+geometries[n-2][1]+'。')
+  moleculePart(bondRod(k,center.position,dirs[i],.291,.235,.054,'#157187',g),'成键方向','每根粗杆标出一个成键方向。单键、双键和三键都只占一个成键电子域。')
   for(let j=0;j<i;j++){
-   if(n>2&&sites[i].dot(sites[j])>-.99)k.rod(dirs[i],dirs[j],.013,'#6b9f9e',g)
+   if(n>2&&sites[i].dot(sites[j])>-.99)moleculePart(k.rod(dirs[i],dirs[j],.013,'#6b9f9e',g),'构型轮廓','细线依次连接相邻的顶点，只用来辨认'+geometries[n-2][0]+'的外形。判断成键方向时只数中心伸出的粗杆。')
   }
  }
- if(n>2){
-  const pair=n===5?[0,2]:[0,1],first=sites[pair[0]],last=sites[pair[1]]
-  const angle=first.angleTo(last)
-  const normal=first.clone().cross(last).normalize()
-  const path=arc(28,u=>first.clone().applyAxisAngle(normal,u*angle).multiplyScalar(.682))
-  k.tube(path,.024,gold,g)
-  const marker=beacon(k,path[0],gold,g,.06)
-  k.tick(t=>marker.position.copy(first).applyAxisAngle(normal,t*angle).multiplyScalar(.682))
- }else{
-  const marker=beacon(k,[-1.206,.186,0],gold,g,.063)
-  k.tick(t=>marker.position.x=2.412*t-1.206)
- }
+ directionGauge(k,g,sites[0],sites[n===5?2:1],.682,gold,'电子域夹角尺',
+  '金色弧线从一个成键方向转向另一个，每 10° 一道刻度。'+(n===5?'这里从轴向转到赤道方向，正好转过 90°。':n===6?'这里选的是相邻方向，夹角为 90°。相对方向成 180°。':'两方向的夹角为 '+geometries[n-2][1]+'。'))
  k.label(geometries[n-2][0],[0,.241,0],mint,g)
  k.label(geometries[n-2][1],dirs[n===5?2:0],gold,g)
- panel(k,[2,3,4,5,6],n,-1.782)
+ panel(k,[2,3,4,5,6],n,-1.782,'电子域数量键','数圆点选择两个到六个电子域，再观察中心周围的方向和夹角怎样变化。')
 }
 
 function isomers(k,[i],s){
@@ -466,30 +492,34 @@ function isomers(k,[i],s){
  const hydrogen=k.mat('#e3b559',s===1||s===2?.411:1,.2,.234)
  const hLink=k.mat('#c69752',s===1||s===2?.263:1,.36,.239)
  const longest=i===1?[0,1,2,3,4]:i===2?[0,1,2,3]:[1,0,2]
+ const carbons=['','端位碳 CH₃','链内碳 CH₂','支化点碳 CH','季碳 C']
  for(let j=0;j<atoms.length;j++){
   const pos=coords[j],highlight=s===1?links[j].length===pentanes[i-1][2]:s===2?longest.includes(j):false
-  const c=sphere(k,.253,highlight?mint:ink,pos,g)
-  c.name='pentane-C';c.userData.degree=links[j].length
+  const c=k.ball(.253,highlight?mint:ink,pos,g),degree=links[j].length
+  c.name='pentane-C';c.userData.degree=degree
+  moleculePart(c,carbons[degree],'在'+pentanes[i-1][0]+'里有 '+links.filter(x=>x.length===degree).length+' 个这样的碳。每个与 '+degree+' 个碳直接相连，'+(degree===4?'四根键都连着碳，没有氢。':'剩下的 '+(4-degree)+' 根键连着氢。'))
   for(let h=0;h<4;h++)if(!links[j].includes(h)){
    const end=pos.clone().addScaledVector(frame(tetra[h].clone()),.864*sign[j])
-   const o=sphere(k,.157,hydrogen,end,g)
+   const o=moleculePart(k.ball(.157,hydrogen,end,g),'氢原子','每个氢只连一个碳。三种戊烷都有 12 个氢，各个碳上连的氢数却会随着支链变化。')
    o.name='pentane-H';o.userData.parent=j
-   k.rod(pos,end,.04,hLink,g)
+   moleculePart(bondRod(k,pos,end,.253,.157,.04,hLink,g),'C—H 单键','五个碳一共可提供 20 个成键位置。四条碳碳单键占去 8 个位置，余下的 12 个各连一个氢。')
   }
  }
  for(const [u,v] of bonds){
-  const o=k.rod(coords[u],coords[v],.074,luminous(k,'#118980',.103),g)
+  const o=bondRod(k,coords[u],coords[v],.253,.253,.074,luminous(k,'#118980',.103),g)
   o.name='pentane-link';o.userData.vertices=[u,v]
+  if(longest.includes(u)&&longest.includes(v))moleculePart(o,'主链 C—C 单键','选一条不重复经过任何碳的最长路径。沿 '+(longest.length-1)+' 条碳碳单键走过 '+longest.length+' 个碳，别忘了出发的那个碳。')
+  else moleculePart(o,'支链 C—C 单键','从选定的主链伸出 '+(5-longest.length)+' 条碳碳单键，每条都在主链上接了一个甲基。')
  }
- const marker=beacon(k,coords[longest[0]],gold,g,.084)
+ const marker=moleculePart(beacon(k,coords[longest[0]],gold,g,.084),'最长链指示点','从一个端位碳出发，沿选定的主链移动。经过的碳依次计数，到另一个端位碳时共计 '+longest.length+' 个。')
  k.tick(t=>{
   const v=t*(longest.length-1),pair=Math.min(Math.floor(v),longest.length-2)
   marker.position.lerpVectors(coords[longest[pair]],coords[longest[pair+1]],v-pair)
-  marker.position.z+=.087
+  marker.position.z+=.263
  })
  k.label(pentanes[i-1][0],coords[longest[0]],mint,g)
  k.label('最长碳链 '+longest.length+' 个碳',coords[longest.at(-1)],gold,g)
- panel(k,[1,2,3],i,-1.75)
+ panel(k,[1,2,3],i,-1.75,'碳骨架选择键','依次选择正戊烷、2-甲基丁烷和 2,2-二甲基丙烷。比较同样的五个碳能形成多长的主链。')
 }
 
 function sticks(k,lines,m,g,r=.035,N=10){
@@ -588,13 +618,26 @@ function ethane(k,[a],s){
  k.view(0,0,1.03)
  const scene=k.group([-1.82,.031,0]),chart=k.group([1.839,.031,0])
  scene.rotation.set(...[[-.3,-.58,.18],[-.4,-.53,.02],[.2,-.68,.34],[.3,-.58,.74]][s])
- const centerZ=.649,polar=tau/12,rad=a*PI/180
+ // Keep the lesson's ideal tetrahedral directions, using the measured
+ // C–C to C–H length ratio from NIST CCCBDB for the ball-and-stick drawing.
+ // https://cccbdb.nist.gov/exp2x.asp?casno=74840&charge=0
+ const ch=1.008,centerZ=ch*1.536/1.091/2,polar=tau/12,rad=a*PI/180
  const cobalt=lacquer('#057f93'),amber=lacquer('#fa8c19'),metal=lacquer('#456071')
- k.rod([0,0,-centerZ],[0,0,centerZ],.112,metal,scene)
+ const axis=moleculePart(k.group([0,0,0],scene),'C—C 单键与转轴','两端的碳各连三个氢。沿这根单键看，转动后端只改变两组氢的相对方向。模型按实测键长比绘制，键角仍采用理想四面体角。')
+ const sleeve=metal.clone()
+ sleeve.color.set('#93b4bf')
+ k.rod([0,0,-centerZ+.313],[0,0,centerZ-.313],.112,metal,axis).name='C—C 键杆'
+ for(const side of [1,-1]){
+  const z=side*(centerZ-.294)
+  k.rod([0,0,z],[0,0,z-side*.117],.128,sleeve,axis)
+  k.rod([0,0,z-side*.064],[0,0,z-side*.088],.133,side===1?cobalt:amber,axis)
+ }
+ const dial=moleculePart(k.group([0,0,0],chart),'二面角刻度与读数',
+  '两只金环标出用来读角的一对键。每小格为 10°，现在是 '+a+'°，属于'+torsionState(a)+'。拖动橙色端点可看完一个 120° 周期。')
  // Thin track extends beyond all front and rear spokes. Read the marked end
  // to distinguish torsion 0° from a full equivalent 120° turn.
  const track=arc(64,t=>[1.67*cos(polar+tau/3*t),1.67*sin(polar+tau/3*t),.111])
- const rail=k.tube(track,.024,slate,chart)
+ const rail=k.tube(track,.024,slate,dial)
  const setAngle=(x,y)=>{
   const u=Math.atan2(y-.031,x-1.839)
   return {0:clamp(Math.round((u-polar)*18/PI)*10,0,120)}
@@ -604,28 +647,40 @@ function ethane(k,[a],s){
  // which pair of otherwise equivalent bonds defines the displayed angle.
  if(a>0){
   const sweep=arc(Math.ceil(a/2),t=>[1.585*cos(polar+rad*t),1.585*sin(polar+rad*t),.071])
-  k.tube(sweep,.023,luminous(k,gold),chart)
+  k.tube(sweep,.023,luminous(k,gold),dial)
  }
  for(let j=0;j<=12;j++){
   const angle=polar+j*PI/18
-  const m=k.rod([1.63*cos(angle),1.63*sin(angle),.111],[(j%3?1.711:1.78)*cos(angle),(j%3?1.711:1.78)*sin(angle),.111],j%3?.013:.021,slate,chart)
+  const m=k.rod([1.63*cos(angle),1.63*sin(angle),.111],[(j%3?1.711:1.78)*cos(angle),(j%3?1.711:1.78)*sin(angle),.111],j%3?.013:.021,slate,dial)
   k.bind(m,0,j*10)
  }
- const circle=k.ring(.501,.044,slate,[0,0,0],chart)
+ const backView='后碳圆与橙色投影',frontView='前碳点与青色投影'
+ const backNote='外圆代表后碳。三条橙线从圆周向外伸，投影彼此相隔 120°。末端稍长便于在重叠式中看清橙色。'
+ const frontNote='中心点代表靠近观察者的前碳。三条青线从中心出发，相隔 120°。带金环的青色端点给出读角的起始方向。'
+ const circle=moleculePart(k.ring(.501,.044,slate,[0,0,0],chart),backView,backNote)
  circle.rotation.x=0
- k.ball(.126,metal,[0,0,.102],chart)
+ moleculePart(k.ball(.126,metal,[0,0,.102],chart),frontView,frontNote)
  for(const side of [1,-1]){
   const front=side===1,Z=side*centerZ,tone=front?cobalt:amber
-  const C=k.ball(.321,metal,[0,0,Z],scene)
+  const end=front?'前端':'后端',color=front?'青色':'橙色'
+  const C=moleculePart(k.ball(.321,metal,[0,0,Z],scene),end+'碳原子',front?
+   '从前碳望向后碳，前碳对应纽曼投影的中心点。它连着三根青色 C—H 键和一根 C—C 键。':
+   '从前方沿轴看，后碳被前碳挡住。纽曼投影把它画作圆，三根橙色 C—H 键连在圆周上。')
   C.name='carbon'
-  const projection=k.group([0,0,front?.116:-.061],chart)
+  const projection=moleculePart(k.group([0,0,front?.116:-.061],chart),front?frontView:backView,front?frontNote:backNote)
+  const sticks=moleculePart(k.group([0,0,0],scene),end+' C—H 单键',
+   '三根'+color+'单键都从'+end+'碳伸出。金色窄环标出用来量二面角的那根键。三维键角约为 109.47°，沿轴看相邻两键的投影夹角为 120°。')
   for(let i=0;i<3;i++){
    const u=i*tau/3+polar+(front?0:rad),x=cos(u),y=sin(u)
-   const ux=1.008*x*sqrt(8/9),uy=1.008*y*sqrt(8/9),uz=Z+side*1.008/3
-   const H=k.ball(.194,tone,[ux,uy,uz],scene)
+   const ux=ch*x*sqrt(8/9),uy=ch*y*sqrt(8/9),uz=Z+side*ch/3
+   const H=moleculePart(k.ball(.194,tone,[ux,uy,uz],scene),end+'氢原子',
+    '三个'+color+'小球标出同一个甲基中的氢。'+(front?'改变二面角时，前端作为固定参照。':'改变二面角时，三个后端氢一起绕碳碳键旋转。'))
    H.name=front?'front-H':'rear-H'
    H.userData.index=i
-   k.rod([0,0,Z],[ux,uy,uz],.064,tone,scene)
+   const along=t=>[ux*t,uy*t,Z+(uz-Z)*t]
+   k.rod(along(.307),along(.825),.064,tone,sticks).name=end+'键杆'+(i+1)
+   k.rod(along(.309),along(.389),.078,sleeve,sticks)
+   if(i===0)k.rod(along(.725),along(.771),.082,luminous(k,gold),sticks)
    const L=front?1.083:i===0?1.467:1.361
    const bond=k.rod([front?0:x*.491,front?0:y*.491,0],[x*L,y*L,0],.054,tone,projection)
    const o=k.ball(!front&&i===0?.13:.104,tone,[x*L,y*L,0],projection)
@@ -696,20 +751,23 @@ function octa(k,[i],s){
  const R=1.652,sites=axes.map(q=>q.clone().multiplyScalar(R))
  const center=k.ball(.334,lacquer('#505469'),[0,0,0])
  center.name='metal'
+ moleculePart(center,'中心金属 M','六个单齿配体环绕同一个金属中心，配位数为 6。测量两个配体的夹角时，顶点都在 M。')
  const A=lacquer('#00ac99'),B=lacquer('#f78417')
  for(const [j,p] of sites.entries()){
   const isB=j===5||j===i-1
   const o=k.ball(.258,isB?B:A,p)
   o.name=isB?'ligand-B':'ligand-A'
-  const stalk=k.rod([0,0,0],p,.063,isB?'#b1793e':'#43797e')
+  if(j===5)moleculePart(o,'固定配体 B','把这个 B 固定在上方作为参照。在其余五个位置里找出正对它的那一个。')
+  else if(isB)moleculePart(o,'可换位配体 B','第二个 B 在 '+i+' 号位置，与上方的 B '+(i===5?'相对，形成反式。':'相邻，形成顺式。'))
+  else moleculePart(o,'四个配体 A','四个 A 占据其余四个顶点。点选其中一个，就能让第二个 B 与它交换位置。')
+  const stalk=bondRod(k,center.position,p,.334,.258,.063,isB?'#b1793e':'#43797e')
+  if(isB)moleculePart(stalk,'M—B 配位键','沿两条橙色杆从金属中心朝外看。两个 B 的方向'+(i===5?'正好相反，夹角为 180°。':'彼此垂直，夹角为 90°。'))
+  else moleculePart(stalk,'M—A 配位键','四根青色杆从 M 指向 A。'+(i===5?'反式中四个 A 与 M 共面，形成一个正方形。':'顺式中有两个 A 彼此相对，另两个 A 分别与一个 B 相对。'))
   if(j<5){k.bind(o,0,j+1);k.bind(stalk,0,j+1)}
-  for(let l=0;l<j;l++)if(Math.abs(axes[j].dot(axes[l]))<1e-6)k.rod(p,sites[l],.016,'#639290')
+  for(let l=0;l<j;l++)if(Math.abs(axes[j].dot(axes[l]))<1e-6)moleculePart(k.rod(p,sites[l],.016,'#639290'),'正八面体轮廓','十二条细线勾勒八个三角形面。细线连接相邻顶点，不表示配体之间存在化学键。')
  }
- const normal=i===5?axes[0]:axes[i-1],theta=ligandAngles[i-1]*PI/180
- const path=arc(40,t=>[.733*normal.x*sin(t*theta),.733*cos(t*theta),.733*normal.z*sin(t*theta)])
- k.tube(path,.024,luminous(k,coral,.09))
- const bead=beacon(k,path[0],coral,k.root,.062)
- k.tick(t=>bead.position.set(.733*normal.x*sin(t*theta),.733*cos(t*theta),.733*normal.z*sin(t*theta)))
+ directionGauge(k,k.root,axes[5],axes[i-1],.733,coral,'B—M—B 夹角尺',
+  '从固定配体的方向转到第二个 B 的方向。每小格 10°，走过 '+ligandAngles[i-1]/10+' 格，夹角是 '+ligandAngles[i-1]+'°。')
  k.label('固定的 B',sites[5],gold)
  k.label('B · '+(i===5?'反式':'顺式'),sites[i-1],gold)
  k.label('M · '+ligandAngles[i-1]+'°',[0,0,0],coral)

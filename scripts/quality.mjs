@@ -20,7 +20,7 @@ export function sourceUrl(s,id){
  // A slug can contain words like "null-measurements". Treat hyphenated
  // words as one token, while rejecting a missing path segment or value.
  assert.equal(typeof s,'string',id+' · 要求资料地址')
- text(s.replace(/([a-z])-(?=[a-z])/gi,'$1_'),id)
+ text(s.replace(/\bnull-(?=[a-z])/g,'null_'),id)
  return url(s)
 }
 export function conditions(c){
