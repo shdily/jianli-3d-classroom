@@ -25,4 +25,5 @@ import {activities as growth} from './high-growth.js'
 import {activities as bioenergy} from './high-bioenergy.js'
 import {activities as matter} from './high-matter.js'
 import {activities as shapechange} from './high-shapechange.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms,...spatial,...trig,...applied,...em,...coordinate,...growth,...bioenergy,...matter,...shapechange]
+import {activities as measure} from './high-measure.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms,...spatial,...trig,...applied,...em,...coordinate,...growth,...bioenergy,...matter,...shapechange,...measure]

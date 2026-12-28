@@ -25,4 +25,6 @@ import {activities as life} from './middle-life.js'
 import {activities as lightpath} from './middle-lightpath.js'
 import {activities as electricity} from './middle-electricity.js'
 import {activities as geometrylab} from './middle-geometrylab.js'
-export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction,...matter,...logic,...botany,...senses,...substances,...balance,...life,...lightpath,...electricity,...geometrylab]
+import {activities as forceslab} from './middle-forceslab.js'
+import {activities as patterns} from './middle-patterns.js'
+export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction,...matter,...logic,...botany,...senses,...substances,...balance,...life,...lightpath,...electricity,...geometrylab,...forceslab,...patterns]

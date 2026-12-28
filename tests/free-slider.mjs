@@ -5,92 +5,131 @@ import {Museum} from '../src/museum.js'
 import {benches,loadBench} from '../src/free-catalog.js'
 import {dispose} from '../src/primitives.js'
 
-const {lab}=await loadBench('rheostat')
-const values=lab.presets[0].values
-const instrument=lab.create(values)
-const {stops,root}=instrument
-root.updateMatrixWorld()
-const [yaw,pitch]=benches.rheostat.pose
+// The interferometer has non-uniform stops. Pick a return point far enough
+// from the starting position to count as a drag even on a 320 px screen.
+const cases=[
+ ['rheostat',2,1],
+ ['ramp',3,1],
+ ['michelson',1,12]
+]
+async function testSlider(page,key,slot,turn){
+ const {lab}=await loadBench(key)
+ const prefix=key==='rheostat'?'slider-':'slider-'+key+'-'
+ const values=lab.presets[0].values
+ const {stops,root}=lab.create(values)
+ root.updateMatrixWorld()
+ const [yaw,pitch]=benches[key].pose
+ const start=values[slot],last=stops.length-1
+ // The ramp starts at its far endpoint. Leave the second reading different
+ // from the pinned one to check both captions after the second gesture.
+ const target=start===last?last-1:last
+ const {options,name}=lab.slots[slot]
+ const fixed=lab.solve(values)
+ try{
+  assert.equal(stops.length,options.length)
+  const q=s=>page.locator(s),canvas=q('.freeFrame canvas')
+  const tick=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
+  const check=async(i,twin)=>{
+   const v=values.slice()
+   v[slot]=i
+   const solution=lab.solve(v)
+   const state=await page.evaluate(()=>({
+    values:[...document.querySelectorAll('[data-slot]')].map(e=>+e.value),
+    readings:[...document.querySelectorAll('.freeMeters strong')].map(e=>e.textContent),
+    headline:document.querySelector('.freeData b').textContent,
+    captions:[...document.querySelectorAll('.freeCaptions span')].map(e=>e.textContent),
+    rows:[...document.querySelectorAll('#freeResults tbody tr')].map(tr=>[...tr.cells].map(c=>c.textContent))
+   }))
+   assert.deepEqual(state.values,v,lab.title+' · '+options[i])
+   assert.deepEqual(state.readings,solution.readings.map(r=>r[1]))
+   assert.equal(state.headline,solution.headline)
+   if(twin){
+    if(i!==start){
+     assert(state.captions[0].endsWith(name+' · '+options[start]))
+     assert(state.captions[1].endsWith(name+' · '+options[i]))
+    }
+    const changes=i===start?[]:[[name,options[start],options[i]]]
+    const meters=solution.readings.map(([label,value],j)=>[label,fixed.readings[j][1],value])
+    assert.deepEqual(state.rows,[...changes,...meters,['现象',fixed.headline,solution.headline]])
+   }
+  }
+  await page.goto(new URL('../dist/index.html#experiments/free/'+key,import.meta.url).href)
+  await q('.freeStudio[data-ready="'+key+'"]').waitFor()
+  for(const width of [1360,320]){
+   await page.setViewportSize({width,height:910})
+   for(const twin of [false,true]){
+    if(twin)await q('#freeTwin').click()
+    for(const front of [true,false]){
+     await q(front?'#freeFront':'#freeReset').click()
+     await canvas.scrollIntoViewIfNeeded()
+     await tick()
+     let r=await canvas.boundingBox()
+     const stack=twin&&r.width<=620
+     const w=twin&&!stack?Math.floor(r.width/2):r.width
+     const h=(stack?Math.floor(r.height/2):r.height)-(twin?28:0)
+     const camera=front?new OrthographicCamera(-1,1,1,-1,.04,98):new PerspectiveCamera(30,w/h,.04,98)
+     Museum.prototype.aim.call({camera,dimensions:[w,h],yaw:front?0:yaw,pitch:front?0:pitch,
+      config:{width:9.3,height:5.7},distance:16,lab:true,scale:1,focus:new Vector3()})
+     const screen=i=>{
+      const p=stops[i].clone().applyMatrix4(root.matrixWorld).project(camera)
+      return [r.x+r.width-w+(1+p.x)*w/2,r.y+r.height-h+(1-p.y)*h/2]
+     }
+     const move=async(from,to)=>{
+      r=await canvas.boundingBox()
+      await page.mouse.move(...screen(from))
+      await page.mouse.down()
+      await page.mouse.move(...screen(to),{steps:7})
+      await page.mouse.up()
+      await tick()
+      assert.equal(await q('#freeFront').getAttribute('aria-pressed'),String(front),name+'拖动不应旋转镜头')
+      await check(to,twin)
+     }
+     await check(start,twin)
+     await move(start,0)
+     await move(0,target)
+     if(process.env.REVIEW_STUDIO&&front)await q('.freeStage').screenshot({path:'.cache/'+prefix+width+'-'+twin+'.png'})
+     await q('#freeUndo').click()
+     await check(0,twin)
+     await q('#freeUndo').click()
+     await check(start,twin)
+     assert(await q('#freeUndo').isDisabled())
+     if(front&&!twin){
+      await canvas.scrollIntoViewIfNeeded()
+      // Re-read the page offset after the offscreen undo button scrolled
+      // the narrow layout. The panel dimensions and projection stay fixed.
+      r=await canvas.boundingBox()
+      await page.mouse.move(...screen(start))
+      await page.mouse.down()
+      await page.mouse.move(...screen(turn),{steps:3})
+      await check(turn,twin)
+      await page.mouse.move(...screen(start),{steps:3})
+      await page.mouse.up()
+      await check(start,twin)
+      assert(await q('#freeUndo').isDisabled(),'移回原刻度不应产生撤销项')
+     }
+    }
+    if(twin){
+     await q('#freeTwin').click()
+     await q('#freePin').click()
+    }
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+   }
+   console.log(lab.title,width,'单屏和同屏，正面和斜视拖动、读数联动及逐次撤销通过')
+  }
+ }finally{
+  dispose(root)
+ }
+}
 const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome'})
 try{
- const page=await browser.newPage({offline:true,reducedMotion:'reduce'})
- const errors=[]
- page.on('pageerror',e=>errors.push(e.message))
- page.setDefaultTimeout(10000)
- const q=s=>page.locator(s),canvas=q('.freeFrame canvas')
- const tick=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
- const check=async i=>{
-  const v=values.slice()
-  v[2]=i
-  assert.deepEqual(await q('[data-slot]').evaluateAll(els=>els.map(e=>+e.value)),v)
-  assert.deepEqual(await q('.freeMeters strong').allTextContents(),lab.solve(v).readings.map(r=>r[1]))
+ for(const args of cases){
+  const page=await browser.newPage({offline:true,reducedMotion:'reduce'})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('requestfailed',r=>errors.push(r.url()))
+  page.setDefaultTimeout(10000)
+  await testSlider(page,...args)
+  assert.deepEqual(errors,[])
+  await page.close()
  }
- await page.goto(new URL('../dist/index.html#experiments/free/rheostat',import.meta.url).href)
- await q('.freeStudio[data-ready="rheostat"]').waitFor()
- for(const width of [1360,320]){
-  await page.setViewportSize({width,height:910})
-  for(const twin of [false,true]){
-   if(twin)await q('#freeTwin').click()
-   for(const front of [true,false]){
-    await q(front?'#freeFront':'#freeReset').click()
-    await canvas.scrollIntoViewIfNeeded()
-    await tick()
-    let r=await canvas.boundingBox()
-    const stack=twin&&r.width<=620
-    const w=twin&&!stack?Math.floor(r.width/2):r.width
-    const h=(stack?Math.floor(r.height/2):r.height)-(twin?28:0)
-    const camera=front?new OrthographicCamera(-1,1,1,-1,.04,98):new PerspectiveCamera(30,w/h,.04,98)
-    Museum.prototype.aim.call({camera,dimensions:[w,h],yaw:front?0:yaw,pitch:front?0:pitch,
-     config:{width:9.3,height:5.7},distance:16,lab:true,scale:1,focus:new Vector3()})
-    const screen=i=>{
-     const p=stops[i].clone().applyMatrix4(root.matrixWorld).project(camera)
-     return [r.x+r.width-w+(1+p.x)*w/2,r.y+r.height-h+(1-p.y)*h/2]
-    }
-    const move=async(from,to)=>{
-     r=await canvas.boundingBox()
-     await page.mouse.move(...screen(from))
-     await page.mouse.down()
-     await page.mouse.move(...screen(to),{steps:7})
-     await page.mouse.up()
-     await tick()
-     assert.equal(await q('#freeFront').getAttribute('aria-pressed'),String(front),'滑片拖动不应旋转镜头')
-     await check(to)
-    }
-    await check(2)
-    await move(2,0)
-    await move(0,4)
-    if(process.env.REVIEW_STUDIO&&front)await q('.freeStage').screenshot({path:'.cache/slider-'+width+'-'+twin+'.png'})
-    if(twin)assert((await q('.freeCaptions span').first().innerText()).includes('50%'))
-    await q('#freeUndo').click()
-    await check(0)
-    await q('#freeUndo').click()
-    await check(2)
-    assert(await q('#freeUndo').isDisabled())
-    if(front&&!twin){
-     await canvas.scrollIntoViewIfNeeded()
-     // Re-read the page offset after the offscreen undo button scrolled
-     // the narrow layout. The panel dimensions and projection stay fixed.
-     r=await canvas.boundingBox()
-     await page.mouse.move(...screen(2))
-     await page.mouse.down()
-     await page.mouse.move(...screen(1),{steps:3})
-     await check(1)
-     await page.mouse.move(...screen(2),{steps:3})
-     await page.mouse.up()
-     await check(2)
-     assert(await q('#freeUndo').isDisabled(),'移回原刻度不应产生撤销项')
-    }
-   }
-   if(twin){
-    await q('#freeTwin').click()
-    await q('#freePin').click()
-   }
-   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
-  }
-  console.log(width,'单屏和同屏，正面和斜视拖动滑片、读数联动及逐次撤销通过')
- }
- assert.deepEqual(errors,[])
-}finally{
- dispose(root)
- await browser.close()
-}
+}finally{await browser.close()}
