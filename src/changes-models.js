@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {studyPart} from './study-part.js'
 import {heatBudget,phaseBudget,entities,instantaneousRates,elements,respirationCounts,plantBudget,lastCount,lightBudget,powerOfTen} from './changes.js'
 
 const {PI,sin,cos,sqrt}=Math,turn=PI*2
@@ -58,7 +59,7 @@ function cylinderGauge(k,g,pos,r,height,fill,color,division){
   pipe(k,base,line(8,t=>[r*1.009*sin(.228+t*(i%2?.179:.312)),h,r*1.009*cos(.228+t*(i%2?.179:.312))]),.012,navy,9)
  }
  k.rod([-.68*r,.123,.747*r],[-.68*r,height-.124,.747*r],.015,k.basic('#ffffff',.81),base)
- return {base,level}
+ return {base,level,liquid}
 }
 function cue(k,g,p,color){
  const cursor=part(k,'刻度指针',p,g)
@@ -79,14 +80,19 @@ function heatcap(k,[mass,Q],step){
  const {capacity,rise,final}=heatBudget(mass,Q)
  const x=-.887,y=-1.148,h=2.431,r=.995
  const station=part(k,'水的热容')
+ studyPart(station,'吸热实验台','左侧盛水，右侧显示末温。本题只统计水净吸收的热量，不把容器的吸热算进去。')
  rack(k,station,[-.144,-1.537,0],4.571,2.517,amber)
  ax(k,station,[x,-1.299,0],1.127,.23,steel)
  ax(k,station,[x,-1.206,0],1.113,.097,navy)
  ring(k,station,[x,-1.237,0],1.111,.024,amber)
- const {base,level}=cylinderGauge(k,station,[x,y,0],r,h,h*mass/5,cyan,10)
+ const {base,level,liquid}=cylinderGauge(k,station,[x,y,0],r,h,h*mass/5,cyan,10)
+ studyPart(base,'盛水刻度筒','筒壁的刻线帮助比较水量。这里按水的质量标示液面高低，计算时用千克作单位。')
+ studyPart(level,'水面标记','合拢后点选水面切换水的质量。保持净吸热量不变，水面越高，右侧的温升越小。')
+ studyPart(liquid,'受热的水','每千克水升温 1 ℃ 约需吸热 4.2 kJ。把这个数乘水的千克数，就得到这份水的热容数值。')
  k.bind?.(level,0,mass===5?1:mass+1)
  for(let i=1;i<=5;i++){
   const g=part(k,'质量格',[-2.229,y+h*(i-.5)/5,0],station)
+  studyPart(g,'质量格','左侧每个蓝格代表 1 kg 水。合拢后点选不同高度的格子，看水量和热容如何一起变化。')
   k.soft([.283,.437,.441],i<=mass?azure:k.mat(silver,.452),[0,0,0],g,.037)
   k.soft([.123,.053,.023],i===mass?gold:pearl,[0,0,.225],g,.012)
   k.bind?.(g,0,i)
@@ -96,13 +102,16 @@ function heatcap(k,[mass,Q],step){
   return [radius*cos(theta),.106,radius*sin(theta)]
  }),.044,amber,157)
  coil.name='热量示意线'
+ studyPart(coil,'加热盘管','橙色盘管标出热量传入水中的位置。题目直接给出净吸热量，不用从盘管圈数推算热量。')
  const pulses=[]
  for(let i=0;i<Q/21;i++){
   const a=i*2.39996,r=.342+.358*(i%3)/2
   const dot=orb(k,base,[r*cos(a),.21,r*sin(a)],.069,i%2?gold:amber,13)
   dot.name='热量标记';pulses.push(dot)
  }
+ studyPart(pulses,'净吸热标记','每个浮动光点代表水净吸收的 21 kJ。数光点即可核对吸热量，光点的速度不表示升温快慢。')
  const diag=part(k,'温标',[1.315,0,0],station)
+ studyPart(diag,'摄氏温标','最低的长刻线标出初温 20 ℃。相邻小格相差 2 ℃，相邻长刻线相差 10 ℃。')
  k.soft([1.034,3.149,.269],navy,[0,.058,-.102],diag,.114)
  k.soft([.886,2.993,.067],pearl,[0,.066,.037],diag,.032)
  const temperature=t=>-1.041+(t-20)*.046
@@ -115,8 +124,10 @@ function heatcap(k,[mass,Q],step){
  orb(k,diag,[tx,-1.167,.107],.187,red,28)
  const column=ax(k,diag,[tx,(-1.148+ty)/2,.117],.077,ty+1.148,red)
  column.name='末温柱';column.userData.temperature=final
- k.rod([tx-.039,-1.147,.187],[tx-.039,ty,.187],.013,k.basic('#ffca9f'),diag)
+ const shine=k.rod([tx-.039,-1.147,.187],[tx-.039,ty,.187],.013,k.basic('#ffca9f'),diag)
+ studyPart([column,shine],'末温柱','红柱顶端对应末温。用末温减去初温，才能得到水吸热后升高的温度。')
  const pointer=cue(k,diag,[tx,ty,.14],gold)
+ studyPart(pointer,'末温调节钮','合拢后上下拖动金色标记，观察净吸热量怎样改变。水越多，升高同样的温度所需热量就越多。')
  k.dragXY?.(pointer,(_,y)=>({1:21*fit((y+1.041)*mass/(.046*5),1,10)}))
  k.label(mass+' kg',[-.587,.036,.733],cyan,level)
  k.label('末温 '+(Math.abs(fmt(final)-final)>1e-8?'≈ ':'')+fmt(final)+' ℃',[.153,.005,.064],red,pointer)
@@ -136,6 +147,8 @@ function heatcap(k,[mass,Q],step){
 function melting(k,[m,Q],step){
  const {water,ice:frozen}=phaseBudget(m,Q)
  const cold=part(k,'冰的质量标记',[-1.526,-1.313,0]),warm=part(k,'水的质量标记',[1.526,-1.313,0])
+ studyPart(cold,'剩冰计数架','从下往上数左架的冰块。每排最多放三份，空架表示冰刚好全部熔化。')
+ studyPart(warm,'融水计数架','从右架读出已经熔化的份数。把左右两架的份数相加，可以核对起始冰质量。')
  const waterMat=k.mat('#0786d3',1,.244,.122)
  const frost=k.mat('#86ddff',.828,.191,.147)
  const dropShape=new T.LatheGeometry([[.003,-.287],[.113,-.266],[.191,-.194],[.209,-.106],[.192,-.017],[.101,.127],[.041,.231],[.002,.311]].map(p=>new T.Vector2(...p)),32)
@@ -148,14 +161,21 @@ function melting(k,[m,Q],step){
    orb(k,section,[s*1.039,2.838,-.331],.069,color)
   }
   for(let i=0;i<=4;i++)k.soft([2.129,.036,.678],i===0?navy:k.mat(silver,.587),[0,i*.693,0],section,.016)
+  // Keep the starting positions marked after their ice tokens have melted.
+  if(solid){
+   const marks=seq(2*m,j=>k.box([.399,.035,.019],gold,[(j%3-1)*.654,Math.floor(j/3)*.693,.343],section))
+   studyPart(marks,'起始份数刻线','每条金线标出起初一份冰的位置。数一数上方已经空出的金线，恰好与右架水滴数相同。')
+  }
   for(let j=0;j<count;j++){
    const home=part(k,solid?'冰块':'水滴',[(j%3-1)*.654,.342+Math.floor(j/3)*.693,0],section)
    if(solid){
+    studyPart(home,'剩余冰块','一块代表 0.5 kg 冰。在熔点处，每多吸收 167 kJ，左架就少一块冰。')
     k.soft([.567,.569,.554],frost,[0,0,0],home,.073)
     k.soft([.421,.423,.406],k.mat('#337bc1',.471),[0,0,0],home,.068)
     for(let i=0;i<3;i++)orb(k,home,[.117*sin(i*2.46+j),.157*cos(i*2.23),.269],i===0?.047:.021,pearl,10)
     k.bind?.(home,1,Math.min(1002,Q+167))
    }else{
+    studyPart(home,'融水水滴','一滴代表 0.5 kg 水，和左架的一块冰等重。图形的大小不能用来比较体积。')
     k.mesh(dropShape,waterMat,[0,0,0],home)
     orb(k,home,[-.085,-.031,.164],[.037,.069,.014],ice,14).rotation.z=-.218
     waters.push([home,home.position.y])
@@ -164,7 +184,9 @@ function melting(k,[m,Q],step){
   }
  }
  const heatArrow=Q>0?k.arrow([-.348,.063,.341],[.347,.063,.341],amber,.038):null
+ if(heatArrow)studyPart(heatArrow,'吸热熔化方向','冰吸热后变成水。两者共存时温度保持在熔点附近，吸收的热量用于改变物态。')
  const reference=cue(k,cold,[-1.061,.311+.231*(m-3),.223],gold)
+ studyPart(reference,'起始质量旋钮','合拢后点选旋钮切换起始冰质量。净吸热量不变时，比较水滴数和剩余冰块数。')
  k.bind?.(reference,0,m===6?3:m+1)
  k.label('剩冰 '+frozen+' kg',[0,2.788,.022],azure,cold)
  k.label('水 '+water+' kg',[0,2.788,.022],cyan,warm)
@@ -209,18 +231,28 @@ function molecule(k,g,index,size){
 function mole(k,[n,i],step){
  const panel=part(k,'实体观察台',[-.641,.581,0])
  const zoom=molecule(k,panel,i,1.18)
+ const [entity,symbol,atoms]=entities[i-1]
+ studyPart(zoom,'单个实体','放大的是一个'+entity+'（'+symbol+'），其中有 '+atoms+' 个原子。用这个数乘实体总数，得到全部原子数。')
  const stand=part(k,'实体托座',[0,-.836,0],panel)
+ studyPart(stand,'实体托座','托座上只展示一个选定的实体。先看清计数对象，再到右侧计数塔读取它的物质的量。')
  ax(k,stand,[0,0,0],1.209,.127,navy,1.289,66)
  ring(k,stand,[0,.069,0],1.201,.038,cyan)
  ax(k,stand,[0,.071,0],1.104,.026,silver,1.104,66)
  for(let j=0;j<4;j++){
   const sample=part(k,'实体选项 '+(j+1),[-2.205+1.194*j,-.996,.382])
+  studyPart(sample,entities[j][0]+'选项',[
+   '氦的计数对象是单个氦原子。选取 1 mol 氦原子时，实体数和原子数相等。',
+   '一个氧分子含两个氧原子。选择 1 mol 氧分子，对应的氧原子就有 2 mol。',
+   '一个水分子含两个氢原子和一个氧原子。合计原子数时，每个水分子要计三个原子。',
+   '一个二氧化碳分子含一个碳原子和两个氧原子。与水分子相比，原子总数相同，元素组成不同。'
+  ][j])
   ax(k,sample,[0,-.337,0],.532,.122,j+1===i?azure:steel)
   ring(k,sample,[0,-.269,0],.479,.025,j+1===i?gold:pearl)
   molecule(k,sample,j+1,.465)
   k.bind?.(sample,1,j+1)
  }
  const tokens=part(k,'摩尔计数塔',[2.382,-1.419,-.24])
+ studyPart(tokens,'摩尔计数塔','沿竖轴从下往上数实心圆牌。圆牌数不变时，切换指定实体不会改变实体总数。')
  ax(k,tokens,[0,0,0],.644,.177,navy)
  ax(k,tokens,[0,1.431,0],.108,2.854,steel)
  orb(k,tokens,[0,2.869,0],.126,amber)
@@ -228,12 +260,16 @@ function mole(k,[n,i],step){
  for(let j=0;j<6;j++){
   const g=part(k,j<n?'摩尔圆牌':'空刻度',[0,.293+j*.429,0],tokens)
   if(j<n){
+   studyPart(g,'摩尔圆牌','每枚实心圆牌代表 1 mol 指定实体，恰有 6.02214076 × 10²³ 个这样的实体。')
    ax(k,g,[0,0,0],.504,.273,j%2?azure:cyan,.509)
    ring(k,g,[0,.122,0],.492,.027,silver)
    ring(k,g,[0,-.091,0],.502,.014,pearl)
    orb(k,g,[0,.004,.492],[.104,.087,.024],gold)
    discs.push(g)
-  }else ring(k,g,[0,0,0],.496,.021,k.mat(steel,.424))
+  }else{
+   studyPart(g,'摩尔空刻度','空环是尚未选入的刻度。合拢后点选某个空环，下方直到这一层都会换成实心圆牌。')
+   ring(k,g,[0,0,0],.496,.021,k.mat(steel,.424))
+  }
   k.bind?.(g,0,j+1)
  }
  k.label(entities[i-1][1]+' · 一个实体',[0,.573,0],red,panel)
@@ -247,11 +283,16 @@ function mole(k,[n,i],step){
 }
 function molarity(k,[n,V],step){
  const area=part(k,'浓度观察台',[-.859,-1.318,0])
+ studyPart(area,'浓度观察台','左侧表示整份溶液，右侧表示折算到每升的物质的量。比较时先看两边的单位。')
  rack(k,area,[.814,-.132,0],4.88,2.718,grape)
- const {base,level}=cylinderGauge(k,area,[0,0,0],1.189,2.667,2.667*V/5,cyan,10)
+ const {base,level,liquid}=cylinderGauge(k,area,[0,0,0],1.189,2.667,2.667*V/5,cyan,10)
+ studyPart(base,'溶液刻度筒','筒壁相邻长刻线之间代表一升。读数对应蔗糖溶解后的总体积，不能直接代入所加水的体积。')
+ studyPart(level,'溶液液面','将液面与左侧升刻度对齐，读出浓度公式中的分母。保持溶质总量时，液面越高，浓度越低。')
+ studyPart(liquid,'均匀蔗糖溶液','蔗糖已均匀分散在水中。从不同位置取出相同体积的溶液，所含蔗糖的物质的量相同。')
  const dots=[]
  for(let i=0;i<n;i++){
   const z=part(k,'溶质计数珠',[0,.077,0],base)
+  studyPart(z,'溶质计数珠','每颗紫珠代表 1 mmol 蔗糖。合拢后点选紫珠改变蔗糖总量，观察每升浓度的变化。')
   orb(k,z,[0,0,0],.131,grape,21)
   ring(k,z,[0,0,0],.147,.018,violet,true)
   dots.push(z)
@@ -259,15 +300,18 @@ function molarity(k,[n,V],step){
  }
  for(let i=1;i<=5;i++){
   const p=part(k,'升刻度',[-1.274,(i-.5)*2.667/5,0],area)
+  studyPart(p,'升刻度','每个蓝格代表 1 L 溶液。合拢后点选不同高度的格子，保持紫珠数不变，比较稀释前后的读数。')
   k.soft([.171,.451,.17],i<=V?azure:silver,[0,0,0],p,.051)
   k.bind?.(p,1,i)
  }
  const measure=part(k,'每升浓度',[2.531,0,0],area)
+ studyPart(measure,'浓度标尺','相邻灰环的读数相差 1 mmol/L。把浓度乘回溶液升数，应得到原有的蔗糖毫摩尔数。')
  ax(k,measure,[0,.053,0],.522,.142,navy)
  const h=n/V*.413,bar=ax(k,measure,[0,.127+h*.5,0],.312,h,grape)
  bar.userData.concentration=n/V
  for(let j=0;j<=6;j++)ring(k,measure,[0,.127+.413*j,0],.348,.014,steel)
- ring(k,measure,[0,.127+h,0],.321,.035,gold)
+ const rim=ring(k,measure,[0,.127+h,0],.321,.035,gold)
+ studyPart([bar,rim],'每升浓度柱','金环指向紫柱顶端，高度由蔗糖毫摩尔数除以总升数决定。总体积加倍而溶质不变时，紫柱高度减半。')
  k.label(V+' L 溶液',[-.641,.043,.789],azure,level)
  k.label(n+' mmol 蔗糖',[-.692,-.063,.806],grape,area)
  k.label((n%V&&100*n%V?'≈ ':'')+fmt(n/V)+' mmol/L',[0,.127+h,.346],grape,measure)
@@ -284,6 +328,9 @@ function dynamicbalance(k,[a,b],step){
  const rates=instantaneousRates(a,b),streams=[]
  for(const [s,count,name,color,index] of [[-1,a,'A',azure,0],[1,b,'B',red,1]]){
   const g=part(k,'浓度 '+name,[s*2.241,-1.551,0])
+  studyPart(g,name+' 浓度架',index===0
+   ?'左架表示当前体系中 A 的浓度。由它计算上方的正反应速率，A 和 B 共处同一个体系。'
+   :'右架表示同一时刻 B 的浓度。由它计算下方的逆反应速率，两座架子并非两个反应容器。')
   const cap=index===0?6:12
   ax(k,g,[0,0,0],.621,.171,navy,.657)
   ax(k,g,[0,1.563,0],.051,3.016,steel)
@@ -291,13 +338,20 @@ function dynamicbalance(k,[a,b],step){
   for(let j=0;j<cap;j++){
    const disk=part(k,j<count?'浓度片 '+name:'空位 '+name,[0,.257+.235*j,0],g)
    if(j<count){
+    studyPart(disk,name+' 浓度片',index===0
+     ?'每片代表 1 mmol/L 的 A。正反应速率常数为 2 s⁻¹，所以每片对应上方两个光点。'
+     :'每片代表 1 mmol/L 的 B。逆反应速率常数为 1 s⁻¹，所以每片对应下方一个光点。')
     ax(k,disk,[0,0,0],.415,.146,color,.397,31)
     ring(k,disk,[0,.042,0],.408,.012,pearl)
-   }else ring(k,disk,[0,0,0],.397,.018,k.mat(silver,.55))
+   }else{
+    studyPart(disk,name+' 浓度空位','空环不计入当前浓度。合拢后点选空环，可以把 '+name+' 的浓度调高到这一档。')
+    ring(k,disk,[0,0,0],.397,.018,k.mat(silver,.55))
+   }
    k.bind?.(disk,index,j+1)
   }
   orb(k,g,[0,3.071,0],.111,color)
   const badge=part(k,'浓度指针 '+name,[s*.436,.257+.235*(count-1),.326],g)
+  studyPart(badge,name+' 浓度指针','合拢后上下拖动金环，调节 '+name+' 的瞬时浓度。试着让上下两条弧线上的光点一样多。')
   orb(k,badge,[0,0,0],.102,color)
   ring(k,badge,[0,0,0],.135,.021,gold,true)
   const project=(_,y)=>({[index]:fit((y-g.position.y-.257)/.235+1,1,cap)})
@@ -306,18 +360,24 @@ function dynamicbalance(k,[a,b],step){
   const n=s<0?rates.forward:rates.backward
   const path=new T.CatmullRomCurve3(line(48,t=>v([1.577*s*(1-2*t),-s*(.456+.455*sin(t*PI)),.093+.144*cos(t*PI)])))
   const lane=part(k,s<0?'正反应':'逆反应')
+  studyPart(lane,s<0?'正反应方向':'逆反应方向',s<0
+   ?'沿上方蓝色箭头从 A 读到 B。即使两侧浓度都保持不变，A 仍可以继续转化为 B。'
+   :'沿下方红色箭头从 B 读回 A。逆反应和正反应可以同时发生，不能把两条弧线读成先后两步。')
   k.mesh(new T.TubeGeometry(path,48,.027,8),color,[0,0,0],lane)
   k.arrow(path.getPoint(.878),path.getPoint(1),color,.051,lane)
   const pulses=seq(n,()=>orb(k,lane,[0,0,0],.089,color,16))
+  studyPart(pulses,s<0?'正反应速率点':'逆反应速率点','每个光点表示 1 mmol/(L·s) 的'+(s<0?'正':'逆')+'反应速率。比较光点数，不用光点移动的快慢估计速率。')
   streams.push([path,pulses])
   k.label(name+' · '+count+' mmol/L',[0,3.071,.032],color,g)
   if(step===1&&s===-1||step===2&&s===1)k.label((s<0?'正':'逆')+'向 '+n+' 格',[0,-s*.933,.179],color)
  }
  const net=part(k,'净变化')
  if(rates.net!==0){
+  studyPart(net,'净变化箭头','正反应速率减去逆反应速率，得到 B 的净生成速率。箭头向右表示 B 增多，向左表示 B 减少。')
   const s=Math.sign(rates.net),w=.386+.049*Math.abs(rates.net)
   k.arrow([-w*s,0,.243],[w*s,0,.243],gold,.058,net)
  }else{
+  studyPart(net,'动态平衡标志','等号表示两方向的速率相等且都不为零。本题达到平衡时，B 的浓度恰是 A 的两倍。')
   for(const y of [-.092,.092])k.soft([.86,.109,.164],mint,[0,y,.287],net,.041)
  }
  if(step===0||step===3)k.label(rates.net===0?'动态平衡':'净速率 '+plus(rates.net)+' 格',[0,.129,.366],mint,net)
@@ -332,20 +392,26 @@ function phscale(k,[a,b],step){
  const x=n=>(n-7)*.64
  for(const [i,n,y] of [[0,a,.841],[1,b,-.841]]){
   const lane=part(k,i===0?'甲标尺':'乙标尺',[0,y,0])
+  studyPart(lane,i===0?'甲标尺':'乙标尺',i===0
+   ?'上排读甲的 pH。数值取负后作为 10 的指数，就得到甲的氢离子活度。'
+   :'下排读乙的 pH。计算甲与乙的氢离子活度之比时，乙的活度放在分母。')
   k.soft([6.143,.629,.583],navy,[0,0,-.172],lane,.119)
   k.soft([5.99,.496,.057],silver,[0,0,.108],lane,.028)
   for(let j=3;j<=11;j++){
    const block=part(k,'pH '+j,[x(j),0,.183],lane)
+   studyPart(block,'pH 色块','合拢后点选色块设置 pH。向右移一格，氢离子活度变为原来的十分之一，颜色只帮助辨认刻度。')
    const glass=k.mat(colors[j-3],1,.183,.147)
    k.soft([.598,.434,.164],glass,[0,0,0],block,.064)
    for(let s=0;s<j;s++){
     const col=s%4,row=Math.floor(s/4)
-    orb(k,block,[(col-1.5)*.116,(1-row)*.112,.087],.028,pearl,9)
+    studyPart(orb(k,block,[(col-1.5)*.116,(1-row)*.112,.087],.028,pearl,9),
+     '读数白点','每个色块上的白点数等于该格的 pH 值。白点越多，氢离子活度反而越小。')
    }
    block.userData.phValue=j
   k.bind?.(block,i,j)
   }
   const handle=part(k,'读数标记',[x(n),0,.042],lane)
+  studyPart(handle,'选中刻度框','分别读出上下两个金框内的 pH。两个框上下对齐时，两份溶液的氢离子活度相同。')
   handle.userData.ph=n
   k.soft([.73,.711,.132],gold,[0,0,.043],handle,.062)
   for(const j of [-1,1]){
@@ -353,6 +419,7 @@ function phscale(k,[a,b],step){
    k.soft([.066,.607,.281],gold,[j*.329,0,.162],handle,.03)
   }
   const finger=cue(k,handle,[0,i===0?.372:-.372,.134],colors[n-3])
+  studyPart(finger,'读数调节钮','合拢后左右拖动调节钮，固定另一排的读数，观察两份溶液的氢离子活度比怎样变化。')
   const project=u=>({[i]:fit(u/.64+7,3,11)})
   project.planeZ=handle.position.z+finger.position.z+.159
   k.dragXY?.(finger,project)
@@ -360,11 +427,13 @@ function phscale(k,[a,b],step){
  }
  const l=Math.min(a,b),r=Math.max(a,b)
  const travel=part(k,'指数间隔')
+ studyPart(travel,'指数间隔','数两处读数之间的间隔，每隔一格相差十倍。相差两格就是一百倍，不能把两个十倍相加。')
  for(let j=l;j<=r;j++){
   k.rod([x(j),-.169,.143],[x(j),.169,.143],.018,steel,travel)
   if(j<r)k.rod([x(j),0,.153],[x(j+1),0,.153],.023,amber,travel)
  }
  const glow=orb(k,travel,[x(a),0,.151],.094,gold)
+ studyPart(glow,'活度比较光点','从甲走到乙，向右说明甲的活度较大，向左说明甲的活度较小。两者相同时光点留在原位。')
  const tag=['每格相差 10 倍','a甲 = '+powerOfTen(-a),'相差 '+(r-l)+' 格','活度比 '+powerOfTen(b-a)][step]
  k.label(tag,[(x(a)+x(b))*.5,0,.205],gold)
  k.view([-.164,.142,-.079,.073][step],[.214,.117,.151,.099][step],1.111)
@@ -390,36 +459,51 @@ function respiration(k,[n,i],step){
   const g=k.mesh(new T.ExtrudeGeometry(shape,{depth,bevelSize:.059,bevelThickness:.065,bevelSegments:3}),color,[0,0,z],organelle)
   g.scale.set(scale,scale,1);return g
  }
- shell(1,.474,-.336,amber)
- shell(.907,.055,.152,red)
- shell(.836,.05,.207,'#ffba5a')
+ studyPart(shell(1,.474,-.336,amber),'线粒体外膜','沿剖面外缘辨认包围线粒体的外膜。线粒体参与真核细胞的有氧呼吸，糖酵解则发生在细胞质基质中。')
+ const inner=shell(.907,.055,.152,red)
+ studyPart(shell(.836,.05,.207,'#ffba5a'),'线粒体基质','内膜包围的区域是线粒体基质。这里发生多步代谢反应，其中一些步骤会释放二氧化碳。')
  const membrane=points.map(([x,y])=>[x*.818,y*.818,.342])
- pipe(k,organelle,[...membrane,membrane[0]],.045,'#ca244b',91)
+ const rim=pipe(k,organelle,[...membrane,membrane[0]],.045,'#ca244b',91)
+ studyPart([inner,rim],'线粒体内膜','呼吸链位于内膜上。氧在呼吸链末端接受电子并参与形成水，这一过程无法只靠总式中的原子数判断。')
  for(let j=0;j<7;j++){
   const x=(j-3)*.218,s=j%2?1:-1
   const y=.426*sqrt(1-(x/.886)**2),base=.15*(x/.886)**2
-  pipe(k,organelle,[[x-.069,base+y*s,.335],[x-.059,base+.128*y*s,.36],[x-.033,base-.256*y*s,.344],[x+.043,base-.273*y*s,.343],[x+.071,base+.327*y*s,.348],[x+.069,base+y*s,.335]],.037,'#c52850',24)
+  const fold=pipe(k,organelle,[[x-.069,base+y*s,.335],[x-.059,base+.128*y*s,.36],[x-.033,base-.256*y*s,.344],[x+.043,base-.273*y*s,.343],[x+.071,base+.327*y*s,.348],[x+.069,base+y*s,.335]],.037,'#c52850',24)
+  studyPart(fold,'线粒体嵴','内膜向内折叠形成嵴，增加内膜的表面积。图中的褶皱数量与总式中的分子数没有对应关系。')
  }
  const boards=[]
  for(const [s,name,values] of [[-1,'反应物',[glucose,oxygen]],[1,'产物',[co2,water]]]){
   const board=part(k,name,[s*2.055,.032,0])
+  studyPart(board,name+'计数板',s<0
+   ?'左侧上格对应葡萄糖，下格对应氧气。先选定元素，再把两种反应物中这种元素的原子数相加。'
+   :'右侧上格对应二氧化碳，下格对应水。将两格的原子数相加，与反应物一侧同种元素的总数比较。')
   for(const [j,num] of values.entries()){
+   const substance=(s<0?['葡萄糖','氧气']:['二氧化碳','水'])[j]
    const y=j===0?.653:-.653
    k.soft([1.917,1.096,.171],j?steel:navy,[0,y,0],board,.084)
    k.soft([1.791,.971,.071],pearl,[0,y,.091],board,.035)
    const coords=seq(num,index=>[(index%8-3.5)*.21,y+.365-Math.floor(index/8)*.146,.152])
    const group=part(k,name+'计数板',[0,0,0],board)
+   const unit=elements[i-1]+'原子'
+   studyPart(group,substance+'原子计数',num
+    ?'每颗珠代表一个'+unit+'。按净总式的分子数和化学式下标，'+substance+'这一栏共计 '+num+' 个'+unit+'。'
+    :'空环表示'+substance+'的分子中没有'+unit+'。这一栏计零，但这种物质仍在净总式中。')
    group.userData.atoms=num
    if(num===0)k.ring(.141,.021,steel,[0,y,.154],group).rotation.x=0
    else beadBatch(k,group,'原子记号',coords,[.069,.069,.069],colors[i-1])
    k.bind?.(group,0,n===4?1:n+1)
    boards.push(group)
-   const label=k.label((s<0?['葡萄糖','氧气']:['二氧化碳','水'])[j]+' · '+num+' 个'+elements[i-1]+'原子',[0,y+(j?-.486:.486),.161],colors[i-1],board)
+   const label=k.label(substance+' · '+num+' 个'+unit,[0,y+(j?-.486:.486),.161],colors[i-1],board)
    if(label)label.pin=[0,j?28:-28]
   }
  }
  for(let j=1;j<=3;j++){
   const g=part(k,'元素 '+elements[j-1],[(j-2)*.577,-1.383,.022])
+  studyPart(g,elements[j-1]+'元素选择键',[
+   '合拢后选择碳。一个葡萄糖分子含六个碳原子，等于六个二氧化碳分子中碳原子的总数。',
+   '合拢后选择氢。一个葡萄糖分子含十二个氢原子，净总式右侧六个水分子也含十二个氢原子。',
+   '合拢后选择氧。两侧各有两种物质含氧，原子总数相等并不能说明某一个氧原子具体去了哪里。'
+  ][j-1])
   ax(k,g,[0,-.165,0],.257,.078,i===j?gold:steel)
   orb(k,g,[0,.004,0],.159,colors[j-1])
   if(j===i)ring(k,g,[0,.002,0],.214,.023,gold,true)
@@ -451,8 +535,12 @@ function leafBlade(k,g,base,tip,width,color,bend=0){
  shape.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
  shape.setIndex(triangles);shape.computeVertexNormals()
  const m=k.mat(color,1,.053,.37);m.side=T.DoubleSide
- k.mesh(shape,m,[0,0,0],g)
- pipe(k,g,line(12,t=>point(.965*t,0)),.012,lime,15)
+ studyPart(k.mesh(shape,m,[0,0,0],g),'受光叶片','叶片通过光合作用把一部分光能转化为有机物中的化学能。下方十格合起来表示固定的能量。')
+ const veins=[pipe(k,g,line(12,t=>point(.965*t,0)),.012,lime,15)]
+ for(const s of [.22,.43,.64])for(const side of [-1,1]){
+  veins.push(pipe(k,g,line(5,t=>point(s+.154*t,side*.78*t)),.006,lime,7))
+ }
+ studyPart(veins,'叶脉','沿叶片中央的主脉找两侧的分支。叶脉能向叶片输送水，也能把光合作用形成的糖运往其他部位。')
 }
 function lightSource(k,pos){
  const source=part(k,'太阳',pos)
@@ -467,15 +555,18 @@ function lightSource(k,pos){
 function productivity(k,[G,P],step){
  const budget=plantBudget(G,P)
  const plant=part(k,'植物',[0,-.727,-.372])
+ studyPart(plant,'植株样地','这株植物代表样地内的生产者。各项收支都按同一地块每平方米每天的能量比较。')
  ax(k,plant,[0,-.094,0],.884,.221,navy,1.068)
  ax(k,plant,[0,.019,0],1.031,.079,'#955c32',.973)
  ax(k,plant,[0,.081,0],.983,.043,leaf)
- pipe(k,plant,[[0,.081,0],[-.069,.568,-.017],[.061,1.126,.011],[.014,1.927,.024]],.048,'#428121',29)
+ studyPart(pipe(k,plant,[[0,.081,0],[-.069,.568,-.017],[.061,1.126,.011],[.014,1.927,.024]],.048,'#428121',29),
+  '植株主茎','茎支撑叶片和花盘，连接各器官的输导组织。茎中活细胞的呼吸也计入植物呼吸。')
  for(const s of [-1,1])for(let i=0;i<3;i++){
   const h=.321+.471*i+.137*(s+1)/2
   leafBlade(k,plant,[i===0?-.034:.026,h,.041],[s*(1.313-i*.214),h+.252+.21*i,.142],.252-i*.032,i===1?leaf:'#0b9f5b',s*.156)
  }
  const bloom=part(k,'花盘',[.014,1.94,.023],plant)
+ studyPart(bloom,'花盘','花盘生长需要有机物。净生产可供植株生长和繁殖，不能把全部净生产都算作花盘的增长。')
  for(let i=0;i<12;i++){
   const a=i*turn/12
   orb(k,bloom,[.237*cos(a),.237*sin(a),0],[.171,.084,.071],i%2?gold:amber).rotation.z=a
@@ -486,24 +577,35 @@ function productivity(k,[G,P],step){
   orb(k,bloom,[r*cos(a),r*sin(a),.134],.024,gold,9)
  }
  const sun=lightSource(k,[-2.254,1.077,-.11])
+ studyPart(sun,'太阳','太阳是光合作用的能量来源。题目给的是植物已经固定的能量，不能直接用全部入射光能代替。')
  const paths=[]
  for(let j=0;j<3;j++){
   const path=new T.CatmullRomCurve3([v([-2.076+.177*j,.636+.117*j,-.017]),v([-1.514+.15*j,.286+.211*j,.071]),v([-1.141+.241*j,-.051+.178*j,.165])])
-  k.mesh(new T.TubeGeometry(path,24,.013,7),gold,[0,0,0])
-  paths.push([path,orb(k,k.root,[0,0,0],.059,gold,14)])
+  const ray=k.mesh(new T.TubeGeometry(path,24,.013,7),gold,[0,0,0])
+  const pulse=orb(k,k.root,[0,0,0],.059,gold,14)
+  studyPart([ray,pulse],'入射光路','沿金色光点找到受光叶片。光点表示能量传入的方向，不能按光点数计算固定的能量。')
+  paths.push([path,pulse])
  }
  const rows=part(k,'初级生产力收支',[0,-1.447,.554])
+ studyPart(rows,'生产力收支台','十格平分总初级生产力，每格占一成。改变总量后，先用新的总量除以十，再按格数计算。')
  rack(k,rows,[0,-.117,0],5.988,1.019,mint)
  const tokenScale=.199+.311*G/240
+ const boundary=part(k,'收支分界',[(P/10-5)*.571,.023,.337],rows)
+ k.box([.033,tokenScale+.024,.025],pearl,[0,tokenScale/2,0],boundary)
+ k.box([.118,.038,.044],navy,[0,tokenScale+.045,0],boundary)
+ studyPart(boundary,'收支分界标','白线左侧表示呼吸消耗，右侧表示净生产。只改变呼吸占比时，观察分界怎样在十格之间移动。')
  for(let i=0;i<10;i++){
   const cost=i<P/10
   const g=part(k,cost?'呼吸份额':'净生产份额',[(i-4.5)*.571,.023,0],rows)
+  if(cost)studyPart(g,'呼吸份额','橙色格表示植物自身呼吸消耗的份额。数出格数，乘每格代表的能量，就能求出呼吸消耗。')
+  else studyPart(g,'净生产份额','绿色格表示总固定量扣除植物呼吸后的部分。它没有扣除动物和微生物的呼吸消耗。')
   g.userData.energy=G/10
   k.soft([.518,tokenScale,.654],cost?amber:mint,[0,tokenScale*.5,0],g,.049)
   k.soft([.41,.026,.373],cost?gold:lime,[0,tokenScale+.012,0],g,.013)
   k.bind?.(g,1,bounded((i+1)*10,10,80))
  }
  const output=part(k,'呼吸消耗示意',[1.627,.184,.033])
+ studyPart(output,'呼吸消耗方向','植物呼吸释放有机物中的能量，一部分供生命活动利用，一部分以热散出。具体消耗量读橙色格。')
  for(let j=0;j<3;j++){
   const x=.261*j
   pipe(k,output,line(21,t=>[x+.062*sin(turn*t),-.218+t*.808,.067]),.026,amber,31)
@@ -542,28 +644,44 @@ function tree(k,g,pos,size,palette){
 function population(k,[natural,migration],step){
  const total=lastCount(natural,migration)
  const nature=part(k,'观察区域',[0,-.537,.033])
+ studyPart(nature,'种群统计边界','岛屿边缘标出统计范围。以期初的 40 只为起点，期末仍在同一区域内计数，才能比较数量变化。')
  island(k,nature,[0,-.241,0],5.109,3.739)
- for(let i=0;i<5;i++)tree(k,nature,[-2.179+i*.437,.031,-1.681],.273+.132*(i%3),['#006e62','#00a16e',leaf])
- for(let i=0;i<7;i++)orb(k,nature,[1.063+.156*i,.051,-1.641],[.094,.051+(i%3)*.031,.165],i%2?steel:silver,13)
+ const trees=seq(5,i=>tree(k,nature,[-2.179+i*.437,.031,-1.681],.273+.132*(i%3),['#006e62','#00a16e',leaf]))
+ studyPart(trees,'栖息地树木','树木和鸟生活在同一区域，但属于不同物种。统计题设鸟类的种群数量时只数这种鸟的个体。')
+ const rocks=seq(7,i=>orb(k,nature,[1.063+.156*i,.051,-1.641],[.094,.051+(i%3)*.031,.165],i%2?steel:silver,13))
+ studyPart(rocks,'岸边参照物','后排的石块标出固定岸线的位置。比较前后两次记录时，先用这些参照物核对观察范围。')
  // One model per bird, batched by body part to avoid hundreds of draws.
  const birds=part(k,'期末个体',[0,.189,.091],nature)
+ studyPart(birds,'期末鸟群','每个白色身体对应期末的一只鸟。每满一排是十只，最后一排不足十只的部分要逐个数。')
  const coords=seq(total,j=>[(j%10-4.5)*.477,0,1.367-Math.floor(j/10)*.446])
  const offset=(x,y,z)=>coords.map(p=>[p[0]+x,y,p[2]+z])
  beadBatch(k,birds,'身体',coords,[.128,.113,.154],pearl)
- beadBatch(k,birds,'头部',offset(.068,.114,.033),[.093,.093,.086],ink)
- beadBatch(k,birds,'喙',offset(.177,.107,.088),[.067,.026,.026],gold)
- beadBatch(k,birds,'眼睛',offset(.107,.149,.101),[.018,.018,.018],pearl)
- for(const s of [-1,1])beadBatch(k,birds,'翅膀',offset(s*.106,.021,-.021),[.044,.086,.135],navy)
+ studyPart([
+  beadBatch(k,birds,'头部',offset(.068,.114,.033),[.093,.093,.086],ink),
+  beadBatch(k,birds,'喙',offset(.177,.107,.088),[.067,.026,.026],gold),
+  beadBatch(k,birds,'眼睛',offset(.107,.149,.101),[.018,.018,.018],pearl)
+ ],'鸟头与朝向','黑色鸟头可帮助核对每排个体数。鸟喙朝向仅用于辨认外形，净迁移方向要看岛边的标记。')
+ const wings=[-1,1].map(s=>beadBatch(k,birds,'翅膀',offset(s*.106,.021,-.021),[.044,.086,.135],navy))
+ studyPart(wings,'成对翅膀','一只鸟有一对翅膀。若按翅膀计数，要把总数除以二，才能与按身体统计的个体数比较。')
  k.bind?.(birds,0,natural===15?-15:natural+1)
  const edge=part(k,'迁移方向')
  const start=migration>0?[3.476,-.03,.607]:[2.353,-.03,.607]
  const end=migration>0?[2.353,-.03,.607]:[3.476,-.03,.607]
  if(migration!==0){
+  studyPart(edge,migration>0?'净迁入箭头':'净迁出箭头',migration>0
+   ?'箭头指向岛内，说明迁入多于迁出。期末数量要加上两者的差额，不能把这个差额当作全部迁入数。'
+   :'箭头指向岛外，说明迁出多于迁入。净迁移是负数，和自然变化相加时要保留负号。')
   k.arrow(start,end,amber,.063,edge)
   k.bind?.(edge,1,-migration)
- }else k.ring(.179,.039,amber,[2.881,-.069,.617],edge)
+ }else{
+  studyPart(edge,'迁移相抵标记','圆环表示迁入数与迁出数相等，净迁移为零。仍可能有鸟迁入，也有同样多的鸟迁出。')
+  k.ring(.179,.039,amber,[2.881,-.069,.617],edge)
+ }
  for(const s of [-1,1]){
   const g=part(k,'自然变化标记',[-2.943,-.134,.793*s])
+  studyPart(g,s<0?'自然变化加键':'自然变化减键',s<0
+   ?'加号调高出生数减死亡数的差值。固定净迁移时，差值每增一只，期末数量也增一只。'
+   :'减号调低自然净变化。差值小于零时，说明统计期内死亡数多于出生数。')
   ax(k,g,[0,0,0],.255,.089,s<0?azure:red)
   k.box([.288,.032,.05],pearl,[0,.057,0],g)
   if(s===-1)k.box([.05,.032,.288],pearl,[0,.057,0],g)
@@ -579,9 +697,12 @@ function population(k,[natural,migration],step){
 
 function canopy(k,[a,b],step){
  const forest=part(k,'垂直分层林地',[-1.61,-1.427,0])
+ studyPart(forest,'林地样方','以同一块林地为比较范围，依次看树冠上方、树冠和灌木之间以及近地面的光量。')
  island(k,forest,[0,-.166,0],2.938,2.313)
  const high=part(k,'上层树冠',[0,.107,0],forest)
  const low=part(k,'下层灌木',[0,.107,0],forest)
+ studyPart(high,'上层乔木','树冠先接收上方的光。合拢后点选乔木改变上层透光率，观察层间和林下的亮点怎样一起变化。')
+ studyPart(low,'下层灌木','灌木接收到的是穿过树冠的光。只改下层透光率时，层间读数不变，林下读数才会改变。')
  for(const [x,z,r] of [[-.898,-.316,1.093],[.019,-.731,1.391],[.833,-.163,1.177]]){
   tree(k,high,[x,0,z],r,['#006d57','#059646','#36b528'])
  }
@@ -589,7 +710,8 @@ function canopy(k,[a,b],step){
   const x=-1.177+j*.478,z=.517+.136*sin(j*2.142)
   tree(k,low,[x,0,z],.283+.206*(j%2),['#208932','#72a821','#a4da11'])
  }
- for(let j=0;j<10;j++)orb(k,forest,[-1.279+.267*j,.116,.951],[.083,.087,.098],j%2?lime:mint,12)
+ const cover=seq(10,j=>orb(k,forest,[-1.279+.267*j,.116,.951],[.083,.087,.098],j%2?lime:mint,12))
+ studyPart(cover,'林下地被','前排低矮的地被标出林下位置。这里读的是穿过上面两层的光量，没有再扣除地被截留的光。')
  k.bind?.(high,0,a===90?10:a+10)
  k.bind?.(low,1,b===90?10:b+10)
  const {middle,floor}=lightBudget(a,b)
@@ -598,21 +720,40 @@ function canopy(k,[a,b],step){
   const y=1.24-1.191*j,n=[100,middle,floor][j]
   const name=['上方','层间','林下'][j],color=[gold,amber,azure][j]
   const tile=part(k,name,[1.633,y,0])
+  studyPart(tile,'百格光量板','三块板使用相同的基准。每排二十格，每板五排，亮点数表示相对冠层上方入射光还剩多少份。')
   k.soft([2.769,.867,.193],navy,[0,0,0],tile,.072)
   const points=seq(100,i=>[(i%20-9.5)*.127,.284-Math.floor(i/20)*.141,.098])
-  beadBatch(k,tile,'光量 '+name,points.slice(0,n),[.051,.051,.052],color)
-  beadBatch(k,tile,'暗格 '+name,points.slice(n),[.031,.031,.026],steel)
+  const lit=beadBatch(k,tile,'光量 '+name,points.slice(0,n),[.051,.051,.052],color)
+  studyPart(lit,name+'光量',[
+   '把上方入射光定为一百份。每个金色亮点代表其中一份，也是另两块板上每个亮点的计量单位。',
+   '穿过上层树冠的光到达灌木层。用中板亮点数除以上板亮点数，就能求出上层透光率。',
+   '蓝色亮点表示最后到达林下的光。用它除以层间光量得到下层透光率，除以上方光量得到两层总透光率。'
+  ][j])
+  const dim=beadBatch(k,tile,'暗格 '+name,points.slice(n),[.031,.031,.026],steel)
+  if(dim)studyPart(dim,'未透光暗格','每个暗格表示上方入射光中未到达这一高度的一份。它可能被吸收，也可能被反射。')
+  if(j===2){
+   // Only mark positions that were lit on the middle panel. Keep the full
+   // set of dim points so both boards still use the original 100-cell scale.
+   const cuts=new T.InstancedMesh(new T.BoxGeometry(.077,.017,.009),k.basic(amber),middle-floor)
+   for(let i=floor;i<middle;i++){
+    const [x,y]=points[i]
+    cuts.setMatrixAt(i-floor,new T.Matrix4().makeTranslation(x,y-.046,.109))
+   }
+   tile.add(studyPart(cuts,'灌木截光标记','林下暗格中的橙色短线只标出被灌木层截去的部分。短线数加蓝色亮点数，应等于层间亮点数。'))
+  }
   if(j!==0)k.bind?.(tile,j-1,(j===1?a:b)===90?10:(j===1?a:b)+10)
   const label=k.label(name+' '+n+' 份',[1.361,.201,.104],color,tile)
   if(label)label.pin=[53,0]
   const guide=part(k,'光线 '+name,[-.164,y+.076,.537])
+  studyPart(guide,'下行光路','沿移动的光点从上向下读三块光量板。光点只指示传播方向，透过的份数要数板上的亮点。')
   k.rod([0,.338,0],[0,-.382,0],.024,k.mat(color,.316),guide)
   const q=orb(k,guide,[0,.196,0],[.063,.097,.061],color)
   shafts.push(q)
  }
  for(let i=0;i<6;i++){
   const x=-2.648+.423*i
-  k.arrow([x+.062,1.837,-.062],[x,1.486,-.048],gold,.024)
+  studyPart(k.arrow([x+.062,1.837,-.062],[x,1.486,-.048],gold,.024),
+   '林冠入射光','金色箭头标出光从林冠上方照入的方向。本课只比较向下透过的部分，忽略侧面照入的光。')
  }
  k.view([-.103,.139,-.143,.053][step],[.187,.24,.151,.108][step],1.039)
  k.tick(t=>shafts.forEach((o,i)=>{o.position.y=.321-.677*((t*2+i/3)%1)}))

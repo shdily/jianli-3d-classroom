@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {measure} from './lesson-trace.js'
+import {studyPart} from './study-part.js'
 import {scienceFx} from './science-models.js'
 import {round} from './courses.js'
 import {butterflyStages,beanParts,leafParts,masses,molecules,relativeMass,greenParts,geometries,pentanes,membraneParts,torsionState,bccRadius,ligandAngles} from './biosphere.js'
@@ -69,6 +70,8 @@ function wing(k,g,side,hind){
   shape.bezierCurveTo(.897,-.091,.326,-.064,0,.083)
  }
  const w=k.group([0,0,hind?0:.08],g)
+ if(hind)studyPart(w,'后翅','靠近腹部的一对是后翅。把它和前翅一起数一数，一只成虫共有两对翅。')
+ else studyPart(w,'前翅','靠近头部的一对是前翅。沿着翅上的深色翅脉找一找，翅的根部连在胸部。')
  w.scale.x=side
  const edge=k.mat('#202327',1,.06,.53)
  const surface=k.mesh(new T.ExtrudeGeometry(shape,{depth:.043,curveSegments:26,bevelEnabled:false}),edge,[0,0,0],w)
@@ -109,27 +112,35 @@ function wing(k,g,side,hind){
 function butterfly(k,[n],s){
  k.view([.12,-.19,.088,.04][s],[.238,.161,.112,.097][s],1.038)
  const loc=[[-2.964,-.52,0],[-1.37,-.236,0],[.142,.095,0],[2.32,.141,0]]
+ const stageNotes=[
+  '卵外面有一层保护它的卵壳。下一阶段的毛毛虫会从卵里孵出来。',
+  '毛毛虫是蝴蝶的幼虫。看它一节一节的身体，这个阶段它会取食、长大，还会多次蜕皮。',
+  '幼虫长到一定阶段会化蛹。蛹的外表看起来安静，里面却在发生变化，后来会有成虫从中出来。',
+  '从蛹里出来的蝴蝶是成虫。找出头上的两根触角，再数一数胸部两侧的三对足。'
+ ]
  const stages=loc.map((p,j)=>{
-  const g=k.group(p)
+  const g=studyPart(k.group(p),butterflyStages[j],stageNotes[j])
   g.name='stage-'+(j+1);k.bind(g,0,j+1)
   const r=[.537,.714,.681,1.444][j]
-  if(n===j+1)badge(k,[0,.081,-.338],r,g)
+  if(n===j+1)studyPart(badge(k,[0,.081,-.338],r,g),'阶段标记','金环圈出现在选中的阶段。换一个阶段，看看它和刚才的样子有什么不同。')
   k.label((j+1)+' '+butterflyStages[j],[0,[-.272,-.382,-.517,-.812][j],0],n===j+1?gold:mint,g)
   if(j<3){
    const x=p[0]+[.494,.582,.321][j],dx=[.467,.439,.59][j]
-   k.arrow([x,p[1]-.203,.263],[x+dx,p[1]-.028,.263],slate,.032)
+   studyPart(k.arrow([x,p[1]-.203,.263],[x+dx,p[1]-.028,.263],slate,.032),'发育顺序','沿箭头读出卵、幼虫、蛹和成虫。箭头指向下一阶段，长短不表示这段时间有多久。')
   }
   return g
  })
  const [egg,larva,pupa,adult]=stages
- oval(k,[0,-.243,0],[.56,.092,.384],'#3fa639',egg).rotation.z=.163
+ const leaves=[oval(k,[0,-.243,0],[.56,.092,.384],'#3fa639',egg)]
+ leaves[0].rotation.z=.163
  const shell=k.mat('#ebc773',1,.05,.296)
  oval(k,[0,.111,.023],[.212,.295,.212],shell,egg)
  for(let i=0;i<14;i++)k.tube(arc(16,t=>{
   const u=.041*PI+.92*PI*t
   return [.209*cos(i*tau/14)*sin(u),.111+.296*cos(u),.023+.209*sin(i*tau/14)*sin(u)]
  }),.01,ivory,egg)
- oval(k,[0,-.308,0],[.672,.077,.299],'#0ea965',larva)
+ leaves.push(oval(k,[0,-.308,0],[.672,.077,.299],'#0ea965',larva))
+ studyPart(leaves,'植物叶片','许多蝴蝶把卵产在适合幼虫取食的植物上。刚孵出的毛毛虫身边就有食物。')
  for(let i=0;i<8;i++){
   const x=(i-3.5)*.131,rest=.053+.097*cos(1.17*i)
   const seg=sphere(k,.159,i===7?ink:i%2?gold:lime,[x,rest,0],larva)
@@ -142,7 +153,7 @@ function butterfly(k,[n],s){
   }
   k.tick(t=>seg.position.y=rest+.045*sin(tau*t-i*.59))
  }
- k.tube([[-.451,.753,0],[0,.691,0],[.481,.749,0]],.052,'#7b4b27',pupa)
+ studyPart(k.tube([[-.451,.753,0],[0,.691,0],[.481,.749,0]],.052,'#7b4b27',pupa),'悬蛹的枝条','这根枝条托住下方的蛹。比较一下，幼虫会爬动，图中的蛹却一直挂在同一处。')
  const cocoon=k.group([0,.677,0],pupa)
  const outline=[[0,-1.213],[.211,-1.111],[.298,-.798],[.229,-.576],[.168,-.24],[.028,-.067],[0,0]]
  const curve=new T.SplineCurve(outline.map(p=>new T.Vector2(...p)))
@@ -198,17 +209,30 @@ function bean(k,[n],s){
  const pole=k.mesh(new T.LatheGeometry(radicle,32),k.mat('#df7f23',1,.091,.38),[0,0,0],root)
  pole.material.side=T.DoubleSide
  const parts=[skin,seeds,bud,axis,root],pins=[[-2.601,1.266,.126],[2.37,1.296,0],[.703,.813,.331],[.703,0,.341],[.703,-.886,.282]]
- parts.forEach((g,i)=>activate(k,g,i+1,n))
+ const notes=[
+  '种皮原来包在菜豆种子的最外面，保护里面的胚。图中把它移到一旁，方便看清里面的结构。',
+  '这两片肥厚的子叶都是胚的一部分。它们储存着许多养分，供小苗刚开始生长时使用。',
+  '两片子叶中间的小芽是胚芽。它会长成茎和叶，和下方尖尖的胚根有不同的去向。',
+  '沿着胚芽往下找，连到胚根的这一小段就是胚轴。它把胚的上下两部分连接起来。',
+  '在胚轴下端找到尖尖的胚根。菜豆种子萌发时，它通常先伸出种皮，以后长成主根。'
+ ]
+ parts.forEach((g,i)=>activate(k,studyPart(g,beanParts[i],notes[i]),i+1,n))
  for(const i of new Set([n-1,s===0?0:1,s===1?0:2,s===3?3:4]))k.label(beanParts[i],pins[i],i===n-1?gold:mint)
- badge(k,pins[n-1],n<3?.311:.182)
+ studyPart(badge(k,pins[n-1],n<3?.311:.182),'部位标记','金环标出'+beanParts[n-1]+'的位置。把种皮拿开以后，剩下的子叶、胚芽、胚轴和胚根合起来就是胚。')
 }
 
 function leaf(k,[n],s){
  k.view([-.26,.26,-.204,.136][s],[.293,.163,.201,.258][s],1.047)
  const colors=['#59b98b','#34b552','#98c839','#4caf82']
  const levels=[1.304,.578,-.58,-1.317]
+ const notes=[
+  '上表皮的细胞排列紧密，从上方保护叶肉。光能透过这一层，到达下面的叶肉细胞。',
+  '上表皮下方是一排排靠得很近的柱状细胞。它们通常含有较多叶绿体，能进行光合作用。',
+  '这一层的细胞形状不规则，相互之间留有较大空隙。气体可以沿这些空隙在叶片内部扩散。',
+  '下表皮从下方保护叶肉。这片叶的下表皮上有气孔，气孔开放时，叶片内部能与外界交换气体。'
+ ]
  for(const [j,y] of levels.entries()){
-  const g=k.group([0,y,0])
+  const g=studyPart(k.group([0,y,0]),leafParts[j],notes[j])
   const m=k.mat(colors[j],1,.1,.314)
   if(j===0||j===3){
    for(let row=0;row<3;row++)for(let col=-4;col<=4;col++){
@@ -216,7 +240,8 @@ function leaf(k,[n],s){
     k.soft([.636,.319,.653],m,[.654*col,0,(row-1)*.68],g,.074)
    }
    if(j===0)k.soft([5.9,.076,2.021],k.mat('#52a98a',.712),[0,.183,0],g,.031)
-   if(j===3)for(const sign of [-1,1])oval(k,[.168*sign,0,.681],[.114,.16,.346],'#168c48',g)
+   if(j===3)for(const sign of [-1,1])studyPart(oval(k,[.168*sign,0,.681],[.114,.16,.346],'#168c48',g),
+    '保卫细胞','这对细胞之间的开口就是气孔。保卫细胞的形状发生变化时，能调节气孔的开合。')
   }else{
    const bodies=[],dots=[]
    for(let row=0;row<3;row++)for(let col=-5;col<=5;col++){
@@ -231,14 +256,15 @@ function leaf(k,[n],s){
     }
    }
    batch(k,new T.SphereGeometry(1,16,10),m,bodies,g)
-   specks(k,dots,k.mat('#16833f'),g)
+   studyPart(specks(k,dots,k.mat('#16833f'),g),'叶绿体','两种叶肉细胞中都能找到代表叶绿体的小点。栅栏组织和海绵组织都能进行光合作用。')
   }
   activate(k,g,j+1,n)
   const pin=[j%2?1.99:-2.051,0,.946]
   k.label((j+1)+' '+leafParts[j],pin,n===j+1?gold:mint,g)
   const gap=j===0?.263:j===3?-.263:j===1?.092:-.092
   k.tick(t=>g.position.y=y+gap*(.36+.64*sin(PI*t)**2))
-  if(n===j+1)k.rod([-2.851,0,1.09],[2.851,0,1.09],.019,luminous(k,gold),g)
+  if(n===j+1)studyPart(k.rod([-2.851,0,1.09],[2.851,0,1.09],.019,luminous(k,gold),g),
+   '层位标记','金线标出'+leafParts[j]+'所在的高度。沿标线横向观察，再与相邻一层比较细胞的形状和排列。')
  }
 }
 
@@ -337,6 +363,10 @@ function molarmass(k,[i],s){
 function chloroplast(k,[n],s){
  k.view([-.188,.232,-.13,.159][s],[.216,.245,.081,.19][s],1.036)
  const envelope=k.group(),thylakoid=k.group(),grana=k.group(),stroma=k.group()
+ studyPart(envelope,greenParts[0],'沿剖面边缘可以看到外膜和内膜两层。它们包围整个叶绿体，内部另有组成扁囊的类囊体膜。')
+ studyPart(thylakoid,greenParts[1],'从堆叠处移出的薄片代表一个扁囊。包围扁囊的类囊体膜上分布着光合色素，是光反应的场所。')
+ studyPart(grana,greenParts[2],'多个扁平的类囊体叠在一起形成一个基粒。对照移出的单个类囊体，认清单片和整叠的区别。')
+ studyPart(stroma,greenParts[3],'内膜以内、类囊体以外的液体区域是基质。这里进行卡尔文循环，利用光反应提供的 ATP 和 NADPH。')
  for(let j=0;j<2;j++){
   const sheet=k.mesh(new T.SphereGeometry(1,60,32,PI,PI),k.mat(j?'#89c334':'#158e53',1,.08,.39),[0,0,0],envelope)
   sheet.scale.set(3.137-.159*j,1.74-.139*j,1.281-.14*j)
@@ -367,7 +397,7 @@ function chloroplast(k,[n],s){
    }
    if(top){
     const pigments=arc(24,t=>[[x+.386*cos(t*tau),y+h+.083,z+.386*sin(t*tau)],[.027,.044,.026]])
-    specks(k,pigments,k.mat('#1b7433'),d)
+    studyPart(specks(k,pigments,k.mat('#1b7433'),d),'光合色素','这些小点示意分布在类囊体膜上的光合色素，能吸收光能。小点的数目和排列只作示意。')
    }
   }
   if(j>0){
@@ -376,6 +406,7 @@ function chloroplast(k,[n],s){
     const dv=.133*Math.sign(y-b)
     const arc=[[a,b+dy+dv,c],[.416*x+.584*a,(b+y)*.5+dy,c*.52+z*.48],[x,y+dy-dv,z]]
     const ribbon=k.tube(arc,.05,'#439f37',grana)
+    studyPart(ribbon,'基质片层','基粒之间有未堆叠的类囊体膜穿过基质。沿着这些片层可以从一叠类囊体找到相邻的一叠。')
     ribbon.scale.z=1.42
    }
   }
@@ -390,17 +421,18 @@ function chloroplast(k,[n],s){
  fluid.raycast=()=>{}
  const catchment=k.mesh(new T.CircleGeometry(.394,36),k.mat(mint,.019),[.319,1.042,.042],stroma)
  catchment.scale.x=1.439
- badge(k,pins[n-1],[.261,.262,.556,.327][n-1])
+ studyPart(badge(k,pins[n-1],[.261,.262,.556,.327][n-1]),'结构标记','金环指向'+greenParts[n-1]+'。切换观察部位，比较包围整个叶绿体的膜和内部扁囊的位置。')
  k.tick(t=>thylakoid.position.y=(s===1||n===2?.223:.046)*sin(t*PI)**2)
 }
 
 function sarcomere(k,[l],s){
  k.view([.183,-.176,.087,0][s],[.189,.228,.097,.034][s],1.031)
  const unit=.00231,L=l*unit,A=1600*unit,F=1000*unit,H=L-2*F
- const layers=[-.666,.666],heads=[],filaments=[]
+ const layers=[-.666,.666],heads=[],filaments=[],thin=[],thick=[]
  for(const x of [-L/2,L/2]){
   const side=Math.sign(x),g=k.group([x,0,0])
   g.name='Z-disc'
+  studyPart(g,'Z 盘','相邻两块 Z 盘界定一个肌节。拖动任一端，观察两块 Z 盘怎样一起靠近或远离中央。')
   k.soft([.139,2.298,1.611],k.mat('#105e67',1,.38,.247),[0,0,0],g)
   for(const q of [-1,1])k.rod([0,-1.098,q*.822],[0,1.098,q*.822],.051,mint,g)
   const project=x=>({0:clamp(Math.round(Math.abs(x)*2/unit/100)*100,2000,2800)})
@@ -409,30 +441,38 @@ function sarcomere(k,[l],s){
    const end=-side*F
    const thread=k.rod([0,y,z],[end,y,z],.039,mint,g)
    thread.name='thin'
+   thin.push(thread)
    for(let i=0;i<23;i++)filaments.push([[x+end*i/22,y+.042*sin(i*2.131),z+.042*cos(i*2.131)],.069])
   }
  }
- specks(k,filaments,luminous(k,'#10b495',.106,.164))
+ thin.push(specks(k,filaments,luminous(k,'#10b495',.106,.164)))
+ studyPart(thin,'细肌丝','每侧细肌丝从 Z 盘伸向中央，长度固定为 1000 nm。肌节缩短时，它与粗肌丝重叠的部分增多。')
  for(const y of [-.333,.333])for(const z of [-.414,.414]){
   const thread=k.rod([-A/2,y,z],[A/2,y,z],.085,luminous(k,coral,.13,.267))
   thread.name='thick'
+  thick.push(thread)
   for(const sign of [-1,1])for(let i=0;i<7;i++){
    const x=sign*(A/2-.146-i*.183)
    for(const dy of [-1,1])heads.push([[x,y+dy*.159,z],[.047,.108,.064],[0,0,-dy*sign*.4]])
   }
  }
- specks(k,heads,k.mat('#ef6733'))
- k.soft([.058,1.789,1.213],k.mat('#9b8379',.52),[0,0,0])
- for(const [len,y,c] of [[L,1.447,cyan],[A,-1.407,coral],[H,-1.763,gold]]){
-  if(len>0)k.rod([-len/2,y,0],[len/2,y,0],.022,c)
-  for(const q of [-1,1])k.rod([q*len/2,y-.096,0],[q*len/2,y+.096,0],.024,c)
+ studyPart(thick,'粗肌丝','粗肌丝横跨肌节中央。两侧细肌丝相对它滑动时，粗肌丝两端的距离保持不变。')
+ studyPart(specks(k,heads,k.mat('#ef6733')),'肌球蛋白头部','这些突起从粗肌丝向外伸出。在重叠区，肌球蛋白头部可以结合细肌丝并将它拉向肌节中央。')
+ studyPart(k.soft([.058,1.789,1.213],k.mat('#9b8379',.52),[0,0,0]),'M 线','M 线位于肌节中央，连接相邻粗肌丝。观察两侧细肌丝的末端到这条线还有多远。')
+ const lengthMarks=[],aMarks=[],hMarks=[]
+ for(const [len,y,c,marks] of [[L,1.447,cyan,lengthMarks],[A,-1.407,coral,aMarks],[H,-1.763,gold,hMarks]]){
+  if(len>0)marks.push(k.rod([-len/2,y,0],[len/2,y,0],.022,c))
+  for(const q of [-1,1])marks.push(k.rod([q*len/2,y-.096,0],[q*len/2,y+.096,0],.024,c))
  }
- if(H>.001)k.soft([H,1.919,1.414],k.mat(gold,s===3?.127:.047),[0,0,0])
+ if(H>.001)hMarks.push(k.soft([H,1.919,1.414],k.mat(gold,s===3?.127:.047),[0,0,0]))
+ studyPart(aMarks,'A 带宽度','两端标线对准粗肌丝的两端。A 带包含与细肌丝重叠的区域，宽度始终是 1600 nm。')
+ studyPart(hMarks,'H 带宽度','两侧细肌丝末端之间是 H 带。用肌节长度减去 2000 nm 得到它的宽度，端线重合时宽度为零。')
  k.label('Z 盘 · 可拖动',[-L/2,.898,.517],mint)
  k.label('肌节 '+l+' nm',[0,1.447,0],cyan)
  k.label('A 带 1600 nm',[.362*A,-1.407,0],coral)
  k.label('H 带 '+(l-2000)+' nm',[-H/2,-1.763,0],gold)
  const dot=beacon(k,[-L/2,1.447,0],gold,k.root,.061)
+ studyPart([...lengthMarks,dot],'肌节长度尺','光点从一侧 Z 盘扫到另一侧，标出整个肌节的长度。与下方的 A 带和 H 带分别比较。')
  k.tick(t=>dot.position.x=(t-.5)*L)
 }
 
@@ -543,6 +583,9 @@ function lacquer(color,rough=.267,clear=.37){
 function membrane(k,[n],s){
  k.view([-.326,.193,-.227,.048][s],[.253,.333,.074,.117][s],1.056)
  const water=k.group(),heads=k.group(),tails=k.group()
+ studyPart(water,membraneParts[0],'双层的上下两侧都有水。每个水分子由一个氧原子和两个氢原子组成，图中的短线表示分子内的共价键。')
+ studyPart(heads,membraneParts[1],'磷脂的极性头部能与水发生有利的相互作用。沿膜的上下表面各能看到一排朝向水的头部。')
+ studyPart(tails,membraneParts[2],'两层磷脂的非极性尾部相向排列，形成疏水核心。带电离子直接穿过这一区域在能量上很不利。')
  const core=Array.from({length:2},()=>({chains:[],beads:[]}))
  const caps=[],necks=[],bridges=[],links=[],oxygen=[],hydrogen=[],Hbond=[]
  const countX=12,countZ=5,dx=.506,dz=.473
@@ -575,9 +618,11 @@ function membrane(k,[n],s){
  const glossy=new T.SphereGeometry(1,21,14)
  const layer=batch(k,glossy,lacquer('#00a69a',.209,.46),caps,heads)
  layer.name='polar-heads'
- batch(k,new T.SphereGeometry(1,10,7),lacquer('#206c7c'),necks,heads)
- sticks(k,bridges,k.mat('#997338',1,.28,.252),heads,.043)
- sticks(k,links,k.mat('#bb7643',1,.23,.251),heads,.059)
+ studyPart([
+  batch(k,new T.SphereGeometry(1,10,7),lacquer('#206c7c'),necks,heads),
+  sticks(k,bridges,k.mat('#997338',1,.28,.252),heads,.043),
+  sticks(k,links,k.mat('#bb7643',1,.23,.251),heads,.059)
+ ],'头尾连接处','从一个亲水头部沿连接处找到两条疏水尾部。它们同属一个磷脂分子，这个分子具有两亲性。')
  for(const [j,d] of core.entries()){
   const c=j?'#ffaf23':'#ef6737'
   const chain=sticks(k,d.chains,lacquer(c),tails,.046,7)
@@ -607,7 +652,7 @@ function membrane(k,[n],s){
   k.label(membraneParts[j],pins[j],j+1===n?gold:mint)
  })
  k.label('膜另一侧的水',[-1.837,-1.613,.474],cyan)
- badge(k,pins[n-1],n===3?.405:.311)
+ studyPart(badge(k,pins[n-1],n===3?.405:.311),'膜区标记','金环指向'+membraneParts[n-1]+'。沿膜的厚度方向观察，从一侧水环境到另一侧会依次遇到哪些部分？')
  k.tick(t=>water.position.set(.067*sin(t*tau),.048*cos(2*t*tau),.059*sin(t*tau)))
 }
 
@@ -707,6 +752,7 @@ function bcc(k,[a],s){
  const unit=.00685,edge=a*unit,h=edge/2,r=bccRadius(a)*unit
  const center=k.ball(r,k.mat('#00ab99',s===0?.91:.561,.12,.246))
  center.name='center'
+ studyPart(center,'体心球','立方体中央的完整球属于这一个晶胞。它与八个顶点球相切，最近邻的球心距都是 2r。')
  const points=[],octant=new T.SphereGeometry(r,32,18,0,PI/2,0,PI/2)
  const skin=lacquer('#ff941e'),slice=k.mat('#ffbb57',1,.173,.377)
  slice.side=T.DoubleSide
@@ -717,29 +763,36 @@ function bcc(k,[a],s){
   const part=k.group(p)
   part.scale.set(x,-y,-z)
   part.name='corner'
+  studyPart(part,'顶点八分之一球','每个顶点由八个晶胞共用。图中只保留球在本晶胞内的部分，八个角的份额合起来正好是一个整球。')
   k.mesh(octant,skin,[0,0,0],part)
   k.mesh(section,slice,[0,0,0],part).scale.x=-1
   const face=k.mesh(section,slice,[0,0,0],part)
   face.rotation.x=PI/2;face.scale.x=-1
   k.mesh(section,slice,[0,0,0],part).rotation.y=-PI/2
  }
+ const edges=[]
  for(let i=0;i<8;i++)for(let j=i+1;j<8;j++){
-  if(Math.abs(vec(points[i]).distanceTo(vec(points[j]))-edge)<1e-7)k.rod(points[i],points[j],.022,ink)
+  if(Math.abs(vec(points[i]).distanceTo(vec(points[j]))-edge)<1e-7)edges.push(k.rod(points[i],points[j],.022,ink))
  }
+ studyPart(edges,'晶胞棱线','十二条等长的棱围成立方体。沿棱相邻的两顶点球心相距 a，大于直径 2r，因而不相切。')
  const p=vec(points[1]),q=vec(points[6])
- k.rod(p,q,.029,slate)
+ const diagonal=k.rod(p,q,.029,slate)
  const contact=p.clone().multiplyScalar(.5)
- for(const u of [1,-1])k.ball(.056,luminous(k,coral),contact.clone().multiplyScalar(u))
+ for(const u of [1,-1])studyPart(k.ball(.056,luminous(k,coral),contact.clone().multiplyScalar(u)),
+  '相切点','等径球的接触点在两球心连线的中点。标出的两处相切点之间，恰好横跨体心球的一个直径。')
  const marker=beacon(k,p,coral,k.root,.068)
+ studyPart([diagonal,marker],'体对角线','光点从一个顶点经过体心走到相对顶点，依次走过一个半径、一个直径和一个半径，故 √3a＝4r。')
  k.tick(t=>marker.position.lerpVectors(p,q,t))
  const x0=-2.042,y=-1.899,span=4.084
- k.rod([x0,y,0],[x0+span,y,0],.039,slate)
+ const scale=[k.rod([x0,y,0],[x0+span,y,0],.039,slate)]
  for(let i=0;i<7;i++){
   const pt=[x0+span*i/6,y,0],value=250+i*25
   const o=k.ball(a===value?.126:.067,a===value?gold:ink,pt)
+  scale.push(o)
   if(a===value)k.dragXY(o,x=>({0:250+25*clamp(Math.round((x-x0)*6/span),0,6)}))
   else k.bind(o,0,value)
  }
+ studyPart(scale,'棱长调节尺','每档相差 25 pm。改变棱长时，球半径和棱长按相同比例变化，球体积与晶胞体积之比保持不变。')
  k.label('棱长 '+a+' pm',[0,h,h],mint)
  k.label('顶点的 1/8 球',points[1],gold)
  k.label('体心球',[0,0,0],mint)

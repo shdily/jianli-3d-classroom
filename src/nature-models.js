@@ -83,7 +83,7 @@ function solar(k,[i],step){
   if(i===j)select(k,[x,-1.2,0],.34)
  }
  const chosen=planet(k,i,[0,.48,0],1.07)
- part(chosen,'放大观察 · '+planets[i-1],'这颗行星也出现在下方的顺序尺上。放大图用于观察外观，尺寸另外缩放。')
+ part(chosen,'放大图 · '+planets[i-1],'这颗行星也出现在下方的顺序尺上。放大图用于观察外观，尺寸另外缩放。')
  const base=k.ring(i===6?2.02:1.42,.012,k.basic(blue,.75),[0,-.68,0])
  base.userData.helper=true
  base.scale.y=.69
@@ -394,7 +394,7 @@ function pressure(k,[force,area],step){
  for(let j=1;j<=4;j++){
   const x=(j-2.5)*W
   const tile=k.box([W,.125,1.5],j<=n?luminous(k,'#03e2be',.25):navy,[x,-.891,0])
-  part(tile,'第 '+j+' 格 · '+(j<=n?'受力':'空置'),'每格面积为 10 cm²，计入亮起的方格就能得到当前受力面积。')
+  part(tile,'第'+j+'格 · '+(j<=n?'受力':'空置'),'每格面积为 10 cm²，计入亮起的方格就能得到当前受力面积。')
   k.bind?.(tile,1,j*10)
   const led=k.box([1.062,.068,.075],k.basic(j<=n?mint:'#2671f7'),[x,-.882,.786])
   led.userData.assembly=tile.userData.assembly

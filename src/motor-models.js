@@ -4,6 +4,7 @@
 import * as T from 'three'
 import {batchRigidParts} from './batches.js'
 import {fastenerKit,markPiece as piece} from './fasteners.js'
+import {studyPart} from './study-part.js'
 import {texture} from './primitives.js'
 import {ignition,strokeAt,pistonState} from './motor.js'
 const {PI,sin,cos}=Math,TAU=2*PI,cy=-1.097,cr=.431,link=1.043
@@ -118,7 +119,13 @@ function components(kit){
   const geom=geometry('ann'+[inner,outer,height,gap],()=>new T.LatheGeometry(edge.map(([x,y])=>new T.Vector2(x,y)),56,gap/2,TAU-gap))
   return k.mesh(geom,mat,pos,parent)
  }
- const group=(id,parent,p)=>{const o=k.group(p,parent);o.userData.concept=id;return o}
+ // The firing lesson shares this drive. Keep the workshop's concept and
+ // individual part IDs intact while carrying the notes into both lessons.
+ const group=(id,parent,p)=>{
+  const o=k.group(p,parent)
+  o.userData.concept=id
+  return studyPart(o,id,parts[id])
+ }
  return {k,geometry,...palette,cyl,rim,repeat,circular,screw,group,annulus}
 }
 
@@ -209,7 +216,7 @@ function powertrain(c,base){
   }
   for(const s of [-1,1])rim(rod,[s*.178,0,0],.179,.008,chrome)
   piece(k.soft([.221,.044,.248],alloy,[0,-.178,0],rod,.012),tag('连杆盖示意件'),[0,-1,0],'连杆大头分合面的下侧。此处用单独的盖板示意，实际曲柄销周围的轮廓随发动机设计而异。')
-  const gas=k.group([x,.71,0],base)
+  const gas=studyPart(k.group([x,.71,0],base),'缸内气体','色块高度随活塞升降而变化。橙色表示做功冲程，其余颜色区分进气、压缩和排气，不表示实测温度。')
   const mix=new T.MeshBasicMaterial({color:0x4b97ff,transparent:true,opacity:.33,side:T.DoubleSide,depthWrite:false})
   cyl(gas,[0,-.5,0],.394,1,mix)
   const light=k.glow([0,-.54,.262],'#ff710c',.74,gas)
@@ -323,6 +330,7 @@ function twinCam(c,base){
  const {k,cyl,rim,steel,gun,white,alloy,black,brass,copper,bronze,chrome,blue,red,crimson,dark,graphite,group,screw}=c
  const assembly=piece(group('缸盖和凸轮轴',base),'气缸盖',[0,1,0],'缸盖封闭气缸上端，支承气门和凸轮轴。上方可拆开的红色盖件为缸盖罩。')
  const lid=piece(group('缸盖和凸轮轴',base),'缸盖罩',[0,1,0],'红色罩盖位于配气机构上方，隔离异物并限制机油飞溅。移开罩盖可看两根凸轮轴和气门弹簧。')
+ studyPart(lid,'缸盖罩',lid.userData.assemblyNote)
  const intake=piece(group('进气歧管',assembly),'进气歧管',[0,0,-1],parts.进气歧管)
  const exhaust=piece(group('排气歧管',assembly),'排气歧管',[0,0,1],parts.排气歧管)
  const valves=[],cams=[],fittings=[],keepers=[]
@@ -361,6 +369,7 @@ function twinCam(c,base){
    rim(g,[.031,-.019,0],.09,.009,brass)
    const desc=(i+1)+' 号缸'+(side===-1?'左':'右')+(v===-1?'进气':'排气')
    const valve=piece(k.group([x,0,z],assembly),desc+'门',[0,-1,0],v===-1?'开启时进气道与缸内相通。蓝色标出进气侧，双进气门由同一根轴上的两个凸轮驱动。':'开启时废气随活塞上行经排气道排出。铜色标出排气侧，气门关闭时切断通道。')
+   studyPart(valve,v===-1?'进气门':'排气门',valve.userData.assemblyNote)
    fittings.push({g:valve,cylinder:i+1,intake:v===-1,phase})
    cyl(valve,[0,1.023,0],.022,.607,chrome)
    cyl(valve,[0,.736,0],.079,.032,v===-1?c.blue:c.copper,'y',28,.093)
@@ -370,6 +379,7 @@ function twinCam(c,base){
    cyl(assembly,[x,1.014,z],.086,.038,steel)
    cyl(assembly,[x,1.034,z],.067,.013,gun)
    const spring=piece(k.mesh(c.geometry('spring',()=>new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:65},(_,j)=>new T.Vector3(.061*cos(TAU*j/16),j/64,.061*sin(TAU*j/16)))),130,.0104,10)),brass,origin,assembly),desc+'门弹簧',[0,1,0],'气门被压下时弹簧缩短。凸轮转离高点后，弹簧推动气门回到关闭位置。')
+   studyPart(spring,'气门弹簧',spring.userData.assemblyNote)
    keepers.push(spring)
    spring.position.set(x,1.021,z)
    valves.push(theta=>{
@@ -398,6 +408,7 @@ function twinCam(c,base){
   rim(exhaust,[x,.901,.997],.131,.018,copper,'z')
   k.tube([[x+.049,1.068,.02],[x+.217,1.375,-.042],[x+.199,1.532,-.318],[x+.09,1.584,-.559]],.029,blue,assembly)
   const plug=piece(k.group([x,0,0],assembly),(i+1)+' 号缸火花塞',[0,1,0],'陶瓷绝缘体隔开中心电极与金属壳体。压缩末期附近的火花点燃缸内混合气，模型按理想时刻表示。')
+  studyPart(plug,'火花塞',plug.userData.assemblyNote)
   cyl(plug,[0,1.074,0],.079,.248,white)
   cyl(plug,[0,1.045,0],.093,.085,dark,'y',6)
   for(let rib=0;rib<4;rib++)rim(plug,[0,1.101+rib*.024,0],.078,.008,alloy,'y')

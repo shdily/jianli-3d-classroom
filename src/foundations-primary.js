@@ -4,6 +4,7 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {cropShare,mixRatio} from './foundations.js'
 import {measure} from './lesson-trace.js'
+import {studyPart} from './study-part.js'
 const {PI,sin,cos,min,max}=Math
 const ink='#183a47',slate='#325764',rim='#8fbec0',mint='#3bc7b0',aqua='#02aaaf',pine='#08737b'
 const orange='#f67334',papaya='#ffb435',ochre='#b7471d',cherry='#ed5655',lemon='#ffe568'
@@ -47,6 +48,7 @@ function regroup(k,[a,b],step){
  const gap=10-a,left=b-gap,Y=.843,x=i=>center(i,10,.644)+(i<5?-.052:.052)
  const sockets=[],moving=[],lamps=[]
  const stands=k.group()
+ studyPart(stands,'双排灯架','上下两排的灯座排得一样齐。数灯时先看上排，再看下排，每盏灯只数一次。')
  for(const side of [-1,1]){
   tile([.266,1.811,.25],slate,[side*2.672,0,-.342],stands,.081)
   tile([.165,.63,.06],mint,[side*2.672,0,-.196],stands,.027)
@@ -56,24 +58,30 @@ function regroup(k,[a,b],step){
   const y=row?-Y:Y,c=row?orange:mint
   tile([6.953,1.285,.44],ink,[0,y,-.165],stands,.207)
   tile([6.793,1.151,.245],milk,[0,y,.074],stands,.118)
-  tile([.056,.703,.021],row?ochre:pine,[0,y,.213],stands)
+  studyPart(tile([.056,.703,.021],row?ochre:pine,[0,y,.213],stands),'五格分界线','中间的短线把一排分成两个五格。看清五格再数另一边，就能很快知道一排还差几盏灯。')
   for(const side of [-1,1]){
    tile([1.37,.059,.069],c,[side*1.679,y+.522,.132],stands,.023)
    tile([1.37,.059,.069],c,[side*1.679,y-.522,.132],stands,.023)
   }
   for(const i of range(10)){
    const g=named(k.group([x(i),y,.207]),'port-'+row+'-'+i)
+   if(row)studyPart(g,'下排灯座','这里原来放橙灯。移走几盏，就会多出几个空位。数留下的灯时，空位不用算进去。')
+   else studyPart(g,'上排灯座','上排有十个位置。用青灯的盏数加上还空着的位置数，正好可以凑成十。')
    puck(.292,.054,slate,[0,0,0],g)
    puck(.25,.039,dark,[0,0,.029],g)
    const track=named(puck(.218,.023,rim,[0,0,.051],g),'socket')
    if(!row&&i>=a){
     const ring=k.ring(.202,.019,lemon,[0,0,.071],g);ring.rotation.x=0
+    studyPart(ring,'待补空位圈','每个圈标出上排原来少的一盏灯。先数圈，再从下排拿出同样多的橙灯。')
     sockets.push(ring)
    }
    if(i>=5&&!row||i>=4&&row)k.bind(g,row,clamp(i+1,row?5:6,9))
    if(i>=(row?b:a))continue
    const g2=named(k.group([x(i),y,.301]),'lamp-'+row+'-'+i)
    g2.userData.row=row
+   if(!row)studyPart(g2,'原有青灯','青灯表示第一个加数。把这一排先留在原位，看看再添几盏才能把十个灯座都填满。')
+   else if(i>=left)studyPart(g2,'移到上排的橙灯','把这几盏橙灯移到上排，正好补满空位。它们原来已经算在下排里，总盏数没有变。')
+   else studyPart(g2,'留在下排的橙灯','这些橙灯不用搬走。上排凑满十盏后，用十加上留下的盏数，就得到两排的总数。')
    const base=row?ochre:pine,light=paint(c)
    puck(.24,.092,base,[0,0,.03],g2)
    puck(.225,.037,row?papaya:mint,[0,0,.091],g2)
@@ -119,6 +127,8 @@ function share(k,[n,d],step){
  const crateShape=block(.407,.402,.455,.04)
  const cargo=(p,i,x,loose=false)=>{
   const group=named(k.group([x,.51,0],p),'cargo-'+i)
+  if(loose)studyPart(group,'剩余货箱','装满所有能装满的车以后，数一数留在台上的箱子。这个数就是除法里的余数。')
+  else studyPart(group,'整车货箱','每辆车上的箱数都一样。用装满的车数乘每车的箱数，就能算出已经装车的货箱总数。')
   k.mesh(crateShape,loose?papaya:orange,[0,0,0],group)
   tile([.083,.408,.462],loose?ochre:milk,[0,0,0],group,.014)
   tile([.396,.036,.017],ochre,[0,.119,.232],group)
@@ -129,6 +139,7 @@ function share(k,[n,d],step){
   const row=Math.floor(i/cols),col=i%cols,items=min(cols,q-row*cols)
   const x=center(col,items,w),z=center(row,rows,spacing)-.453
   const truck=named(k.group([x,0,z],scene),'rover-'+i),deck=pitch*d,dx=.267
+  studyPart(truck,'探测车','每辆装满的探测车代表一组。按每车能装的箱数分组，装满的车有几辆，商就是几。')
   vehicles.push(truck)
   k.bind(truck,1,next(d,2,5))
   const left=-deck/2-.033
@@ -149,6 +160,7 @@ function share(k,[n,d],step){
   for(const j of range(d))cargo(truck,i*d+j,dx+center(j,d,pitch))
  }
  const drop=named(k.group([0,0,(rows-1)*spacing/2+.858],scene),'remaining')
+ studyPart(drop,'余货台','台上的格数正好等于一车能装的箱数。只要还有空格，剩下的货箱就不够再装满一辆。台上没有箱子时，余数是零。')
  k.bind(drop,0,next(n,8,24))
  tile([d*pitch+.187,.164,.719],slate,[0,.148,0],drop,.073)
  tile([d*pitch+.142,.091,.648],milk,[0,.244,0],drop,.04)
@@ -179,6 +191,7 @@ function fence(k,[a,b],step){
  k.view([.206,.092,.067,.23][step],[.756,.806,1.056,.869][step],1.025)
  const {tile,bead,puck}=toys(k),unit=min(6.1/a,4.185/b,1.32)
  const lawn=named(k.group([0,-.26,0]),'garden'),cells=[],posts=[]
+ studyPart(lawn,'草地底板','围栏沿着长方形草地的四条边围成一圈。量周长看这一圈，求面积看圈内的草地。')
  lawn.scale.setScalar(unit)
  tile([a+.34,.337,b+.34],ink,[0,-.165,0],lawn,.154)
  tile([a+.287,.18,b+.287],milk,[0,-.009,0],lawn,.089)
@@ -186,6 +199,7 @@ function fence(k,[a,b],step){
  for(const i of range(a*b)){
   const row=Math.floor(i/a),col=i%a
   const cell=named(tile([.979,.114,.979],(row+col)%2?'#5acf8b':'#98d96e',[center(col,a,1),.157,center(row,b,1)],lawn,.045),'lawn-'+i)
+  studyPart(cell,'草地方格','每格代表一平方米，有花和没花的格子一样大。数出每排有几格，再乘排数，就是草地面积。')
   cells.push(cell)
   if((2*row+col)%5===1){
    const color=(i%2)?milk:lemon
@@ -204,12 +218,16 @@ function fence(k,[a,b],step){
   return [x-a/2,z-b/2]
  }
  const rails=[named(k.group([0,0,0],lawn),'horizontal'),named(k.group([0,0,0],lawn),'vertical')]
+ studyPart(rails[0],'横边围栏','前后两条横边一样长。数一条横边有几个一米长的间隔，再乘二，就是两条横边的总长。')
+ studyPart(rails[1],'竖边围栏','左右两条竖边一样长。两条竖边和两条横边的长度加起来，就是围栏的周长，单位是米。')
  k.bind(rails[0],0,next(a,2,8));k.bind(rails[1],1,next(b,2,6))
  for(const j of range(total)){
   const [x,z]=trace(j),[x2,z2]=trace(j+1)
   const along=Number(z!==z2),corner=!(j&&j!==a&&j!==a+b&&j!==2*a+b)
   const level=corner?.683:.584,rail=rails[along]
   const g=named(k.group([x,.108,z],rail),'post-'+j)
+  if(corner)studyPart(g,'转角立柱','四个角各有一根红顶立柱。沿着围栏走到这里就转弯，量相邻两边时共用同一根角柱。')
+  else studyPart(g,'边上立柱','相邻两根立柱之间是一米。量一条边时要数柱子之间的间隔，两端的柱子都算上会多数一个。')
   tile([.147,level,.147],milk,[0,level/2,0],g,.023)
   tile([.183,.068,.183],corner?cherry:ink,[0,level,0],g,.025)
   const segment=named(k.group([(x+x2)/2,0,(z+z2)/2],rail),'rail-'+j)
@@ -219,6 +237,7 @@ function fence(k,[a,b],step){
   posts.push(g)
  }
  const token=named(k.group([0,.837,0],lawn),'walker')
+ studyPart(token,'绕行标记','跟着标记沿四条边走一圈，回到出发点时停下。走过的总路程就是草地的周长。')
  puck(.171,.084,ink,[0,0,0],token)
  puck(.131,.095,lemon,[0,0,0],token)
  bead(.064,cherry,[0,0,.036],token).scale.z=.4
@@ -264,20 +283,25 @@ function decimal(k,[a,b],step){
  k.view([.069,0,-.03,.052][step],.097,1.014)
  const {tile,puck,bead}=toys(k),count=10*a+b,d=.372
  const face=named(k.group([-.896,0,0]),'hundred')
+ studyPart(face,'百格板','把整块板看作 1，横着分十格，竖着也分十格。每一小格都占整块板的百分之一。')
  tile([4.326,4.287,.403],pine,[0,0,-.144],face,.193)
  tile([4.181,4.153,.203],milk,[0,0,.098],face,.099)
  tile([3.831,3.833,.099],slate,[0,0,.219],face,.041)
  const panel=k.group([2.091,0,.001]),cells=[]
+ studyPart(panel,'数位面板','上面的按键管整行，下面的按键管零散小格。把它们的数从上到下写在小数点后面。')
  tile([1.872,3.514,.43],ink,[0,0,-.121],panel,.2)
  tile([1.74,3.441,.287],mint,[0,0,.057],panel,.138)
  tile([1.642,3.279,.183],milk,[0,0,.204],panel,.088)
  tile([1.483,.891,.155],dark,[0,.957,.306],panel,.077)
  const output=named(k.group([0,.957,.391],panel),'decimal-value')
  output.userData.value=(count/100).toFixed(2)
+ studyPart(output,'小数读数','小数点后第一位表示几个十分之一，第二位表示几个百分之一。没有整行时，第一位要写 0。')
  digits(k,output.userData.value,.456,'#bbfff1',output)
  for(const [row,value,c,bright] of [[0,a,pine,mint],[1,b,ochre,papaya]]){
   const yy=.011-.943*row
   const button=named(k.group([0,yy,.29],panel),'button-'+row)
+  if(row)studyPart(button,'百分位按键','这个数表示整行之外还要涂几格。从 0 调到 1，百格板就多涂一格，读数增加 0.01。')
+  else studyPart(button,'十分位按键','这个数表示要涂满几行。每多一整行，就多十个小格，也就是多了一个十分之一。')
   k.bind(button,row,next(value,0,9))
   tile([1.323,.763,.117],row?'#ffd5b0':'#abe2d6',[0,0,0],button,.051)
   puck(.3,.107,c,[.259,0,.086],button)
@@ -292,6 +316,9 @@ function decimal(k,[a,b],step){
   const c=state==='row'?aqua:state==='unit'?orange:(row+col)%2?cloud:'#e8eeea'
   const tileGroup=named(k.group([center(col,10,d),-center(row,10,d),.311],face),'cell-'+i)
   tileGroup.userData.state=state
+  if(state==='row')studyPart(tileGroup,'整行色块','每一整行有十个涂色小格。数一数有几个整行，就知道小数的十分位上写几。')
+  else if(state==='unit')studyPart(tileGroup,'零散色块','这些小格还没有凑成一整行。一个小格表示 0.01，数出的格数写在百分位上。')
+  else studyPart(tileGroup,'未涂色的格子','空白格也属于百格板。涂色格数加上空白格数总是 100，可以用来检查有没有数漏。')
   tile([.346,.346,.13],c,[0,0,0],tileGroup,.043)
   if(state!=='blank')tile([.197,.027,.013],state==='row'?mint:papaya,[0,.092,.07],tileGroup)
   // Tap a row to set its count. The partial row edits the units directly.
@@ -300,7 +327,7 @@ function decimal(k,[a,b],step){
   cells.push(tileGroup)
  }
  for(const i of [0,5,10]){
-  for(const side of [-1,1])bead(.036,pine,[side*1.997,(i-5)*d,.198],face)
+  for(const side of [-1,1])studyPart(bead(.036,pine,[side*1.997,(i-5)*d,.198],face),'半板定位点','两侧中间的小圆点正好对着第五行和第六行之间。上面五行共五十格，涂满就是 0.50。')
  }
  k.label('每行 10 格',[-1.567,1.66,.39],mint,face)
  k.label('整行 '+a,[.433,.032,.458],mint,panel)
@@ -332,9 +359,13 @@ function area(k,[a,h,d],step){
  }
  const body=solid([[d,0],[a,0],[a+d,h],[d,h]],'trapezoid',aqua)
  const wedge=solid([[0,0],[d,0],[d,h]],'triangle',orange)
+ studyPart(body,'留在原处的梯形','沿高切开平行四边形后，这一块留在原处。它的右边有一条斜边，正好能与移来的三角形贴合。')
+ studyPart(wedge,'平移三角形','把左边切下的直角三角形向右平移一个底边长，补到右边。拼片没有变大或变小，面积也不变。')
  k.bind(body,1,next(h,2,5));k.bind(wedge,2,next(d,1,3))
  // The horizontal gauge follows the choice of the original or transformed base.
  const gauge=named(k.group(),'base-ruler'),vertical=named(k.group(),'height-ruler')
+ studyPart(gauge,'底边标尺','相邻刻线之间表示一厘米。标尺跟着底边换位置，比较拼图前后的长度，看看它们是否相等。')
+ studyPart(vertical,'高度标尺','从底边向上数到对边，每一格是一厘米。读出的高度就是拼成长方形后的宽。')
  k.bind(gauge,0,next(a,4,8));k.bind(vertical,1,next(h,2,5))
  tile([u*a+.12,.17,.12],ink,[x(a*.5),y0-.253,0],gauge,.049)
  tile([.16,u*h+.13,.123],ink,[x(d)-.278,y(h*.5),.206],vertical,.043)
@@ -342,26 +373,33 @@ function area(k,[a,h,d],step){
  for(const j of range(h+1))tile([j===0||j===h?.138:.075,.031,.041],milk,[x(d)-.242,y(j),.269],vertical)
  const line=(a,b,c,r=.016,g)=>k.rod(a,b,r,c,g)
  // The altitude and right-angle marker are anchored to the *true* foot.
- line([x(d),y0,.166],[x(d),y(h),.166],ink,.022)
- line([x(d),y0,.159],[x(a),y0,.159],pine,.021)
+ const cut=[line([x(d),y0,.166],[x(d),y(h),.166],ink,.022)]
+ studyPart(line([x(d),y0,.159],[x(a),y0,.159],pine,.021),'保留的底边段','从垂足到原来底边的右端，这一段不动。右边补上三角形的短底边后，底边总长和原来一样。')
  const side=.336*u
- line([x(d),y0+side,.169],[x(d)+side,y0+side,.169],milk,.029)
- line([x(d)+side,y0+side,.169],[x(d)+side,y0,.169],milk,.029)
- for(const i of range(h*3))line([x(d),y(i/3),.181],[x(d),y((i+.64)/3),.181],lemon,.023)
+ studyPart([line([x(d),y0+side,.169],[x(d)+side,y0+side,.169],milk,.029),
+  line([x(d)+side,y0+side,.169],[x(d)+side,y0,.169],milk,.029)],'垂足直角标记','小方角标出高和底边垂直。求平行四边形面积时，底要乘对应的高，不能乘旁边的斜边长。')
+ for(const i of range(h*3))cut.push(line([x(d),y(i/3),.181],[x(d),y((i+.64)/3),.181],lemon,.023))
+ studyPart(cut,'沿高的剪切线','沿着这条线从上面的顶点剪到底边，能剪下一个直角三角形。拼好后，这条高就是长方形的左边。')
  // Faint dotted guides stay behind the moving triangle.
  if(step===1||step===2){
-  for(const j of range(h*3))line([x(a+d),y(j/3),-.05],[x(a+d),y((j+.5)/3),-.05],slate,.019)
-  for(const j of range(d*3))line([x(a+j/3),y0,-.052],[x(a+(j+.5)/3),y0,-.052],slate,.019)
+  const target=[]
+  for(const j of range(h*3))target.push(line([x(a+d),y(j/3),-.05],[x(a+d),y((j+.5)/3),-.05],slate,.019))
+  for(const j of range(d*3))target.push(line([x(a+j/3),y0,-.052],[x(a+(j+.5)/3),y0,-.052],slate,.019))
+  studyPart(target,'拼片落位线','虚线提示三角形移到右边后两条直角边的位置。对齐后，原图右下方的空缺正好补满。')
  }
  if(step===3){
-  for(let i=1;i<a;i++)line([x(d+i),y0,.147],[x(d+i),y(h),.147],milk,.009)
-  for(let i=1;i<h;i++)line([x(d),y(i),.147],[x(d+a),y(i),.147],milk,.009)
+  const grid=[]
+  for(let i=1;i<a;i++)grid.push(line([x(d+i),y0,.147],[x(d+i),y(h),.147],milk,.009))
+  for(let i=1;i<h;i++)grid.push(line([x(d),y(i),.147],[x(d+a),y(i),.147],milk,.009))
+  studyPart(grid,'平方厘米网格','每个小正方形的面积是一平方厘米。每行格数乘行数，就是底乘高，也就是原来平行四边形的面积。')
  }
  const grip=named(k.group([x(d),y(h),.216]),'offset-handle')
+ studyPart(grip,'错位手柄','左右拖动手柄，改变上下两条边错开的距离。只要底和高不变，重新拼出的长方形就一样大。')
  k.dragXY(grip,Object.assign(px=>({2:clamp(Math.round((px-x0)/u),1,3)}),{planeZ:grip.position.z}))
  puck(.164,.104,ink,[0,0,0],grip);puck(.118,.064,lemon,[0,0,.061],grip)
  for(const i of [-1,0,1])tile([.014,.084,.021],ink,[i*.04,0,.101],grip)
  const marker=named(bead(.079,lemon,[x(d),y(h),.224]),'cut-marker')
+ studyPart(marker,'剪切光点','光点沿高从上面的顶点走到底边，画出剪开的路线。剪下的三角形接下来会移到右边。')
  if(step===0)measure(k,[[x(0),y0,.412],[x(d),y0,.412],[x(d),y(h),.412]],{color:orange})
  if(step===3)measure(k,[[x(d),y0,.412],[x(d+a),y0,.412],[x(d+a),y(h),.412],[x(d),y(h),.412],[x(d),y0,.412]])
  marker.visible=step===1
@@ -389,6 +427,8 @@ function ratio(k,[n,r],step){
   const side=i?1:-1,c=i?orange:aqua,light=i?papaya:mint,edge=i?ochre:pine
   const g=named(k.group([0,0,0],world),'pack-'+i)
   g.userData.team=side<0?'甲':'乙'
+  if(i===0)studyPart(g,'甲队托盘','甲队只拿一盘，表示比的前一项是 1。算出每份有多少节，就知道甲队分到多少节。')
+  else studyPart(g,'乙队托盘','乙队拿的盘数就是比的后一项。把乙队的盘数和甲队的一盘相加，就得到总份数。')
   k.bind(g,i?1:0,i?next(r,2,3):next(n,24,60,12))
   packs.push(g)
   tile([w-.093,.283,depth],edge,[0,-.106,0],g,.123)
@@ -396,18 +436,22 @@ function ratio(k,[n,r],step){
   tile([w-.27,.094,depth-.181],slate,[0,.109,0],g,.044)
   const pts=range(a).map(j=>[center(j%cols,cols,pitch),center(Math.floor(j/cols),rows,pitch)])
   const at=y=>pts.map(([x,z])=>[x,y,z])
-  copies(disk(.186,.069,true),ink,at(.171),g)
+  const bases=copies(disk(.186,.069,true),ink,at(.171),g)
   const cells=named(copies(disk(.163,.464,true),c,at(.412),g),'batteries-'+i)
   cells.userData.count=a
-  copies(disk(.165,.074,true),light,at(.598),g)
-  copies(disk(.146,.038,true),milk,at(.655),g)
-  copies(disk(.078,.052,true),edge,at(.697),g)
-  copies(block(.084,.009,.017,.004),white,at(.726),g)
-  copies(block(.017,.009,.084,.004),white,at(.726),g)
+  const batteries=[bases,cells,
+   copies(disk(.165,.074,true),light,at(.598),g),
+   copies(disk(.146,.038,true),milk,at(.655),g),
+   copies(disk(.078,.052,true),edge,at(.697),g),
+   copies(block(.084,.009,.017,.004),white,at(.726),g),
+   copies(block(.017,.009,.084,.004),white,at(.726),g)]
+  if(i===0)studyPart(batteries,'甲队电池','从上方看，每个加号对应一节电池。数一排有几节，再乘排数，就能核对甲队这一份。')
+  else studyPart(batteries,'乙队电池','乙队每盘的电池数都和甲队那一盘相同。用每盘的节数乘乙队的盘数，就得到乙队的电池总数。')
   // The repeated equal trays are the "parts" of a ratio. Their contents are
   // shown individually rather than replaced with a generic battery icon.
   tile([.761,.19,.138],edge,[0,-.048,depth/2+.029],g)
   const tally=k.group([0,-.012,depth/2+.153],g)
+  studyPart(tally,'每份节数','盘前的数字表示这一盘有多少节电池。所有盘的数字都应该相同，加起来应当等于电池总数。')
   tally.rotation.x=-.416
   digits(k,String(a),.166,white,tally)
  }

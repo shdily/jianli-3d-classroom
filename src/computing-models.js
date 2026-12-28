@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {gold,mint,peach,ivory} from './primitives.js'
+import {studyPart} from './study-part.js'
 import {bitWeights,bitsOf,rgbCode,gates,output,contents,bubbleState,traversal,names,routes,work} from './computing.js'
 const {cos,sin,PI}=Math,tau=PI*2
 const navy='#193760',shell='#2c5585',base='#0a1838',ice='#7ddafa',lilac='#b396ff',yellow='#ffe68d',dim='#49658a',signal='#40f9bb'
@@ -55,10 +56,10 @@ function pulse(k,parent,r,pos,c,phase=0){
  k.tick(t=>ring.scale.setScalar(1+.06*cos(t*tau*2+phase)))
  return ring
 }
-function movingLight(k,points,color,delay=0){
+function movingLight(k,points,color,delay,lineInfo,lightInfo){
  const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))
- k.tube(points,.044,led(k,color,.23))
- const dot=k.ball(.074,k.basic('#fff'),points[0])
+ studyPart(k.tube(points,.044,led(k,color,.23)),...lineInfo)
+ const dot=studyPart(k.ball(.074,k.basic('#fff'),points[0]),...lightInfo)
  k.glow([0,0,0],color,.64,dot)
  k.tick(t=>dot.position.copy(curve.getPoint((t*2+delay)%1)))
 }
@@ -67,13 +68,16 @@ function pixel(k,v,step){
  const code=rgbCode(v)
  const display='#'+code.map(c=>c.toString(16).padStart(2,'0')).join('')
  k.view(step===1?.22:-.085,.22,1.03)
- plinth(k,-1.9,-1.56,3.64)
+ studyPart(plinth(k,-1.9,-1.56,3.64),'三色调节台','三个灯柱分别控制红、绿、蓝。每根都能独立选四档，合起来有 4×4×4 种搭配。')
  for(const [i,a] of v.entries()){
   const x=-3+i*1.1,c=channels[i]
+  const name=['红','绿','蓝'][i]
   const tower=k.bind(k.group([x,-.93,0]),i,(a+1)%4)
   tower.name='channel-'+i
+  studyPart(tower,name+'色灯柱',name+'色现在是 '+a+' 档，三格中亮了 '+a+' 格。合拢后点这根灯柱，只改变这一种颜色的强弱。')
   k.soft([.89,.75,.92],base,[0,-.07,0],tower,.095)
-  write(k,tower,a,[0,-.075,.479],.39,c)
+  studyPart(write(k,tower,a,[0,-.075,.479],.39,c),name+'色档位牌',
+   '数字 '+a+' 表示灯柱的档位。每升一档，'+name+'色数值增加 85，这一档对应 '+code[i]+'。')
   for(let h=1;h<=3;h++){
    const lit=h<=a
    const tile=k.soft([.87,.59,.87],lit?led(k,c):navy,[0,.07+.67*h,0],tower,.09)
@@ -83,18 +87,20 @@ function pixel(k,v,step){
   }
   k.soft([.88,.12,.91],k.basic(c),[0,2.48,0],tower,.05)
   const cable=[[x,1.54,0],[x,1.77,-.45],[.1,1.48-i*.2,-.88],[.62,.75-i*.35,-.42]]
-  if(a)movingLight(k,cable,c,.3*i)
-  else k.tube(cable,.034,dim)
+  const line=[name+'色通道线',name+'色数值 '+code[i]+' 送到右边的像素，排在 RGB 三个数的第 '+(i+1)+' 位。'+(a?'':'零档时线上没有光点。')]
+  if(a)movingLight(k,cable,c,.3*i,line,['传色光点','光点沿通道线移向屏幕，表示这一路有颜色送来。颜色有多强要看档位，不靠光点的快慢判断。'])
+  else studyPart(k.tube(cable,.034,dim),...line)
  }
- const screen=k.group([1.82,0,0])
+ const screen=studyPart(k.group([1.82,0,0]),'像素显示框','方框里只放大了一个像素。看框内整片颜色，试试只调一根灯柱会有什么变化。')
  k.soft([2.77,2.77,1.02],shell,[0,0,0],screen,.19)
  k.soft([2.57,2.57,.33],base,[0,0,.43],screen,.15)
  const panel=k.soft([2.33,2.33,.21],k.basic(display),[0,0,.55],screen,.125)
  panel.name='rgb-pixel'
+ studyPart(panel,'像素发光面','红、绿、蓝的数值依次为 '+code.join('、')+'。三路合起来决定整片颜色，面板前后移动时数值不变。')
  // Keep the encoded sRGB swatch independent of the scene exposure.
  panel.material.toneMapped=false
  for(const side of [-1,1])for(const top of [-1,1])k.ball(.036,k.basic(ice),[1.19*side,1.19*top,.592],screen)
- plinth(k,1.82,-1.56,3.1,1.86,display)
+ studyPart(plinth(k,1.82,-1.56,3.1,1.86,display),'颜色对照台','底座前沿的细条也用这组三色数值。调一档，再比一比细条与上方发光面的颜色。')
  k.label('RGB '+code.join(' · '),[1.85,.83,.71],ivory)
  k.label('点击灯柱调档',[-2.11,1.45,.47],mint)
  if(step===2)k.label('每个通道 2 位',[-2.9,-.86,.47],gold)
@@ -103,15 +109,19 @@ function pixel(k,v,step){
 function binary(k,[n],step){
  k.view(step===1?.16:-.09,.25,1.04)
  const bits=bitsOf(n)
- plinth(k,0,-1.29,7.1,2.05)
+ studyPart(plinth(k,0,-1.29,7.1,2.05),'五位计数台',
+  '从初始视角按灯座上的数从大到小读，五盏灯写成 '+bits.join('')+'，表示十进制数 '+n+'。')
  for(const [i,w] of bitWeights.entries()){
   const on=bits[i],color=on?gold:ice
   const x=(i-2)*1.35
   const node=k.bind(k.group([x,0,0]),0,on?n-w:n+w)
   node.name='bit-'+w
-  k.soft([1.14,.88,1.31],navy,[0,-.68,0],node,.125)
-  k.soft([.88,.59,.05],base,[0,-.7,.658],node)
-  write(k,node,w,[0,-.7,.695],.39,color)
+  studyPart(node,'位权 '+w+' 的灯','这盏灯现在'+(on?'亮着，写 1，要加上 '+w:'暗着，写 0，跳过 '+w)+'。合拢后只点这盏灯，读数会从 '+n+' 变成 '+(on?n-w:n+w)+'。')
+  studyPart([
+   k.soft([1.14,.88,1.31],navy,[0,-.68,0],node,.125),
+   k.soft([.88,.59,.05],base,[0,-.7,.658],node),
+   write(k,node,w,[0,-.7,.695],.39,color)
+  ],'位权灯座','从初始视角最右边的 1 开始，每往左一格，灯座上的数就加倍。灯亮或灯灭都不会改变这个数。')
   k.cyl(.53,.58,.145,shell,[0,-.195,0],node)
   for(const y of [-.08,.03])k.ring(.435,.048,k.basic(on?gold:dim),[0,y,0],node)
   k.cyl(.37,.41,.35,navy,[0,.1,0],node)
@@ -122,6 +132,7 @@ function binary(k,[n],step){
   if(on)k.glow([0,.72,.13],gold,1.95,node)
   const ring=pulse(k,node,.55,[0,.72,0],on?yellow:dim,i)
   ring.rotation.x=0
+  studyPart(ring,'亮灭提示环','亮环标出要计入总和的灯，暗环表示这一位贡献零。光环大小在变，灯的亮灭状态没有变。')
   write(k,node,on,[0,.72,.6],.45,on?base:ice)
  }
  k.label(bits.join(' ')+'  →  '+n,[0,1.35,0],yellow)
@@ -134,6 +145,8 @@ function logic(k,[a,b,g],step){
   const y=(1-i*2)*.97,c=val?signal:dim
   const button=k.bind(k.group([-2.78,y,.16]),i,1-val)
   button.name='input-'+i
+  const name=i?'B':'A'
+  studyPart(button,'输入开关 '+name,'开关 '+name+' 现在输入 '+val+'。合拢后单独切换它，另一开关保持原值，'+gates[g-1]+'门的输出将为 '+output(i?a:1-a,i?1-b:b,g)+'。')
   k.soft([1.53,1.25,.88],shell,[0,0,0],button,.18)
   k.soft([1.34,1,.16],base,[0,0,.45],button,.085)
   const disk=k.cyl(.407,.4,.22,led(k,c),[.206,0,.605],button)
@@ -141,25 +154,32 @@ function logic(k,[a,b,g],step){
   write(k,button,i?'B':'A',[-.38,0,.572],.35,ice)
   write(k,button,val,[.205,0,.735],.45,val?base:ivory)
   const wire=[[-2.07,y,.1],[-1.55,y,.1],[-1.18,y*.48,.1],[-.81,y*.48,.1]]
-  if(val)movingLight(k,wire,signal,i*.42)
-  else k.tube(wire,.04,dim)
+  const line=['输入线 '+name,'这条线路把 '+name+' 的逻辑值 '+val+' 送到逻辑门。'+(val?'亮点表示输入为真。':'暗线表示输入为假，仍要把这个零代入判断。')]
+  if(val)movingLight(k,wire,signal,i*.42,line,['输入信号点','光点从开关移向芯片，标出输入为 1 的路线。两路同时为 1 时，两条输入线上都有光点。'])
+  else studyPart(k.tube(wire,.04,dim),...line)
  }
  const chip=k.bind(k.group(),2,g%3+1)
  chip.name='gate-'+g
+ studyPart(chip,'逻辑选择芯片','当前按'+gates[g-1]+'门的规则处理两个输入。合拢后点芯片切换为'+gates[g%3]+'门，两个开关的值仍然不变。')
  k.soft([1.73,2.16,.91],navy,[0,0,0],chip,.17)
  k.soft([1.43,1.87,.17],base,[0,0,.466],chip,.1)
  for(const side of [-1,1])for(const i of range(7))
   k.box([.3,.11,.25],shell,[side*.93,i*.26-.78,0],chip)
  for(const i of [1,2,3]){
   const selected=g===i
-  k.soft([1.18,.43,.12],selected?led(k,lilac):navy,[0,1.16-.58*i,.59],chip)
-  write(k,chip,i,[0,1.16-.58*i,.668],.26,selected?base:ice)
+  const rule=['两个输入都为 1 才输出 1','至少一个输入为 1 就输出 1','两个输入不同才输出 1'][i-1]
+  studyPart([
+   k.soft([1.18,.43,.12],selected?led(k,lilac):navy,[0,1.16-.58*i,.59],chip),
+   write(k,chip,i,[0,1.16-.58*i,.668],.26,selected?base:ice)
+  ],gates[i-1]+'门档位',rule+'。'+(selected?'这一档已选中，输出为 ':'若切换到这一档，输出将为 ')+output(a,b,i)+'。')
  }
  const wire=[[.83,0,0],[1.56,0,0],[2.18,0,0]]
- if(out)movingLight(k,wire,signal,.36)
- else k.tube(wire,.052,dim)
+ const result=['输出信号线','逻辑门把两个输入合成一个结果。现在输出 '+out+'，'+(out?'信号线亮起，右侧的灯也亮起。':'信号线变暗，右侧的灯不亮。')]
+ if(out)movingLight(k,wire,signal,.36,result,['输出信号点','光点从芯片移向右侧，表示判断结果为 1。光点反复经过并不代表输出反复切换。'])
+ else studyPart(k.tube(wire,.052,dim),...result)
  const disk=k.group([2.76,0,0])
  disk.name='output-'+out
+ studyPart(disk,'逻辑输出灯','输入 A 为 '+a+'，输入 B 为 '+b+'。经过'+gates[g-1]+'门判断，灯面显示 '+out+'，表示结果为'+(out?'真。':'假。'))
  k.ball(.786,k.mat(out?mint:ice,.16),[0,0,0],disk)
  k.ball(.57,out?led(k,signal,.5):navy,[0,0,0],disk)
  if(out)k.glow([0,0,.56],mint,1.87,disk)
@@ -174,12 +194,16 @@ function stack(k,[popped],step){
  k.view(step===1?.22:-.1,.18,1.04)
  const count=contents(popped).length
  const x=-2.1
- plinth(k,x,-1.57,2.31,1.94)
- plinth(k,1.43,-1.57,4.5,1.47,lilac)
+ studyPart(plinth(k,x,-1.57,2.31,1.94),'栈底托台',
+  count?'托台上的积木还在栈里。起初有 5 块，已经取走 '+popped+' 块，现在还剩 '+count+' 块。':'五块积木都已取走。空栈没有栈顶元素，不能继续取出。')
+ studyPart(plinth(k,1.43,-1.57,4.5,1.47,lilac),'出栈记录台',
+  popped?'按取出时间从左向右摆，已取出的 '+popped+' 块不再计入栈内。':'还没有积木出栈。第一次取出的积木将放在记录台的最左边。')
  for(const dir of [-1,1]){
-  k.rod([x+dir*.969,-1.39,-.45],[x+dir*.969,1.84,-.45],.064,shell)
-  k.ball(.109,k.basic(ice),[x+dir*.969,1.84,-.45])
-  k.rod([x+dir*.984,-1.36,.28],[x+dir*.984,1.72,.28],.017,k.basic(ice,.7))
+  studyPart([
+   k.rod([x+dir*.969,-1.39,-.45],[x+dir*.969,1.84,-.45],.064,shell),
+   k.ball(.109,k.basic(ice),[x+dir*.969,1.84,-.45]),
+   k.rod([x+dir*.984,-1.36,.28],[x+dir*.984,1.72,.28],.017,k.basic(ice,.7))
+  ],'栈口导轨','两侧导轨把积木限制成一列。入栈和出栈都从上端进行，不能从中间抽走一块。')
  }
  for(let i=1;i<=5;i++){
   const here=i<=count,top=i===count
@@ -190,19 +214,27 @@ function stack(k,[popped],step){
   k.soft([here?.78:.49,here?.45:.61,.055],base,[0,0,here?.641:.426],g)
   write(k,g,i,[0,0,here?.684:.464],here?.31:.375,ivory)
   if(top){
+   studyPart(g,'栈顶 '+i+' 号','最后放入且尚未取出的积木是 '+i+' 号。合拢后点它，'+(i===1?'取出这一块，栈就空了。':(i-1)+' 号就会成为新栈顶。'))
    k.bind(g,0,popped+1)
-   const halo=pulse(k,g,.8,[0,.296,0],yellow)
+   const halo=studyPart(pulse(k,g,.8,[0,.296,0],yellow),'栈顶提示环','金环标出唯一能直接取出的积木。每少一块，栈顶就向下移动一层。')
    halo.scale.z=.73
+  }else if(here){
+   studyPart(g,'栈内 '+i+' 号',i+' 号上方还压着 '+(count-i)+' 块。必须先把这些后来放入的积木全部取走，才能取它。')
+  }else if(i===count+1){
+   studyPart(g,'刚取出的 '+i+' 号',i+' 号是第 '+popped+' 次取出的积木。合拢后点它可退回上一步，让它重新位于栈顶。')
+   k.bind(g,0,popped-1)
+  }else{
+   studyPart(g,'第 '+(6-i)+' 次取出',i+' 号排在出栈记录的第 '+(6-i)+' 位。对照入栈编号，越晚放入的积木越早被取出。')
   }
-  if(i===count+1)k.bind(g,0,popped-1)
  }
  if(count){
   const tip=k.arrow([x,-.57+.59*(count-1),0],[x,-.12+.59*(count-1),0],gold,.044)
+  studyPart(tip,'出栈方向','箭头从栈顶指向上方。它只提示下一块从哪里取出，上下浮动不会改变栈里的块数。')
   k.tick(t=>tip.position.y=.07*sin(t*tau*2))
  }
  // This arrow marks order, not another move in the operation history.
- k.arrow([-.45,-.21,0],[3.42,-.21,0],lilac,.022)
- const cue=k.ball(.067,k.basic(yellow),[-.45,-.21,0])
+ studyPart(k.arrow([-.45,-.21,0],[3.42,-.21,0],lilac,.022),'记录次序箭头','从箭尾向箭头读取出记录。最先取出的在左边，新取出的接在已有记录的右边。')
+ const cue=studyPart(k.ball(.067,k.basic(yellow),[-.45,-.21,0]),'记录引导点','光点从左向右扫过记录台，帮助按先后顺序读编号。每扫一遍，出栈次数仍然不变。')
  k.tick(t=>cue.position.x=-.45+3.77*t)
  k.label(count?'栈顶 '+count+' · 点击取出':'空栈',[x,-1.09+.59*Math.max(0,count-1),.71],yellow)
  k.label('取出记录 · '+popped+' 块',[1.41,-.22,.07],lilac)
@@ -211,14 +243,19 @@ function stack(k,[popped],step){
 function bubble(k,[n],step){
  const {row,next,fixed}=bubbleState(n)
  k.view(step===2?-.18:.156,.22,1.01)
- plinth(k,0,-1.66,7.41,1.98)
+ studyPart(plinth(k,0,-1.66,7.41,1.98),'排序队列台','从初始视角的左边读到右边。完成 '+n+' 次比较后，五座塔的高度依次为 '+row.join('、')+'。')
  for(const [i,num] of row.entries()){
   const focus=next!==null&&(i===next||i===next+1)
   const done=i>=row.length-fixed
   const x=(i-2)*1.42,c=focus?gold:done?signal:dim
   const g=k.group([x,-1.49,0]);g.name='tower-'+num
+  studyPart(g,'高度 '+num+' 的塔','每层表示一个单位，塔顶数字是 '+num+'。它现在排在第 '+(i+1)+' 位，'+
+   (done?'这一位置已经确定。':focus?'下一步要和旁边的塔比较。':'这一位置还没有被确认为最终位置。'))
   if(focus)k.bind(g,0,n+1)
-  k.soft([1.32,.19,1.48],led(k,c),[0,.103,0],g)
+  const pad=k.soft([1.32,.19,1.48],led(k,c),[0,.103,0],g)
+  if(focus)studyPart(pad,'待比较底灯','金灯亮在第 '+(next+1)+' 和第 '+(next+2)+' 个位置。合拢后点其中任意一座塔就能完成下一次比较。')
+  else if(done)studyPart(pad,'已确定底灯','已有 '+fixed+' 个位置确定。'+(next===null?'计划的十次比较已经结束，所有塔都按从矮到高排好。':'每轮把未确定部分的最高塔送到右端，下一轮跳过青灯所在的位置。'))
+  else studyPart(pad,'未确定底灯','暗灯所在的位置尚未确定，也不在下一对比较对象中。即使暂时顺序正确，之后仍可能参与比较。')
   for(let j=0;j<num;j++){
    const unit=k.soft([1.083,.511,1.15],led(k,palette[num-1],.13),[0,.5+j*.555,0],g,.083)
    unit.name='unit'
@@ -230,12 +267,14 @@ function bubble(k,[n],step){
  if(next!==null){
   const x=(next-2)*1.42,y=1.995
   const brace=k.group([x,y,.05])
+  studyPart(brace,'相邻比较指针','两个箭头分别指向 '+row[next]+' 和 '+row[next+1]+'。'+
+   (row[next]>row[next+1]?'左塔更高，下一步交换两塔，比较和交换次数都加一。':'左塔较矮，下一步只增加比较次数，不交换两塔。'))
   k.rod([0,0,0],[1.42,0,0],.026,gold,brace)
   for(const dx of [0,1.42]) k.arrow([dx,0,0],[dx,-.34,0],gold,.029,brace)
   k.tick(t=>brace.position.y=y+.047*sin(t*tau*2))
   k.label(row[next]>row[next+1]?'下一次 · 交换':'下一次 · 不交换',[x+.7,y,0],gold)
  }else{
-  const light=k.ball(.099,k.basic(signal),[-2.84,1.68,0])
+  const light=studyPart(k.ball(.099,k.basic(signal),[-2.84,1.68,0]),'排序完成灯','光点从最矮的塔扫到最高的塔，提示整排已经有序。这次扫过不再增加比较次数。')
   k.tick(t=>light.position.x=-2.84+5.68*t)
   k.label('全部排好',[0,1.57,0],signal)
  }
@@ -258,14 +297,24 @@ function tree(k,[mode,j],step){
  k.view(step===1?-.17:.095,.125,1.02)
  const row=traversal(mode),selected=row[j-1]
  const pos=[null,[0,1.58,-.37],[-1.89,.04,-.06],[1.89,.04,-.06],[-2.98,-1.48,.4],[-.83,-1.48,.4],[.83,-1.48,.4],[2.98,-1.48,.4]]
- for(let i=2;i<=7;i++)k.rod(pos[i],pos[Math.floor(i/2)],.068,shell)
+ for(let i=2;i<=7;i++){
+  const branch=k.rod(pos[i],pos[Math.floor(i/2)],.068,shell)
+  if(i%2)studyPart(branch,'右子树连线','按初始视角向右下方找右孩子。这里右孩子的编号等于父节点编号的两倍加一。')
+  else studyPart(branch,'左子树连线','按初始视角向左下方找左孩子。这里左孩子的编号是父节点编号的两倍，三种遍历都先处理左子树。')
+ }
  for(let i=1;i<=7;i++){
   const rank=row.indexOf(i)+1,active=rank===j
   const node=token(k,i,pos[i],active?gold:rank<j?mint:'#95aed4',.42)
+  const role=i===1?'它是整棵树的根节点':i<4?'它是子树的根，左右孩子依次是 '+(2*i)+' 和 '+(2*i+1):'它是 '+Math.floor(i/2)+' 号的'+(i%2?'右':'左')+'孩子，下面不再分叉'
+  const status=active?'现在正访问它。':rank<j?'已经访问过它。':'还没有访问它。'
+  studyPart(node,(i===1?'根节点':i<4?'子树根':'叶节点')+' '+i,
+   role+'。按'+names[mode-1]+'遍历，它排第 '+rank+'。'+status)
   k.bind(node,1,rank)
   if(active){
    const ring=pulse(k,node,.586,[0,0,.29],yellow)
    ring.rotation.x=0
+   studyPart(ring,'当前访问环','金环圈住第 '+j+' 个访问的 '+i+' 号节点。'+
+    (j<7?'下一站是 '+row[j]+' 号。合拢后点节点可跳到对应的访问位置。':'本次遍历结束，重新开始时先访问 '+row[0]+' 号。'))
   }
  }
  k.label(names[mode-1]+' · 第 '+j+' 个',pos[selected],gold)
@@ -281,16 +330,29 @@ function shortest(k,[x,y],step){
   const [a,b]=[...edge].map(name=>pos[name])
   const pass=best.some(r=>r.includes(edge)),c=pass?signal:'#7f9dca'
   const g=k.group();g.name='edge-'+edge
+  const path=edge[0]+' → '+edge[1]
+  studyPart(g,path+' 路段','从 '+edge[0]+' 到 '+edge[1]+' 单向通行需 '+minutes+' 分钟。'+
+   (pass?'最短路线 '+best.filter(r=>r.includes(edge)).join('、')+' 经过这里。':'目前没有最短路线经过这里，不能沿箭头反向走。'))
   k.arrow(midpoint(a,b,.143),midpoint(a,b,.853),c,.051,g)
   if(pass){
-   const dot=k.ball(.078,k.basic(whiteTint(signal)),a,g)
+   const dot=studyPart(k.ball(.078,k.basic(whiteTint(signal)),a,g),'最短路光点',
+    '光点沿最短路线所用的各条边同时移动，提示通行方向。行程用时要看数字牌，不能按光点速度估算。')
    k.tick(t=>dot.position.set(...midpoint(a,b,.14+.68*t)))
   }
   const label=token(k,minutes,midpoint(a,b,.48).map((v,i)=>i===2?v+.33:v),index===undefined?ivory:gold,.298)
   label.name='cost-'+edge
+  studyPart(label,path+' 计时牌',index===undefined?
+   '这段路固定用时 '+minutes+' 分钟。把沿途各段的分钟数相加，才能比较路线的总用时。':
+   '这段路现在用时 '+minutes+' 分钟。合拢后点金色数字可改到 '+(minutes%max+1)+' 分钟，再比较所有经过它的路线。')
   if(index!==undefined)k.bind(label,index,minutes%max+1)
  }
- for(const [id,p] of Object.entries(pos))token(k,id,p,['A','D'].includes(id)?ivory:ice,.413)
+ const stations={
+  A:['出发站 A','第一步可以去 B 或 C。分别列出这两种走法，再检查后面还能转向哪里。'],
+  B:['分岔站 B','从 A 到这里先用 2 分钟。接着可以直接去 D，也可以再用 '+x+' 分钟到 C 后转向 D。'],
+  C:['汇合站 C','从 A 直达这里需 '+y+' 分钟，经 B 到这里需 '+(2+x)+' 分钟。两种走法最后都要再用 2 分钟到 D。'],
+  D:['终点站 D','三条路线都到这里结束。最少用时 '+cost+' 分钟，共有 '+best.length+' 条路线达到这个用时。']
+ }
+ for(const [id,p] of Object.entries(pos))studyPart(token(k,id,p,['A','D'].includes(id)?ivory:ice,.413),...stations[id])
  k.label('A · 出发',pos.A,ice)
  k.label('D · '+cost+' 分钟',pos.D,signal)
  if(step===0)k.label('点击金色数字改用时',[0,0,.31],yellow)
@@ -300,7 +362,11 @@ function growth(k,[n],step){
  const counts=work(n),w=2.08,size=w/n
  for(const [i,count] of counts.entries()){
   const x=(i-1)*2.64,c=[gold,mint,lilac][i]
-  plinth(k,x,-1.225,2.37,2.43,c)
+  studyPart(plinth(k,x,-1.225,2.37,2.43,c),['单行计数台','方阵计数台','立方计数台'][i],[
+   '一行中每个位置对应一次迭代。每层次数从 '+n+' 变为 '+n*2+' 时，这一行的操作数也翻倍。',
+   '外层选行，内层选列。两个方向的格数都翻倍时，方阵里的基本操作数变成原来的四倍。',
+   '三个下标分别确定层、行和列。每个方向的格数都翻倍时，基本操作数变成原来的八倍。'
+  ][i])
   const geo=new T.BoxGeometry(size*.908,size*.908,size*.908)
   const blocks=new T.InstancedMesh(geo,k.mat('#ffffff',1,.17,.28),count)
   blocks.name='loop-'+(i+1)
@@ -317,7 +383,11 @@ function growth(k,[n],step){
   k.label(['n','n²','n³'][i]+' = '+count,[x,top+.16,0],c)
   // A scanning line illustrates the extent of one row, plane or volume.
   const scan=k.box(i?[w,.04,.046]:[.046,.04,size],k.basic(c),[x,top+.034,0])
-  scan.userData.helper=true
+  studyPart(scan,['单行扫描标记','方阵扫描标记','顶层扫描标记'][i],[
+   '短线从一端移到另一端，依次扫过一行的 '+n+' 个位置。每个位置都代表一次基本操作。',
+   '长线横跨 '+n+' 列，扫过 '+n+' 行。把行数和列数相乘，得到完整方阵中的 '+count+' 次操作。',
+   '长线只扫过立方体的顶层。这一层有 '+n*n+' 格，下面还叠着 '+(n-1)+' 层，所以要按 '+n+' 层计数。'
+  ][i])
   blocks.userData.assembly={name:['一层循环','两层循环','三层循环'][i],note:'每层都循环 '+n+' 次，最内层语句共执行 '+count+' 次。'}
   k.tick(t=>{
    scan.position[i?'z':'x']=(i?0:x)+w*(t-.5)

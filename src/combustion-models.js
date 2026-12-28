@@ -5,6 +5,7 @@ import {crankState,timingState} from './combustion.js'
 import {ignition,pistonState} from './motor.js'
 import {buildMotor,valveLift} from './motor-models.js'
 import {fastenerKit} from './fasteners.js'
+import {studyPart} from './study-part.js'
 const {PI,sin,cos}=Math,TAU=2*PI
 const v=a=>new T.Vector3(...a)
 function finishes(k){
@@ -25,13 +26,13 @@ function finishes(k){
   }
   g.add(mesh);return mesh
  }
- const spindle=(g,y,r)=>{
-  disc(g,0,y,.021,r,.138,gold)
-  disc(g,0,y,.1,r*.824,.032,graphite)
-  disc(g,0,y,.125,r*.673,.051,steel)
-  disc(g,0,y,.157,r*.318,.016,navy,6)
+ const spindle=(g,y,r)=>[
+  disc(g,0,y,.021,r,.138,gold),
+  disc(g,0,y,.1,r*.824,.032,graphite),
+  disc(g,0,y,.125,r*.673,.051,steel),
+  disc(g,0,y,.157,r*.318,.016,navy,6),
   tor(g,[0,y,.154],r*.562,.009,ivory)
- }
+ ]
  return {steel,navy,edge,ivory,blue,gold,orange,teal,graphite,copper,cyan,ink,screw,disc,tor,radial,spindle}
 }
 function crank(k,[r,L],step){
@@ -39,43 +40,46 @@ function crank(k,[r,L],step){
  const scale=.0141,R=r*scale,len=L*scale
  const rig=k.group([-.354,-len/2,0]),axis=R+.23
  // Fixed graduations and light alloy guide rails.
- const mount=k.group([0,0,-.301],rig)
+ const mount=studyPart(k.group([0,0,-.301],rig),'曲柄角度盘','外圈固定不动，每小格 6°，每大格 30°。从正上方起顺时针量曲柄转角。')
  c.disc(mount,0,0,-.021,axis+.068,.138,navy)
  c.disc(mount,0,0,.055,axis+.037,.026,steel)
  c.tor(mount,[0,0,.073],axis-.005,.014,edge)
  c.radial(mount,0,0,.083,axis,60,[.011,.046,.012],graphite)
  c.radial(mount,0,0,.084,axis,12,[.025,.073,.016],blue)
  const fly=k.group([0,0,-.156],rig),slide=k.group([0,len,0],rig)
- c.disc(fly,0,0,0,axis-.056,.099,blue)
- c.tor(fly,[0,0,.05],axis-.094,.019,navy)
+ const plate=[c.disc(fly,0,0,0,axis-.056,.099,blue),c.tor(fly,[0,0,.05],axis-.094,.019,navy)]
  for(let i=0;i<6;i++){
   const a=TAU*(i+.5)/6,x=R*.79*sin(a),y=R*.79*cos(a)
-  c.disc(fly,x,y,.052,R*.228,.012,navy)
-  c.tor(fly,[x,y,.063],R*.227,.009,steel)
+  plate.push(c.disc(fly,x,y,.052,R*.228,.012,navy),c.tor(fly,[x,y,.063],R*.227,.009,steel))
   c.screw(fly,[(axis-.112)*sin(a),(axis-.112)*cos(a),.05],.032,[0,0,1],'轮毂')
  }
- const arm=k.group([0,0,.081],fly)
+ studyPart(plate,'曲柄转盘','蓝色转盘与曲柄一起绕中心旋转。转盘转过一周，滑块完成一次下行和一次上行。')
+ const arm=studyPart(k.group([0,0,.081],fly),'曲柄','转盘中心到偏心销中心的距离是曲柄半径 r。曲柄水平时，销的横向偏移达到最大值。')
  k.soft([.196,R+.12,.092],orange,[0,R*.5,0],arm,.037)
  k.soft([.063,R*.58,.026],gold,[0,R/2,.051],arm,.012)
  c.disc(arm,0,0,.025,.133,.097,steel)
  c.disc(arm,0,0,.094,.087,.049,navy)
  c.disc(arm,0,0,.122,.043,.014,steel,6)
  // A rigid I-section connecting rod with independent big and small end bosses.
- const rod=k.group([0,0,.094],rig)
+ const rod=studyPart(k.group([0,0,.094],rig),'连杆杆身','两端销中心相距 '+L+' mm。连杆倾斜时，沿导轨方向的投影缩短，滑块在前 90° 内已走过半程。')
  k.soft([.184,len,.071],gold,[0,len*.5,0],rod,.019)
  for(const s of [-1,1])k.soft([.047,len-.155,.133],gold,[.083*s,len*.5,0],rod,.019)
  k.soft([.099,len-.431,.028],copper,[0,len*.51,.028],rod,.014)
  k.soft([.018,len-.522,.03],orange,[0,len*.51,.037],rod,.009)
- for(const [y,radius] of [[0,.188],[len,.134]])c.spindle(rod,y,radius)
+ studyPart(c.spindle(rod,0,.188),'曲柄销与连杆大头','连杆大头绕曲柄销摆动。销中心随曲柄画圆，转到 90° 和 270° 时与转盘中心等高。')
+ studyPart(c.spindle(rod,len,.134),'活塞销与连杆小头','连杆小头能绕活塞销转动。销中心随滑块沿竖直线运动，它的高度用来计算下降距离。')
+ const guides=[]
  for(const q of [-1,1]){
-  k.soft([.083,2*R+.578,.142],navy,[q*.432,len,-.06],rig,.02)
-  k.soft([.031,2*R+.542,.038],steel,[q*.409,len,.02],rig,.012)
+  guides.push(k.soft([.083,2*R+.578,.142],navy,[q*.432,len,-.06],rig,.02))
+  guides.push(k.soft([.031,2*R+.542,.038],steel,[q*.409,len,.02],rig,.012))
   for(const s of [-1,1]){
    const y=len+s*(R+.236)
-   k.soft([.172,.144,.194],edge,[q*.454,y,-.079],rig,.024)
+   guides.push(k.soft([.172,.144,.194],edge,[q*.454,y,-.079],rig,.024))
    c.screw(rig,[q*.45,y,.019],.046,[0,0,1],'导轨支座')
   }
  }
+ studyPart(guides,'导轨与支座','两侧导轨限制滑块横移。它们中间的滑动轴线穿过曲轴中心，构成无偏置机构。')
+ studyPart(slide,'活塞滑块','滑块在两条导轨之间往复。它在上、下止点改变运动方向，此时曲柄和连杆共线。')
  k.soft([.749,.38,.272],ivory,[0,0,-.088],slide,.045)
  for(const side of [-1,1]){
   k.soft([.083,.381,.292],teal,[side*.329,0,-.069],slide,.025)
@@ -84,15 +88,19 @@ function crank(k,[r,L],step){
  for(const y of [.123,.17])k.soft([.608,.023,.282],navy,[0,y,-.087],slide,.008)
  // A stationary ruler next to the slider, and a moving index level with the pin.
  const bar=1.033
- k.soft([.209,2*R+.126,.059],ivory,[bar,len,0],rig,.017)
+ const ruler=[k.soft([.209,2*R+.126,.059],ivory,[bar,len,0],rig,.017)]
  for(let j=0;j<=2*r;j+=5){
   const major=j%10===0,w=major?.166:.081
-  k.box([w,.014,.026],major?navy:edge,[bar-.091+w/2,len+R-j*scale,.039],rig)
+  ruler.push(k.box([w,.014,.026],major?navy:edge,[bar-.091+w/2,len+R-j*scale,.039],rig))
  }
- k.rod([.364,0,.085],[bar-.144,0,.085],.017,orange,slide)
- k.arrow([bar-.303,0,.086],[bar-.069,0,.086],orange,.024,slide)
- k.rod([bar+.23,len-R,0],[bar+.23,len+R,0],.013,teal,rig)
- for(const s of [-1,1])k.rod([bar+.151,len+R*s,0],[bar+.292,len+R*s,0],.014,teal,rig)
+ studyPart(ruler,'下降距离标尺','最上方长刻线对应上止点。向下每小格 5 mm，相邻两条长刻线相距 10 mm。')
+ studyPart([
+  k.rod([.364,0,.085],[bar-.144,0,.085],.017,orange,slide),
+  k.arrow([bar-.303,0,.086],[bar-.069,0,.086],orange,.024,slide)
+ ],'滑块指针','橙色箭头与活塞销中心等高。比较 90° 和 270° 时的读数，同一刻度对应相反的运动方向。')
+ const stroke=[k.rod([bar+.23,len-R,0],[bar+.23,len+R,0],.013,teal,rig)]
+ for(const s of [-1,1])stroke.push(k.rod([bar+.151,len+R*s,0],[bar+.292,len+R*s,0],.014,teal,rig))
+ studyPart(stroke,'止点间距标线','两条短线标出上、下止点。它们相距 '+2*r+' mm，恰好是曲柄半径的两倍，与连杆长度无关。')
  k.label('行程 '+2*r+' mm',[bar+.231,len,.012],'#219993',rig)
  k.label('连杆 '+L+' mm',[0,len*.498,.132],'#e8ae22',rod)
  const gauge=k.label('曲柄 0°',[0,0,.123],'#f46d28',arm)
@@ -115,41 +123,58 @@ function valves(k,[rpm,cylinder],step){
  const m=finishes(k),{steel,graphite,blue,orange,navy,ivory,edge,gold,teal}=m
  const g=k.group([0,-.04,0]),base=.439,bottom=-1.618
  // The camera faces the section between two inlet/outlet branches.
- k.mesh(new T.CylinderGeometry(.942,.942,base-bottom,70,1,true,PI/2,PI),navy,[0,(base+bottom)/2,0],g)
+ const wall=[k.mesh(new T.CylinderGeometry(.942,.942,base-bottom,70,1,true,PI/2,PI),navy,[0,(base+bottom)/2,0],g)]
+ const ribs=[],head=[]
  for(const side of [-1,1]){
   const x=side*.986
-  k.soft([.104,base-bottom+.05,.17],edge,[x,(base+bottom)/2,0],g,.022)
-  k.soft([.021,base-bottom,.018],steel,[x-side*.029,(base+bottom)/2,.092],g,.009)
-  for(let n=0;n<7;n++)k.soft([.257,.082,.481],n%2?steel:edge,[x+.091*side,-.023-n*.219,-.192],g,.022)
-  k.soft([.423,.138,.451],navy,[side*1.047,.493,-.142],g,.022)
-  k.soft([.241,.038,.096],steel,[side*.845,base,.042],g,.014)
+  wall.push(k.soft([.104,base-bottom+.05,.17],edge,[x,(base+bottom)/2,0],g,.022))
+  wall.push(k.soft([.021,base-bottom,.018],steel,[x-side*.029,(base+bottom)/2,.092],g,.009))
+  for(let n=0;n<7;n++)ribs.push(k.soft([.257,.082,.481],n%2?steel:edge,[x+.091*side,-.023-n*.219,-.192],g,.022))
+  head.push(k.soft([.423,.138,.451],navy,[side*1.047,.493,-.142],g,.022))
+  head.push(k.soft([.241,.038,.096],steel,[side*.845,base,.042],g,.014))
  }
- const piston=k.group([0,-.175,0],g)
+ studyPart(wall,'气缸壁剖面','缸壁引导活塞沿气缸轴线往复。剖去靠近观察者的一半，便于看清活塞顶与气门之间的空间。')
+ studyPart(ribs,'缸壁外肋','两侧凸出的肋片增加了缸壁外侧的表面积。模型只表现外形，没有计算传热和缸壁温度。')
+ studyPart(head,'缸盖剖面','两侧断面标出气缸上端的固定边界。缸盖中间部分已剖开，便于观察两只气门如何开闭。')
+ const piston=studyPart(k.group([0,-.175,0],g),'活塞','进气和做功时活塞都向下移动。比较上方气门，只有进气时新鲜混合气才从气道进入。')
  k.cyl(.921,.916,.41,steel,[0,-.205,0],piston)
- for(let n=0;n<3;n++)k.ring(.921,.017,n===2?gold:graphite,[0,-.073-.051*n,0],piston)
+ for(let n=0;n<3;n++){
+  const ring=k.ring(.921,.017,n===2?gold:graphite,[0,-.073-.051*n,0],piston)
+  studyPart(ring,n===2?'油环':'气环',n===2?'下方的环帮助调节缸壁上的油膜厚度。这里省略了回油孔和组合式环片。':'靠近活塞顶的两道环随活塞移动，帮助减少压缩和做功时高压气体沿缸壁泄漏。')
+ }
  k.cyl(.744,.853,.027,ivory,[0,.009,0],piston)
  cIndex(k,m,piston)
  const gasMat=k.basic(['#159ee4','#4051f1','#ff871b','#cf755e'][step],.258)
- const gas=k.group([0,base,0],g)
+ const gas=studyPart(k.group([0,base,0],g),'缸内气体',[
+  '进气时活塞下行，缸内容积增大。进气门打开，让新鲜混合气进入气缸。',
+  '压缩时两个气门都关闭，活塞上行。色块逐渐变矮，缸内气体所占的体积减小。',
+  '点火后燃气膨胀，推动活塞下行。橙色区域显示燃气所占空间，颜色不代表实际温度。',
+  '排气门打开，活塞上行，缸内剩余空间缩小。部分废气经排气道排出。'
+ ][step])
  k.cyl(.917,.917,1,gasMat,[0,-.5,0],gas)
- const plug=k.group([0,.488,0],g)
+ const plug=studyPart(k.group([0,.488,0],g),'火花塞','火花塞伸入两气门之间。本课把点火时刻放在压缩结束、做功开始的上止点。')
  k.cyl(.123,.123,.456,steel,[0,.159,0],plug)
  k.mesh(new T.CylinderGeometry(.152,.152,.123,6),navy,[0,.347,0],plug)
  k.cyl(.061,.061,.088,ivory,[0,-.094,0],plug)
  k.cyl(.019,.019,.074,gold,[0,-.16,0],plug)
  for(let i=0;i<6;i++)k.ring(.097,.028,ivory,[0,.448+i*.064,0],plug)
- k.tube([[0,1.233,0],[.04,1.499,0],[0,1.726,-.239],[0,1.841,-.797]],.053,graphite,g)
+ studyPart(k.tube([[0,1.233,0],[.04,1.499,0],[0,1.726,-.239],[0,1.841,-.797]],.053,graphite,g),'点火导线','导线把点火系统的高压脉冲送到火花塞。模型保留接线位置，省略点火线圈和控制电路。')
  const light=k.glow([0,.226,.22],'#ff8619',.924,g)
  const acts=[]
  for(const s of [-1,1]){
   const x=s*.51,intake=s<0,color=intake?blue:orange
   const track=[[x,.507,0],[s*.715,.718,-.156],[s*1.114,.873,-.172],[s*1.571,1.089,-.264],[s*1.969,1.144,-.264]]
   const channel=k.tube(track,.173,color,g);channel.material=k.mat(intake?'#309aff':'#f36729',.37,.212,.2)
+  const duct=[channel]
   for(let p of [1.681,1.933]){
    const end=k.cyl(.222,.221,.09,steel,[p*s,1.094+(p-1.66)*.146,-.264],g)
    end.rotation.z=1.73
+   duct.push(end)
   }
-  const v=k.group([x,0,0],g)
+  studyPart(duct,intake?'进气道':'排气道',intake?'蓝色通道通向进气门。进气门关闭时，缸内气体不能沿这条通道返回。':'橙色通道接在排气门外侧。本课只在排气冲程打开这条通路，忽略排气提前。')
+  const v=studyPart(k.group([x,0,0],g),intake?'进气门':'排气门',intake?
+   '阀盘向下离开阀座时，新鲜混合气进入气缸。进气结束后关闭，避免压缩时气体回流。':
+   '排气时阀盘被压下，活塞上行排出废气。做功时排气门关闭，让膨胀的燃气推动活塞。')
   k.cyl(.034,.034,.891,steel,[0,.871,0],v)
   k.cyl(.121,.212,.075,color,[0,.448,0],v)
   k.cyl(.207,.203,.021,steel,[0,.404,0],v)
@@ -157,8 +182,11 @@ function valves(k,[rpm,cylinder],step){
   k.cyl(.159,.149,.036,color,[0,1.274,0],v)
   const spring=k.tube(Array.from({length:91},(_,j)=>[.121*cos(TAU*j/15),j/90,.121*sin(TAU*j/15)]),.018,gold,g)
   spring.position.set(x,.764,0)
-  k.cyl(.154,.154,.051,edge,[x,.742,0],g)
+  studyPart([spring,k.cyl(.154,.154,.051,edge,[x,.742,0],g)],'气门弹簧与底座','底座固定，气门下移时弹簧缩短。凸轮凸起转离后，弹簧使气门向上回到关闭位置。')
   const cam=k.group([x,1.585,0],g),shape=new T.Shape()
+  studyPart(cam,intake?'进气凸轮':'排气凸轮',intake?
+   '蓝色凸轮在进气冲程压下进气门。曲轴转两圈，凸轮只转一圈，每个循环进气门开启一次。':
+   '橙色凸轮在排气冲程压下排气门。它与进气凸轮转速相同，凸起朝向不同，控制各自开启的时机。')
   for(let i=0;i<=100;i++){
    const a=TAU*i/100,rad=.269+valveLift(2*a,0)*1.357
    shape[i?'lineTo':'moveTo'](sin(a)*rad,-cos(a)*rad)
@@ -171,6 +199,9 @@ function valves(k,[rpm,cylinder],step){
   const points=[...track.slice().reverse(),[s*.432,.273,.147],[s*.613,-.064,.391],[s*.12,-.269,.36]]
   const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)))
   const beads=Array.from({length:9},()=>k.ball(.044,intake?teal:orange,[0,0,0],g))
+  studyPart(beads,intake?'进气流向标记':'排气流向标记',intake?
+   '小点沿进气道移向缸内，表示混合气流入的方向。点的数量和速度不能用来估计实际流量。':
+   '小点从缸内沿排气道向外移动，表示废气排出的方向。它们只在排气门打开时出现。')
   const label=k.label(intake?'进气门':'排气门',[0,.446,.14],intake?'#279ae9':'#ec6f2d',v)
   const open=step===(intake?0:3)
   const phase=(intake?.5:3.5)*PI
@@ -219,11 +250,14 @@ function firing(k,[n,c],step){
   unit.gas.visible=true
   const shade=chosen?'#fc8726':'#2c93b8'
   const x=unit.piston.position.x
-  const post=k.group([x,1.012,0],model.center)
+  const post=studyPart(k.group([x,1.012,0],model.center),chosen?'做功缸标记':'其余三缸标记',
+   chosen?('橙色灯和圆环标出本步开始做功的 '+current+' 号缸。曲轴再转半圈，轮到 '+order[(step+1)%4]+' 号缸。'):
+    '其余三缸分别在进气、压缩和排气。和做功缸一起下行的那只活塞正处于进气冲程。')
   k.ring(.402,.023,chosen?'#f76617':'#698aab',[0,-.285,0],post)
   const lens=k.ball(chosen?.114:.067,k.basic(shade),[0,0,.011],post)
   for(let s of [-1,1]){
    const rail=k.rod([x+s*.414,.688,0],[x+s*.414,-.377,0],.011,'#729abc',model.center)
+   studyPart(rail,'气缸轮廓线','每对竖线标出一个气缸的位置。沿线比较活塞高度，能看出两端活塞同步，中间两个也同步。')
    rail.material=k.mat('#7baace',.675)
   }
   if(chosen){

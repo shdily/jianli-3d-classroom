@@ -43,7 +43,7 @@ export function panpipes(k,[pipe,mode],step){
  k.view([-.17,.07,.015,.12][step],[.32,.18,.08,.21][step],1.02)
  for(let i=1;i<=8;i++){
   const voice=pipeTone(i,1),L=3.56*voice.length/reference
-  const tube=part(k.group([xAt(i),mouth,0],pipes),'第 '+i+' 管 · '+voice.note,
+  const tube=part(k.group([xAt(i),mouth,0],pipes),'第'+i+'管 · '+voice.note,
    '管口到封底的有效长度约 '+(voice.length*100).toFixed(2)+' cm，基频约 '+voice.base.toFixed(2)+' Hz。')
   tube.name='pipe-'+i
   k.bind(tube,0,i)

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {turn,v,Y,clamp,arc,front,rear,up,down,part,weld,pattern,fasteners,studio} from './abyss-kit.js'
 import {assemblies,inclination,verticalBalance,yawMoment} from './aerial.js'
+import {studyPart} from './study-part.js'
 
 export const parts={
  '旋翼与桨毂':'俯视四个桨盘，对角同色的桨尖同向转动，邻近两副旋向相反。镜像桨叶能把空气共同推向下方，在对称悬停时使反作用力矩相互抵消。',
@@ -382,26 +383,31 @@ export function buildDrone(k,[selected=1,spread=0]=[],step=0,preview=false){
 
 // Directional overlays are attached after batching the machine. They do not
 // move the fuselage or imply that the illustrated forces are motor settings.
+function describeMount(mount,id){
+ const name=assemblies[id-1]
+ studyPart(mount,name,parts[name])
+}
 function vector(k,a,b,color,r=.032,parent=k.root){
  const arrow=k.arrow(a,b,k.basic(color),r,parent)
  Object.assign(arrow.userData,{helper:true,start:a,end:b})
  return arrow
 }
 function field(k,[mass,T]=[2,4],step=0){
- const craft=aircraft(k)
+ const craft=aircraft(k,describeMount)
  const {weight,lift,net}=verticalBalance(mass,T)
  const scale=.041,edge=3.591
- const axis=(x,force,color,key)=>{
+ const axis=(x,force,color,key,note)=>{
   const y=force*scale,g=k.group()
   g.name=key;g.userData.force=force
+  studyPart(g,key,note)
   k.rod([x-.132,0,0],[x+.132,0,0],.013,k.basic('#607686'),g)
   k.ball(.048,k.basic(color),[x,0,0],g)
-  if(force!==0)vector(k,[x,0,0],[x,y,0],color,.042,g)
+  if(force!==0)studyPart(vector(k,[x,0,0],[x,y,0],color,.042,g).children,key,note)
   else k.ring(.103,.026,k.basic(jade),[x,0,0],g).rotation.x=0
   return g
  }
- const gravity=axis(-edge,-weight,rose,'重力')
- const thrust=axis(edge,lift,jade,'向上总力')
+ const gravity=axis(-edge,-weight,rose,'重力','地球对整机的吸引力竖直向下。本课每千克质量对应 10 牛的重力，质量越大，向下的箭头越长。')
+ const thrust=axis(edge,lift,jade,'向上总力','空气给四套旋翼的力都竖直向上，大小相等。把它们相加，向上总力就是每套旋翼受力的四倍。')
  k.dragXY?.(gravity,(x,y)=>({0:Math.max(1,Math.min(4,Math.round(-y/(10*scale))))}))
  k.dragXY?.(thrust,(x,y)=>({1:Math.max(1,Math.min(12,Math.round(y/(4*scale))))}))
  k.label('重力 '+weight+' N',[-edge,-weight*scale,0],rose)
@@ -410,11 +416,14 @@ function field(k,[mass,T]=[2,4],step=0){
   for(const {x,y,z} of craft.corners){
    const arrow=vector(k,[x,y+.403,z],[x,y+.403+T*scale,z],cool,.021)
    arrow.name='单套旋翼的力';arrow.userData.force=T
+   studyPart(arrow.children,arrow.name,'旋翼把空气向下推，空气就给旋翼向上的力。四支等长箭头各表示一套旋翼受到的力。')
   }
   k.label('每套 '+T+' N',[-2.185,.667+T*scale,1.295],cool)
  }
  if(step>=2){
-  const total=axis(0,net,net===0?jade:blue,'合力')
+  const total=axis(0,net,net===0?jade:blue,'合力',net===0?
+   '圆环表示向上总力与重力相互抵消。此时竖直速度不变，原本静止的模型能保持悬停。':
+   '向上总力减去重力大小，得到带正负号的合力。箭头指向整机从静止开始加速的方向。')
   total.position.z=1.688
   k.label('合力 '+(net>0?'+':'')+net+' N',[0,net*scale,0],net===0?jade:blue,total)
  }else if(step===0)k.label('质量 '+mass+' kg',[.467,.42,.627],warm)
@@ -424,7 +433,7 @@ function field(k,[mass,T]=[2,4],step=0){
 }
 
 function orientation(k,[pitch,roll]=[15,10],step=0){
- const craft=aircraft(k)
+ const craft=aircraft(k,describeMount)
  // Intrinsic pitch (raise +Z) followed by roll around the new +Z.
  // Column vectors: R = Rx(-pitch) Rz(roll), so the upward projection
  // of the local +Y normal is cos(pitch) cos(roll).
@@ -432,6 +441,7 @@ function orientation(k,[pitch,roll]=[15,10],step=0){
  const {angle}=inclination(pitch,roll)
  const reference=k.group()
  reference.name='世界竖直'
+ studyPart(reference,reference.name,'细线垂直于水平刻度环，顶端的小球标出向上方向。机身倾斜时，这个参考方向保持不动。')
  const fixed=k.basic('#74849c')
  k.rod([0,-1.41,0],[0,2.209,0],.017,fixed,reference)
  k.ball(.049,fixed,[0,2.209,0],reference)
@@ -441,6 +451,9 @@ function orientation(k,[pitch,roll]=[15,10],step=0){
  const span=vector(k,[0,0,0],[2.814,0,0],warm,.041,craft.root)
  const normal=vector(k,[0,0,0],[0,2.01,0],jade,.031,craft.root)
  nose.name='机头 +Z';span.name='横轴 +X';normal.name='机身法线'
+ studyPart(nose.children,nose.name,'机头箭头高于水平面时，俯仰角为正。接着绕当前机头轴横滚，机头指向不再改变。')
+ studyPart(span.children,span.name,'橙色箭头标出机身横轴的正端。绕机头轴横滚时，这一端抬高表示正横滚，降低表示负横滚。')
+ studyPart(normal.children,normal.name,'这根箭头垂直于机身平面，跟着机身一起转动。它和固定竖直方向的夹角就是总倾角。')
  k.bind?.(nose,0,pitch!==0?0:20)
  k.bind?.(span,1,roll!==0?0:-15)
  k.label('机头 · 俯仰 '+pitch+'°',[0,0,2.457],cool,craft.root)
@@ -453,6 +466,7 @@ function orientation(k,[pitch,roll]=[15,10],step=0){
    axis.normalize()
    const path=arc(24,t=>Y.clone().applyAxisAngle(axis,t*angle*d).multiplyScalar(1.693).toArray())
    const gauge=k.tube(path,.021,k.basic(blue));gauge.name='总倾角'
+   studyPart(gauge,gauge.name,'弧线从竖直方向连到机身法线。总倾角的余弦等于俯仰角与横滚角的余弦之积。')
   }
   k.label('法线 · 倾角 '+(+angle.toFixed(2))+'°',[0,2.01,0],jade,craft.root)
  }
@@ -479,11 +493,15 @@ function momentArrow(k,center,radius,sign,magnitude,color,start=0){
  return group
 }
 function yaw(k,[a,b]=[3,3],step=0){
- const craft=aircraft(k)
+ const craft=aircraft(k,describeMount)
  for(const {x,z,sense} of craft.corners){
   const first=sense>0,magnitude=first?a:b
   const ring=momentArrow(k,[x,.754,z],.697,sense,magnitude/2,first?warm:cool,z>0?.177:PI+.177)
   ring.name=first?'A 组方向':'B 组方向'
+  // The control stays on the helper group. Its arc and head together show
+  // the torque on the fuselage, opposite to the rotor's driving torque.
+  if(first)studyPart(ring.children,'逆时针反扭矩','俯视时，橙色 A 组的两副桨顺时针旋转。它们传给机身的反扭矩都沿逆时针方向，取正号。')
+  else studyPart(ring.children,'顺时针反扭矩','俯视时，青色 B 组的两副桨逆时针旋转。它们传给机身的反扭矩都沿顺时针方向，取负号。')
   k.bind?.(ring,first?0:1,magnitude===8?1:magnitude+1)
  }
  k.label('A 组 +'+a+' 格',[2.185,.754,1.295],warm)
@@ -492,15 +510,20 @@ function yaw(k,[a,b]=[3,3],step=0){
   const moment=yawMoment(a,b)
   const result=momentArrow(k,[0,.887,0],1.019,Math.sign(moment),Math.abs(moment),blue,.172)
   result.name='合力矩'
+  studyPart(result.children,'偏航合力矩',moment===0?
+   '圆环表示两组反扭矩恰好抵消。机身的角加速度为零，原有的偏航角速度可以不为零。':
+   '弧箭头表示两组反扭矩相加的结果。它给出机身角加速度的方向，当前转向还取决于原有角速度。')
   k.label('合力矩 '+(moment>0?'+':'')+moment+' 格',[0,.919,-.94],moment===0?jade:blue)
  }else if(step===1){
+  const diagonals=[]
   for(const s of [-1,1]){
    const color=k.basic(s>0?warm:cool,.582)
    for(let j=0;j<14;j++){
     const f=-1+(j+.051)/7,g=f+.072
-    k.rod([s*f*2.185,.697,f*1.295],[s*g*2.185,.697,g*1.295],.019,color)
+    diagonals.push(k.rod([s*f*2.185,.697,f*1.295],[s*g*2.185,.697,g*1.295],.019,color))
    }
   }
+  studyPart(diagonals,'对角分组线','每条虚线连接两副旋向相同的桨。每组读数已包含一对旋翼传给机身的反扭矩，求和时只计一次。')
  }
  k.view([-.211,.041,-.151,.153][step],[1.08,1.408,1.233,1.375][step],.827)
  k.tick(t=>craft.advanceAt(t*5.8))

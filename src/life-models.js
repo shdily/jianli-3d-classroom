@@ -493,7 +493,7 @@ function ecosystem(k,[a,b],s){
   })
   // Four discrete efficiencies per transfer. Choose a notch or slide the pointer.
   const rail=k.group([x,y-.606,.478],k.root)
-  part(rail,'第 '+j+' 段效率调节器','这一段的传递效率为 '+rate+'%，将上一级的能量乘以该比例得到本级能量。')
+  part(rail,'第'+j+'段效率调节器','这一段的传递效率为 '+rate+'%，将上一级的能量乘以该比例得到本级能量。')
   k.soft([1.75,.289,.253],ink,[0,0,0],rail)
   for(let i=1;i<=4;i++){
    const q=5*i,dx=.413*(i-2.5)

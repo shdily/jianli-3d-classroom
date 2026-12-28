@@ -4,6 +4,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {round} from './courses.js'
+import {studyPart} from './study-part.js'
 import {parsecs,transitDepth,systemMass,fluxRatio,geoSpeed,parcelTemperature,riverSlope,coastShift,runData,storage} from './cosmos.js'
 
 const {PI,sin,cos,hypot,sqrt,acos}=Math,TAU=PI*2
@@ -56,6 +57,7 @@ function orb(k,r,a,b,pos,p){
 function sparkles(k,positions){
  for(const [x,y,z,r=.073] of positions){
   const star=k.group([x,y,z])
+  studyPart(star,'背景远星','把远星看作方向不变的参照，比较半年间近星相对它们的视位置变化。')
   k.mesh(new T.OctahedronGeometry(r),gold,[0,0,0],star).scale.y=1.9
   k.mesh(new T.OctahedronGeometry(r*.58),ice,[0,0,0],star).scale.x=2.25
  }
@@ -64,29 +66,38 @@ function sparkles(k,positions){
 function parallax(k,[q],step){
  k.view(.21,.252,.938)
  const h=-.894,r=2.23,starY=.79+1.04*(200-q)/175
- dial(k,r+.51,h-.475)
+ studyPart(dial(k,r+.51,h-.475),'轨道方位盘','用盘缘的刻度对照地球绕日走过的角度。相隔半年的站位相差半圈。')
  const sun=orb(k,.417,'#ff7a00','#ffe86d',[0,h,0])
- k.ring(r,.025,mint,[0,h,0])
+ studyPart(sun,'太阳','太阳位于圆轨道中心，也是半年观测基线的中点。')
+ studyPart(k.ring(r,.025,mint,[0,h,0]),'地球公转轨道','圆环表示地球一年的公转路径，动画演示地球在半年内走过半圈。')
  const target=named(orb(k,.28,'#299dec','#dfedff',[0,starY,0]),'target')
+ studyPart(target,'待测近星','点选近星改变周年视差。基线固定时，视差越小，推算的距离越大。')
  k.bind(target,0,cycle(q,25,200,25))
  const earth=named(k.group(),'earth')
+ studyPart(earth,'地球','观测者随地球沿轨道运动，指向同一颗近星的视线也随站位改变。')
  k.ball(.193,azure,[0,0,0],earth)
  for(let i=0;i<7;i++){
   const a=1.9*i,el=.96*sin(i*.91),c=cos(el)
   k.mesh(new T.IcosahedronGeometry(.067,0),mint,[.147*cos(a)*c,.147*sin(el),.147*sin(a)*c],earth)
  }
  k.ring(.223,.012,cream,[0,0,0],earth).rotation.set(.8,.08,.25)
+ const stations=[],sights=[],baseline=[]
  for(const dir of [-1,1]){
   const p=[dir*r,h,0]
-  k.ball(.092,dir<0?mint:gold,p)
-  k.rod(p,[0,starY,0],step===1?.026:.017,dir<0?teal:gold)
-  dash(k,p,[0,h,0],9,ice)
+  stations.push(k.ball(.092,dir<0?mint:gold,p))
+  sights.push(k.rod(p,[0,starY,0],step===1?.026:.017,dir<0?teal:gold))
+  baseline.push(dash(k,p,[0,h,0],9,ice))
  }
- dash(k,[0,h,0],[0,starY,0],11,slate)
+ studyPart(stations,'半年观测站位','两点是同一颗地球相隔半年的位置，分居轨道直径两端。')
+ studyPart(sights,'两次观测视线','两条线分别从基线两端指向同一颗近星，夹角等于周年视差的两倍。')
+ studyPart(baseline,'观测基线','两段虚线连起两次站位，全长约 2 AU。计算周年视差时取半条基线。')
+ studyPart(dash(k,[0,h,0],[0,starY,0],11,slate),'日星距离线','从太阳连到近星的虚线垂直平分基线，也平分两次视线的夹角。')
  const angle=Math.atan2(r,starY-h)
- k.tube(Array.from({length:16},(_,i)=>[.61*sin(angle*i/15),starY-.61*cos(angle*i/15),0]),step===1?.041:.023,red)
+ const arc=k.tube(Array.from({length:16},(_,i)=>[.61*sin(angle*i/15),starY-.61*cos(angle*i/15),0]),step===1?.041:.023,red)
+ studyPart(arc,'周年视差角','弧线标出半条基线在近星处所张的角 p。图中角度放大，计算取毫角秒读数。')
  sparkles(k,[[-2.44,1.04,-.91],[-1.65,1.56,-.7,.053],[1.88,1.24,-1.33],[2.73,.73,-.57,.048]])
  const beam=named(k.rod([0,0,0],[0,1,0],.012,k.basic(azure,.7)),'sightline')
+ studyPart(beam,'实时视线','这条线随地球移动，始终从此刻的观测位置指向近星。')
  const dir=new T.Vector3(),axis=new T.Vector3(0,1,0)
  tick(k,u=>{
   earth.position.fromArray(polar(r,PI-PI*u,h))
@@ -116,12 +127,14 @@ function transit(k,[ratio,offset],step){
  k.view(0,.015,.998)
  const x=-1.96,R=1.39,r=ratio/100,b=offset/100,depth=transitDepth(ratio)
  const star=k.group([x,0,0])
+ studyPart(star,'星盘刻度框','边框刻度帮助定位恒星圆面的边缘，遮光面积只按框内发光圆面计算。')
  const disk=(rad,thick,c,z,parent)=>{
   const shape=k.cyl(rad,rad,thick,c,[0,0,z],parent)
   shape.rotation.x=PI/2;return shape
  }
  const field=disk(R,.15,k.basic('#ffc046'),-.075,star)
  named(field,'star-disk')
+ studyPart(field,'恒星发光面','这里各处表面亮度相同，光度降幅等于被遮住的面积占比。点选可改变轨迹偏移。')
  disk(R+.074,.2,red,-.145,star)
  disk(R+.156,.16,midnight,-.235,star)
  for(let i=0;i<48;i++){
@@ -136,21 +149,29 @@ function transit(k,[ratio,offset],step){
  const board=k.group([1.96,0,-.15])
  k.soft([3.52,2.78,.22],midnight,[0,0,0],board,.13)
  k.soft([3.34,2.53,.055],slate,[0,0,.11],board)
- for(let i=0;i<5;i++)k.rod([.48,.72-.33*i,.026],[3.45,.72-.33*i,.026],.011,i===0?cream:'#78acbe')
- for(let i=0;i<9;i++)k.rod([.54+.355*i,.84,.018],[.54+.355*i,-.78,.018],.008,'#7396aa')
- k.arrow([.48,-.96,.021],[3.52,-.96,.021],ice,.022)
- for(let i=0;i<3;i++)k.ball(.045,[red,gold,mint][i],[3.47-.143*i,1.115,.016])
+ const levels=[],times=[],screen=[board]
+ for(let i=0;i<5;i++)levels.push(k.rod([.48,.72-.33*i,.026],[3.45,.72-.33*i,.026],.011,i===0?cream:'#78acbe'))
+ for(let i=0;i<9;i++)times.push(k.rod([.54+.355*i,.84,.018],[.54+.355*i,-.78,.018],.008,'#7396aa'))
+ times.push(k.arrow([.48,-.96,.021],[3.52,-.96,.021],ice,.022))
+ studyPart(levels,'相对光度刻度','顶线代表未遮挡时的 100%。向下每隔一格，接收的光度减少原来的 1%。')
+ studyPart(times,'凌星时间轴','箭头指向时间增加的方向。竖线间隔相同，可以用来比较低谷持续时间。')
+ for(let i=0;i<3;i++)screen.push(k.ball(.045,[red,gold,mint][i],[3.47-.143*i,1.115,.016]))
+ studyPart(screen,'测光记录屏','右屏记录整次凌星的光度变化。左侧行星的位置与右侧游标同步。')
  const graph=named(k.tube(Array.from({length:161},(_,i)=>plot(i/160)),step===3?.034:.024,mint),'curve')
+ studyPart(graph,'凌星光变曲线','平底段对应行星投影完全进入星盘。点选可调偏移量。本课范围内，偏移越大，平底段越短，降幅不变。')
  k.bind(graph,1,cycle(offset,0,60,20))
  const planet=named(k.ball(R*r,midnight,[0,0,0]),'planet')
+ studyPart(planet,'遮光行星','点选改变行星半径。当行星投影完全进入星盘时，遮光比例为行星与恒星半径比的平方。')
  k.bind(planet,0,cycle(ratio,5,20,5))
  k.bind(field,1,cycle(offset,0,60,20))
- dash(k,[x-1.3*R,b*R,.023],[x+1.3*R,b*R,.023],23,slate)
- k.ball(.036,red,[x,0,.02])
- if(b>0)k.rod([x,0,.025],[x,b*R,.025],.019,red)
- if(step===2)k.rod([x,-R,.018],[x,0,.018],.013,slate)
+ studyPart(dash(k,[x-1.3*R,b*R,.023],[x+1.3*R,b*R,.023],23,slate),'行星投影轨迹','虚线表示行星中心在天球上的投影轨迹。轨迹越靠近星心，横穿的弦就越长。')
+ const offsetMark=[k.ball(.036,red,[x,0,.02])]
+ if(b>0)offsetMark.push(k.rod([x,0,.025],[x,b*R,.025],.019,red))
+ studyPart(offsetMark,'星心与偏移量','从星心到轨迹的垂直距离除以恒星半径，就是偏移比。穿过星心时距离为零。')
+ if(step===2)studyPart(k.rod([x,-R,.018],[x,0,.018],.013,slate),'恒星半径','这段线从星心到发光面的边缘，为半径比和轨迹偏移比提供共同标尺。')
  const cursor=named(k.ball(.073,gold,[0,0,0]),'cursor')
  const scan=k.rod([0,.88,.052],[0,-.87,.052],.012,k.basic('#ffcd36',.8))
+ studyPart([cursor,scan],'光度读数游标','竖线标出当前时刻，交点给出这一刻接收到的光度占未遮挡时的百分比。')
  const readout=label(k,'',[0,.032,0],gold,21,-46,cursor)
  tick(k,u=>{
   planet.position.set(x+R*point(u),b*R,R*r+.022)
@@ -164,24 +185,27 @@ function transit(k,[ratio,offset],step){
 function binarystars(k,[a,t],step){
  k.view(.19,.525,.99)
  const R=.817*a,rA=R/3,rB=R*2/3
- dial(k,3.24,-.32)
- k.ring(rA,.025,red);k.ring(rB,.024,mint)
+ studyPart(dial(k,3.24,-.32),'公转方位盘','用盘沿刻度比较一年转过的角度。周期越长，同样时间转过的角度越小。')
+ studyPart(k.ring(rA,.025,red),'主星轨道','甲星绕质心走内圈。甲质量是乙的两倍，轨道半径只有乙的一半。')
+ studyPart(k.ring(rB,.024,mint),'伴星轨道','外圈半径占两星间距的三分之二。乙走的路程更长，两星仍同时转完一圈。')
  const hub=k.cyl(.084,.12,.48,gold,[0,-.077,0])
- k.ball(.122,gold,[0,.135,0])
- k.ring(.221,.013,cream)
+ studyPart([hub,k.ball(.122,gold,[0,.135,0]),k.ring(.221,.013,cream)],'双星质心','两颗星围绕这个公共中心公转。质心更靠近质量较大的甲星，点选中轴可调周期。')
  k.bind(hub,1,cycle(t,1,4))
  const arm=named(k.group(),'arms')
  const A=named(orb(k,.416,'#fa551e','#ffdd56',[-rA,0,0],arm),'primary')
  const B=named(orb(k,.283,azure,'#b9ffff',[rB,0,0],arm),'companion')
- k.rod([-rA,0,0],[0,0,0],.024,gold,arm)
- k.rod([0,0,0],[rB,0,0],.024,ice,arm)
+ studyPart(A,'主星甲','甲占总质量的三分之二。点选甲改变两星间距，观察两条轨道一起缩放。')
+ studyPart(B,'伴星乙','乙占总质量的三分之一。点选乙改变公转周期，观察两星共同的角速度变化。')
+ studyPart([k.rod([-rA,0,0],[0,0,0],.024,gold,arm),
+  k.rod([0,0,0],[rB,0,0],.024,ice,arm)],'双星中心连线','质心把连线分成两段。每段表示一颗星到质心的距离，两段之和为星间距。')
  k.bind(A,0,cycle(a,2,5));k.bind(B,1,cycle(t,1,4))
  if(step>0){
-  k.rod([-rA,.74,0],[rB,.74,0],.018,gold,arm)
+  const measure=[k.rod([-rA,.74,0],[rB,.74,0],.018,gold,arm)]
   for(const x of [-rA,rB]){
-   k.rod([x,.59,0],[x,.91,0],.023,gold,arm)
-   dash(k,[x,.54,0],[x,0,0],5,cream,.012,arm)
+   measure.push(k.rod([x,.59,0],[x,.91,0],.023,gold,arm),
+    dash(k,[x,.54,0],[x,0,0],5,cream,.012,arm))
   }
+  studyPart(measure,'星间距标尺','两端对准星心。圆轨道下，求总质量用的相对轨道半长轴就是这段距离。')
  }
  // Each stage spans one nominal year, regardless of the chosen period.
  tick(k,u=>{arm.rotation.y=-.195+TAU*u/t;A.rotation.y=2*u;B.rotation.y=-2*u})
@@ -194,30 +218,37 @@ function binarystars(k,[a,t],step){
 function magnitude(k,[a,b],step){
  k.view(.16,.18,1.055)
  const ratio=fluxRatio(a,b),floor=-1.322,dy=2.43
- k.soft([5.83,.27,2.08],midnight,[0,floor-.21,0],undefined,.12)
- k.soft([5.55,.114,1.87],slate,[0,floor-.081,0])
- k.soft([1.6,.072,.108],gold,[0,floor-.15,1.03])
- for(let i=-2;i<=2;i++)k.ball(.034,i===0?gold:mint,[i*.24,floor-.15,1.096])
+ const base=[k.soft([5.83,.27,2.08],midnight,[0,floor-.21,0],undefined,.12),
+  k.soft([5.55,.114,1.87],slate,[0,floor-.081,0]),
+  k.soft([1.6,.072,.108],gold,[0,floor-.15,1.03])]
+ for(let i=-2;i<=2;i++)base.push(k.ball(.034,i===0?gold:mint,[i*.24,floor-.15,1.096]))
+ studyPart(base,'测光台底座','两根测光柱从同一高度量起，方便直接比较观测者接收到的相对亮度。')
+ const detectors=[],scale=[],light=[]
  for(const index of [0,1]){
   const dir=2*index-1,x=dir*1.95,m=index?b:a,c=index?ice:gold,tint=index?azure:red
   const sun=orb(k,.49,tint,c,[x,.67,-.04])
+  if(index)studyPart(sun,'比较星乙','点选改变乙的视星等。这里乙的星等数值总比甲大，观测到的亮度较低。')
+  else studyPart(sun,'基准星甲','点选改变甲的视星等。每次都把甲的亮度定为 100%，用它衡量乙的亮度。')
   k.bind(sun,index,index?cycle(b,3,5):cycle(a,0,2))
-  k.cyl(.393,.503,.15,midnight,[x,floor+.064,0])
-  k.cyl(.37,.37,.136,tint,[x,floor+.21,0])
-  k.ring(.407,.026,c,[x,floor+.27,0])
+  detectors.push(k.cyl(.393,.503,.15,midnight,[x,floor+.064,0]),
+   k.cyl(.37,.37,.136,tint,[x,floor+.21,0]),k.ring(.407,.026,c,[x,floor+.27,0]))
   const lightCone=k.cyl(.074,.348,1.14,k.basic(c,.216/(index?sqrt(ratio):1)),[x,-.451,0])
   k.bind(lightCone,index,index?cycle(b,3,5):cycle(a,0,2))
   const h=dy/(index?ratio:1),at=dir*.548
   const post=k.soft([.695,dy+.18,.163],midnight,[at,floor+dy/2,-.29])
+  scale.push(post)
   k.bind(post,index,index?cycle(b,3,5):cycle(a,0,2))
   for(let j=0;j<=10;j++){
    const start=at+.21*dir
-   k.rod([start,floor+j*dy/10,-.192],[start+dir*(j%5===0?.119:.063),floor+j*dy/10,-.192],.012,cream)
+   scale.push(k.rod([start,floor+j*dy/10,-.192],[start+dir*(j%5===0?.119:.063),floor+j*dy/10,-.192],.012,cream))
   }
   const pillar=named(k.cyl(.183,.183,h,tint,[at,floor+h/2,.05]),'column-'+index)
   k.bind(pillar,index,index?cycle(b,3,5):cycle(a,0,2))
-  k.cyl(.18,.18,.01,c,[at,floor+h,.05])
+  const rim=k.cyl(.18,.18,.01,c,[at,floor+h,.05])
+  if(index)studyPart([pillar,rim],'乙星亮度柱','柱高是甲柱的 10^(−0.4×星等差) 倍。星等相差五等时，乙柱只有甲柱的百分之一。')
+  else studyPart([pillar,rim],'甲星基准柱','甲柱始终占满十格。改变甲的视星等会改变比较基准，乙柱也会随之调整。')
   const packets=Array.from({length:4},()=>k.ball(.046,c,[x,0,.016]))
+  light.push(lightCone,...packets)
   tick(k,u=>{
    sun.rotation.y=u*2.4
    packets.forEach((photon,i)=>{
@@ -229,29 +260,40 @@ function magnitude(k,[a,b],step){
   label(k,(index?'乙 · ':'甲 · ')+m+' 等',[x,.88,0],c,dir*64,-36)
   if(step>=1||index)label(k,index?round(100/ratio)+'%':'100%',[at,floor+h,.05],c,-dir*12,step===2?44:-41)
  }
+ studyPart(detectors,'星光接收器','两端分别接收甲、乙的星光。比较视星等要使用同一测光波段和同一零点。')
+ studyPart(scale,'相对亮度标尺','相邻刻度相差甲星亮度的十分之一。刻度按亮度等分，星等差则对应亮度的倍数。')
+ studyPart(light,'入射星光','光束和移动光点提示星光到达接收器的过程。定量比较要读柱高，不能按光点计数。')
 }
 
 
 function geowind(k,[dp,lat],step){
  k.view(-.16,.69,1.03)
  const speed=geoSpeed(dp,lat),F=.151*dp,v=.175*speed,start=-v/2
- k.soft([6.6,.28,4.03],midnight,[0,-.59,0],undefined,.13)
- k.soft([6.35,.08,3.87],gold,[0,-.443,0])
+ studyPart([k.soft([6.6,.28,4.03],midnight,[0,-.59,0],undefined,.13),
+  k.soft([6.35,.08,3.87],gold,[0,-.443,0])],'等高面图板','图板代表同一高度的水平面。沿南北方向比较相距 500 千米的两点气压。')
+ const pressures=[],lines=[]
  for(let j=0;j<24;j++){
   const c=new T.Color('#256dce').lerp(new T.Color('#eb8749'),j/23)
-  k.box([6.2,.065,.15],c,[0,-.39,-1.725+.15*j])
+  pressures.push(k.box([6.2,.065,.15],c,[0,-.39,-1.725+.15*j]))
  }
+ studyPart(pressures,'气压分布色带','由南向北气压均匀降低，色带从暖色过渡到冷色。这里的颜色表示相对气压。')
  for(let i=0;i<=dp;i++){
   const z=lerp(-1.74,1.74,i/dp)
   const line=named(k.rod([-3,-.33,z],[3,-.33,z],i===dp/2?.027:.015,k.basic(i===dp/2?cream:'#cbe6f5')),'isobar-'+i)
+  lines.push(line)
   k.bind(line,0,cycle(dp,2,10,2))
-  for(const side of [-1,1])k.ball(.041,cream,[3*side,-.33,z])
+  for(const side of [-1,1])lines.push(k.ball(.041,cream,[3*side,-.33,z]))
  }
+ studyPart(lines,'等压线','相邻两线的气压差为 1 hPa。点选改变南北气压差，线越密，水平气压梯度越大。')
  const pivot=[start,.273,0]
- k.ball(.115,midnight,pivot)
- k.bind(named(k.arrow(pivot,[v/2,.273,0],mint,.068),'wind'),1,cycle(lat,30,60,15))
+ studyPart(k.ball(.115,midnight,pivot),'空气运动参考点','三支箭头共用这个起点。比较两种力时可看箭长，风速箭头另用一套比例尺。')
+ const wind=named(k.arrow(pivot,[v/2,.273,0],mint,.068),'wind')
+ studyPart(wind,'地转风速度','风向东吹，平行于等压线。点选调整北纬度数，气压梯度相同时越往北风速越小。')
+ k.bind(wind,1,cycle(lat,30,60,15))
  for(const sign of [-1,1]){
   const arrow=named(k.arrow(pivot,[start,.273,sign*F],sign<0?gold:red,.053),sign<0?'gradient':'deflection')
+  if(sign<0)studyPart(arrow,'气压梯度力','从南侧高压指向北侧低压，方向垂直于等压线。相同距离内气压差越大，这个力越大。')
+  else studyPart(arrow,'地转偏向力','北半球向东运动的空气受到向南的水平偏向力。地转平衡时它与气压梯度力等大反向。')
   k.bind(arrow,0,cycle(dp,2,10,2))
  }
  const rows=[]
@@ -263,6 +305,7 @@ function geowind(k,[dp,lat],step){
    k.arrow([dashX-.185,0,0],[dashX+.185,0,0],k.basic(cream),.019,row)
   }
  }
+ studyPart(rows,'气流方向标','成排移动的箭头标出气流沿等压线前进的方向。观察风速改变时它们移动的快慢。')
  tick(k,u=>{rows.forEach((g,j)=>g.position.x=-2.61+(u*speed*.134+j*.39)%1.74)})
  label(k,'北 · '+(1000-dp/2)+' hPa',[2.72,-.33,-1.74],azure,22,-35)
  label(k,'南 · '+(1000+dp/2)+' hPa',[2.72,-.33,1.74],red,9,29)
@@ -276,37 +319,45 @@ function pine(k,pos,h=.55){
  k.rod([0,0,0],[0,.53*h,0],.069*h,'#894e31',tree)
  for(const [height,r,tint] of [[.49,.31,'#007967'],[.73,.249,'#14af80']])
   k.mesh(new T.ConeGeometry(r*h,h*.61,8),tint,[0,h*height,0],tree)
+ return tree
 }
 function dryparcel(k,[t,h],step){
  k.view(.23,.17,1.056)
  const floor=-1.565,x=.49,y=h=>floor+.35+.000903*h,temperature=parcelTemperature(t,h)
- k.soft([5.95,.24,1.94],midnight,[0,floor-.12,0],undefined,.12)
- k.soft([5.72,.078,1.76],'#8fc34a',[0,floor,0])
+ const ground=[k.soft([5.95,.24,1.94],midnight,[0,floor-.12,0],undefined,.12),
+  k.soft([5.72,.078,1.76],'#8fc34a',[0,floor,0])],peaks=[]
  for(const [cx,z,r,H] of [[-2.02,.18,.754,1.53],[-1.27,-.315,1.05,2.66],[-.725,.37,.586,1.24]]){
   const cone=(frac,c)=>k.mesh(new T.ConeGeometry(r*frac,H*frac,7),c,[cx,floor+H*(1-frac/2),z])
-  cone(1,'#516d88')
+  peaks.push(cone(1,'#516d88'))
   const top=cone(.258,'#eaf6ff');top.scale.set(1.025,1.004,1.025)
+  peaks.push(top)
  }
- for(const [cx,z] of [[-2.4,.59],[-2.12,.747],[-1.625,.68],[-.195,.64],[1.19,-.412]])pine(k,[cx,floor+.023,z],.52+.07*sin(cx*17))
+ for(const [cx,z] of [[-2.4,.59],[-2.12,.747],[-1.625,.68],[-.195,.64],[1.19,-.412]])ground.push(pine(k,[cx,floor+.023,z],.52+.07*sin(cx*17)))
+ studyPart(ground,'山脚林地','林地标出近地面环境。抬升高度从气块的起点算起，读数以高度尺零刻度为准。')
+ studyPart(peaks,'山地高度参照','借山坡对照气块上升的高度。山顶积雪只表示地形背景，气块始终未发生凝结。')
  const axis=-.11
- k.rod([axis,floor,-.24],[axis,y(3100),-.24],.027,slate)
+ const heights=[k.rod([axis,floor,-.24],[axis,y(3100),-.24],.027,slate)]
  for(let i=0;i<7;i++){
   const a=k.rod([axis,y(i*500),-.24],[axis+(i%2?.108:.174),y(i*500),-.24],.025,i*500===h?red:midnight)
+  heights.push(a)
   if(i)k.bind(a,1,i*500)
  }
+ studyPart(heights,'抬升高度尺','相邻刻度相差 500 米，对应约 4.9 °C 的干绝热降温。点选零以上的刻度设置终点。')
  const parcel=named(k.group(),'parcel')
+ studyPart(parcel,'未饱和气块','跟随金环观察同一团空气。抬升时外界气压降低，气块膨胀做功，温度随之下降。')
  const surface=k.mat(red,.67,.04,.32)
  k.ball(.356,surface,[0,0,0],parcel)
  k.ring(.413,.027,gold,[0,0,0],parcel).rotation.x=-1.35
  for(let i=0;i<13;i++)k.ball(.027,i%2?cream:gold,polar(.207,i*2.35,sin(i)*.16),parcel)
  k.dragXY(parcel,(_,Y)=>({1:clamp(Math.round((Y-y(0))/.4515)*500,500,3000)}))
  const tempY=value=>floor+.27+(value+20)*.056
- k.soft([.86,3.23,.236],midnight,[2.078,.046,0])
+ const scale=[k.soft([.86,3.23,.236],midnight,[2.078,.046,0])]
  const meter=named(k.cyl(.108,.108,1,red,[1.978,0,.16]),'temperature')
- k.ball(.18,red,[1.978,tempY(-20),.16])
+ studyPart([meter,k.ball(.18,red,[1.978,tempY(-20),.16])],'气块温度柱','柱顶指示气块此刻的温度。点选柱身改初温，比较同一抬升高度下的降温量。')
  k.bind(meter,0,cycle(t,12,30,6))
- for(let j=-20;j<=30;j+=2)k.rod([2.146,tempY(j),.146],[j%10?2.243:2.351,tempY(j),.146],.015,j===0?gold:cream)
- k.ring(.31,.014,teal,[x,y(h),.005])
+ for(let j=-20;j<=30;j+=2)scale.push(k.rod([2.146,tempY(j),.146],[j%10?2.243:2.351,tempY(j),.146],.015,j===0?gold:cream))
+ studyPart(scale,'摄氏温标','金色刻度为 0 °C，相邻小格相差 2 °C。气块降到零度以下仍可继续冷却。')
+ studyPart(k.ring(.31,.014,teal,[x,y(h),.005]),'抬升终点环','圆环位于预设的终点高度。气块中心到达圆环时，读出温度柱显示的末温。')
  const tag=label(k,'',[0,.298,0],teal,19,-41,parcel)
  const reading=label(k,'',[0,.5,0],red,67,-12,meter)
  tick(k,u=>{
@@ -341,27 +392,34 @@ function rivergrade(k,[drop,len],step){
  const level=i=>base+H*(1-arc[i]/arc[N])
  const at=(i,dy=0,dz=0)=>[plan[i][0],level(i)+dy,plan[i][1]+dz]
  const line=(dy,dz)=>plan.map((_,i)=>at(i,dy,dz))
- named(strip(k,line(0,-.213),line(0,.213),'#258ed8'),'river')
+ const channel=named(strip(k,line(0,-.213),line(0,.213),'#258ed8'),'river')
+ studyPart(channel,'弯曲河道','沿河道中心线在水平面上的投影量长度。计算纵比降时，所有弯道都要计入。')
+ const banks=[],valley=[],sections=[]
  for(const s of [-1,1]){
   const border=s*1.41
   const outer=plan.map(([x],i)=>[x,level(i)+.106,border])
-  strip(k,line(0,s*.213),line(.106,s*.312),'#facb75')
-  strip(k,line(.106,s*.312),outer,s===1?'#87bf57':'#60ab58')
-  strip(k,outer,outer.map(([x])=>[x,-1.064,border]),'#c18450')
-  for(const dy of [.128,.212])strip(k,outer.map(([x,y,z])=>[x,y-dy,z]),outer.map(([x,y,z])=>[x,y-dy-.027,z]),'#e6b461')
+  banks.push(strip(k,line(0,s*.213),line(.106,s*.312),'#facb75'))
+  valley.push(strip(k,line(.106,s*.312),outer,s===1?'#87bf57':'#60ab58'))
+  sections.push(strip(k,outer,outer.map(([x])=>[x,-1.064,border]),'#c18450'))
+  for(const dy of [.128,.212])sections.push(strip(k,outer.map(([x,y,z])=>[x,y-dy,z]),outer.map(([x,y,z])=>[x,y-dy-.027,z]),'#e6b461'))
   for(const end of [0,N]){
-   strip(k,[at(end),at(end,0,s*.213),at(end,.106,s*.312),outer[end]],[[plan[end][0],-1.064,0],[plan[end][0],-1.064,s*.213],[plan[end][0],-1.064,s*.312],[plan[end][0],-1.064,border]],'#be884d')
+   sections.push(strip(k,[at(end),at(end,0,s*.213),at(end,.106,s*.312),outer[end]],[[plan[end][0],-1.064,0],[plan[end][0],-1.064,s*.213],[plan[end][0],-1.064,s*.312],[plan[end][0],-1.064,border]],'#be884d'))
   }
  }
- k.soft([L+.086,.225,2.883],midnight,[0,-1.142,0])
+ studyPart(banks,'河岸边坡','两侧岸坡勾出河道边界，帮助辨认每处转弯。测河长时沿两岸之间的中心线走。')
+ sections.push(k.soft([L+.086,.225,2.883],midnight,[0,-1.142,0]))
+ studyPart(sections,'河谷剖面','看侧面可以辨出河床从上游向下游降低。竖向高差经过放大，实际落差要读高程标记。')
  for(const i of [4,9,14,24,29,34,39,48,53,58,67,72,77,81]){
   const z=plan[i][1]>.1?-1.094:1.047
-  pine(k,[plan[i][0],level(i)+.097,z],.32+.34*(1+cos(i*1.7))/2)
+  valley.push(pine(k,[plan[i][0],level(i)+.097,z],.32+.34*(1+cos(i*1.7))/2))
  }
+ studyPart(valley,'两岸林地','沿岸地形随河道逐渐降低。求河段落差要比较两端河床的高程，林地表面另有高度。')
  const markers=[]
  for(const i of [0,N]){
   const pos=at(i)
   const pole=k.group(pos)
+  if(i)studyPart(pole,'下游高程标','下端河床高程固定为 100 米。点选这根标杆调节沿河长度，比较平均纵比降。')
+  else studyPart(pole,'上游高程标','上端高程减去下端高程就是河段落差。点选这根标杆改变落差。')
   k.cyl(.073,.088,.729,cream,[0,.344,0],pole)
   k.ball(.115,i?teal:red,[0,.712,0],pole)
   k.soft([.367,.203,.044],i?teal:red,[i?-.21:.21,.568,0],pole)
@@ -369,7 +427,8 @@ function rivergrade(k,[drop,len],step){
   label(k,(i?100:100+drop)+' m',[0,.73,0],i?teal:red,i?45:-51,-37,pole)
  }
  for(let j=0;j<7;j++)markers.push(k.ball(.059,j?cream:gold,[0,0,0]))
- if(step===1||step===2)dash(k,at(0,.26),at(N,.26),20,slate)
+ studyPart(markers,'河道示踪点','移动的点沿河道中心线经过每个弯道，提示量距路径。移动快慢不代表实际流速。')
+ if(step===1||step===2)studyPart(dash(k,at(0,.26),at(N,.26),20,slate),'端点直线对照','虚线连接上下游两端上方的点。它的水平投影跳过了弯道，误用这个长度会高估纵比降。')
  tick(k,u=>{
   markers.forEach((m,j)=>{
    const d=arc[N]*((u+j/7)%1)
@@ -396,19 +455,24 @@ function tideline(k,[height,slope],step){
   const mesh=k.mesh(new T.ExtrudeGeometry(shape,{depth:Z*2,bevelEnabled:false}),material,[0,0,-Z])
   return named(mesh,name)
  }
- prism(xmin,crest,floor,floor,y(xmin),y(crest),'#efbe71','beach')
- if(crest<xmax)k.box([xmax-crest,y(crest)-floor,2*Z],'#efbe71',[(xmax+crest)/2,(y(crest)+floor)/2,0])
- k.soft([xmax-xmin+.091,.16,Z*2+.116],midnight,[(xmax+xmin)/2,floor-.077,0])
+ const beach=prism(xmin,crest,floor,floor,y(xmin),y(crest),'#efbe71','beach')
+ studyPart(beach,'均匀滩坡','滩面向陆地均匀升高。坡度为 5% 时，沿水平方向向陆地走 100 米，滩面升高 5 米。')
+ const land=[]
+ if(crest<xmax)land.push(k.box([xmax-crest,y(crest)-floor,2*Z],'#efbe71',[(xmax+crest)/2,(y(crest)+floor)/2,0]))
+ studyPart(k.soft([xmax-xmin+.091,.16,Z*2+.116],midnight,[(xmax+xmin)/2,floor-.077,0]),'剖面水平底座','底座与水面平行，便于辨认水平位移。图中竖直方向放大，坡度要看给定的百分数。')
  const sheet=prism(0,1,0,1,1,1,k.mat('#0086d5',.744,.02,.11),'tide')
+ studyPart(sheet,'涨潮海水','水位逐渐升高，水面保持水平。看水面与斜滩相交的位置怎样向陆侧移动。')
  sheet.position.x=xmin;sheet.position.y=y(xmin);sheet.material.side=T.FrontSide
  const marker=named(k.rod([0,0,-Z],[0,0,Z],.041,cream),'shore')
+ studyPart(marker,'当前水边','交线随水位上升而移动。点选改变上涨量，观察最后的交线离原水边有多远。')
  k.bind(marker,0,cycle(height,.5,2,.5))
- k.rod([x0,y0,-Z],[x0,y0,Z],.027,red)
+ studyPart(k.rod([x0,y0,-Z],[x0,y0,Z],.027,red),'原水边','固定线保留涨潮前的位置。从这里沿垂直于岸线的水平方向量水边平移距离。')
  const end=x0+W,endY=y(end)
- k.rod([x0,y0,Z+.056],[x0,endY,Z+.056],.022,red)
- k.rod([x0,endY,Z+.056],[end,endY,Z+.056],.021,teal)
- k.rod([x0,y0,Z+.056],[end,endY,Z+.056],.022,gold)
+ studyPart(k.rod([x0,y0,Z+.056],[x0,endY,Z+.056],.022,red),'水位升幅','三角形的竖直边表示本次设定的总水位差，按米计算。')
+ studyPart(k.rod([x0,endY,Z+.056],[end,endY,Z+.056],.021,teal),'水边水平位移','水平边表示涨潮结束时的平移量。用水位差除以写成小数的坡度，就能求出边长。')
+ studyPart(k.rod([x0,y0,Z+.056],[end,endY,Z+.056],.022,gold),'滩面斜边','斜边贴着滩面，从原水边连到最终水边。沿斜坡量出的长度大于所求的水平距离。')
  const b=k.group([xmax-.313,y(Math.min(crest,xmax-.313)),-.51])
+ studyPart(b,'坡度调节伞','点选遮阳伞改变滩面坡度。保持水位升幅相同，比较缓滩和陡滩的水边位移。')
  k.rod([0,-.1,0],[0,.839,0],.032,slate,b)
  for(let i=0;i<8;i++){
   const sector=new T.CylinderGeometry(.037,.488,.24,1,1,true,i*PI/4,PI/4)
@@ -419,8 +483,11 @@ function tideline(k,[height,slope],step){
  for(let j=0;j<5;j++){
   const pebble=k.mesh(new T.DodecahedronGeometry(.069+.018*(j%3)),j%2?gold:cream,[xmax-.25,y(Math.min(crest,xmax-.25))+.027,.254+j*.171])
   pebble.scale.y=.68
+  land.push(pebble)
  }
+ studyPart(land,'陆侧干滩','卵石标出陆地方向。本课各组水位下，水边都在到达卵石前停止。')
  const ripples=Array.from({length:5},(_,i)=>k.rod([0,0,-.154],[0,0,.154],.017,ice))
+ studyPart(ripples,'水面标线','短线跟随水面升高，标出此刻的水面高度。模型忽略波浪和潮流。')
  const reading=label(k,'',[0,0,.34],azure,4,-49,marker)
  tick(k,u=>{
   const x=x0+u*W,Y=y(x)
@@ -438,14 +505,16 @@ function runlength(k,[w,n],step){
  k.view(.079,.227,1.086)
  const data=runData(w,n),pitch=Math.min(.648,6.612/data.length),gap=6.518/n
  const palette=[mint,'#fa6849']
- k.soft([7.16,.997,.341],midnight,[0,1,-.27],undefined,.119)
- k.soft([7.16,1.311,.385],slate,[0,-.95,-.295],undefined,.14)
+ studyPart(k.soft([7.16,.997,.341],midnight,[0,1,-.27],undefined,.119),'原始像素行','上排按原顺序摆放一行像素。每个位置都要独立保存一个颜色索引。')
+ studyPart(k.soft([7.16,1.311,.385],slate,[0,-.95,-.295],undefined,.14),'编码记录行','下排按扫描顺序排列各段记录。每段只占两个字节，整行字节数等于段数的两倍。')
  const scan=named(k.group(),'scanner')
+ studyPart(scan,'扫描指针','从左向右逐个读像素。同色就继续计数，遇到新颜色时结束上一段并重新计数。')
  k.soft([.078,.88,.092],gold,[0,0,.362],scan)
  k.mesh(new T.ConeGeometry(.147,.19,6),gold,[0,.49,.362],scan).rotation.z=PI
  const x=i=>(i-(data.length-1)/2)*pitch
  for(const [i,p] of data.entries()){
   const pixel=named(k.soft([pitch*.927,.529,.396],palette[p],[x(i),1,.067],undefined,.031),'pixel-'+i)
+  studyPart(pixel,'索引色像素','每个色块代表一个像素，存储时占一个字节。点选色块改变每段的像素数。')
   k.bind(pixel,0,cycle(w,1,6))
  }
  const pips=[[],[[0,0]],[[-1,1],[1,-1]],[[-1,1],[0,0],[1,-1]],[[-1,1],[-1,-1],[1,1],[1,-1]],[[-1,1],[-1,-1],[0,0],[1,1],[1,-1]],[[-1,1],[-1,0],[-1,-1],[1,1],[1,0],[1,-1]]][w]
@@ -454,13 +523,16 @@ function runlength(k,[w,n],step){
  for(let j=0;j<n;j++){
   const cx=gap*(j-(n-1)/2),pos=x(j*w+(w-1)/2),c=palette[j%2]
   const pair=named(k.group([cx,-.93,0]),'pair-'+j)
-  k.soft([.993,.922,.252],midnight,[0,0,0],pair)
-  k.soft([.482,.603,.224],cream,[-.209,0,.134],pair)
-  k.soft([.329,.603,.224],c,[.241,0,.134],pair)
-  for(const [i,l] of pips)named(k.mesh(dots,midnight,[-.215+.119*i,.145*l,.236],pair),'pip-'+j)
+  studyPart(k.soft([.993,.922,.252],midnight,[0,0,0],pair),'游程记录卡','每张卡把长度和颜色配成一对，代表一段连续同色像素。点选记录卡可调段数。')
+  const count=[k.soft([.482,.603,.224],cream,[-.209,0,.134],pair)]
+  studyPart(k.soft([.329,.603,.224],c,[.241,0,.134],pair),'颜色索引牌','右牌用一个字节记录该段的颜色索引。解码时按左牌给出的次数重复这一颜色。')
+  for(const [i,l] of pips)count.push(named(k.mesh(dots,midnight,[-.215+.119*i,.145*l,.236],pair),'pip-'+j))
+  studyPart(count,'游程长度牌','左牌的点数表示连续同色的像素个数。无论显示几个点，计数值都只占一个字节。')
   k.bind(pair,1,cycle(n,2,6))
   const line=k.tube([[pos,.675,.122],[pos,.326,.12],[cx,.033,.126],[cx,-.521,.126]],.024,c)
+  studyPart(line,'游程对应线','每条线连接一段连续同色像素和一张记录卡。相同颜色若被别的颜色隔开，要分段记录。')
   const packet=k.ball(.077,gold,[0,0,0])
+  studyPart(packet,'当前编码标记','光点沿对应线移向正在处理的记录卡。沿线向上看，可以找到它所代表的像素段。')
   groups.push({line,packet,pair})
  }
  tick(k,u=>{
@@ -483,11 +555,13 @@ function voxels(k,[n,l,bits],step){
  const pitch=2.395/n,yStep=.404,x=-.51,low=-(l-1)*yStep/2
  const cells=new RoundedBoxGeometry(pitch*.943,.34,pitch*.943,2,.035)
  const groups=[]
- k.soft([2.931,.167,2.955],midnight,[x,low-.333,0],undefined,.107)
- k.soft([2.696,.068,2.721],teal,[x,low-.232,0])
+ studyPart([k.soft([2.931,.167,2.955],midnight,[x,low-.333,0],undefined,.107),
+  k.soft([2.696,.068,2.721],teal,[x,low-.232,0])],'切片堆叠底座','底座标出切片叠放的方向。清点体素时从第一层彩色方格开始，层间空隙仅供观察。')
  const colors=[azure,'#10b6c1',mint,gold,red,grape]
  for(let j=0;j<l;j++){
   const layer=named(k.group([x,low+yStep*j,0]),'slice-'+j)
+  if(j===l-1)studyPart(layer,'顶层切片','先按行列数清一张方形切片的格数。点选体素改变边长，行数和列数一起变化。')
+  else studyPart(layer,'下方切片组','下面各层与顶层的行列数相同。把每层格数乘以包括顶层在内的总层数，得到体素数。')
   groups.push(layer)
   for(let row=0;row<n;row++)for(let col=0;col<n;col++){
    const a=(row-(n-1)/2),b=(col-(n-1)/2)
@@ -496,13 +570,17 @@ function voxels(k,[n,l,bits],step){
    k.bind(cell,0,cycle(n,3,6))
   }
   const tab=k.soft([.295,.227,.29],j%2?gold:red,[1.218,.002,1.218],layer)
+  studyPart(tab,'层号标记','每层角上都有一个标记。点选改变切片层数，标记本身不占用体素的数据空间。')
   k.bind(tab,1,cycle(l,2,6))
  }
  const panel=k.group([2.046,-.04,.085])
+ studyPart(panel,'单格位数面板','面板表示一个体素需要的存储位数。按亮起的位数计容量，颜色深浅不改变每格所占空间。')
  panel.rotation.y=.61
  k.soft([1.154,2.478,.235],midnight,[0,0,0],panel)
  for(let j=0;j<16;j++){
   const bit=named(k.soft([.326,.169,.155],j<bits?(j<8?mint:gold):slate,[j<8?-.236:.236,.784-.225*(j%8),.129],panel,.036),'bit-'+j)
+  if(j<8)studyPart(bit,'首字节位灯','左列八盏灯代表八个存储位，合为一个字节。两种位数设置下都需要这一列。')
+  else studyPart(bit,'扩展字节位灯','点选切换每格位数。右列八盏灯亮起时每格增至两个字节，同样的体素数量占用加倍。')
   k.bind(bit,2,24-bits)
  }
  k.soft([.816,.051,.052],cream,[0,1.024,.118],panel)

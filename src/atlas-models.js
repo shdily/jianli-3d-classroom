@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {studyPart as part} from './study-part.js'
 import {round} from './courses.js'
 import {latitude,longitude,terms,sunLat,zone,hour,local,shadowLength,arrivals,boundaries,driven,reactions,lift} from './atlas.js'
 
@@ -42,6 +43,7 @@ function contour(k,[h],s){
  }
  const pts=n=>range(65).map(i=>pt(n,(cut?PI:0)+(cut?PI:tau)*i/64))
  const base=k.soft([6.58,.22,3.78],ink,[0,-1.36,0])
+ part(base,'地形底座','底座托住山脚。读剖面时以山脚所在的水平面为海拔零米。')
  if(cut){base.scale.z=.51;base.position.z=-.91}
  const bands=['#288b85','#42b592','#9dc974','#e3cc79','#db9253','#fff2c5']
  for(const n of range(6)){
@@ -50,29 +52,37 @@ function contour(k,[h],s){
    stripe.push(a[i],b[i],a[i+1])
    if(n<5)stripe.push(b[i],b[i+1],a[i+1])
   }
-  facet(k,stripe,bands[n])
+  part(facet(k,stripe,bands[n]),'分层设色山坡','每个色带跨越一百米高差。俯视时，同样高差的色带越窄，山坡越陡。')
   if(cut){
    const l=a[0],r=a[64],u=b[0],v=b[64]
-   facet(k,n<5?[l,r,u,r,v,u]:[l,r,u],n%2===0?clay:'#c99261')
+   part(facet(k,n<5?[l,r,u,r,v,u]:[l,r,u],n%2===0?clay:'#c99261'),'东西向剖面','沿山顶所在的东西方向竖直剖开。比较两坡的水平跨度，注意模型放大了竖直高度。')
   }
   if(n){
    const active=n*100===h,c=active?led(k,amber,.64):ink
    const line=named(k.tube(a,active?.045:.026,c),'level-'+n)
+   part(line,active?'选中等高线':'参照等高线',active?'整条线上海拔相同。点选另一条线，比较它离山顶还有多高。':'相邻等高线相差一百米。俯视时西坡线疏，东坡线密。')
    k.bind(line,0,100*n)
    if(cut){
-    k.bind(k.rod(a[0],a[64],active?.04:.017,c),0,n*100)
-    for(const p of [a[0],a[64]])k.bind(k.ball(.068,c,p),0,n*100)
+    const span=k.rod(a[0],a[64],active?.04:.017,c)
+    part(span,'水平截线','沿同一高度横穿剖面，连接两侧山坡上等高的两个点。')
+    k.bind(span,0,n*100)
+    for(const p of [a[0],a[64]]){
+     const hit=k.ball(.068,c,p)
+     part(hit,'坡面交点','每条水平截线的两个端点，标出这条等高线与剖面相交的位置。')
+     k.bind(hit,0,n*100)
+    }
    }
   }
  }
  const peak=pt(6,0),datum=pt(h/100,0)[1]
  const marker=named(light(k,peak,.096,amber),'tracer')
+ part(marker,'等高示踪点',cut?'沿选中高度横穿剖面，观察它到达两侧坡面时海拔是否改变。':'沿选中的等高线绕山移动，方向一直在变，海拔保持不变。')
  k.tick(t=>marker.position.fromArray(cut?lerp(pt(h/100,PI),pt(h/100,0),t):pt(h/100,tau*t+PI/2)))
  if(s===3){
-  k.rod([peak[0],datum,.04],[peak[0],peak[1],.04],.03,led(k,amber))
+  part(k.rod([peak[0],datum,.04],[peak[0],peak[1],.04],.03,led(k,amber)),'高差标尺','从选中高度竖直到山顶，长度表示六百米减去选中海拔所得的高差。')
   k.label('高差 '+(600-h)+' m',[peak[0],(datum+peak[1])/2,.04],amber)
  }
- k.ball(.08,sand,peak)
+ part(k.ball(.08,sand,peak),'山顶标志','山顶海拔六百米，位于最内圈等高线上方，可作比较两坡的共同终点。')
  k.label('山顶 600 m',peak,sand)
  k.label(h+' m',pt(h/100,cut?PI:2.55),amber)
  if(s===1||s===2){
@@ -85,19 +95,25 @@ function graticule(k,[lat,lon],s){
  k.view(0,0,1.045)
  const R=1.87,rm=R+.057
  const base=k.ball(R-.012,'#165361',[0,0,0])
+ part(base,'地球球面','用球面表示地表。在这个模型上，一组经纬度就能确定浮标的位置。')
  base.material.roughness=.51
- k.rod([0,-2.02,0],[0,2.05,0],.046,ink)
- for(const a of [-1,1])k.ball(.091,a>0?orange:fog,[0,a*1.99,0])
+ part(k.rod([0,-2.02,0],[0,2.05,0],.046,ink),'地轴','地轴穿过地心和南北两极，所有纬线所在的平面都与它垂直。')
+ for(const a of [-1,1])part(k.ball(.091,a>0?orange:fog,[0,a*1.99,0]),'南北极标记','上端指示北极，下端指示南极。每条经线都连接这两极。')
  for(const i of range(11)){
   const a=(i-5)*15,x=a*rad,active=a===lat
-  named(k.ring(R*cos(x),active?.031:a===0?.022:.009,active?k.basic(ice):a===0?sand:steel,[0,R*sin(x),0]),'parallel-'+a)
+  const ring=named(k.ring(R*cos(x),active?.031:a===0?.022:.009,active?k.basic(ice):a===0?sand:steel,[0,R*sin(x),0]),'parallel-'+a)
+  if(!a)part(ring,'赤道','赤道是零度纬线，将地球分成南北两个半球，也是最长的纬线。')
+  else part(ring,active?'浮标所在纬线':'纬线网',active?'浮标沿这条线向东或向西移动时，经度改变，纬度保持不变。':'模型每隔十五度绘一条纬线。离赤道越远，纬线圈越小。')
  }
  for(const i of range(24)){
   const a=(i-12)*15,active=a===lon
-  named(k.tube(range(25).map(j=>globePt(R,-90+7.5*j,a)),active?.032:a===0?.022:.009,active?k.basic(amber):a===0?sand:steel),'meridian-'+a)
+  const arc=named(k.tube(range(25).map(j=>globePt(R,-90+7.5*j,a)),active?.032:a===0?.022:.009,active?k.basic(amber):a===0?sand:steel),'meridian-'+a)
+  if(!a)part(arc,'本初子午线','从这条零度经线起，向东量东经，向西量西经，各到一百八十度。')
+  else part(arc,active?'浮标所在经线':'经线网',active?'沿这条经线向北或向南移动浮标，纬度改变，经度保持不变。':'模型每隔十五度绘一条经线。相邻经线间的地面距离越靠近两极越小。')
  }
  const p=globePt(rm,lat,lon)
  const buoy=named(k.group(p),'buoy')
+ part(buoy,'定位浮标','浮标标出经线和纬线的交点。拖动它，观察两项坐标怎样一起确定位置。')
  k.ball(.165,orange,[0,0,0],buoy)
  const halo=rim(k,.206,.023,k.basic(cream),[0,0,0],buoy)
  halo.lookAt(new T.Vector3(...p).multiplyScalar(2))
@@ -111,6 +127,7 @@ function graticule(k,[lat,lon],s){
   return {0:snap(a,60),1:snap(b,75)}
  })
  const follow=light(k,p,.069,s===1?amber:ice)
+ part(follow,s===1?'经线示踪点':'纬线示踪点',s===1?'从南极沿浮标所在的经线移向北极，观察它依次经过的纬线。':'沿浮标所在的纬线从西向东移动，观察它依次经过的经线。')
  k.tick(t=>{
   halo.scale.setScalar(1.08+.1*sin(tau*t*2))
   follow.position.fromArray(s===1?globePt(R,-90+180*t,lon):globePt(R,lat,-90+180*t))
@@ -128,13 +145,15 @@ function seasons(k,[idx],s){
  const R=2.7,r=.535,tilt=23.5*rad
  const orbital=a=>[-R*sin(a),0,-R*cos(a)]
  const axis=[sin(tilt),cos(tilt),0]
- k.ring(R,.017,steel,[0,0,0])
+ part(k.ring(R,.017,steel,[0,0,0]),'公转轨道','圆环近似表示地球绕太阳一年的路径。四个球是同一地球在四个节气的位置。')
  const sun=light(k,[0,0,0],.645,amber)
+ part(sun,'太阳光源','太阳照亮地球朝向它的一面。这里把太阳和地球放大，不能据此测量日地距离。')
  for(const i of range(3)){
   const arc=k.ring(.66,.009,k.basic(orange),[0,0,0],sun)
   arc.rotation.set(i*PI/3,.35*i,.7)
  }
  const cursor=light(k,[0,0,0],.071,orange)
+ part(cursor,'公转示踪点','从所选节气沿轨道移向下一节气，帮助判断一年中四个位置的先后次序。')
  k.tick(t=>{
   cursor.position.fromArray(orbital((idx-1+t)*PI/2))
   sun.rotation.y=t*tau
@@ -151,18 +170,19 @@ function seasons(k,[idx],s){
    rgb.push(...dark.clone().lerp(ocean,clamp(.5+5.2*d,0,1)*(.8+.2*d)).toArray())
   }
   geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
-  k.mesh(geo,new T.MeshBasicMaterial({vertexColors:true}),[0,0,0],o)
+  part(k.mesh(geo,new T.MeshBasicMaterial({vertexColors:true}),[0,0,0],o),'地球昼夜面','亮面朝向太阳，暗面背向太阳。比较四个位置上北极附近受到的光照。')
   const pole=axis.map(v=>v*.77)
-  k.rod(pole.map(v=>-v),pole,.026,steel,o)
-  named(k.ball(.063,orange,pole,o),'north')
+  part(k.rod(pole.map(v=>-v),pole,.026,steel,o),'倾斜地轴','地轴相对轨道面的垂线倾斜约 23.5°，公转过程中指向近似不变。')
+  part(named(k.ball(.063,orange,pole,o),'north'),'北极指向标','标出地轴的北端。夏至时北极一端倾向太阳，冬至时背向太阳。')
   const equator=k.group([0,0,0],o);equator.rotation.z=-tilt
-  k.ring(r,.016,k.basic(cream),[0,0,0],equator)
-  for(const sign of [-1,1])k.ring(r*cos(tilt),.008,k.basic('#59d4c1'),[0,sign*r*sin(tilt),0],equator)
+  part(k.ring(r,.016,k.basic(cream),[0,0,0],equator),'地球赤道','赤道平面垂直于地轴。春分和秋分时，太阳直射点都落在赤道上。')
+  for(const sign of [-1,1])part(k.ring(r*cos(tilt),.008,k.basic('#59d4c1'),[0,sign*r*sin(tilt),0],equator),'南北回归线','两条回归线标出太阳直射点移动的南北界限，夏至到北界，冬至到南界。')
   const foot=toward.clone().multiplyScalar(r).toArray()
-  named(light(k,foot,.069,amber,o),'subsolar')
+  part(named(light(k,foot,.069,amber,o),'subsolar'),'太阳直射点','太阳光垂直照到地表的位置。比较它在四个节气分别落在哪条纬线上。')
   if(active){
-   k.rod(foot,toward.clone().multiplyScalar(R-.66),.022,k.basic(orange),o)
+   part(k.rod(foot,toward.clone().multiplyScalar(R-.66),.022,k.basic(orange),o),'直射光线','这束光沿太阳和地心的连线照到地球，落点处的太阳在头顶正上方。')
    const halo=k.ring(.69,.034,led(k,amber),[0,-.17,0],o)
+   part(halo,'节气定位环','圈出当前选中的公转位置。点选另一位置，追踪太阳直射纬度的变化。')
    k.tick(t=>halo.scale.setScalar(1+.055*sin(t*tau*2)))
   }
   k.label((j+1)+' · '+terms[j]+(active?'　'+latitude(sunLat[j]):''),[0,.25,0],active?amber:ice,o)
@@ -181,6 +201,7 @@ function dialMark(k,h,point,parent){
   points.push(l,r,u,r,v,u)
  }
  const mark=facet(k,points,sand,parent)
+ part(mark,'四个整点数字','零、六、十二、十八时把表盘等分为四段，转过四分之一圈就是六小时。')
  mark.position.fromArray(point)
 }
 function timezone(k,[h,z],s){
@@ -190,14 +211,13 @@ function timezone(k,[h,z],s){
   const hourValue=j?result.h:h,x=j?1.85:-1.85,g=k.group([x,0,0])
   const c=j?amber:ice
   const pt=(n,r,d=.21)=>[sin(n*tau/24)*r,cos(n*tau/24)*r,d]
-  disk(k,1.59,.42,ink,[0,0,-.11],g)
-  rim(k,1.535,.068,steel,[0,0,.118],g)
-  disk(k,1.46,.05,'#243f4d',[0,0,.123],g)
-  rim(k,.96,.014,teal,[0,0,.165],g)
-  rim(k,.69,.011,steel,[0,0,.17],g)
+  part([disk(k,1.59,.42,ink,[0,0,-.11],g),rim(k,1.535,.068,steel,[0,0,.118],g)],'钟壳与外框','左右两只钟采用相同大小的表盘，便于比较两个时区在同一时刻的指针位置。')
+  part(disk(k,1.46,.05,'#243f4d',[0,0,.123],g),j?'当地时间表盘':'UTC 基准表盘',j?'右盘给出基准时刻加上时区偏移后的当地时间，跨过零时还要核对日期。':'左盘采用协调世界时，一圈表示二十四小时。点选刻度可设定基准时刻。')
+  part([rim(k,.96,.014,teal,[0,0,.165],g),rim(k,.69,.011,steel,[0,0,.17],g)],'读时内圈','两条同心圆围出时数标注区，沿同一半径向外可找到对应的整点刻度。')
   for(const i of range(24)){
    const active=hourValue===i,cardinal=i%6===0
    const tick=k.group(pt(i,1.286),g);tick.rotation.z=-tau*i/24
+   part(tick,j?'当地整点刻度':'基准整点刻度',j?'读右盘亮起的刻度。沿顺时针方向从二十三时再走一格，就到了次日零时。':'左盘相邻刻度相差一小时。点选任一整点，两只钟会同时更新。')
    k.box([active?.157:cardinal?.136:.078,cardinal?.356:.24,.085],active?led(k,c,.5):cardinal?sand:fog,[0,0,0],tick)
    if(j===0){
     // Wider invisible hit area keeps each one-hour increment touchable.
@@ -206,15 +226,16 @@ function timezone(k,[h,z],s){
    }
    if(cardinal)dialMark(k,i,pt(i,.79,.227),g)
   }
-  k.arrow([0,0,.32],pt(hourValue,1.185,.32),led(k,c,.29),.057,g)
-  named(disk(k,.082,.056,k.basic(c),pt(hourValue,1.29,.308),g),'hour-'+j)
-  disk(k,.214,.192,steel,[0,0,.324],g)
-  disk(k,.13,.057,k.basic(c),[0,0,.435],g)
+  const hand=k.arrow([0,0,.32],pt(hourValue,1.185,.32),led(k,c,.29),.057,g)
+  const tip=named(disk(k,.082,.056,k.basic(c),pt(hourValue,1.29,.308),g),'hour-'+j)
+  part([hand,tip],j?'当地时间指针':'UTC 基准指针',j?'相对左盘指针，正时差顺时针推，负时差逆时针推。比较指针还要对照日期。':'指针标出两地换算的起点。只调整时区偏移时，这根指针保持不动。')
+  part([disk(k,.214,.192,steel,[0,0,.324],g),disk(k,.13,.057,k.basic(c),[0,0,.435],g)],'指针转轴','表盘中心是指针转动的轴心。相邻整点对应的圆心角为十五度。')
   k.label((j?zone(z):'UTC')+'　'+hour(hourValue),[0,.65,.3],c,g)
   k.label(j?result.when+' · 当地时间':'基准日 · 点选刻度',[0,-.82,.3],c,g)
   const bead=light(k,[0,0,0],.065,c,g)
+  part(bead,j?'时差示踪点':'基准示踪点',j?'从基准时刻出发，按时差的正负方向移到当地时刻。时差为零时停在原处。':'从零时顺时针数到所选基准时刻，经过的每一格代表一小时。')
   k.tick(t=>bead.position.fromArray(pt(j?h+t*z:h*t,.959,.199)))
-  if(j&&z)k.tube(range(25).map(i=>pt(h+z*i/24,.959,.194)),.031,led(k,orange),g)
+  if(j&&z)part(k.tube(range(25).map(i=>pt(h+z*i/24,.959,.194)),.031,led(k,orange),g),'时差弧线','沿弧线数过的小时格数就是时差的绝对值。跨越零时的位置可提示日期变化。')
  }
 }
 
@@ -224,32 +245,35 @@ function shadow(k,[h,a],s){
  const x=-.51-.45*L,y=-1.24,H=h*unit
  const top=[x,y+H,0],tip=[x+L,y,0],sun=[x-.747*cos(rad*a),y+H+.747*sin(rad*a),0]
  const left=-3.37,right=3.37
- k.soft([right-left,.21,1.49],ink,[0,y-.126,0])
- k.soft([right-left-.08,.055,1.39],'#6c958b',[0,y-.034,0])
+ part([k.soft([right-left,.21,1.49],ink,[0,y-.126,0]),k.soft([right-left-.08,.055,1.39],'#6c958b',[0,y-.034,0])],'水平测影台','把地面看成平面，沿着地面从杆脚量到影尖，就能读出影长。')
  for(let i=0;i<=10;i++){
   const xx=x+unit*i/2
   if(xx>right-.1)break
-  k.box([.026,.019,i%2?.12:.24],k.basic(cream),[xx,y,.499],undefined)
+  part(k.box([.026,.019,i%2?.12:.24],k.basic(cream),[xx,y,.499],undefined),'影长刻度','从杆脚正前方的零刻度开始，每小格表示半米，两条相邻长刻线相隔一米。')
  }
- k.bind(named(k.cyl(.061,.061,H,led(k,teal),[x,y+H/2,0]),'rod'),0,h%3+1)
- k.cyl(.173,.205,.089,steel,[x,y+.045,0])
- k.ball(.094,led(k,amber),top)
+ const rod=named(k.cyl(.061,.061,H,led(k,teal),[x,y+H/2,0]),'rod')
+ part(rod,'竖直标杆','点选标杆改变高度。保持太阳高度角不变，比较高杆和矮杆的影长。')
+ k.bind(rod,0,h%3+1)
+ part(k.cyl(.173,.205,.089,steel,[x,y+.045,0]),'杆脚底座','底座固定标杆。杆的中心线与地面相交的位置是量影长的起点。')
+ part(k.ball(.094,led(k,amber),top),'杆顶标记','标出杆的最高点。沿着刚好擦过杆顶的光线看下去，就能找到影尖。')
  const b=named(light(k,sun,.224,amber),'sun')
+ part(b,'太阳位置标记','点选太阳改变阳光照来的角度。图中太阳只指示方向，实际距离要远得多。')
  k.bind(b,1,a===75?30:a+5)
  const rays=rim(k,.301,.014,led(k,orange),[0,0,0],b)
  for(const i of range(12)){
   const p=i*tau/12
   k.rod([.34*sin(p),.34*cos(p),0],[.41*sin(p),.41*cos(p),0],.021,orange,rays)
  }
- k.rod(sun,tip,.024,k.basic(orange))
- named(k.box([L,.023,.129],k.basic(ink),[x+L/2,y+.009,0]),'shadow')
- named(k.ball(.069,led(k,amber),tip),'tip')
+ part(k.rod(sun,tip,.024,k.basic(orange)),'杆顶光线','这条光线沿直线经过杆顶，落在地面上，标出了影子能伸到多远。')
+ part(named(k.box([L,.023,.129],k.basic(ink),[x+L/2,y+.009,0]),'shadow'),'杆影','标杆挡住阳光，在地上留下影子。杆高不变时，太阳越高，影子越短。')
+ part(named(k.ball(.069,led(k,amber),tip),'tip'),'影尖','影尖是量影长的终点。改变角度，看它在地面上向杆脚靠近还是远离。')
  const radius=Math.min(.485,L*.73)
- k.tube(range(19).map(i=>[tip[0]-radius*cos(a*rad*i/18),y+radius*sin(a*rad*i/18),0]),.021,orange)
+ part(k.tube(range(19).map(i=>[tip[0]-radius*cos(a*rad*i/18),y+radius*sin(a*rad*i/18),0]),.021,orange),'太阳高度角','图中小弧线画在影尖处，表示太阳光线与水平地面的夹角，也就是太阳高度角。')
  if(s===2){
-  facet(k,[[x+.16,y,0],[x+.16,y+.16,0],[x,y+.16,0],[x+.16,y,0],[x,y+.16,0],[x,y,0]],teal)
+  part(facet(k,[[x+.16,y,0],[x+.16,y+.16,0],[x,y+.16,0],[x+.16,y,0],[x,y+.16,0],[x,y,0]],teal),'直角标记','小方角表示杆与地面垂直。杆、杆影和经过杆顶的光线围成直角三角形。')
  }
  const photon=light(k,sun,.068,amber)
+ part(photon,'光路示踪点','光点沿阳光照来的方向，先经过杆顶再到达影尖。移动快慢只作演示。')
  k.tick(t=>{
   rays.rotation.z=t*PI
   photon.position.fromArray(lerp(sun,tip,t))
@@ -263,15 +287,14 @@ function rainfall(k,[h,a],s){
  k.view([.32,.56,-.31,.16][s],[.16,.54,.27,.26][s],a===4&&s===1?.95:1.06)
  const d=1.29,w=a*d,y=-1.29,H=.043*h,wall=1.18
  const box=named(k.group([0,y,0]),'tray')
+ part(box,'集雨盘框架','框架围出接雨的开口。点选集雨盘改变开口面积，观察相同降雨量下能收多少水。')
  k.bind(box,1,a%4+1)
- k.soft([w+.24,.195,d+.24],ink,[0,-.124,0],box)
- k.box([w,.065,d],steel,[0,-.0325,0],box)
- named(k.box([w,H,d],k.mat('#159aa6',.8,.08,.22),[0,H/2,0],box),'water')
- k.box([w,.023,d],k.mat('#47d7cb',.9),[0,H,0],box)
+ part([k.soft([w+.24,.195,d+.24],ink,[0,-.124,0],box),k.box([w,.065,d],steel,[0,-.0325,0],box)],'水平盘底','盘底平整，接到的水均匀铺开。量水深时要从盘底的上表面量起。')
+ part(named(k.box([w,H,d],k.mat('#159aa6',.8,.08,.22),[0,H/2,0],box),'water'),'积水层','每平方米积一毫米深的水就是一升。把每格收集到的水加起来，得到总水量。')
+ part(k.box([w,.023,d],k.mat('#47d7cb',.9),[0,H,0],box),'水面','水面到盘底的高度表示降雨量。图中放大了水深，读数要看毫米刻度。')
  const pane=k.mat('#a5ede7',.122,.2,.13)
  for(const b of [-1,1]){
-  k.box([w,wall,.021],pane,[0,wall/2,b*d/2],box)
-  k.box([.021,wall,d],pane,[b*w/2,wall/2,0],box)
+  part([k.box([w,wall,.021],pane,[0,wall/2,b*d/2],box),k.box([.021,wall,d],pane,[b*w/2,wall/2,0],box)],'透明盘壁','竖直盘壁让开口和盘底面积相同。透过侧壁可以比较水面和刻度的位置。')
   for(const j of [0,1]){
    k.box([w+.05,.044,.052],steel,[0,wall*j,b*d/2],box)
    k.box([.052,.044,d],steel,[b*w/2,wall*j,0],box)
@@ -280,10 +303,11 @@ function rainfall(k,[h,a],s){
  for(const i of range(a+1)){
   const x=-w/2+d*i
   for(const b of [-1,1])k.rod([x,0,b*d/2],[x,wall,b*d/2],i===0||i===a?.043:.021,ink,box)
-  k.rod([x,wall,-d/2],[x,wall,d/2],.022,steel,box)
+  part(k.rod([x,wall,-d/2],[x,wall,d/2],.022,steel,box),'面积分格线','相邻两根横杆之间的开口面积是一平方米。数一数有几格，就知道接雨面积。')
  }
- for(const n of range(5))k.box([.21,.025,.032],(n+1)*5===h?k.basic(amber):steel,[w/2-.112,(n+1)*.215,d/2+.025],box)
+ for(const n of range(5))part(k.box([.21,.025,.032],(n+1)*5===h?k.basic(amber):steel,[w/2-.112,(n+1)*.215,d/2+.025],box),'水深刻度','从盘底向上，每格表示五毫米。看水面与哪条刻线齐平，读出降雨量。')
  const cloud=k.group([0,1.22,0])
+ part(cloud,'雨云','点选雨云改变降雨量。保持接雨面积不变，比较水深和总水量怎样一起变化。')
  k.bind(cloud,0,h===25?5:h+5)
  const c=k.mat('#a7c2cc',1,.08,.65)
  for(const i of range(2*a+1)){
@@ -292,6 +316,7 @@ function rainfall(k,[h,a],s){
   k.ball(r*.76,c,[x*.85,-.058,.264],cloud)
  }
  const rain=k.group(),count=a*9+h/5
+ part(rain,'下落雨滴','雨滴演示雨水落进盘里的过程。降雨量要量积水的深度，不能靠数图里的雨滴。')
  const drops=range(count).map(i=>{
   const x=(((i*.618+.121)%1)-.5)*w,z=(((i*.374+.581)%1)-.5)*d
   const drop=k.cyl(.012,.031,.168,led(k,'#16a7bd'),[x,0,z],rain)
@@ -309,15 +334,16 @@ function seismic(k,[d],s){
  const z=.776,y=.64,a=[-2.42,-.91,z],b=[2.32,y,z]
  // A section of one homogeneous solid. The two coloured tracks have
  // identical lengths and are translated vertically to keep them legible.
- k.soft([6.28,2.15,1.5],'#9e7055',[0,y-1.075,0],undefined,.067)
- k.soft([6.4,.17,1.62],ink,[0,y-2.175,0])
- k.soft([6.3,.102,1.5],'#6a9861',[0,y-.051,0])
+ part(k.soft([6.28,2.15,1.5],'#9e7055',[0,y-1.075,0],undefined,.067),'均匀固体剖面','把地下看成均匀固体，两种波各自以恒定速度沿直线传播。')
+ part(k.soft([6.4,.17,1.62],ink,[0,y-2.175,0]),'剖面底座','底座标出展示范围的下沿。这里只研究震源到台站的直达波，不计反射波。')
+ part(k.soft([6.3,.102,1.5],'#6a9861',[0,y-.051,0]),'地表','台站位于地表，震源在地下。计算用的距离是两者的直线距离。')
  for(const i of range(32)){
   const x=((i*.382)%1-.5)*5.86,h=((i*.717)%1)*1.81-1.32
   const r=.031+.027*(i%3)
-  k.rod([x,h,.747],[x+r,h-.03,.747],.012,i%2?clay:sand)
+  part(k.rod([x,h,.747],[x+r,h-.03,.747],.012,i%2?clay:sand),'岩体纹理','短纹提示波穿过地下岩体。这里忽略岩性差异对波速的影响。')
  }
  const post=named(k.group([b[0],y,.42]),'station')
+ part(post,'地震台站','台站记录两种波先后到达的时刻。点选台站改变路程，模型随之调整比例。')
  k.bind(post,0,d===72?12:d+12)
  k.soft([1.04,.145,.82],ink,[0,.07,0],post)
  k.soft([.811,.47,.63],fog,[0,.358,0],post)
@@ -326,17 +352,20 @@ function seismic(k,[d],s){
  k.cyl(.02,.044,.284,ink,[0,.856,0],post)
  k.ball(.063,orange,[0,1.016,0],post)
  k.label('台站 · '+d+' km',[0,.6,.24],sand,post)
- disk(k,.17,.078,ink,a)
- light(k,[a[0],a[1],z+.064],.093,orange)
+ part([disk(k,.17,.078,ink,a),light(k,[a[0],a[1],z+.064],.093,orange)],'震源','地下发出地震波的位置。两种波在同一时刻从这里出发，便于比较传播用时。')
  k.label(s===3?'到时差 '+delta+' s':'震源',a,amber)
  for(const i of range(2)){
   const c=i?amber:ice,name=i?'S':'P',time=i?arrivals(d).s:p
   const shifted=([x,y,z])=>[x,y+(i?-.107:.107),z+.037]
   const start=shifted(a),end=shifted(b)
-  k.rod(start,end,.045,ink)
-  k.rod(start,end,.029,k.basic(c)).position.z+=.035
+  const track=k.rod(start,end,.045,ink)
+  const path=k.rod(start,end,.029,k.basic(c))
+  path.position.z+=.035
+  part([track,path],name+' 波路径',i?'下方的线表示横波传播路径。两条线只为看清先后而错开，路程相同。':'上方的线表示纵波的直达路径。用传播距离除以每秒六千米，得到它的用时。')
   const pulse=named(light(k,start,.095,c),'front-'+name)
+  part(pulse,name+' 波前沿',i?'横波在模型中的速度为每秒四千米。纵波到站后，横波还要继续前进。':'纵波在模型中的速度是横波的 1.5 倍，因此先到台站。')
   const lamp=disk(k,.078,.046,k.basic(c),[i?.134:-.134,.358,.383],post)
+  part(lamp,name+' 波到达灯',i?'横波到达时右灯亮。用这次到达的时刻减去左灯亮起的时刻，就得到时差。':'纵波到达时左灯先亮。从此时开始计时，直到右灯亮起。')
   k.label(name+' 波 '+time+' s',lerp(start,end,i?.68:.31),c)
   k.tick(t=>{
    const u=Math.min(1,t*(i?1:1.5))
@@ -346,6 +375,7 @@ function seismic(k,[d],s){
  }
  for(const i of range(3)){
   const o=rim(k,.278,.016,k.basic(amber,.7),[a[0],a[1],z+.025])
+  part(o,'震源波纹','扩散的圆环提示振动从震源向外传播。判断到时要看两条路径上的波前。')
   k.tick(t=>{
    const u=(i/3+t)%1
    o.scale.setScalar(.83+u*1.48)
@@ -361,13 +391,17 @@ function plates(k,[m,v],s){
  const base=-.82,depth=3.32,top=.27
  // Fixed section through a schematic crust. Only the marker motion is used
  // to measure displacement, so rock blocks never pass through one another.
- k.soft([6.34,.39,depth+.08],'#b95631',[0,base-.22,0])
- k.soft([6.4,.132,depth+.14],ink,[0,base-.459,0])
- k.box([.24,1,depth-.02],m===1?led(k,orange):ink,[0,-.321,0])
+ part([k.soft([6.34,.39,depth+.08],'#b95631',[0,base-.22,0]),k.soft([6.4,.132,depth+.14],ink,[0,base-.459,0])],'剖面底座','底座托住两侧岩块。模型把岩层剖面固定，只放大地表标记的移动来比较位移。')
+ part(k.box([.24,1,depth-.02],m===1?led(k,orange):ink,[0,-.321,0]),boundaries[m-1]+'型边界',[
+  '两侧板块朝远离边界的方向移动。沿垂直于边界的方向量，标记间距增大。',
+  '两侧板块朝边界靠近。沿垂直于边界的方向量，标记间距减小。',
+  '两侧板块沿边界反向平移。沿着边界量错开的距离，就能比较相对位移。'
+ ][m-1])
  const edge=m===1?.18:.047
  for(const i of range(2)){
   const sign=i?1:-1,c=i?amber:ice,x=sign*(1.54+edge/2)
   const g=k.group([x,0,0])
+  part(g,i?'右侧板块':'左侧板块',i?'以左侧为参照，右侧相对移动的速率等于两侧速率之和。':'点选岩块可切换边界类型。试着把左侧的标记当作参照，看右侧相对它怎样移动。')
   k.bind(g,0,m%3+1)
   for(const [h,y,col] of [[.343,-.65,'#724e45'],[.362,-.303,'#aa7254'],[.248,0,'#d99e68'],[.151,.196,i?'#956144':'#186661']]){
    k.soft([3.08-edge,h,depth],k.mat(col,1,.04,.7),[0,y,0],g,.031)
@@ -376,8 +410,10 @@ function plates(k,[m,v],s){
   const at=(d,y)=>[x+d*direction[0],y,d*direction[2]]
   const len=.57+v*.085
   const shaft=named(k.arrow(at(-len,top+.166),at(len,top+.166),led(k,c,.43),.086),'arrow-'+i)
+  part(shaft,'板块速度箭头','在同一参照下，两支箭头指向相反。读旁边的数字，得到每一侧的移动速率。')
   k.bind(shaft,0,m%3+1)
   const mark=named(k.group(),'marker-'+i)
+  part(mark,'地表位移标记','跟踪标记从起点到终点的移动。每侧十年的位移大小是相对位移的一半。')
   k.cyl(.143,.143,.073,ink,[0,.036,0],mark)
   k.cyl(.03,.036,.411,ink,[0,.249,0],mark)
   light(k,[0,.453,0],.105,c,mark)
@@ -390,16 +426,18 @@ function plates(k,[m,v],s){
  if(m===1){
   for(const i of range(8)){
    const p=k.ball(.052,led(k,amber),[0,0,(i-3.5)*.377])
+   part(p,'岩浆上升示意','在洋中脊等离散型边界，岩浆可沿裂隙上升，冷却后形成新的洋壳。')
    k.tick(t=>p.position.y=.22+.18*sin(PI*((i/8+t*2)%1)))
   }
  }else if(m===2){
   for(const i of range(9)){
    const r=.21+.029*(i%4)
    const peak=k.cyl(.052,r,.32+.122*(i%3),i%2?clay:sand,[0,.34,(i-4)*.361])
+   part(peak,'挤压隆起山脉','大陆板块相互挤压时，地壳可能隆起形成山脉。山峰只提示长期作用的结果。')
    peak.scale.x=1.38
   }
  }else{
-  for(const i of range(8))k.box([.058,.026,.237],sand,[0,.268,(i-3.5)*.396])
+  for(const i of range(8))part(k.box([.058,.026,.237],sand,[0,.268,(i-3.5)*.396]),'错动参照线','虚线沿转换型边界延伸。对照它看两侧标记沿着边界向相反方向滑过。')
  }
 }
 
@@ -411,6 +449,7 @@ const moduleSize=.105
 function toothWheel(k,z,x,c,name){
  const rp=z*moduleSize/2,base=rp*cos(20*rad),tip=rp+moduleSize,root=rp-1.25*moduleSize
  const gear=named(k.group([x,0,0]),name)
+ const driver=name==='driver'
  const inv=a=>Math.tan(a)-a
  const half=r=>PI/(2*z)+inv(20*rad)-inv(Math.acos(base/Math.max(base,r)))
  const points=[]
@@ -429,21 +468,24 @@ function toothWheel(k,z,x,c,name){
  const inner=.618*rp
  hole.absarc(0,0,inner,0,tau,true);outline.holes.push(hole)
  const geometry=new T.ExtrudeGeometry(outline,{steps:1,depth:.403,bevelEnabled:false,curveSegments:42})
- named(k.mesh(geometry,k.mat(c,1,.46,.281),[0,0,-.202],gear),'teeth')
+ const teeth=named(k.mesh(geometry,k.mat(c,1,.46,.281),[0,0,-.202],gear),'teeth')
+ part(teeth,driver?'主动轮齿圈':'从动轮齿圈',driver?'左轮每转一圈有十八个齿经过啮合处。点选左轮改变输入转速。':'右轮的齿依次受到左轮推动。点选右轮改变齿数，比较它每分钟转过的圈数。')
  for(const j of range(6)){
   const a=j*tau/6,g=k.group([0,0,0],gear)
+  part(g,'轮辐','轮辐连接中心轮毂和外侧齿圈。同一个轮上的各部分一起转过相同的角度。')
   g.rotation.z=a
   k.soft([inner,.16+.023*rp,.24],c,[inner*.5,0,0],g)
   const bolt=[.733*rp*cos(a),.733*rp*sin(a),.207]
-  disk(k,.057,.021,ink,bolt,gear)
-  if(j)disk(k,.028,.025,fog,[bolt[0],bolt[1],.224],gear)
-  else named(light(k,[bolt[0],bolt[1],.248],.082,cream,gear),'index')
+  const seat=disk(k,.057,.021,ink,bolt,gear)
+  if(j)part([seat,disk(k,.028,.025,fog,[bolt[0],bolt[1],.224],gear)],'轮辐连接件','标出轮辐与齿圈相接的位置。比较传动比时，要数外缘的齿，不能数连接件。')
+  else{
+   const index=named(light(k,[bolt[0],bolt[1],.248],.082,cream,gear),'index')
+   part([seat,index],driver?'主动轮计圈点':'从动轮计圈点',driver?'跟着左轮亮点看，亮点绕轴心一周就记一圈。再与右轮亮点比较转向。':'从同一侧观察，右轮亮点与左轮亮点转向相反。比较相同时间里两点各走几圈。')
+  }
  }
- for(const side of [-1,1])rim(k,.664*rp,.018,ink,[0,0,side*.201],gear)
- disk(k,.31,.58,ink,[0,0,0],gear)
- disk(k,.26,.621,c,[0,0,0],gear)
- disk(k,.17,.737,steel,[0,0,0],gear)
- disk(k,.109,.769,ink,[0,0,0],gear)
+ for(const side of [-1,1])part(rim(k,.664*rp,.018,ink,[0,0,side*.201],gear),'齿圈内缘标线','标线沿齿圈内缘分布。观察时把它和外侧经过轮齿的节圆区分开。')
+ part([disk(k,.31,.58,ink,[0,0,0],gear),disk(k,.26,.621,c,[0,0,0],gear)],'轮毂','轮毂位于中央，将轴和轮辐连接起来，使同一齿轮的各部分同步转动。')
+ part([disk(k,.17,.737,steel,[0,0,0],gear),disk(k,.109,.769,ink,[0,0,0],gear)],'齿轮轴','两根平行轴确定齿轮的转动中心。右轮齿数改变时，模型也会调整轴间距。')
  return gear
 }
 function gears(k,[z,n],s){
@@ -457,8 +499,7 @@ function gears(k,[z,n],s){
   b.rotation.z=PI+PI/z-a.rotation.z*18/z
  })
  if(s===1||s===2){
-  rim(k,left,.012,k.basic(ice),[-right,0,.213])
-  rim(k,right,.012,k.basic(amber),[left,0,.213])
+  part([rim(k,left,.012,k.basic(ice),[-right,0,.213]),rim(k,right,.012,k.basic(amber),[left,0,.213])],'啮合节圆','两个节圆相切，可以看作沿彼此滚动而不打滑。齿距相同，齿数越多，节圆越大。')
  }
  k.label('18 齿 · '+n+' 转/分',[-right,.25,.34],ice)
  k.label(z+' 齿 · '+driven(z,n)+' 转/分',[left,.25,.34],amber)
@@ -469,37 +510,41 @@ function pulley(k,[w,h],s){
  const R=.639,scale=.033,anchor=1.659,y=-.653,end=-.065
  const wheel=named(k.group([0,y,0]),'wheel')
  const spin=named(k.group([0,0,0],wheel),'spin')
+ part(spin,'动滑轮轮体','绳子带动轮体绕轴旋转，轮心又和重物一起上升。观察轮心和轮缘运动的区别。')
  disk(k,R-.025,.227,teal,[0,0,0],spin)
  for(const z of [-.141,.141]){
-  rim(k,R-.015,.046,ink,[0,0,z],spin)
+  part(rim(k,R-.015,.046,ink,[0,0,z],spin),'绳槽挡边','两侧挡边把绳子留在轮缘的槽里，绳子沿着滑轮下半圈绕过。')
   rim(k,R*.75,.022,fog,[0,0,z],spin)
   for(const i of range(6)){
    const a=i*tau/6
    disk(k,.101,.041,ink,[.329*cos(a),.329*sin(a),z],spin)
   }
  }
- light(k,[0,R*.746,.17],.058,amber,spin)
- disk(k,.16,.622,steel,[0,0,0],wheel)
+ part(light(k,[0,R*.746,.17],.058,amber,spin),'轮体转动标记','亮点随轮体绕轴转动。以轮心为参照，看到的是转动，以地面为参照还要加上升高。')
+ part(disk(k,.16,.622,steel,[0,0,0],wheel),'滑轮轴','轴连接轮体与吊架，提升时和重物一起上升，轮体可以绕它转动。')
  for(const z of [-.253,.253]){
-  k.soft([.124,.872,.074],steel,[0,-.42,z],wheel)
-  disk(k,.122,.046,ink,[0,0,z*1.285],wheel)
+  part([k.soft([.124,.872,.074],steel,[0,-.42,z],wheel),disk(k,.122,.046,ink,[0,0,z*1.285],wheel)],'吊架','吊架把重物挂在滑轮轴下方，使重物和轮心在提升过程中移动相同的距离。')
  }
  const weight=named(k.group([0,-1.016,0],wheel),'weight')
+ part(weight,'重物箱','点选箱子改变物重。忽略滑轮重力，匀速提升时，两段绳的拉力之和等于物重。')
  k.bind(weight,0,w===120?40:w+20)
  k.soft([1.084,.509,.801],orange,[0,0,0],weight)
  for(const side of [-1,1])k.soft([.095,.541,.827],ink,[side*.332,0,0],weight)
- k.soft([1.292,.121,.8],ink,[-R,anchor+.103,0])
- for(const sign of [-1,1])k.cyl(.052,.052,.101,steel,[-R+sign*.443,anchor+.028,0])
- k.cyl(.124,.106,.174,orange,[-R,anchor,0])
+ const support=k.soft([1.292,.121,.8],ink,[-R,anchor+.103,0])
+ const bolts=[-1,1].map(sign=>k.cyl(.052,.052,.101,steel,[-R+sign*.443,anchor+.028,0]))
+ part([support,...bolts,k.cyl(.124,.106,.174,orange,[-R,anchor,0])],'绳端固定座','左端绳头固定在支座上。轮心上升时，这一端的位置保持不变。')
  const rope=led(k,amber,.19)
- k.tube(range(33).map(i=>[-R*cos(i*PI/32),-R*sin(i*PI/32),0]),.043,rope,wheel)
+ part(k.tube(range(33).map(i=>[-R*cos(i*PI/32),-R*sin(i*PI/32),0]),.043,rope,wheel),'绕轮绳段','这段绳始终绕过半个轮周，弧长不变。比较绳长变化时，只需看两侧直绳。')
  const l=named(k.cyl(.043,.043,1,rope,[-R,0,0]),'fixed-rope')
  const r=named(k.cyl(.043,.043,1,rope,[R,0,0]),'free-rope')
+ part(l,'固定端绳段','左侧绳段向上拉滑轮。上端固定，轮心升高多少，这段绳就缩短多少。')
+ part(r,'自由端绳段','右侧绳段的拉力和左侧相等。左侧缩短多少，右侧就要加长多少。')
  const handle=named(k.group([R,end,0]),'handle')
+ part(handle,'自由端拉柄','点选拉柄改变提升高度。拉柄既要跟上轮心，又要补足右侧增长的绳长。')
  k.bind(handle,1,h===25?5:h+5)
  k.soft([.497,.122,.369],ink,[0,0,0],handle)
  k.cyl(.087,.087,.164,teal,[0,0,0],handle)
- k.arrow([.41,-.229,0],[.41,.353,0],sea,.047,handle)
+ part(k.arrow([.41,-.229,0],[.41,.353,0],sea,.047,handle),'拉力箭头','沿箭头竖直向上拉。在这个理想模型里，匀速提升所需的力只有物重的一半。')
  k.tick(t=>{
   // Constant rope length. A point on the left rim is momentarily at rest.
   const dy=t*h*scale,cy=y+dy,fy=end+2*dy
@@ -512,8 +557,9 @@ function pulley(k,[w,h],s){
  k.label('拉力 '+w/2+' N',[.41,.22,0],ice,handle)
  if(s>=2){
   for(const [x,beg,dist,col] of [[-1.49,y,h,teal],[1.63,end,2*h,orange]]){
-   k.rod([x,beg,0],[x,beg+dist*scale,0],.021,col)
-   for(const bound of [beg,beg+dist*scale])k.rod([x-.105,bound,0],[x+.105,bound,0],.035,col)
+   const length=k.rod([x,beg,0],[x,beg+dist*scale,0],.021,col)
+   const ends=[beg,beg+dist*scale].map(bound=>k.rod([x-.105,bound,0],[x+.105,bound,0],.035,col))
+   part([length,...ends],x<0?'提升高度尺':'拉柄行程尺',x<0?'两条端线标出轮心的起止高度。轮心升高的距离就是重物上升的距离。':'两条端线标出拉柄的起止高度。拉柄的行程是重物提升高度的两倍。')
    k.label('行程 '+dist+' cm',[x,beg+dist*scale/2,0],col)
   }
  }
@@ -524,31 +570,33 @@ function pulley(k,[w,h],s){
 function bridge(k,[x,w],s){
  k.view([-.18,.07,.0,.0][s],[.232,.132,.183,.236][s],1.02)
  const [L,R]=reactions(x,w),d=1.285
- k.soft([6.391,.164,d],ink,[0,.0,0])
- k.soft([6.381,.047,d-.1],steel,[0,.096,0])
+ part([k.soft([6.391,.164,d],ink,[0,.0,0]),k.soft([6.381,.047,d-.1],steel,[0,.096,0])],'桥面板','水平桥面承受小车向下的载荷。这道题忽略桥梁自重，计算小车引起的支座反力。')
  for(const sign of [-1,1]){
   const z=sign*d*.5
-  k.box([6.307,.065,.083],sea,[0,-.48,z])
-  k.box([6.319,.083,.086],teal,[0,-.096,z])
+  part([k.box([6.307,.065,.083],sea,[0,-.48,z]),k.box([6.319,.083,.086],teal,[0,-.096,z])],'上下弦杆','沿桥长方向布置的弦杆与斜杆组成桁架，共同把桥面载荷传给两端支座。')
   for(const j of range(12)){
    const a=-3+j*.5
-   k.rod([a,j%2?-.471:-.092,z],[a+.5,j%2?-.092:-.471,z],.046,fog)
-   k.box([.021,.018,.134],sand,[a,.125,z*.726])
+   part(k.rod([a,j%2?-.471:-.092,z],[a+.5,j%2?-.092:-.471,z],.046,fog),'桁架斜杆','斜杆在上下弦杆间构成三角形。把整座桥作为研究对象时，无需求各杆内力。')
+   part(k.box([.021,.018,.134],sand,[a,.125,z*.726]),'桥面距离刻度','从左支点起沿桥面每米设一道刻度。量到小车中心下方，得到载荷对左支点的力臂。')
   }
   const p=sign*3
-  k.soft([.754,.851,d+.032],steel,[p,-1.178,0])
-  k.soft([.955,.182,d+.188],ink,[p,-1.648,0])
-  k.soft([.826,.107,d+.128],ink,[p,-.811,0])
-  if(sign===1)disk(k,.124,d+.15,amber,[p,-.638,0])
+  const pier=k.soft([.754,.851,d+.032],steel,[p,-1.178,0])
+  const foot=k.soft([.955,.182,d+.188],ink,[p,-1.648,0])
+  const cap=k.soft([.826,.107,d+.128],ink,[p,-.811,0])
+  part([pier,foot,cap],'桥墩与基础','桥墩托住支座，将桥梁传来的力传给地基。两座桥墩上方的支点相距十二米。')
+  if(sign===1)part(disk(k,.124,d+.15,amber,[p,-.638,0]),'右端滚动支座','滚动支座允许桥端沿水平方向移动，在本题中只对桥提供竖直支反力。')
   else{
    const pin=k.cyl(.078,.265,.25,amber,[p,-.634,0])
+   part(pin,'左端铰支座','铰支座允许桥端转动。以这里为力矩参考点，左支反力的力臂为零。')
    pin.scale.z=1.86
   }
   const reaction=sign===1?R:L,base=[p,-1.61,.898]
-  named(k.arrow(base,[p,-1.014+reaction*.034,.898],led(k,sea,.33),.077),'reaction-'+(sign===1?'right':'left'))
+  const arrow=named(k.arrow(base,[p,-1.014+reaction*.034,.898],led(k,sea,.33),.077),'reaction-'+(sign===1?'right':'left'))
+  part(arrow,sign===1?'右支反力':'左支反力',sign===1?'右支反力对左支点的力臂为十二米。其力矩大小与载荷对左支点的力矩相等。':'左支座向上托住桥梁。竖直合力为零，用总载荷减去右支反力就得到左支反力。')
   k.label((sign===1?'右支力 ':'左支力 ')+reaction+' kN',[p,-.882,.91],ice)
  }
  const cart=named(k.group([(x-6)/2,.118,0]),'cart')
+ part(cart,'载荷小车','拖动小车改变集中载荷的位置。小车停下后，比较两端支座读数如何随位置改变。')
  k.dragXY(cart,x=>({0:clamp(Math.round(6+x*2),2,10)}))
  k.soft([1.087,.137,.787],teal,[0,.216,0],cart)
  k.soft([.862,.393,.721],orange,[0,.464,0],cart)
@@ -560,10 +608,11 @@ function bridge(k,[x,w],s){
    disk(k,.078,.172,fog,[sign*.369,.144,z],cart)
   }
  }
- k.arrow([0,1.406+w*.008,0],[0,.777,0],led(k,orange),.079,cart)
+ part(k.arrow([0,1.406+w*.008,0],[0,.777,0],led(k,orange),.079,cart),'集中载荷','把各车轮对桥的压力合成一个竖直向下的力。箭头指示方向，力的大小看千牛读数。')
  k.label(w+' kN · 拖动小车',[0,1.254,0],amber,cart)
  k.label('距左支点 '+x+' m',[(x-6)/2,-.223,.697],sand)
  const sweep=light(k,[-3,-.089,.698],.076,amber)
+ part(sweep,s===1?'跨度示踪点':'力臂示踪点',s===1?'从左支点扫到右支点，标出两支座之间的跨度，也是右支反力对左支点的力臂。':'从左支点移动到载荷作用线，走过的水平距离就是载荷对左支点的力臂。')
  k.tick(t=>sweep.position.x=-3+(s===1?6:x/2)*t)
 }
 
@@ -571,33 +620,39 @@ function hydraulics(k,[ratio,force],s){
  k.view([.234,-.22,.124,0][s],[.205,.25,.149,.182][s],1.03)
  const [output,travel]=lift(ratio,force),span=1.51,base=-1.409,stroke=.91
  const fluid=k.mat('#00adb0',.826,.053,.184),glass=k.mat('#9adbd9',.147,.18,.138)
- k.soft([5.898,.228,2.277],ink,[0,base-.145,0])
- k.soft([5.561,.045,2.057],steel,[0,base-.021,0])
+ part([k.soft([5.898,.228,2.277],ink,[0,base-.145,0]),k.soft([5.561,.045,2.057],steel,[0,base-.021,0])],'液压台底座','底座固定两个缸体，作为观察两侧活塞相对缸体上下移动的参照。')
  const tube=[[ -span,base+.246,0],[span,base+.246,0]]
- k.rod(...tube,.14,fluid);k.rod(...tube,.182,glass)
- for(const sign of [-1,1])k.rod([sign*.276,base+.246,0],[sign*.38,base+.246,0],.198,steel)
+ part(k.rod(...tube,.14,fluid),'管内液体','两缸内的液体通过这里连为一体。在理想密闭系统中，施加的压强增量传到各处。')
+ const pipe=k.rod(...tube,.182,glass)
+ const joints=[-1,1].map(sign=>k.rod([sign*.276,base+.246,0],[sign*.38,base+.246,0],.198,steel))
+ part([pipe,...joints],'连通管与接头','管道密封两缸之间的通路。忽略泄漏和管壁形变，流出小缸的液体全部进入大缸。')
  const bead=light(k,[0,0,0],.077,ice)
+ part(bead,'液流示踪点','小活塞压下时，光点提示液体从小缸流向大缸。光点的速度不表示压强变化的传播速度。')
  k.tick(t=>bead.position.fromArray(lerp(...tube,t)))
  for(const i of range(2)){
   const x=i?span:-span,r=.436*sqrt(i?ratio:1)
   const begin=i?-.232:.441,step=i?stroke/ratio:-stroke,col=i?orange:teal
   const shell=named(k.group([x,0,0]),'cylinder-'+i)
+  part(shell,i?'输出缸筒':'输入缸筒',i?'点选右缸改变截面积倍数。在相同压强增量下，作用面积越大，输出力越大。':'小缸筒限定输入端的横截面积。点选左缸改变输入力，比较压强增量。')
   k.bind(shell,i?0:1,i?(ratio===5?2:ratio+1):(force===30?10:force+5))
   const rimY=begin+Math.max(step,0)+.114
   const sleeve=new T.CylinderGeometry(r+.012,r+.012,rimY-base,48,1,true)
   k.mesh(sleeve,glass,[0,(rimY+base)/2,0],shell)
   for(const y of [base+.087,rimY])k.ring(r+.013,.052,steel,[0,y,0],shell)
   const water=named(k.cyl(r,r,1,fluid,[0,0,0],shell),'water-'+i)
+  part(water,i?'大缸液柱':'小缸液柱',i?'大缸增加的液体体积与小缸排出的相同。截面积越大，液柱升高得越少。':'液体近似不可压缩。小缸排出的液体体积等于小活塞面积乘下压距离。')
   const piston=named(k.group([0,begin,0],shell),'piston-'+i)
+  part(piston,i?'大活塞':'小活塞',i?'大活塞受到液体向上的推力。忽略自重与摩擦，输出力等于压强增量乘大活塞面积。':'小活塞把向下的力传给液体。用输入力除以小活塞面积，得到压强增量。')
   k.cyl(r,r,.13,ink,[0,.065,0],piston)
   k.cyl(r*.983,r*.983,.056,col,[0,.076,0],piston)
   const rod=i?.561:1.096
-  k.cyl(.133,.133,rod,fog,[0,rod/2+.127,0],piston)
-  k.cyl(r+.13,r+.13,.14,ink,[0,rod+.13,0],piston)
-  k.cyl(r+.077,r+.077,.048,col,[0,rod+.219,0],piston)
+  part(k.cyl(.133,.133,rod,fog,[0,rod/2+.127,0],piston),'活塞杆','刚性活塞杆连接活塞和台面。同一侧台面的行程与活塞的行程相等。')
+  const platform=k.cyl(r+.13,r+.13,.14,ink,[0,rod+.13,0],piston)
+  const pad=k.cyl(r+.077,r+.077,.048,col,[0,rod+.219,0],piston)
+  part([platform,pad],i?'升降平台':'下压台面',i?'大活塞顶起平台。面积放大几倍，平台上升距离就是输入行程的几分之一。':'输入端下压十二厘米。计算输入功时，要把这一距离换算成米再乘输入力。')
   const button=rod+.276
-  if(i)k.arrow([0,button,0],[0,button+.712,0],led(k,orange),.076,piston)
-  else k.arrow([-.86,button+.144,0],[-.86,button-.65,0],led(k,sea),.076,piston)
+  if(i)part(k.arrow([0,button,0],[0,button+.712,0],led(k,orange),.076,piston),'输出力箭头','向上箭头表示平台能施加的力。输出力虽增大，行程却缩短，理想情况下两端做功相等。')
+  else part(k.arrow([-.86,button+.144,0],[-.86,button-.65,0],led(k,sea),.076,piston),'输入力箭头','向下箭头标出对小活塞施力的方向。大小看牛顿读数，箭头长度不随力的大小变化。')
   k.tick(t=>{
    const y=begin+step*t
    piston.position.y=y;water.position.y=(y+base)/2;water.scale.y=y-base

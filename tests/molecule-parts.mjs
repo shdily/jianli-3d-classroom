@@ -59,8 +59,8 @@ function verify(k,id,values,step,parts){
   const centre=point(one('atom-C')),list=[1,2,3,4]
   const selected=k.labels.map(l=>l.text).filter(x=>/^H\d$/.test(x))
   assert.equal(selected.length,2)
-  const pair=parts.find(p=>p.name.startsWith('选中氢原子'))
-  const rods=group('测角的两条 C—H 键')
+  const pair=group('选中氢 '+selected.join('、'))
+  const rods=group('测角用C—H键')
   const vectors=[]
   for(const i of list){
    const H=one('atom-H'+i),bond=one('C—H'+i),chosen=selected.includes('H'+i)

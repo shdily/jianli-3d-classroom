@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {wheelHeight} from './courses.js'
+import {studyPart} from './study-part.js'
+import {workshop} from './instrument-parts.js'
 const PI=Math.PI,tau=2*PI
 const reading=(value,precision)=>{
  const display=+value.toFixed(precision)
@@ -56,6 +58,7 @@ function timedCurve(k,point,slope,duration,radius,colour,trace=false){
 const front=(obj)=>{obj.rotation.x=PI/2;return obj}
 export function wheel(k,[a,T0],step){
  const {group,rod,ball,cyl,soft,mesh,label,glow,tick,mat,basic}=k
+ const {sleeve,text}=workshop(k)
  const r=a*.225,x=-2.19,y=.16,z=.24
  const hub=group([x,y,z]),rim=group([0,0,0],hub)
  const white=mat('#ffdfb4',1,.43,.23),blue=mat('#076e73',1,.52,.24),carbon=mat('#342d27',1,.62,.24)
@@ -63,76 +66,129 @@ export function wheel(k,[a,T0],step){
  const glass=mat('#0c3941',1,.69,.13),neon=basic('#47fff6'),purple=basic('#ffcf70'),coral=basic('#ff8252'),ice=basic('#d5f1ff')
  red.emissive.set('#c21e01');cyan.emissive.set('#004664');orchid.emissive.set('#9e3f00')
  const frontRing=(r,w,m,pos,group)=>mesh(new T.TorusGeometry(r,w,8,100),m,pos,group)
- for(const s of [-1,1]){
-  const dz=s*.46
+ // Place the paired trestles behind the wheel. The rotating truss and
+ // the upright cabins occupy separate depth intervals for every radius.
+ const supports=[],braces=[],feet=[],bearings=[],borders=[]
+ const ground=y-10*.225,planes=[-.354,-.128]
+ for(const dz of [-.887,-.575]){
   for(const u of [-1,1]){
-   const bottom=[x+u*.88,-1.94,z+dz],top=[x,y,z+dz*.9]
-   rod(bottom,top,.085,blue)
-   rod([bottom[0]+u*.062,bottom[1],bottom[2]+.04],[x+u*.05,y,z+dz*.9+.035],.017,neon)
-   soft([.29,.25,.26],carbon,[bottom[0],-1.88,bottom[2]],undefined,.035)
-   soft([.299,.04,.29],purple,[bottom[0],-1.80,bottom[2]],undefined,.014)
-   rod([bottom[0],-1.9,bottom[2]],[x,-1.15,z+dz*.94],.034,white)
+   const bottom=[x+u*.88,ground+.218,z+dz],top=[x+u*.112,y-.199,z+dz]
+   supports.push(rod(bottom,top,.08,blue))
+   supports.push(rod([bottom[0],bottom[1],bottom[2]+.08],[top[0],top[1],top[2]+.08],.012,neon))
+   feet.push(soft([.29,.159,.26],carbon,[bottom[0],ground+.0795,bottom[2]],undefined,.028))
+   feet.push(soft([.299,.034,.27],purple,[bottom[0],ground+.176,bottom[2]],undefined,.014))
+   for(const side of [-1,1])feet.push(cyl(.019,.023,.027,white,[bottom[0]+side*.115,ground+.2065,bottom[2]],undefined,8))
+   braces.push(rod([bottom[0]-u*.072,bottom[1],bottom[2]],[x,-1.214,z+dz],.026,white))
   }
-  rod([x-.68,-1.41,z+dz*.96],[x+.68,-1.41,z+dz*.96],.052,white)
+  braces.push(rod([x-.539,-1.214,z+dz],[x+.539,-1.214,z+dz],.039,white))
+  bearings.push(sleeve('z',.105,.233,.126,carbon,[0,0,dz],hub))
+  bearings.push(frontRing(.198,.012,neon,[0,0,dz+.075],hub))
  }
- const deck=group([x,-2.05,z])
- for(const [r,h,yy,m] of [[1.63,.14,0,carbon],[1.57,.025,.077,neon],[1.53,.085,.123,blue],[1.4,.032,.17,carbon]]){
-  const o=cyl(r,r+.029,h,m,[0,yy,0],deck);o.scale.z=.65
+ studyPart(supports,'人字支架','前后两副支架把轮轴固定在离地 10 m 处，改变半径时轮心高度保持不变。')
+ studyPart(braces,'支架横撑与斜撑','横撑连接两侧支腿，斜撑把下部围成三角形。观察它们与转动辐条的相对位置。')
+ studyPart(feet,'地脚与紧固件','支腿通过地脚固定在基座上。换成不同的转动周期时，地脚仍留在原位。')
+ const deck=group([x,ground,z-.294])
+ const plinth=[]
+ for(const [r,h,yy,m] of [[1.63,.066,-.107,carbon],[1.57,.014,-.067,neon],[1.53,.044,-.038,blue],[1.476,.016,-.008,carbon]]){
+  const o=cyl(r,r+.029,h,m,[0,yy,0],deck);o.scale.z=.79
+  plinth.push(o)
  }
  for(let j=0;j<11;j++){
   const a=(j-5)*.198
-  const o=soft([.114,.039,.044],j%2?purple:neon,[1.62*Math.sin(a),.002,1.067*Math.cos(a)],deck,.012);o.rotation.y=a
+  const o=soft([.114,.039,.044],j%2?purple:neon,[1.669*Math.sin(a),-.107,1.32*Math.cos(a)],deck,.012);o.rotation.y=a
+  borders.push(o)
  }
+ studyPart([...plinth,...borders],'地面基座','以基座上表面为高度零点。座舱中心到达最低点时，距地面还剩 '+(10-a)+' m。')
  const cabins=[],N=12
+ const spokes=[],lacing=[],pins=[],windows=[],roofs=[],ordinary=[],redBody=[],outline=[]
+ const porthole=mat('#7f2420'),lamps=[basic('#ffaf48'),basic('#ffe4a9'),basic('#6dfaf2')]
  for(let i=0;i<N;i++){
   const b=i*tau/N,px=r*Math.cos(b),py=r*Math.sin(b)
-  for(const s of [-1,1]){
-   const pos=[px,py,s*.16]
-   rod([0,0,s*.135],pos,.015,i%3?white:cyan,rim)
-   rod([px*.41,py*.41,s*.15],[r*.86*Math.cos(b+tau/N),r*.86*Math.sin(b+tau/N),s*.15],.009,purple,rim)
-   rod(pos,[r*Math.cos(b+tau/N),r*Math.sin(b+tau/N),-s*.16],.012,blue,rim)
+  for(const [j,dz] of planes.entries()){
+   const offset=dz+(j?-.046:.046),next=b+tau/N
+   const spoke=rod([.207*Math.cos(b),.207*Math.sin(b),offset],[px,py,offset],.015,i===0?coral:i%3?white:cyan,rim)
+   if(i)spokes.push(spoke)
+   else studyPart(spoke,'观测舱半径','这根辐条指向红舱。它从水平位置转过角 θ 时，舱心相对轮心的高度是 '+a+' sin θ 米。')
+   lacing.push(rod([px*.41,py*.41,offset],[r*.86*Math.cos(next),r*.86*Math.sin(next),offset],.009,purple,rim))
+   lacing.push(rod([px,py,dz],[r*Math.cos(next),r*Math.sin(next),planes[1-j]],.012,blue,rim))
   }
-  rod([px,py,-.22],[px,py,.2],.026,white,rim)
+  lacing.push(ball(.02,white,[(px+r*Math.cos(b+tau/N))/2,(py+r*Math.sin(b+tau/N))/2,(planes[0]+planes[1])/2],rim))
+  pins.push(rod([px,py,-.411],[px,py,0],.021,white,rim))
+  pins.push(sleeve('z',.022,.049,.048,blue,[px,py,-.024],rim))
   const g=group([px,py,0],rim)
   cabins.push(g)
   if(i===0)g.name='observed-cabin'
   const m=i===0?red:[blue,orchid,cyan][i%3],unit=(.49+a*.08)*(i===0?1.19:1)
   g.scale.setScalar(unit)
-  soft([.333,.294,.433],m,[0,0,.13],g,.069)
-  soft([.297,.163,.463],i===0?mat('#7f2420'):glass,[0,.008,.134],g,.05)
+  // The pivot is on the back wall. Separating sill, glass and roof
+  // leaves a continuous front window instead of burying it in the body.
+  const body=i?ordinary:redBody
+  body.push(front(cyl(.076,.076,.012,carbon,[0,0,.006],g)))
+  body.push(soft([.322,.073,.322],m,[0,-.1105,.173],g,.034))
+  windows.push(soft([.301,.165,.337],i===0?porthole:glass,[0,.0085,.1805],g,.027))
+  body.push(soft([.312,.02,.326],m,[0,.101,.175],g,.01))
   for(const s of [-1,1]){
-   soft([.101,.07,.018],i===0?basic('#ffaf48'):basic(i%3===1?'#ffe4a9':'#6dfaf2'),[s*.069,.013,.372],g,.012)
-   rod([s*.155,.11,.296],[s*.156,-.072,.298],.012,white,g)
+   windows.push(soft([.103,.086,.014],lamps[i===0?0:i%3===1?1:2],[s*.065,.013,.356],g,.007))
+   windows.push(rod([s*.16,.111,.32],[s*.16,-.074,.32],.009,white,g))
   }
-  soft([.34,.043,.432],i===0?coral:m,[0,.132,.13],g,.02)
-  soft([.192,.017,.025],i===0?coral:neon,[0,-.101,.33],g,.006)
+  roofs.push(soft([.33,.041,.357],i===0?coral:m,[0,.1315,.18],g,.02))
+  body.push(soft([.192,.017,.015],i===0?coral:neon,[0,-.101,.3415],g,.006))
   if(i===0){
-   frontRing(.265,.015,coral,[0,0,.385],g);glow([0,0,.14],'#ff540d',1,g)
-   ball(.034,ice,[0,0,.388],g)
+   // Leave the sight line open on the right, including at maximum radius.
+   const halo=mesh(new T.TorusGeometry(.23,.011,8,88,1.7*PI),coral,[0,0,.385],g)
+   halo.rotation.z=.15*PI
+   studyPart([halo,ball(.027,ice,[0,0,.388],g)],'舱心标记','拖动光圈中央的白点即可转轮。图上记录的是白点的高度，读数不会加上舱顶的高度。')
+   glow([0,0,.14],'#ff540d',1,g)
   }
  }
- for(const s of [-1,1]){
-  frontRing(r,.048,s>0?blue:orchid,[0,0,s*.16],rim)
-  frontRing(r+.015,.014,s>0?neon:purple,[0,0,s*.202],rim)
-  frontRing(.84*r,.027,cyan,[0,0,s*.15],rim)
-  frontRing(.79*r,.009,neon,[0,0,s*.156],rim)
+ studyPart(spokes,'等分辐条','相邻两根辐条的夹角是 30°。匀速转动时，经过一格要用一圈时间的十二分之一。')
+ studyPart(lacing,'轮架交叉撑','斜撑把前后两层轮缘连成一体。转动时，轮缘上各点经过相同的转角。')
+ studyPart(pins,'座舱转轴','各座舱绕自己的小轴相对轮架回转。小轴随轮缘走圆周，舱顶依然水平。')
+ studyPart(redBody,'观测舱','红舱从最右端出发，先上升。跟踪同一只舱，经过 '+T0+' 秒它才回到原位置。')
+ studyPart(ordinary,'其余座舱','这些舱与红舱共用一个转动周期。起始位置不同，到达最高点的时刻也不同。')
+ studyPart(windows,'舱窗与窗柱','把窗柱作为竖直方向的参照。轮架转过半圈时，座舱的位置变了，窗柱依旧竖直。')
+ studyPart(roofs,'水平舱顶','模型让每个座舱相对轮架反向转过同样的角度，保持顶棚水平，忽略实际摆动。')
+ for(const [j,dz] of planes.entries()){
+  outline.push(frontRing(r,.045,j?blue:orchid,[0,0,dz],rim))
+  outline.push(frontRing(r+.011,.011,j?neon:purple,[0,0,dz+(j?.055:-.055)],rim))
+  outline.push(frontRing(.84*r,.027,cyan,[0,0,dz],rim))
+  outline.push(frontRing(.79*r,.009,neon,[0,0,dz],rim))
  }
+ studyPart(outline,'双层轮缘','最外圈的座舱转轴距轮心 '+a+' m。半径越大，座舱中心上下运动的幅度就越大。')
  const ledGeo=new T.SphereGeometry(.018,7,5)
  const leds=new T.InstancedMesh(ledGeo,ice,72);rim.add(leds)
- for(let i=0;i<72;i++){const th=i*tau/72;leds.setMatrixAt(i,new T.Matrix4().makeTranslation(r*.93*Math.cos(th),r*.93*Math.sin(th),.195))}
- rod([0,0,-.55],[0,0,.55],.155,blue,hub)
- for(const dz of [-.47,.47]){
-  front(cyl(.233,.233,.12,carbon,[0,0,dz],hub));frontRing(.213,.018,neon,[0,0,dz+Math.sign(dz)*.062],hub)
- }
- front(cyl(.148,.148,.062,white,[0,0,.55],hub));frontRing(.11,.013,purple,[0,0,.585],hub)
- ball(.074,neon,[0,0,.577],hub);glow([0,0,.64],'#66daff',.54,hub)
+ for(let i=0;i<72;i++){const th=i*tau/72;leds.setMatrixAt(i,new T.Matrix4().makeTranslation(.84*r*Math.cos(th),.84*r*Math.sin(th),planes[1]+.045))}
+ studyPart(leds,'轮缘分度灯','一圈有 72 个等距灯点，每隔 5° 一点。从起点转到最高处，红舱走过 18 个灯距。')
+ bearings.push(rod([0,0,-.983],[0,0,.148],.101,blue,hub))
+ studyPart(bearings,'轮轴与轴承','主轴穿过支架上的两只轴承。轮心固定在离地 10 m 处，正弦曲线的中线也在这一高度。')
+ const boss=sleeve('z',.105,.211,.38,blue,[0,0,-.24],rim)
+ const cover=front(cyl(.148,.148,.062,white,[0,0,.179],hub))
+ const cap=frontRing(.11,.013,purple,[0,0,.223],hub)
+ const centre=ball(.074,neon,[0,0,.284],hub)
+ studyPart([boss,cover,cap,centre],'轮毂与中心灯','辐条汇到轮毂。中心灯与红舱等高时，红舱可能正在上升，也可能正在下降。')
+ glow([0,0,.284],'#66daff',.54,hub)
  // The independent axis is real model time; the player speed only affects the demonstration.
  const start=.012,end=3.95,duration=90,scaleX=(end-start)/duration
  const point=t=>[start+scaleX*t,y+(wheelHeight(a,T0,t)-10)*.225,z]
  const line=basic('#7193bd',.68)
 
- for(let j=0;j<=9;j++)rod([start+j*10*scaleX,y-r-.15,z],[start+j*10*scaleX,y+r+.15,z],.005,line)
- for(const v of [y-r,y,y+r])rod([start,v,z],[end,v,z],.009,v===y?mat('#597395'):line)
+ const grid=[],limits=[],period=[],samples=[]
+ for(let j=0;j<=9;j++){
+  const px=start+j*10*scaleX
+  grid.push(rod([px,y-r-.079,z-.121],[px,y+r+.076,z-.121],.005,line))
+  const number=text(String(j*10),.282,.153,[px,y-r-.201,z-.116],k.root,'#c8e3ff')
+  if(number)grid.push(number)
+ }
+ studyPart(grid,'时间网格','横轴从 0 秒到 90 秒，相邻竖线相隔 10 秒。改变每圈用时，横轴的刻度仍然相同。')
+ for(const v of [y-r,y+r])limits.push(rod([start,v,z-.092],[end,v,z-.092],.009,line))
+ studyPart(limits,'最高与最低线','上下两条线分别表示 '+(10+a)+' m 和 '+(10-a)+' m。两线间的高度差是直径，取一半才是振幅。')
+ studyPart(rod([start,y,z-.092],[end,y,z-.092],.009,mat('#597395')),'轮心高度线','这条中线表示 10 m。曲线上升穿过它时，观测舱在轮心右侧，下降穿过时在左侧。')
+ const firstTurn=start+T0*scaleX,railY=y+r+.151
+ period.push(rod([start,railY,z-.099],[firstTurn,railY,z-.099],.012,purple))
+ for(const dx of [start,firstTurn])period.push(rod([dx,railY-.046,z-.099],[dx,railY+.046,z-.099],.016,purple))
+ const periodText=text('T = '+T0+' s',.791,.167,[(start+firstTurn)/2,railY+.134,z-.095],k.root,'#ffdc8c')
+ if(periodText)period.push(periodText)
+ studyPart(period,'首圈时间尺','两端对准起点和第一次回到起点的时刻。经过 '+T0+' 秒，高度相同，运动方向也相同。')
  const path=Array.from({length:duration*8+1},(_,i)=>point(i/8))
  const positions=[],colors=[]
  for(let j=1;j<path.length;j++){
@@ -142,15 +198,20 @@ export function wheel(k,[a,T0],step){
  }
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
- mesh(geo,new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.22,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending}))
+ const band=mesh(geo,new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.22,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending}))
+ studyPart(band,'高度差色带','色带从 10 m 中线延伸到曲线。带子在中线上方时高度差为正，在下方时为负。')
  const slope=t=>a*.225*tau/T0*Math.cos(t*tau/T0)/scaleX
  const curve=timedCurve(k,point,slope,duration,.024,'#316da4')
  for(let j=0;j<=9;j++){
-  const pos=point(10*j);ball(.034,ice,pos)
+  const pos=point(10*j);samples.push(ball(.041,ice,pos))
   if(j===0||j===9||j===6)glow(pos,'#32adff',.37)
  }
  const trace=timedCurve(k,point,slope,duration,.036,'#09b4b3',true),dot=group()
+ studyPart(samples,'十秒采样点','每隔 10 秒记录一次高度。若两个记录之间跨过最高点，采样值就会低于实际峰值。')
+ studyPart(curve,'参考曲线','横坐标是经过的秒数，纵坐标是舱心高度。整条曲线预先给出 90 秒内的变化。')
+ studyPart(trace.mesh,'已走过的曲线','亮线从出发时刻画到当前时刻。拖动红舱或读数点，观察已经走过的曲线怎样改变。')
  dot.name='sine-live'
+ studyPart(dot,'高度读数点','向右拖动读数点，按时间顺序查看舱心高度。波峰和波谷处，竖直方向的速度为零。')
  ball(.079,basic('#dd461c'),[0,0,0],dot);frontRing(.114,.018,basic('#fa9b39'),[0,0,0],dot)
  const stops=[0,T0/4,T0*.75,T0,duration]
  const atTime=time=>{
@@ -176,10 +237,13 @@ export function wheel(k,[a,T0],step){
  k.dragXY(cabins[0],seekCabin)
  const tether=rod([0,0,0],[1,0,0],.013,coral)
  tether.name='sine-link'
+ studyPart(tether,'等高连线','连线两端的高度始终相同。一端跟着舱心转圈，另一端沿时间轴向右画出正弦曲线。')
+ const component=rod([0,0,0],[0,1,0],.012,purple)
+ studyPart(component,'竖直分量','竖线从轮心高度延伸到读数点。它的有向长度是半径乘转角的正弦，再加 10 m 得到离地高度。')
  const moving=label('观测舱',[0,0,.4],'#ffb58e',cabins[0]);moving.pin=[0,-58]
  const live=label('10 m',[0,0,0],'#80ffe8',dot);live.pin=[43,45]
  if(step===2)label(10+a+' m',point(T0/4),'#f6ffc0')
- if(step===0)label('轮心 10 m',[0,0,.6],'#ffe3ac',hub).pin=[-126,27]
+ if(step===0)label('轮心 10 m',[0,0,.284],'#ffe3ac',hub).pin=[-126,27]
  label('90 s',[end,y,z],'#cdf1ff').pin=[4,50]
  tick(u=>{
   const t=stops[step]+u*(stops[step+1]-stops[step])
@@ -188,6 +252,8 @@ export function wheel(k,[a,T0],step){
   rim.rotation.z=b;cabins.forEach(g=>g.rotation.z=-b)
   dot.position.set(...f);live.text=reading(t,3)+' s · '+reading(wheelHeight(a,T0,t),2)+' m'
   const depth=.388*cabins[0].scale.x
+  component.position.set(f[0],(f[1]+y)/2,z-.059)
+  component.scale.y=Math.abs(f[1]-y)
   const v=new T.Vector3(f[0]-cx,0,-depth)
   tether.position.set((cx+f[0])*.5,f[1],z+depth*.5)
   tether.scale.y=v.length()

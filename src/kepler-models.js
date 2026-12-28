@@ -2,6 +2,7 @@ import * as T from 'three'
 import {round} from './courses.js'
 import {keplerCalc} from './kepler.js'
 import {studyGeometry} from './college-models.js'
+import {studyPart} from './study-part.js'
 
 const {enamel,ruling,segment,sheet}=studyGeometry
 const {PI,sin,cos,hypot}=Math,turn=PI*2
@@ -82,6 +83,7 @@ function instrument(k,q,step,x,which){
  const g=k.group([x,.102,0]),F=[q.c*s,.037,0],point=(state,y=.032)=>[s*state.x,y,-s*state.y]
  const rim=split?.259:.372,H=A+rim,D=B+rim
  const dial=k.group([0,-.192,0],g)
+ studyPart(dial,'轨道仪底盘','底盘托住轨道和刻度。合拢后点底盘可改变每周期的等分数，等分越多，每段用时越短。')
  dial.scale.z=D/H
  // A lathed, bevelled metal instrument body with a recessed face.
  const profile=[[0,-.172],[H-.088,-.172],[H-.019,-.131],[H,-.1],[H,.014],[H-.024,.049],[H-.078,.064],[H-.121,.033],[0,.033]]
@@ -99,18 +101,22 @@ function instrument(k,q,step,x,which){
   marks.push([p,[p[0]+norm.x*d,p[1],p[2]+norm.z*d]])
   if(j%8===0)inset.push(p)
  }
- ruling(k,marks,'#b5d4bc',.76,g)
- for(const p of inset)k.cyl(.021,.021,.018,cream,[p[0],-.121,p[2]],g)
+ const ticks=ruling(k,marks,'#b5d4bc',.76,g)
+ const dots=inset.map(p=>k.cyl(.021,.021,.018,cream,[p[0],-.121,p[2]],g))
+ studyPart([ticks,...dots],'等时刻度','相邻长刻线相隔一个周期的 1/n，再细分成八个相等时段。同样时间里走得越快，刻线越疏。')
  const path=k.tube(seq(204,u=>point(q.state(u),-.053)),split?.011:.017,k.basic('#d4b878'),g)
+ studyPart(path,'行星轨道','半长轴固定。合拢后点轨道改变离心率，观察椭圆的短轴和焦点位置怎样变化。')
  k.bind(path,0,nextE(q.e))
  const hub=star(k,split?.157:.314,F,g)
+ studyPart(hub,'焦点恒星','恒星位于轨道的一个焦点，是引力中心，也是扫过面积的共同顶点。圆轨道的两个焦点在圆心重合。')
  k.bind(hub,0,nextE(q.e))
- k.rod([-A,-.094,0],[A,-.094,0],.006,k.basic('#7e9c97'),g)
+ const axes=[k.rod([-A,-.094,0],[A,-.094,0],.006,k.basic('#7e9c97'),g)]
  if(!split){
-  k.rod([0,-.094,-B],[0,-.094,B],.006,k.basic('#7e9c97'),g)
-  k.ring(.064,.011,metal,[0,-.091,0],g)
+  axes.push(k.rod([0,-.094,-B],[0,-.094,B],.006,k.basic('#7e9c97'),g))
+  axes.push(k.ring(.064,.011,metal,[0,-.091,0],g))
   k.label(q.e===0?'圆心':'恒星 · 焦点',F,amber,g)
  }
+ studyPart(axes,'轨道参考轴',split?'两台仪器的水平轴都穿过轨道中心和恒星。比较星体到轴两端的距离，能看出两段的远近。':'两条互相垂直的轴在轨道中心相交。离心率越大，恒星沿水平轴偏离中心越远。')
  for(const far of [false,true]){
   if(split&&which!==far)continue
   const col=far?teal:amber,sample=t=>point(q.window(far,t))
@@ -119,23 +125,31 @@ function instrument(k,q,step,x,which){
   const sector=sheet(k,[F,...trace],col,.199,g)
   k.bind(edge,1,nextN(q.n));k.bind(sector,1,nextN(q.n))
   const moving=sheet(k,[F,...trace],col,.452,g)
+  const region=[edge,sector,moving]
   moving.position.y=.004
   const vertices=moving.geometry.attributes.position
   const dot=traveller(k,split?.094:.145,far,g)
+  studyPart(dot,'行星位置标记','两种颜色记录同一颗行星在两个不同时段的位置。比较标记经过相邻刻线的路程，可判断快慢。')
   k.bind(dot,1,nextN(q.n))
-  const radius=segment(k,split?.011:.014,k.basic(col),g)
+  const radius=segment(k,split?.011:.014,k.basic(col),g,line=>
+   studyPart(line,'星体连线','这条线从恒星指向行星。引力沿连线作用，对焦点的力矩为零，因此连线的扫面速率恒定。'))
   for(const end of [trace[0],trace.at(-1)]){
-   k.rod(F,end,.008,k.basic(col,.816),g)
-   k.ball(split?.029:.044,k.basic(cream),end,g)
+   region.push(k.rod(F,end,.008,k.basic(col,.816),g))
+   region.push(k.ball(split?.029:.044,k.basic(cream),end,g))
   }
+  const tag=q.e===0?(far?'左段':'右段'):(far?'远点段':'近点段')
+  const note=q.e===0?'圆轨道上速率处处相等。两段经过相同时间，弧长和扫过的面积都相等。':
+   far?'行星在远点附近走得较慢，弧较短，但星体连线较长。等时扫过的面积与近点段相同。':
+       '行星在近点附近走得较快，弧较长，但星体连线较短。加深的颜色表示已经扫过的部分。'
+  studyPart(region,tag+'扫过区域',note)
   if(step===3){
    const state=q.window(far,.5),centre=point(state,.128)
    const front=q.window(false,.5)
    const speedScale=1.194/hypot(front.vx,front.vy)
-   k.arrow(centre,[centre[0],centre[1],centre[2]-speedScale*state.vy],enamel(k,col),.029,g)
+   const velocity=k.arrow(centre,[centre[0],centre[1],centre[2]-speedScale*state.vy],enamel(k,col),.029,g)
+   studyPart(velocity,'中点速度箭头','两支箭头表示各时段正中时刻的速度，都垂直于星体连线。此时距离与速率的乘积相等。')
    k.label(q.e===0?'速率相同':far?'远点 · 基准速率':'近点 · 约 '+round(q.speedRatio)+' 倍',centre,col,g)
   }else{
-   const tag=q.e===0?(far?'左段':'右段'):(far?'远点段':'近点段')
    const detail=step===2?' · 面积 ≈ '+round(q.swept):' · T/'+q.n
    k.label(tag+detail,trace[64],col,g)
   }
@@ -143,6 +157,7 @@ function instrument(k,q,step,x,which){
    // Synchronized gauges sweep the same fraction of one full period.
    const radius=.251,x=far?.27:-.27
    const clock=k.group([x,.031,.572],g)
+   studyPart(clock,'同步计时盘','两根指针从相同刻度起步，走过一格都代表经过了 T/n。比较扫过的面积时，先核对用时相同。')
    k.cyl(radius,radius,.034,k.mat('#2a3b42',1,.53,.24),O,clock)
    k.ring(radius,.021,metal,[0,.019,0],clock)
    const at=(u,r=radius)=>[r*sin(u*turn),.028,-r*cos(u*turn)]

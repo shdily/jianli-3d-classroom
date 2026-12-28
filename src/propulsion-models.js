@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {fastenerKit,markPiece as piece} from './fasteners.js'
 import {massBalance} from './propulsion.js'
+import {studyPart} from './study-part.js'
 const {PI,sin,cos}=Math,TAU=PI*2
 const at=(x,r,a)=>[x,r*cos(a),r*sin(a)]
 // A blade is a twisted, cambered foil lofted along span. The two skins meet
@@ -89,9 +90,10 @@ function hardware(k){
  }
  return {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,lathe,band,row,bolts,shell}
 }
-function tracer(k,parent,samples,count,shade,speed,size){
+function tracer(k,parent,samples,count,shade,speed,size,assembly){
  const material=k.basic(shade,.91)
  const object=new T.InstancedMesh(new T.SphereGeometry(size,8,5),material,count)
+ if(assembly)object.userData.assembly=assembly
  const matrix=new T.Matrix4()
  object.frustumCulled=false;parent.add(object)
  const path=new T.CatmullRomCurve3(samples.map(p=>new T.Vector3(...p)))
@@ -121,11 +123,13 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   node.userData.concept=name
   const dir={'进气唇口':[-1,0,0],'风扇':[-1,0,0],'外涵道':[0,1,0],'轴流压气机':[-1,0,0],'环形燃烧室':[0,-1,0],'双转子涡轮':[1,0,0],'尾喷管':[1,0,0]}
   piece(node,name,dir[name],parts[name])
+  if(!preview)studyPart(node,name,parts[name])
  }
  findPart(intake,'进气唇口');findPart(front,'风扇');findPart(coldShell,'外涵道');findPart(compressor,'轴流压气机')
  findPart(burn,'环形燃烧室');findPart(turbine,'双转子涡轮');findPart(duct,'尾喷管')
  hotShell.userData.concept='核心机机匣'
  piece(hotShell,'核心机机匣',[0,1,0],'机匣围绕压气机、燃烧室与涡轮的外侧。剖视时切去一段扇区，便于辨认核心流路。')
+ if(!preview)studyPart(hotShell,hotShell.userData.part,hotShell.userData.assemblyNote)
  // Smooth inlet lip and layered fan case with a replaceable wear liner.
  shell(intake,silver,[[-2.53,1.76],[-2.69,1.75],[-2.79,1.72],[-2.85,1.67],[-2.86,1.615],[-2.82,1.56],[-2.71,1.534],[-2.52,1.524]],0,TAU)
  band(intake,pearl,-2.835,1.679,.016,.004)
@@ -177,6 +181,7 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  }
  tube(spiral,.019,pearl,low)
  const guideMount=group(undefined,intake)
+ if(!preview)studyPart(guideMount,'风扇出口导叶','固定的导叶位于风扇后方，调整进入外涵道的气流方向。观察它与转动的风扇之间的间隙。')
  // Start behind the swept fan tip, with a lip contacting the fixed vanes.
  const guideSeat=lathe(guideMount,steel,[[-1.872,1.493],[-1.782,1.482],[-1.608,1.482],[-1.585,1.493]],a,d)
  guideSeat.name='风扇导叶支承环'
@@ -190,6 +195,7 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  const lp=piece(lathe(center,teal,[[-2.14,0],[-2.14,lpRadius],[2.284,lpRadius],[2.284,0]]), '低压轴',[-1,0,0],'内侧较长的轴把低压涡轮连接到风扇和低压压气机。两根同心轴能以不同转速旋转。')
  const hp=piece(lathe(center,copper,[[-1.09,.15],[-1.09,hpRadius],[1.35,hpRadius],[1.35,.15],[-1.09,.15]]),'高压空心轴',[1,0,0],'高压轴套在低压轴外，把高压涡轮连接到高压压气机，中间留出径向间隙。')
  lp.userData.concept='双转子涡轮';hp.userData.concept='双转子涡轮'
+ if(!preview)for(const shaft of [lp,hp])studyPart(shaft,shaft.userData.part,shaft.userData.assemblyNote)
  const disc=(owner,x,r,bore,material)=>{
   const half=.066
   const hub=lathe(owner,material,[[x-half,bore],[x-half,r],[x+half,r],[x+half,bore],[x-half,bore]])
@@ -259,17 +265,21 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  band(duct,steel,2.596,.423,.044)
  band(duct,copper,2.65,.413,.02)
  const flow=group(undefined,center),advance=[]
- const path=(points,count,shade,velocity,width=.022)=>{
-  tube(points,.012,k.basic(shade,.36),flow)
-  advance.push(tracer(k,flow,points,count,shade,velocity,width))
+ const outerAir=['外涵气流','这股空气经过风扇后绕过核心机，直接向后排出。外涵质量流量等于内涵质量流量乘以涵道比。']
+ const coreAir=['内涵进气','靠近轴线的空气进入压气机，增压后送入燃烧室。入口总空气流量等于内外两路流量之和。']
+ const exhaust=['核心机燃气','燃烧后的高温气体通过涡轮做功，随后经尾喷管排出。示踪点的移动速度不能用来计算推力。']
+ const path=(route,points,count,shade,velocity,width=.022)=>{
+  const line=tube(points,.012,k.basic(shade,.36),flow)
+  if(!preview)studyPart(line,...route)
+  advance.push(tracer(k,flow,points,count,shade,velocity,width,line.userData.assembly))
  }
  for(const t of [.27,1.14,2.07,3.02]){
   const exterior=[[-3.594,1.23],[-2.12,1.208],[-1.337,1.146],[.607,1.153],[1.32,1.196],[2.81,1.216],[3.568,1.18]]
-  path(exterior.map(([x,r])=>at(x,r,t)),6+bypass,'#028cd3',.21,.032)
+  path(outerAir,exterior.map(([x,r])=>at(x,r,t)),6+bypass,'#028cd3',.21,.032)
  }
  for(const t of [.6,1.35,2.22]){
-  path([[-3.559,.72],[-2.136,.597],[-1.446,.573],[.1,.579],[.35,.562]].map(([x,r])=>at(x,r,t)),6,'#0bcec6',.238)
-  path([[.38,.567],[1.111,.591],[1.84,.614],[2.66,.595],[3.602,.552]].map(([x,r])=>at(x,r,t)),7,'#ff7123',.375,.03)
+  path(coreAir,[[-3.559,.72],[-2.136,.597],[-1.446,.573],[.1,.579],[.35,.562]].map(([x,r])=>at(x,r,t)),6,'#0bcec6',.238)
+  path(exhaust,[[.38,.567],[1.111,.591],[1.84,.614],[2.66,.595],[3.602,.552]].map(([x,r])=>at(x,r,t)),7,'#ff7123',.375,.03)
  }
  let animatedFlow=!preview&&angle>0&&step!==1,spread=0
  const setFlow=enabled=>{animatedFlow=enabled;flow.visible=enabled&&spread===0}

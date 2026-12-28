@@ -13,9 +13,12 @@ function part(node,name,note){
  node.userData.assembly={name,note}
  return node
 }
-function dash(k,a,b,count=12,r=.01,c=ivory,parent){
+function dash(k,a,b,count=12,r=.01,c=ivory,parent,mark){
  const m=k.basic(c,.75)
- for(let i=0;i<count;i++)k.rod(xyz(a,b,i/count),xyz(a,b,(i+.53)/count),r,m,parent)
+ for(let i=0;i<count;i++){
+  const line=k.rod(xyz(a,b,i/count),xyz(a,b,(i+.53)/count),r,m,parent)
+  mark?.(line)
+ }
 }
 function beacon(k,pos,color,parent,size=.085){
  const g=k.group(pos,parent)
@@ -153,6 +156,7 @@ function earth(k,[hour],step){
  const body=sphere(k,radius,center,[cos(y),0,sin(y)],'#35c6c8','#112043',true)
  body.rotation.y=y
  body.name='earth-surface'
+ part(body,'地表与经纬网','经纬网随地球一起转动。沿着赤道找同一个地点，看它怎样从亮面转到暗面。')
  k.bind?.(body,0,(hour+1)%24)
  k.view([.32,.08,.0,.17][step],[.23,.18,1.09,.45][step],1.06)
  const border=k.ring(1.6,step===1?.032:.013,k.basic(yellow),[0,0,0],globe)
@@ -160,20 +164,23 @@ function earth(k,[hour],step){
  border.name='earth-terminator'
  part(border,'晨昏线','太阳光平行入射时，这条分界圈所在平面垂直于光线。')
  part(k.rod([0,-1.86,0],[0,1.84,0],.024,gold,globe),'自转轴','保持太阳照射方向不变，地球绕这根假想轴自西向东转动。')
- k.ball(.069,mint,[0,1.86,0],globe)
+ part(k.ball(.069,mint,[0,1.86,0],globe),'北极方向','这个小球标出地轴的北端。从北极上空向下看，地球逆时针自转。')
  const trace=arc(35,t=>[1.78*cos(t*2.5-.8),0,-1.78*sin(t*2.5-.8)])
- k.tube(trace,.018,k.basic(yellow),globe)
- const turn=beacon(k,trace[0],gold,globe,.042)
+ const eastward=node=>part(node,'自转方向','箭头和沿弧线移动的小点表示地球自西向东转。跟着这个方向找下一小时的位置。')
+ eastward(k.tube(trace,.018,k.basic(yellow),globe))
+ const turn=eastward(beacon(k,trace[0],gold,globe,.042))
  k.tick(t=>{const a=2.2*t-.8;turn.position.set(1.78*cos(a),0,-1.78*sin(a))})
- k.arrow(trace[31],trace[35],gold,.04,globe)
+ eastward(k.arrow(trace[31],trace[35],gold,.04,globe))
+ const sunlight=node=>part(node,'太阳光','光线从同一侧平行射来，受光的一面是昼半球。')
  for(const j of [-1,0,1]){
   const a=[3.32,j*.88,0],b=[1.23-.23*j*j,j*.88,0]
-  part(k.arrow(a,b,k.basic(yellow),.02),'太阳光','光线从同一侧平行射来，受光的一面是昼半球。')
-  const pulse=beacon(k,a,gold,k.root,.038)
+  sunlight(k.arrow(a,b,k.basic(yellow),.02))
+  const pulse=sunlight(beacon(k,a,gold,k.root,.038))
   k.tick(t=>pulse.position.x=a[0]+(b[0]-a[0])*(t*2%1))
  }
  const marker=[1.66*cos(y),0,-1.66*sin(y)]
- const dot=k.ball(.103,k.basic('#ffb513'),[1.66,0,0],body)
+ const observation=node=>part(node,'地面观测点','金色标记在赤道上，转到背面时还能看到空心圈。这里的当地太阳时为 '+hour+' 时，正值'+daylight(hour)+'。')
+ const dot=observation(k.ball(.103,k.basic('#ffb513'),[1.66,0,0],body))
  dot.name='earth-marker'
  k.glow([0,0,0],gold,.8,dot)
  // Keep a hollow locator visible when the chosen meridian is on the far
@@ -184,7 +191,8 @@ function earth(k,[hour],step){
   depthTest:false,depthWrite:false,transparent:true
  }),marker,globe)
  locator.renderOrder=3
- k.rod(marker,marker.map(x=>x*1.16),.013,gold,globe)
+ observation(locator)
+ observation(k.rod(marker,marker.map(x=>x*1.16),.013,gold,globe))
  k.label(hour+' 时 · '+daylight(hour),marker.map(x=>x*1.16),yellow,globe)
  if(step===0||step===3)k.label('阳光',[2.7,.88,0])
  if(step===1)k.label('晨昏线',[0,1.08,1.18],yellow,globe)
@@ -198,13 +206,13 @@ function moon(k,[i],step){
  const pos=[x+R*cos(a),0,-R*sin(a)]
  part(k.ring(R,.015,k.basic('#70d8ff',.84),[x,0,0]),'月球轨道','八个站位代表月球相对地球的不同方向。')
  const ticks=arc(64,t=>t*tau).slice(0,-1).map((a,n)=>[[x+(R+.106)*cos(a),0,-(R+.106)*sin(a)],[n%8?.047:.122,.012,.013],[0,a,0]])
- batch(k,new T.BoxGeometry(),k.basic('#67a2ff',.76),ticks)
- k.ring(.292,.012,k.basic(yellow),pos)
+ part(batch(k,new T.BoxGeometry(),k.basic('#67a2ff',.76),ticks),'轨道刻度','长刻线把轨道分成八段。每向前走一段，地球到月球的方向就转过 45°。')
+ part(k.ring(.292,.012,k.basic(yellow),pos),'当前位置圈','圆圈标出月球在轨道上的第 '+i+' 个代表位置。对照小窗，此时看到的是'+phases[i-1]+'。')
  k.glow(pos,'#ffbb55',.81)
  for(let n=0;n<8;n++){
   const angle=n*tau/8
   if(n!==i-1){
-   const station=k.ball(.064,ivory,[x+R*cos(angle),0,-R*sin(angle)])
+   const station=part(k.ball(.064,ivory,[x+R*cos(angle),0,-R*sin(angle)]),'月相站位','沿轨道点选不同的圆点，比较月球朝向地球的一面有多少被阳光照亮。')
    k.bind?.(station,0,n+1)
    // Expand the picking target without enlarging the orbit symbols.
    const hit=k.ball(.165,k.basic(ivory,0),[0,0,0],station)
@@ -219,18 +227,19 @@ function moon(k,[i],step){
  k.label('月球',pos,ivory)
  if(step===1||step===2){
   const from=xyz([x,0,0],pos,.36),to=xyz([x,0,0],pos,.82)
-  k.arrow(from,to,k.basic(mint),.025)
+  part(k.arrow(from,to,k.basic(mint),.025),'地球观测方向','从地球沿着箭头看向月球。只有朝向地球的那一面会出现在月相小窗里。')
  }
+ const sunlight=node=>part(node,'太阳光','平行箭头指示阳光照来的方向。月球绕地球转动时，朝向太阳的半球始终明亮。')
  for(const j of [-1,0,1]){
   const f=[1.19,0,j*1.2],b=[.57,0,j*1.2]
-  k.arrow(f,b,gold,.019)
-  const p=beacon(k,f,gold,k.root,.03)
+  sunlight(k.arrow(f,b,gold,.019))
+  const p=sunlight(beacon(k,f,gold,k.root,.03))
   k.tick(t=>p.position.x=1.19-.62*(t*4%1))
  }
  k.label('阳光',[1,0,-1.2],yellow)
  // Sun in the Earth observer's local tangent frame. Display as a circular
  // orthographic inset, independent of the orbit camera perspective.
- k.mesh(new T.CircleGeometry(.948,112),new T.ShaderMaterial({
+ const inset=k.mesh(new T.CircleGeometry(.948,112),new T.ShaderMaterial({
   uniforms:{sun:{value:new T.Vector3(sin(a),0,-cos(a))}},
   vertexShader:`varying vec2 u;void main(){u=uv*2.-1.;vec4 origin=modelViewMatrix*vec4(0.,0.,0.,1.);gl_Position=projectionMatrix*(origin+vec4(position,0.));}`,
   fragmentShader:terrainNoise+`varying vec2 u;uniform vec3 sun;void main(){
@@ -241,6 +250,7 @@ function moon(k,[i],step){
    #include <colorspace_fragment>
   }`
  }),[2.37,0,0])
+ part(inset,'月相小窗','从地球看，此时是'+phases[i-1]+'。亮的部分既朝向地球，又能被阳光照到。')
  k.label('地球视角 · '+phases[i-1],[2.37,0,.76],yellow)
 }
 
@@ -248,18 +258,20 @@ function speed(k,[v,seconds],step){
  const {box,soft,rod,cyl,group,mat,label,view,tick}=k
  const length=5.35,L=-length/2,s=.9
  view([.43,.08,-.17,.31][step],[.35,.93,.27,.28][step],1.08)
- soft([6.88,.26,1.74],mat('#0c1c45',1,.59,.23),[0,-.8,0])
- soft([6.91,.05,1.77],luminous(k,'#1079f6'),[0,-.96,0])
- const stripes=[]
+ const track=node=>part(node,'直线跑道','小车沿跑道向同一方向匀速行驶。跑道的显示比例随总路程调整。')
+ track(soft([6.88,.26,1.74],mat('#0c1c45',1,.59,.23),[0,-.8,0]))
+ track(soft([6.91,.05,1.77],luminous(k,'#1079f6'),[0,-.96,0]))
+ const stripes=[],edge=node=>part(node,'跑道边线','两条边线都平行于小车的运动方向。数经过的秒数时，要看横跨跑道的刻线。')
  for(const z of [-.78,.78]){
-  rod([-3.4,-.63,z],[3.4,-.63,z],.023,k.basic('#29edff'))
+  edge(rod([-3.4,-.63,z],[3.4,-.63,z],.023,k.basic('#29edff')))
   for(let x=-3.3;x<=3.3;x+=.274)stripes.push([[x,-.688,z*1.103],[.133,.053,.051],[0,0,0]])
  }
- batch(k,new T.BoxGeometry(),k.basic('#6eabff'),stripes)
+ edge(batch(k,new T.BoxGeometry(),k.basic('#6eabff'),stripes))
  for(let j=0;j<=seconds;j++){
   const x=L+j*length/seconds
-  box([.028,.013,1.39],j===0||j===seconds?ivory:mint,[x,-.662,0])
-  k.ball(.043,j===seconds?gold:mint,[x,-.61,.76])
+  const mark=node=>part(node,'整秒位置刻线','从 0 秒开始，每隔 1 秒画一条刻线。'+(seconds+1)+' 条刻线之间有 '+seconds+' 段，每段长 '+v+' 米。')
+  mark(box([.028,.013,1.39],j===0||j===seconds?ivory:mint,[x,-.662,0]))
+  mark(k.ball(.043,j===seconds?gold:mint,[x,-.61,.76]))
  }
  const car=part(group(),'车身','匀速行驶时，经过相同的时间，车身沿直线移动的距离相同。'),wheels=[]
  soft([1.12,.32,.79],luminous(k,'#ff4249',.12,.46),[0,.25,0],car,.115)
@@ -282,10 +294,10 @@ function speed(k,[v,seconds],step){
   beacon(k,[.53,.276,z*.242],pale,car,.065)
   box([.029,.069,.17],k.basic('#ff0a50'),[-.558,.25,z*.22],car)
  }
- const trace=rod([0,0,0],[1,0,0],.032,k.basic(yellow))
+ const trace=part(rod([0,0,0],[1,0,0],.032,k.basic(yellow)),'已行路程','从起点量到车身中心所在的位置。小车每前进一秒，这条线就增加 '+v+' 米。')
  const range=step===0?1/seconds:1
  if(step===3){
-  const check=beacon(k,[L,.53,-s],ivory)
+  const check=part(beacon(k,[L,.53,-s],ivory),'路程核对点','小车停在终点时，亮点沿全程移动。用 '+v*seconds+' 米除以 '+seconds+' 秒，可以核对速度。')
   tick(t=>check.position.x=L+length*t)
  }
  tick(t=>{
@@ -294,7 +306,9 @@ function speed(k,[v,seconds],step){
   for(const w of wheels)w.rotation.z=-length*f/.164
   trace.position.set(L+length*f/2,-.6,.734);trace.scale.y=length*f
  })
- k.arrow([L,.53,-s],[L+length*range,.53,-s],gold,.032)
+ part(k.arrow([L,.53,-s],[L+length*range,.53,-s],gold,.032),step===0?'一秒的路程':'全程箭头',
+  step===0?'从起点到下一条刻线，小车用 1 秒走了 '+v+' 米。箭头指向前进方向。':
+   '从起点到终点的箭头跨过 '+seconds+' 个时间段。每段 '+v+' 米，全程共 '+v*seconds+' 米。')
  label(v+' m/s',[0,.68,0],yellow,car)
  label('0 m',[L,-.61,.68],ivory)
  label(step===0?v+' m':v*seconds+' m',[L+length*range,.53,-s],pale)
@@ -310,29 +324,35 @@ function optics(k,[angle],step,transmit=false){
  view([-.25,.06,.08,0][step],[.28,.1,.14,.018][step],transmit?.95:1.08)
  if(transmit){
   part(k.box([6.05,1.91,1.74],shell('#008ffe',.32,.86),[0,-.955,0]),'水体','光从空气斜射入水，在界面处向法线偏折。')
-  k.soft([6.17,.1,1.85],mat('#0a2351',1,.66,.18),[0,-1.956,0])
-  for(const z of [-.87,.87])rod([-3,-1.91,z],[3,-1.91,z],.019,basic('#0085ff'))
-  for(const z of [-.87,.87])rod([-3,0,z],[3,0,z],.017,mint)
-  for(const x of [-3,3])rod([x,0,-.87],[x,0,.87],.017,mint)
+  const bottom=node=>part(node,'水槽底座','底座托住水槽。沿着水中的折射光向下看，可以分清槽底和光线进入水中的位置。')
+  const surface=node=>part(node,'水面边界','四条边围出空气和水的分界面。折射光从这个面上的入射点开始。')
+  bottom(k.soft([6.17,.1,1.85],mat('#0a2351',1,.66,.18),[0,-1.956,0]))
+  for(const z of [-.87,.87])bottom(rod([-3,-1.91,z],[3,-1.91,z],.019,basic('#0085ff')))
+  for(const z of [-.87,.87])surface(rod([-3,0,z],[3,0,z],.017,mint))
+  for(const x of [-3,3])surface(rod([x,0,-.87],[x,0,.87],.017,mint))
   if(step===2){
    const l=Math.min(1.78/cos(i),2.96/sin(i))
-   dash(k,o,[l*sin(i),-l*cos(i),0],12,.01,gold)
+   dash(k,o,[l*sin(i),-l*cos(i),0],12,.01,gold,k.root,
+    node=>part(node,'入射光延长线','虚线沿入射光的原方向延伸。比较两条线，水中实际的折射光更靠近法线。'))
   }
  }else{
-  k.soft([6.18,.19,1.63],shade,[0,y-.165,0])
+  const mount=node=>part(node,'镜座与边框','镜座固定平面镜，边框沿着镜面延伸。读入射角和反射角时，都要从法线量起。')
+  mount(k.soft([6.18,.19,1.63],shade,[0,y-.165,0]))
   part(k.box([6.07,.074,1.55],mat('#c0eefa',1,.76,.14),[0,y-.037,0]),'平面镜','镜面垂直于法线。入射光与反射光位于法线两侧。')
-  for(const z of [-.8,.8])rod([-3.08,y-.083,z],[3.08,y-.083,z],.027,gold)
+  for(const z of [-.8,.8])mount(rod([-3.08,y-.083,z],[3.08,y-.083,z],.027,gold))
  }
- dash(k,[0,transmit?-1.97:y,0],[0,1.93,0],transmit?19:14,.014,ivory)
+ const plane=transmit?'水面':'镜面'
+ dash(k,[0,transmit?-1.97:y,0],[0,1.93,0],transmit?19:14,.014,ivory,k.root,
+  node=>part(node,'法线','过入射点作一条垂直于'+plane+'的直线。用它作为量角的起始方向。'))
  // Thin luminous rays sit on a graduated scale in the plane of incidence.
- const ticks=[]
+ const ticks=[],scale=node=>part(node,'角度刻度','从法线开始数，每小格是 5°。')
  for(const dir of transmit?[1,-1]:[1]){
   const f=t=>[1.43*sin(t),y+dir*1.43*cos(t),-.033]
   const limit=PI/2
-  k.tube(arc(64,t=>f((2*t-1)*limit)),.008,basic('#8cccff',.56))
+  scale(k.tube(arc(64,t=>f((2*t-1)*limit)),.008,basic('#8cccff',.56)))
   for(let j=-17;j<=17;j++)ticks.push([f(rad(5*j)),[.009,j%3?.06:.138,.014],[0,0,-dir*rad(5*j)]])
  }
- part(batch(k,new T.BoxGeometry(),basic('#abe2ff',.95),ticks),'角度刻度','从法线开始数，每小格是 5°。')
+ scale(batch(k,new T.BoxGeometry(),basic('#abe2ff',.95),ticks))
  const incoming=node=>part(node,'入射光','从光源到达界面。入射角从法线量起，本次为 '+angle+'°。')
  const outgoing=node=>part(node,transmit?'折射光':'反射光',transmit?'从空气进入水中，折射角约为 '+round(bend(angle))+'°。':'与法线的夹角等于入射角，为 '+angle+'°。')
  incoming(rod(a,o,.062,basic('#ffa11c',.164)));outgoing(rod(o,b,.062,basic('#11fff6',.133)))
@@ -340,11 +360,14 @@ function optics(k,[angle],step,transmit=false){
  outgoing(rod(o,b,.025,basic(pale,step<2?.68:1)))
  incoming(arrow(xyz(a,o,.33),xyz(a,o,.51),basic(yellow),.034))
  outgoing(arrow(xyz(o,b,.55),xyz(o,b,.76),basic(pale),.034))
- if(step>=1)k.tube(arc(32,t=>[-.79*sin(t*i),y+.79*cos(t*i),0]),.023,gold)
- if(step>=2)k.tube(arc(32,t=>[.79*sin(t*r),y+(transmit?-.79:.79)*cos(t*r),0]),.023,mint)
- if(step===0)for(const [a,b] of [[[0,y+.22,0],[.22,y+.22,0]],[[.22,y+.22,0],[.22,y,0]]])rod(a,b,.012,ivory)
- beacon(k,o,yellow,k.root,.066)
- const pt=beacon(k,a,ivory)
+ if(step>=1)part(k.tube(arc(32,t=>[-.79*sin(t*i),y+.79*cos(t*i),0]),.023,gold),
+  '入射角','从法线转向入射光，弧线标出的角是 '+angle+'°。入射光与'+plane+'的夹角则为 '+(90-angle)+'°。')
+ if(step>=2)part(k.tube(arc(32,t=>[.79*sin(t*r),y+(transmit?-.79:.79)*cos(t*r),0]),.023,mint),
+  transmit?'折射角':'反射角',transmit?'从水下的法线量到折射光，这段弧对应的角比入射角小。':'两段弧的半径相同、长度相等。入射光与反射光的夹角为 '+2*angle+'°。')
+ if(step===0)for(const [a,b] of [[[0,y+.22,0],[.22,y+.22,0]],[[.22,y+.22,0],[.22,y,0]]])
+  part(rod(a,b,.012,ivory),'直角标记','小方角标出法线与'+plane+'成 90°。改变入射光方向，这个直角仍然不变。')
+ part(beacon(k,o,yellow,k.root,.066),'入射点','入射光和'+plane+'相交在这里。法线通过这一点，量角时也以此为顶点。')
+ const pt=part(beacon(k,a,ivory),'光路示踪点','亮点沿入射光到达'+plane+'后，再沿'+(transmit?'折射光进入水中':'反射光离开镜面')+'。移动快慢只为方便观察。')
  k.tick(t=>{
   const u=t*2%1,l=rayLength/(rayLength+Math.hypot(b[0],b[1]-y))
   pt.position.set(...(u<l?xyz(a,o,u/l):xyz(o,b,(u-l)/(1-l))))
@@ -416,7 +439,8 @@ function buoyancy(k,[rho],step){
  const {box,soft,rod,basic,mat,label,view}=k
  const d=rho/1000,H=1.75,low=-d*H,high=low+H,center=(low+high)/2
  view([.4,.035,.18,0][step],[.29,.02,.21,.014][step],.94)
- soft([5.44,.15,2.6],shade,[0,-1.89,0])
+ const base=node=>part(node,'水槽底座','方块底面与槽底之间留有水。方块自由漂浮，槽底没有直接支撑它。')
+ base(soft([5.44,.15,2.6],shade,[0,-1.89,0]))
  // A recessed water surface follows the block footprint down to its base.
  // The displaced region remains empty when the two solids are separated.
  const water=part(k.group(),'排水后的水体','水面凹口所空出的体积等于浸入水中的体积。静止时，排开水的重力等于方块所受浮力。')
@@ -427,29 +451,31 @@ function buoyancy(k,[rho],step){
  const surface=k.mesh(new T.ExtrudeGeometry(outline,{depth:-low,bevelEnabled:false}),fluid,[0,low,0],water)
  surface.rotation.x=-PI/2
  box([5.28,1.81+low,2.49],fluid,[0,(low-1.81)/2,0],water)
- soft([5.41,.034,2.61],basic('#1cd2ff'),[0,-1.876,0])
+ base(soft([5.41,.034,2.61],basic('#1cd2ff'),[0,-1.876,0]))
  part(box([2.6,-low,1.6],luminous(k,'#09d7ca',.14,.51),[0,low/2,0]),'方块浸入部分','水线下的部分占总体积的 '+rho/10+'%。长方体截面积相同，也可直接比较高度。')
  part(box([2.6,high,1.6],luminous(k,'#ff9c0b',.19,.47),[0,high/2,0]),'方块露出部分','水线以上的部分占总体积的 '+(100-rho/10)+'%。两种颜色标记同一物体的不同区域。')
+ const frame=node=>part(node,'水槽边框','四根立柱和上沿标出水槽的范围。比较浸入深度时，要以槽内的水平水线为准。')
  for(const x of [-2.65,2.65]){
   for(const z of [-1.26,1.26]){
-   rod([x,-1.82,z],[x,.51,z],.029,luminous(k,'#008dff',.42))
-   for(const y of [-1.8,.49])soft([.125,.185,.125],mat('#84a8d5',1,.75,.16),[x,y,z])
+   frame(rod([x,-1.82,z],[x,.51,z],.029,luminous(k,'#008dff',.42)))
+   for(const y of [-1.8,.49])frame(soft([.125,.185,.125],mat('#84a8d5',1,.75,.16),[x,y,z]))
   }
-  rod([x,.51,-1.26],[x,.51,1.26],.017,ivory)
+  frame(rod([x,.51,-1.26],[x,.51,1.26],.017,ivory))
  }
  for(const z of [-1.26,1.26]){
-  rod([-2.65,.51,z],[2.65,.51,z],.016,ivory)
-  rod([-2.65,0,z],[2.65,0,z],.021,basic(pale,.88))
+  frame(rod([-2.65,.51,z],[2.65,.51,z],.016,ivory))
+  part(rod([-2.65,0,z],[2.65,0,z],.021,basic(pale,.88)),'水面基准线','前后两条线标出静止的水面。方块位于水面以下的体积就是排开水的体积。')
  }
  for(let i=1;i<20;i++){
   const y=low+H*i/20
-  rod([-1.29,y,.804],[i%2?-1.2:-1.11,y,.804],.009,shade)
+  part(rod([-1.29,y,.804],[i%2?-1.2:-1.11,y,.804],.009,shade),'方块高度刻度',
+   '方块从底到顶共 20 格，每格占总体积的 5%。从底面数到水面，浸入了 '+rho/50+' 格。')
  }
  if(step===1||step===2){
   // Uniform cross-section means center of buoyancy and gravity lie
   // along a common vertical. Offset display arrows only in depth.
-  k.arrow([0,center,.86],[0,center-.97,.86],peach,.039)
-  k.arrow([0,low*.5,.92],[0,low*.5+.97,.92],mint,.039)
+  part(k.arrow([0,center,.86],[0,center-.97,.86],peach,.039),'方块的重力','重力竖直向下。方块密度均匀，重心在整个方块的几何中心。')
+  part(k.arrow([0,low*.5,.92],[0,low*.5+.97,.92],mint,.039),'水的浮力','浮力竖直向上，通过浸入部分的几何中心。静止漂浮时，两支等长箭头表示力的大小相等。')
   label('重力',[0,center-.97,.86],peach)
   label('浮力',[0,low*.5+.97,.92],pale)
  }else{
@@ -534,7 +560,7 @@ function circuit(k,params,step,type){
   const info=series?'串联电流相等，这只电阻分得 '+reading(U*value/R)+' V。':
    parallel?'支路电压为 '+U+' V，流过这只电阻的电流为 '+reading(U/value)+' A。':
    '温度不变时，电流等于电压除以阻值，本次为 '+reading(U/value)+' A。'
-  const resistor=part(k.group(),['定值电阻','电阻 R₁','电阻 R₂'][index]+' · '+value+' Ω',info)
+  const resistor=part(k.group(),['定值电阻','电阻R₁','电阻R₂'][index]+' '+value+' Ω',info)
   const n=half
   rod([x-n+.05,y,0],[x+n-.05,y,0],.238,body,resistor)
   for(const dir of [-1,1]){
@@ -611,10 +637,13 @@ function cell(k,[opacity],step,plant){
   const wall=shell('#5eba26',alpha,1.07)
   const edge=soft([5.36,3.16,2.58],wall,[0,0,0],k.root,.56)
   edge.name='cell-wall'
+  part(edge,'细胞壁','位于细胞膜外面，保护并支撑叶肉细胞。调高外层透明度后，可以看清内侧更薄的细胞膜。')
   k.bind?.(edge,0,opacity<95?95:50)
   k.tick(t=>wall.uniforms.power.value=.93+(step===0?.34*sin(tau*t)**2:0))
-  soft([5.06,2.86,2.28],membrane,[0,0,0],k.root,.43).name='cell-membrane'
-  soft([4.94,2.74,2.16],shell('#00b968',.05,.45),[0,0,0],k.root,.4).name='cytoplasm'
+  part(soft([5.06,2.86,2.28],membrane,[0,0,0],k.root,.43),
+   '细胞膜','叶肉细胞的细胞膜贴在细胞壁内侧。它能调控物质进出细胞。').name='cell-membrane'
+  part(soft([4.94,2.74,2.16],shell('#00b968',.05,.45),[0,0,0],k.root,.4),
+   '细胞质','细胞膜以内、细胞核以外的部分叫细胞质。可以在其中找到叶绿体和线粒体。').name='cytoplasm'
   // Short parallel fibrils emphasize the thickness of the plant wall.
   const strands=[],wallGreen=k.mat('#509b36',.374,.081,.39)
   for(const sign of [-1,1])for(let j=0;j<6;j++){
@@ -622,9 +651,10 @@ function cell(k,[opacity],step,plant){
    strands.push([[.037*cos(j),sign*(1.507+.037*t),t*1.62],[4.12,.011,.016],[0,-.067*sin(j),0]])
    strands.push([[sign*(2.587+.044*t),.03*sin(j),t*1.51],[.014,1.968,.015],[.14*cos(j),0,0]])
   }
-  batch(k,new T.BoxGeometry(),wallGreen,strands)
+  part(batch(k,new T.BoxGeometry(),wallGreen,strands),'细胞壁纤维','细线表示细胞壁中的纤维素微纤维。它们帮助细胞壁承受细胞吸水后产生的压力。')
   const vacuole=shell('#199feb',.46,1.16)
-  soft([3.04,1.72,1.86],vacuole,[.27,0,0],k.root,.68).name='vacuole'
+  part(soft([3.04,1.72,1.86],vacuole,[.27,0,0],k.root,.68),
+   '中央大液泡','液泡里有细胞液。水分充足时，大液泡有助于维持细胞形态，细胞核常靠近细胞边缘。').name='vacuole'
   k.tick(t=>vacuole.uniforms.power.value=.83+(step===1?.35*sin(tau*t)**2:0))
   const grana=[],link=[]
   const leaf=shell('#51c020',.291,1.24)
@@ -632,6 +662,7 @@ function cell(k,[opacity],step,plant){
   for(const [x,y,z,a] of sites){
    const chloroplast=group([x,y,z])
    chloroplast.name='chloroplast'
+   part(chloroplast,'叶绿体','叶肉细胞中的绿色小体能吸收光能，是植物进行光合作用的主要场所。')
    reserve(x,y,z,a,.428,.2,.245)
    chloroplast.rotation.z=a
    egg([0,0,0],[.428,.2,.245],leaf,chloroplast)
@@ -643,8 +674,10 @@ function cell(k,[opacity],step,plant){
     grana.push([[x+tx*cos(a)-ty*sin(a),y+tx*sin(a)+ty*cos(a),z],[.085,.021,.129],[0,0,a]])
    }
   }
-  batch(k,new T.CylinderGeometry(1,1,1,12),luminous(k,'#06a622',.13,.12),grana).name='thylakoids'
-  batch(k,new T.BoxGeometry(),luminous(k,'#80f729',.22),link)
+  part(batch(k,new T.CylinderGeometry(1,1,1,12),luminous(k,'#06a622',.13,.12),grana),
+   '类囊体与基粒','类囊体像小扁囊，叠成一摞称为基粒。吸收光能的叶绿素分布在类囊体膜上。').name='thylakoids'
+  part(batch(k,new T.BoxGeometry(),luminous(k,'#80f729',.22),link),
+   '叶绿体基质片层','基粒之间有伸展开的类囊体膜相连。图中的细带标出这些连接的位置。')
   k.tick(t=>leaf.uniforms.power.value=1.08+(step===2?.4*sin(tau*t)**2:0))
   if(step===0){
    k.label('细胞壁',[-2.65,.71,.42],yellow)
@@ -658,9 +691,11 @@ function cell(k,[opacity],step,plant){
  }else{
   const e=egg([0,0,0],[2.44,1.68,1.53],membrane)
   e.name='cell-membrane'
+  part(e,'细胞膜','动物细胞的外层是调控物质进出的细胞膜。对照叶肉细胞，它的膜外没有细胞壁。')
   k.bind?.(e,0,opacity>50?50:95)
   const film=egg([0,0,0],[2.37,1.61,1.46],shell('#7357ef',.145,.75))
   film.name='cytoplasm'
+  part(film,'细胞质','细胞膜以内、细胞核以外的部分叫细胞质。其中有线粒体、内质网和高尔基体等细胞器。')
   // Folds around the nucleus and a curved stack of flattened Golgi sacs.
   const rough=[]
   for(const j of [-1,1])for(let i=0;i<4;i++){
@@ -668,14 +703,16 @@ function cell(k,[opacity],step,plant){
    const strand=arc(18,t=>[-1+t*1.38,y+j*.154*sin(t*PI),-.155+.19*sin(t*PI+.28*i)])
    const fold=tube(strand,.05,magenta)
    fold.name='rough-er'
+   part(fold,'粗面内质网','靠近细胞核的膜结构，表面附有核糖体。许多分泌蛋白在这里开始加工。')
    fold.scale.z=1.48
    for(let t=1;t<18;t+=2)rough.push([[strand[t][0],strand[t][1],strand[t][2]*1.48+.055],.024])
   }
-  specks(k,rough,k.basic('#ffc3fa'))
+  part(specks(k,rough,k.basic('#ffc3fa')),'附着的核糖体','核糖体负责合成蛋白质。这里画出的是附在粗面内质网上的核糖体。')
   for(let j=0;j<4;j++){
    const strand=arc(12,t=>[1.19+.19*sin(t*PI)+j*.159,-.40+t*.80,-.14+.31*t])
    const sac=tube(strand,.056,golden)
    sac.name='golgi-sac'
+   part(sac,'高尔基体','这些弯曲的扁囊叠在一起。高尔基体进一步加工蛋白质，并将它们分送到不同地方。')
    sac.scale.z=1.62
    for(const v of [strand[0],strand[12]])sparks.push([[v[0],v[1]*1.38,v[2]*1.62],.04+.008*j])
   }
@@ -693,30 +730,34 @@ function cell(k,[opacity],step,plant){
  mPlaces.forEach(([x,y,z,a],i)=>{
   const g=group([x,y,z]);g.rotation.z=a
   g.name='mitochondrion'
+  part(g,'线粒体','植物和动物细胞中都能找到线粒体。它是有氧呼吸的主要场所，为细胞活动提供能量。')
   if(plant)g.scale.setScalar(.72)
   reserve(x,y,z,a,.455*g.scale.x,.229*g.scale.y,.215*g.scale.z)
   egg([0,0,0],[.455,.229,.215],mito,g)
-  tube(arc(50,u=>[-.31+.62*u,.103*sin(u*PI*8),.098-.025*cos(u*tau)]),.022,cristae,g)
+  part(tube(arc(50,u=>[-.31+.62*u,.103*sin(u*PI*8),.098-.025*cos(u*tau)]),.022,cristae,g),
+   '线粒体嵴','线粒体的内膜向内折叠形成嵴。褶皱增大了内膜面积，许多与有氧呼吸有关的酶分布在这里。')
   if(!plant&&i===0&&step===2)halo(k,'线粒体',[0,0,.27],yellow,.52,g).pin=[78,-34]
  })
  if(!plant&&step!==2)k.label('线粒体',[.95,.79,.72],yellow)
  const np=plant?[-1.83,.06,.26]:[-.56,.03,.36],rn=plant?.462:.705
  const envelope=shell('#7e37ed',.473,1.13)
- ball(rn,envelope,np).name='nuclear-envelope'
+ part(ball(rn,envelope,np),'细胞核与核膜','细胞核含有细胞的大部分遗传物质。包围它的核膜把核内物质与细胞质分隔开。').name='nuclear-envelope'
  reserve(...np,0,rn,rn,rn)
  k.tick(t=>envelope.uniforms.power.value=1.1+(step===3?.42*sin(tau*t)**2:0))
  const inside=group(np)
- ball(.312*rn,luminous(k,'#ff58c6',.32,.11),[rn*.12,.08*rn,.44*rn],inside).name='nucleolus'
+ part(ball(.312*rn,luminous(k,'#ff58c6',.32,.11),[rn*.12,.08*rn,.44*rn],inside),
+  '核仁','细胞核里的小球表示核仁。核糖体的两个组成部分在这里分别组装，再运到细胞质中。').name='nucleolus'
  const pores=[]
  for(let i=0;i<48;i++){
   const height=(i+.5)/24-1,q=sqrt(1-height*height),a=2.4*i
   pores.push([[q*cos(a)*rn,height*rn,q*sin(a)*rn],.029*rn])
  }
- specks(k,pores,k.basic('#ffdefb'),inside)
+ part(specks(k,pores,k.basic('#ffdefb'),inside),'核孔','核膜上的小点标记核孔的位置。许多蛋白质和 RNA 通过核孔进出细胞核。')
  for(let j=0;j<5;j++){
   // Parallel undulating strands behind the nucleolus. Separate the ends
   // and adjacent strands even at the smaller plant nucleus scale.
-  tube(arc(38,t=>[rn*1.26*(t-.5),rn*((j-2)*.205+.08*sin(12*t)),rn*(-.17+.15*cos(t*tau+j*.5))]),.021,magenta,inside).name='chromatin'
+  part(tube(arc(38,t=>[rn*1.26*(t-.5),rn*((j-2)*.205+.08*sin(12*t)),rn*(-.17+.15*cos(t*tau+j*.5))]),.021,magenta,inside),
+   '染色质','细胞核中的细丝表示染色质，主要由 DNA 和蛋白质组成。DNA 携带遗传信息。').name='chromatin'
  }
  if(step===3)halo(k,'细胞核',[0,0,rn],'#fde5ff',rn+.083,inside)
  else if(!plant||step>0){
@@ -739,6 +780,7 @@ function cell(k,[opacity],step,plant){
  }
  const particles=specks(k,sparks,fleck)
  particles.name='cytoplasm-granules'
+ part(particles,'细胞质纹理','散布的小点表现细胞质的颗粒感。观察它们在细胞器周围的分布，不能据此推算细胞器的数量。')
  k.tick(t=>particles.position.z=.015*sin(4*PI*t))
 }
 function lungs(k,[p],step){
@@ -747,31 +789,37 @@ function lungs(k,[p],step){
  // Cutaway of one alveolus and its closely apposed capillary.
  const pink=shell('#f87983',.254,.85),lining=shell('#ffb778',.164,.63)
  const center=[-.326,0,0]
- ball(1.36,pink,center)
- ball(1.29,lining,center)
+ const alveolus=node=>part(node,'肺泡壁','肺泡壁很薄，外侧紧贴着毛细血管。氧气和二氧化碳只需扩散很短的距离。')
+ alveolus(ball(1.36,pink,center))
+ part(ball(1.29,lining,center),'肺泡内表面','肺泡内表面有一层薄薄的液体。空气中的氧气先溶入液体，再穿过薄壁进入血液。')
  const micro=[]
  for(let i=0;i<146;i++){
   const a=i*2.39996,h=(i+.5)/73-1,r=sqrt(1-h*h)
   micro.push([[center[0]+1.31*r*cos(a),1.31*h,1.31*r*sin(a)],.013+.018*(i%7)/7])
  }
- specks(k,micro,k.basic('#ef8873',.63))
+ alveolus(specks(k,micro,k.basic('#ef8873',.63)))
  const pocket=shell('#ea8072',.261,.791)
  for(const a of [1.267,2.217,2.881,3.554,4.222,4.989]){
   const r=.429+.099*Math.abs(cos(a*2))
-  ball(r,pocket,[center[0]+1.208*cos(a),1.128*sin(a),-.754])
+  part(ball(r,pocket,[center[0]+1.208*cos(a),1.128*sin(a),-.754]),
+   '相邻肺泡','周围的小气囊表示相邻的肺泡。肺里有许多肺泡，合起来能提供很大的气体交换面积。')
  }
  const duct=[[-2.973,1.697,-.382],[-2.256,1.239,-.332],[-1.566,.756,-.131],[-1.328,.658,0]]
- tube(duct,.306,pink);tube(duct,.242,lining)
+ const airway=node=>part(node,'肺泡管','肺泡管与肺泡相通。吸气时空气沿着气道进入肺泡，呼气时气体沿着气道排出。')
+ airway(tube(duct,.306,pink))
+ airway(tube(duct,.242,lining))
  const cap=t=>[center[0]+sqrt(1.814**2-(1.602*t)**2),1.602*t,0]
  const vein=arc(48,u=>cap(2*u-1))
- tube(vein,.451,shell('#db2354',.35,1.03))
- tube(vein,.398,shell('#ff817a',.125,.55))
+ const vessel=node=>part(node,'毛细血管壁','毛细血管紧沿着肺泡弯曲。气体往返于肺泡和血液之间时，既要穿过肺泡壁，也要穿过血管壁。')
+ vessel(tube(vein,.451,shell('#db2354',.35,1.03)))
+ part(tube(vein,.398,shell('#ff817a',.125,.55)),'毛细血管内腔','血液沿管腔流过肺泡。与流入肺部时相比，流出时血液中的氧气增多，二氧化碳减少。')
  for(const t of [-1,1]){
   const q=cap(t),angle=-Math.asin(q[1]/1.814)
-  k.ring(.437,.019,mat('#dc3957',.81),q).rotation.set(-PI/2,0,-angle,'ZXY')
+  vessel(k.ring(.437,.019,mat('#dc3957',.81),q)).rotation.set(-PI/2,0,-angle,'ZXY')
  }
  // Posterior branches of the capillary plexus follow the outer surface.
  const capillary=mat('#c43149',.278,.11,.351)
+ const network=node=>part(node,'毛细血管网','细小的血管织成网，分布在肺泡外面。这样，血液能在肺泡表面的许多地方进行气体交换。')
  const cords=[]
  for(let i=0;i<8;i++){
   const a=(i-3.5)*.391
@@ -780,12 +828,12 @@ function lungs(k,[p],step){
    const b=a+.041*sin(t*tau*3+i)
    return [center[0]+1.393*cos(b)*cos(u),1.393*sin(b),-1.393*cos(b)*sin(u)]
   })
-  cords.push(path);tube(path,.027,capillary)
+  cords.push(path);network(tube(path,.027,capillary))
  }
- for(let j=1;j<36;j+=4)tube(cords.map((row,i)=>row[j+i%2]),.018,capillary)
+ for(let j=1;j<36;j+=4)network(tube(cords.map((row,i)=>row[j+i%2]),.018,capillary))
  const red=luminous(k,'#f22143',.31,.08)
  for(let i=0;i<7;i++){
-  const g=k.group(cap(i/3-1))
+  const g=part(k.group(cap(i/3-1)),'红细胞','红细胞随血液沿毛细血管流动。进入血液的大部分氧气会与红细胞里的血红蛋白结合。')
   const profile=[[.001,.044],[.064,.052],[.145,.079],[.192,.091],[.237,.074],[.266,.031],[.27,0]]
   const shape=[...profile,...profile.slice(0,-1).reverse().map(([x,y])=>[x,-y])].reverse()
   k.mesh(new T.LatheGeometry(shape.map(([x,y])=>new T.Vector2(x,y)),28),red,[0,0,0],g)
@@ -803,6 +851,9 @@ function lungs(k,[p],step){
   const focus=step===i+1
   const arrow=k.arrow(from,to,basic(color,step===0||focus||step===3?.96:.561),focus?.048:.037)
   const marker=beacon(k,xyz(from,to,p/100),color,k.root,focus?.117:.083)
+  part(arrow,key+'净扩散方向',i?'流入肺部的血液中二氧化碳分压较高，二氧化碳从血液净扩散到肺泡内。':
+   '肺泡内的氧气分压高于流入肺部的血液，氧气从肺泡净扩散到血液中。')
+  part(marker,key+'示踪点','拖动亮点，沿箭头追踪'+key+'的净扩散方向。示踪进度表示沿图示路线走过的比例，不能用来比较两种气体的扩散速度。')
   const knob=k.ring(.141,.022,luminous(k,color,.165),[0,0,0],marker)
   knob.rotation.x=0
   const project=x=>({0:Math.min(100,Math.max(0,5*Math.round(20*(x-from[0])/(to[0]-from[0]))))})

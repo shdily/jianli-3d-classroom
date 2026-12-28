@@ -3,6 +3,7 @@ import {gold,mint,ivory,peach} from './primitives.js'
 import {round} from './courses.js'
 import {calculations as calc} from './college.js'
 import {measure,trace} from './lesson-trace.js'
+import {studyPart} from './study-part.js'
 
 const {PI,sin,cos,sqrt,min,max}=Math,tau=PI*2
 const O=[0,0,0],up=new T.Vector3(0,1,0)
@@ -12,6 +13,7 @@ const plus=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,k)=>a.map(x=>x*k)
 const sweep=t=>t*t*(3-2*t)
 const cycle=(x,lo,hi,step=1)=>x+step>hi+1e-8?lo:+(x+step).toFixed(6)
 const choose=(k,node,index,value)=>{k.bind(node,index,value);return node}
+const part=(name,note)=>(...nodes)=>studyPart(nodes.length===1?nodes[0]:nodes,name,note)
 function sheet(k,points,color,opacity,parent){
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3))
@@ -20,8 +22,9 @@ function sheet(k,points,color,opacity,parent){
  geo.setIndex(faces);geo.computeVertexNormals()
  return k.mesh(geo,k.basic(color,opacity),O,parent)
 }
-function segment(k,r,m,parent){
+function segment(k,r,m,parent,mark){
  const line=k.rod(O,[0,1,0],r,m,parent)
+ mark?.(line)
  const a=new T.Vector3(),d=new T.Vector3()
  return (start,end)=>{
   a.fromArray(start);d.fromArray(end).sub(a)
@@ -84,7 +87,7 @@ function lens(k,geometry,color,alpha=.7,parent=k.root,meshDensity=[0,0]){
 }
 // A single draw call for all drifting tracers in a medium. Colour and point
 // size are attributes so the glow can follow physically meaningful paths.
-function lights(k,entries,parent=k.root){
+function lights(k,entries,parent=k.root,mark){
  const geom=new T.BufferGeometry()
  const pts=new T.Float32BufferAttribute(entries.flatMap(e=>e[0]),3)
  geom.setAttribute('position',pts)
@@ -105,6 +108,7 @@ function lights(k,entries,parent=k.root){
   }`,transparent:true,blending:T.AdditiveBlending,depthWrite:false
  })
  const dots=new T.Points(geom,mat)
+ mark?.(dots)
  dots.frustumCulled=false;parent.add(dots)
  return pts
 }
@@ -114,7 +118,7 @@ function ruler(k,x,r,color,parent=k.root,count=48){
   const a=tau*i/count,p=d=>[x,d*sin(a),d*cos(a)]
   ticks.push([p(r),p(r+(i%4?.047:.118))])
  }
- ruling(k,ticks,color,.85,parent)
+ return ruling(k,ticks,color,.85,parent)
 }
 function slate(k,width,depth,stride,height){
  const g=k.group([0,height,0]),edge=k.basic('#0cb99d',.92),ticks=[],grid=[]
@@ -136,27 +140,33 @@ function slate(k,width,depth,stride,height){
   }
  }
  ruling(k,ticks,ice,.65,g);ruling(k,grid,'#72acae',.54,g)
+ return g
 }
 function ellipse(k,[a,c],step){
  const {b,d}=calc.ellipse(a,c),scale=2.13/a
- slate(k,5.16,2*b*scale+.47,scale,-.035)
+ studyPart(slate(k,5.16,2*b*scale+.47,scale,-.035),'椭圆绘图板','方格沿长轴和短轴排列。俯视并对照方格，可以比较两条半轴的长度。')
  const f1=[-c*scale,0,0],f2=[c*scale,0,0],top=[0,0,-b*scale]
  const point=t=>[a*cos(t)*scale,0,-b*sin(t)*scale]
  k.view([.25,.1,.03,0][step],[.81,1,1.22,1.4][step],1.1)
  const steel=k.mat('#7ebeff',1,.65,.18),brass=enamel(k,'#ff9726',.62,.41)
  const grid=k.basic(ivory,.54)
- k.rod([-2.5,0,0],[2.5,0,0],.012,grid)
- k.rod([0,0,b*scale+.19],[0,0,-b*scale-.19],.012,grid)
- for(let i=-a;i<=a;i++)k.rod([scale*i,0,-.05],[scale*i,0,.05],.009,grid)
- choose(k,k.tube(sample(120,t=>point(t*tau)),.033,brass),0,cycle(a,5,7))
+ const axes=part('长短轴与刻度','两轴相交于椭圆中心。焦点落在长轴上，短轴所在的直线垂直平分两焦点的连线。')
+ axes(k.rod([-2.5,0,0],[2.5,0,0],.012,grid),k.rod([0,0,b*scale+.19],[0,0,-b*scale-.19],.012,grid))
+ for(let i=-a;i<=a;i++)axes(k.rod([scale*i,0,-.05],[scale*i,0,.05],.009,grid))
+ studyPart(choose(k,k.tube(sample(120,t=>point(t*tau)),.033,brass),0,cycle(a,5,7)),
+  '椭圆轨迹','笔尖沿这条闭合曲线移动。曲线上每一点到两焦点的距离之和都等于长轴长度 '+d+'。')
+ const pins=part('两枚焦点针','两枚针固定在横坐标 −'+c+' 和 '+c+' 处，相距 '+(2*c)+'。点选焦点针改变半焦距 c。')
  for(const [n,f] of [[1,f1],[2,f2]]){
-  const pin=choose(k,k.group(f),1,cycle(c,1,4))
+  const pin=pins(choose(k,k.group(f),1,cycle(c,1,4)))
   k.cyl(.047,.06,.42,steel,[0,.046,0],pin)
   k.ball(.11,enamel(k,'#ff3972'),[0,.255,0],pin);k.glow([0,.255,0],'#ff2775',.79,pin)
   k.ring(.11,.014,brass,O,pin)
   k.label('F'+(n===1?'₁':'₂'),[0,.15,0],red,pin)
  }
- const pen=choose(k,k.group(),0,cycle(a,5,7)),left=segment(k,.023,k.basic(ice)),right=segment(k,.023,k.basic(amber))
+ const pen=choose(k,k.group(),0,cycle(a,5,7))
+ studyPart(pen,'描点笔','用笔尖 P 拉紧细线。笔尖到达短轴顶点时，左右两段线等长，都等于长半轴 a。')
+ const threads=part('两条焦半径','笔尖把细线分成 PF₁ 和 PF₂ 两段。一段变长时，另一段就缩短同样的长度。')
+ const left=segment(k,.023,k.basic(ice),k.root,threads),right=segment(k,.023,k.basic(amber),k.root,threads)
  k.cyl(.069,.012,.2,brass,[0,.1,0],pen)
  k.cyl(.076,.076,.54,steel,[0,.47,0],pen)
  for(let j=0;j<4;j++)k.ring(.075,.012,k.basic(ice),[0,.24+.045*j,0],pen)
@@ -164,11 +174,9 @@ function ellipse(k,[a,c],step){
  spark(k,O,ivory,.07,pen)
  k.label(step>1?'P · 短轴顶点':step===1?'两段和 = '+d:'P',O,ice,pen)
  if(step>=2){
-  sheet(k,[O,f2,top],mint,.17)
-  k.rod(O,top,.028,mint)
-  k.rod(O,f2,.022,gold)
-  k.rod([0,0,-.13],[.13,0,-.13],.011,ivory)
-  k.rod([.13,0,-.13],[.13,0,0],.011,ivory)
+  studyPart([sheet(k,[O,f2,top],mint,.17),k.rod(O,top,.028,mint),k.rod(O,f2,.022,gold),
+   k.rod([0,0,-.13],[.13,0,-.13],.011,ivory),k.rod([.13,0,-.13],[.13,0,0],.011,ivory)],
+   '半轴直角三角形','短半轴 b 和半焦距 c 是两条直角边。斜边是长为 a 的焦半径，因此 b² = a² − c²。')
   k.label(step===3?'b '+(Number.isInteger(b)?'= ':'≈ ')+round(b):'b',mul(top,.5),ice)
  }
  k.tick(t=>{
@@ -183,6 +191,7 @@ function projectile(k,[v,a],step){
  const path=u=>[R*(u-.5),y+H*4*u*(1-u),0]
  k.view([-.23,.16,-.25,.03][step],[.28,.15,.34,.13][step],1.08)
  const pitch=choose(k,k.group([0,y-.14,0]),0,cycle(v,12,28,2)),line=k.basic(ice,.81),marks=[]
+ studyPart(pitch,'水平测距场','起点和落点的高度相同。沿地面刻线比较水平距离，刻度会随射程一起缩放。')
  k.soft([R+.84,.139,1.83],k.mat('#1c3535',.99,.39,.33),[0,-.07,0],pitch)
  for(const z of [-.858,.858])k.rod([-R/2-.34,0,z],[R/2+.34,0,z],.018,k.basic('#00f4ed'),pitch)
  for(let i=0;i<=16;i++){
@@ -196,47 +205,54 @@ function projectile(k,[v,a],step){
  ruling(k,marks,ice,.48,pitch)
  for(const x of [-R/2,R/2]){
   const col=x>0?'#fc518c':'#02e5f3'
-  k.ring(.224,.016,k.basic(col),[x,.015,0],pitch)
-  k.ring(.32,.009,k.basic(col),[x,.015,0],pitch)
-  k.cyl(.21,.21,.017,k.basic(col,.36),[x,.01,0],pitch)
+  const mark=x<0?part('抛出位置','球从这里以 '+a+'° 仰角飞出。计算位移时，以刚抛出时的球心为起点。'):
+   part('落地位置','球心再次回到抛出高度时到达这里。量出它和抛出点的水平距离，就是射程。')
+  mark(k.ring(.224,.016,k.basic(col),[x,.015,0],pitch),
+   k.ring(.32,.009,k.basic(col),[x,.015,0],pitch),k.cyl(.21,.21,.017,k.basic(col,.36),[x,.01,0],pitch))
   k.glow([x,0,0],col,.93,pitch)
-  for(const z of [-.859,.859])k.rod([x,-.058,z],[x,.105,z],.021,k.basic(col),pitch)
+  for(const z of [-.859,.859])mark(k.rod([x,-.058,z],[x,.105,z],.021,k.basic(col),pitch))
  }
  k.ring(.495,.012,line,O,pitch)
- k.tube(sample(88,path),.016,k.basic('#ffcc70',.86))
+ studyPart(k.tube(sample(88,path),.016,k.basic('#ffcc70',.86)),'抛物线轨迹','忽略空气阻力，球在水平方向做匀速运动，在竖直方向做匀变速运动，合成的轨迹是抛物线。')
  const track=k.tube(sample(88,path),.033,enamel(k,'#ffae16',.54,.2))
+ studyPart(track,'已经飞过的弧线','这段弧线从起点延伸到球的当前位置。弧长记录路程，水平投影才对应水平位移。')
+ const flashes=part('等时位置点','把飞行时间分成十六等份。相邻点之间的水平距离相等，靠近顶点时竖直间距变小。')
  const beads=[]
  for(let i=0;i<=16;i++){
   const p=path(i/16)
   beads.push([p,i%2?amber:ivory,i%2?10:15])
-  if(i%4===0)k.ball(.032,k.basic(ivory),p)
+  if(i%4===0)flashes(k.ball(.032,k.basic(ivory),p))
  }
- lights(k,beads)
+ lights(k,beads,k.root,flashes)
  const ball=choose(k,k.group(),1,cycle(a,20,70,5))
+ studyPart(ball,'飞行中的球','观察球心的运动。上升时竖直速度逐渐减小，到顶点时球仍有向前的水平速度。')
  k.mesh(new T.SphereGeometry(.141,44,32),enamel(k,'#ff9830',.25,.15),O,ball)
  for(let j=0;j<3;j++){
   const hoop=k.ring(.139,.009,deep,O,ball);hoop.rotation.set(0,j*PI/3,0)
  }
  k.ring(.14,.01,deep,O,ball);k.glow(O,gold,1.03,ball)
- const guide=k.group(O,pitch)
+ const shadow=part('球的地面投影','沿竖线找到球在地面上的投影。它匀速前进，上升和下降阶段各走完全程的一半。')
+ const guide=shadow(k.group(O,pitch))
  k.rod([0,.018,-.831],[0,.018,.831],.018,k.basic(ice),guide)
  k.ring(.18,.015,k.basic(amber),[0,.022,0],guide)
- const vertical=segment(k,.01,k.basic('#00977e',.95))
+ const vertical=segment(k,.01,k.basic('#00977e',.95),k.root,shadow)
  const apex=k.label(step===2?'滞空 ≈ '+round(flight)+' s':'最高点 ≈ '+round(peak)+' m',path(.5),ice)
  const landing=k.label('水平射程 ≈ '+round(range)+' m',path(1))
  if(step===3){apex.pin=[0,-36];landing.pin=[0,36]}
- k.rod([0,y,0],path(.5),.012,k.basic(ice,.55))
+ studyPart(k.rod([0,y,0],path(.5),.012,k.basic(ice,.55)),'最大上升高度','从抛出时球心所在的水平面量到轨迹顶点。最高点正好在水平射程的中点上方。')
  if(step===0){
   const origin=path(0),dx=vx/v*1.36,dy=vy/v*1.36
-  k.arrow(origin,plus(origin,[dx,dy,0]),ivory,.025)
-  k.arrow(origin,plus(origin,[dx,0,0]),mint,.021)
-  k.arrow(origin,plus(origin,[0,dy,0]),peach,.021)
+  studyPart(k.arrow(origin,plus(origin,[dx,dy,0]),ivory,.025),'初速度','球沿斜箭头的方向飞出。把这个速度投影到水平和竖直方向，就得到两个初速度分量。')
+  studyPart(k.arrow(origin,plus(origin,[dx,0,0]),mint,.021),'初速度水平分量','水平分量等于初速大小乘以仰角的余弦。球在飞行中始终保持这一分量。')
+  studyPart(k.arrow(origin,plus(origin,[0,dy,0]),peach,.021),'初速度竖直分量','竖直分量等于初速大小乘以仰角的正弦。它决定球能上升多高、多久达到最高点。')
   const p=t=>plus(origin,[.55*cos(t*a*PI/180),.55*sin(t*a*PI/180),0])
-  k.tube(sample(24,p),.014,k.basic(gold))
-  sheet(k,[origin,...sample(24,p)],gold,.33)
+  studyPart([k.tube(sample(24,p),.014,k.basic(gold)),sheet(k,[origin,...sample(24,p)],gold,.33)],
+   '抛出仰角','从水平线向上量到初速度方向。初速大小不变时，增大仰角会增大竖直分量，减小水平分量。')
   k.label('仰角 '+a+'°',origin,red)
- }else if(step===1)k.arrow(path(.5),plus(path(.5),[1,0,0]),mint,.026)
- else if(step===3)k.arrow(path(0),path(1),mint,.02)
+ }else if(step===1)studyPart(k.arrow(path(.5),plus(path(.5),[1,0,0]),mint,.026),
+  '顶点速度','最高点处竖直速度为零，速度只剩水平分量。重力加速度依然竖直向下。')
+ else if(step===3)studyPart(k.arrow(path(0),path(1),mint,.02),
+  '水平射程','箭头连接抛出点和同高落点。把水平速度乘以滞空时间，就能求得射程。')
  k.tick(t=>{
   const p=path(t)
   ball.position.set(...p);guide.position.x=p[0]
@@ -249,21 +265,27 @@ function derivative(k,[a,h],step){
  k.view([.24,.08,.18,0][step],[.18,.08,.13,.02][step],1.04)
  const at=(x,y,z=0)=>[x,y-1.36,z],point=x=>at(x,x*x)
  const grid=k.basic('#5895ff',.37),axis=k.basic(ice,.72)
- k.soft([5.314,3.86,.075],k.mat('#192c34',1,.36,.36),[0,.01,-.091])
+ const gridlines=part('函数坐标网格','网格的横纵间距各为半个单位。对照网格，读出两点之间的水平距离和竖直变化量。')
+ gridlines(k.soft([5.314,3.86,.075],k.mat('#192c34',1,.36,.36),[0,.01,-.091]))
  const ticks=[]
  for(let j=-25;j<=25;j++)ticks.push([at(j/10,0),at(j/10,j%5?.033:.083)])
- ruling(k,ticks,ice,.87)
- for(let i=-5;i<=5;i++)k.rod(at(i/2,-.5,-.03),at(i/2,3.24,-.03),.004,grid)
- for(let i=-1;i<=6;i++)k.rod(at(-2.5,i/2,-.03),at(2.5,i/2,-.03),.004,grid)
- k.arrow(at(-2.6,0),at(2.64,0),axis,.016)
- k.arrow(at(0,-.52),at(0,3.36),axis,.016)
- k.tube(sample(100,t=>point(3.6*t-1.8)),.045,enamel(k,'#01e9ff',.47))
- k.tube(sample(100,t=>point(3.6*t-1.8)),.09,k.basic('#248cff',.119))
- const P=point(a),Q=spark(k,point(a+h),ice,.073),line=segment(k,.025,k.basic(amber))
- const hold=spark(k,P,ivory,.111)
+ const axes=part('函数坐标轴','横轴记录自变量 x，每小格为 0.1。纵轴记录函数值，向上为正方向。')
+ axes(ruling(k,ticks,ice,.87))
+ for(let i=-5;i<=5;i++)gridlines(k.rod(at(i/2,-.5,-.03),at(i/2,3.24,-.03),.004,grid))
+ for(let i=-1;i<=6;i++)gridlines(k.rod(at(-2.5,i/2,-.03),at(2.5,i/2,-.03),.004,grid))
+ axes(k.arrow(at(-2.6,0),at(2.64,0),axis,.016),k.arrow(at(0,-.52),at(0,3.36),axis,.016))
+ studyPart([k.tube(sample(100,t=>point(3.6*t-1.8)),.045,enamel(k,'#01e9ff',.47)),
+  k.tube(sample(100,t=>point(3.6*t-1.8)),.09,k.basic('#248cff',.119))],
+  '平方函数图像','抛物线上每一点都满足 y = x²。沿曲线从左向右，切线斜率从负值经过零变为正值。')
+ const P=point(a),Q=studyPart(spark(k,point(a+h),ice,.073),'邻近点 Q','拖动 Q 调整横坐标增量 h。让 Q 沿曲线靠近 P，可以观察割线转向切线。')
+ const line=segment(k,.025,k.basic(amber),k.root,step===3?
+  part('过 P 的切线','增量趋于零时，割线斜率 2a + h 趋于 2a。切线在 P 点的斜率就是这个极限。'):
+  part('两点割线','直线穿过 P 和 Q。用两点的纵坐标之差除以横坐标之差，得到区间上的平均变化率。'))
+ const hold=studyPart(spark(k,P,ivory,.111),'基准点 P','拖动 P 改变横坐标 a。选定位置后，求导就是求抛物线在这一点的切线斜率。')
  k.dragXY(hold,x=>({0:x}))
  k.dragXY(Q,x=>({1:x-a}))
- const run=segment(k,.014,ivory),rise=segment(k,.014,peach)
+ const run=segment(k,.014,ivory,k.root,part('横坐标增量','从 P 水平量到 Q 所在的竖线，得到正增量 h。计算差商时，分母 h 必须非零。'))
+ const rise=segment(k,.014,peach,k.root,part('函数值变化量','从 P 的高度竖直量到 Q，朝上取正、朝下取负。把这个变化量除以 h 得到割线斜率。'))
  if(step===0)trace(k,t=>at(a+h*t,(a+h*t)**2,.249))
  if(step===1)measure(k,[at(a,py,.249),at(a+h,py,.249),at(a+h,(a+h)**2,.249)])
  k.label('P('+a+', '+py+') · 拖动',P)
@@ -291,12 +313,14 @@ function disks(k,[L,n],step){
  k.view([.38,.68,.43,.25][step],[.34,.28,.24,.21][step],L===2?1.4:L===3?1.19:1.04)
  const sweepGroup=k.group(),edge=k.basic(amber),axis=k.basic(ivory,.83)
  const A=[left,0,0],B=[R,0,0],C=[R,R,0]
- k.arrow([left-.43,0,0],[R+.7,0,0],axis,.016)
- lens(k,new T.CylinderGeometry(R,0,W,96,1,true),'#01caff',step===3?.96:.7,k.root,[18,step===0?10:0]).rotation.z=-PI/2
- choose(k,rim(k,R,R,k.basic('#009477'),.029),0,cycle(L,2,4))
- ruler(k,R,R+.006,'#036a6c')
+ const spindle=k.arrow([left-.43,0,0],[R+.7,0,0],axis,.016)
+ const cone=lens(k,new T.CylinderGeometry(R,0,W,96,1,true),'#01caff',step===3?.96:.7,k.root,[18,step===0?10:0])
+ cone.rotation.z=-PI/2
+ studyPart(cone,'圆锥侧面','直线段 y = x/2 绕横轴旋转一周，扫出圆锥侧面。离锥顶越远，截面半径越大。')
+ studyPart([choose(k,rim(k,R,R,k.basic('#009477'),.029),0,cycle(L,2,4)),ruler(k,R,R+.006,'#036a6c')],
+  '底面圆周','区间的右端是 x = '+L+'。这条圆周的半径等于区间长度的一半，也是所有截面半径中的最大值。')
  choose(k,sweepGroup,0,cycle(L,2,4))
- spark(k,A,amber,.078)
+ studyPart([spindle,spark(k,A,amber,.078)],'旋转轴与锥顶','锥顶是横坐标的零点。圆盘垂直于旋转轴，沿轴方向的厚度为 Δx。')
  if(step===0){
   sheet(k,[A,B,C],'#ff9b0c',.64,sweepGroup)
   k.rod(A,C,.036,enamel(k,'#ff8e10'),sweepGroup);k.rod(B,C,.024,ivory,sweepGroup)
@@ -304,11 +328,13 @@ function disks(k,[L,n],step){
   for(let j=1;j<12;j++)lines.push([[left+W*j/12,0,0],[left+W*j/12,R*j/12,0]])
   ruling(k,lines,amber,.56,sweepGroup)
   spark(k,C,amber,.061,sweepGroup)
+  studyPart(sweepGroup,'旋转三角形','三角形内的竖线绕横轴旋转，分别扫出半径为 x/2 的圆面。整个三角形扫出实心圆锥。')
   k.label('y = x/2',C,amber,sweepGroup)
   k.label('旋转轴 x',[R+.67,0,0],ice)
   k.tick(t=>sweepGroup.rotation.x=tau*t)
  }else{
-  k.rod(A,C,.02,edge)
+  studyPart(k.rod(A,C,.02,edge),'圆锥母线','沿母线读出截面半径 x/2。在每个小区间内，母线在右端对应的点离旋转轴最远。')
+  const rims=part('右端取样圆周','圆周经过母线上的取样点。把这里的截面积乘以整个小区间的宽度，得到一片圆盘的体积。')
   const count=step===1?1:n,markers=[]
   for(let j=0;j<count;j++){
    const i=step===1?Math.ceil(n*.63):j+1,x=left+W*i/n,r=R*i/n
@@ -317,19 +343,19 @@ function disks(k,[L,n],step){
    disk.userData.assembly={name:'右端点截面圆盘',note:'用小区间右端点的函数值作半径，圆盘厚度为 '+L+'/'+n+'。各段体积相加得到上估计。'}
    disk.rotation.z=-PI/2
    choose(k,disk,1,cycle(n,4,30,2))
-   rim(k,r,x,k.basic(step===1?amber:color,step===3?.64:.93),min(.018,W/n*.12))
+   rims(rim(k,r,x,k.basic(step===1?amber:color,step===3?.64:.93),min(.018,W/n*.12)))
    markers.push([[x,r,0],amber,12])
    if(step===1){
-    k.rod([x,0,0],[x,r,0],.024,edge)
+    studyPart(k.rod([x,0,0],[x,r,0],.024,edge),'截面半径','这条线段一端在轴上，另一端在母线上。用长度 x/2 求得截面积 πx²/4。')
     trace(k,t=>[x+.08,r*cos(tau*t),r*sin(tau*t)])
     k.label('截面半径 x/2',[x,r,0])
    }
   }
-  lights(k,markers)
+  lights(k,markers,k.root,rims)
   k.label(step===1?'Δx = '+L+'/'+n:step===2?'上估计 ≈ '+round(sum):'体积 ≈ '+round(exact),[R,-.22,R],ice)
   k.label('L = '+L,[R+.37,0,0])
   if(step>1){
-   const g=k.group()
+   const g=studyPart(k.group(),'移动截面','圆面沿横轴移动时，半径随横坐标连续增大。对截面积 πx²/4 积分就得到精确体积。')
    const disk=k.cyl(1,1,.013,k.basic(amber,.32),O,g);disk.rotation.z=-PI/2
    rim(k,1,0,k.basic('#ffdb61'),.018,g)
    k.tick(t=>{const u=.2+.8*t;g.scale.set(1,u*R,u*R);g.position.x=left+W*u})
@@ -341,34 +367,38 @@ function cross(k,[degrees,b],step){
  // Right-handed frame: mathematical (x,y,z) is displayed as (x,z,-y).
  const A=[2,0,0],B=[x,0,-y],C=plus(A,B),Z=[0,area*.66,0]
  const g=k.group([-C[0]/2,step<2?-.04:-area*.33,y/2])
- slate(k,4.55,2.86,.5,g.position.y-.055)
+ studyPart(slate(k,4.55,2.86,.5,g.position.y-.055),'向量参考平面','网格与两向量所在的平面平行，俯视可对照向量的水平分量和垂直分量。')
  k.view([.28,.07,.39,-.32][step],[.8,1.08,.51,.49][step],1.22)
- choose(k,k.arrow(O,A,enamel(k,'#ff9824',.55),.047,g),0,cycle(degrees,30,150,5))
- choose(k,k.arrow(O,B,enamel(k,'#23e8ff',.51),.047,g),1,cycle(b,1,2,.25))
+ studyPart(choose(k,k.arrow(O,A,enamel(k,'#ff9824',.55),.047,g),0,cycle(degrees,30,150,5)),
+  '底边向量 a','向量 a 沿 x 轴正向，长度固定为 2。以它作底边时，平行四边形的面积等于高的两倍。')
+ studyPart(choose(k,k.arrow(O,B,enamel(k,'#23e8ff',.51),.047,g),1,cycle(b,1,2,.25)),
+  '邻边向量 b','向量 b 与 a 从同一点出发。它垂直于底边的分量决定平行四边形的高。')
  k.glow(A,gold,.54,g);k.glow(B,mint,.56,g)
- sheet(k,[O,...sample(24,t=>[.48*cos(angle*t),0,-.48*sin(angle*t)])],'#ff9e24',.45,g)
- k.tube(sample(32,t=>[.48*cos(angle*t),0,-.48*sin(angle*t)]),.014,ivory,g)
- k.ball(.064,ivory,O,g)
+ const sector=part('两向量夹角','从正 z 轴看，光点从 a 向 b 逆时针走过 '+degrees+'°。固定两边长度，夹角为直角时面积最大。')
+ sector(sheet(k,[O,...sample(24,t=>[.48*cos(angle*t),0,-.48*sin(angle*t)])],'#ff9e24',.45,g),
+  k.tube(sample(32,t=>[.48*cos(angle*t),0,-.48*sin(angle*t)]),.014,ivory,g),k.ball(.064,ivory,O,g))
  k.label('a',A,amber,g);k.label('b',B,ice,g)
  k.label(degrees+'°',[.51*cos(angle/2),0,-.51*sin(angle/2)],ivory,g)
  if(step>0){
-  k.rod(A,C,.019,mint,g);k.rod(B,C,.019,gold,g)
-  sheet(k,[O,A,C,B],'#04e9ff',.34,g)
+  const areaPatch=part('平行四边形','把两条向量分别平移到对方的终点，补出两条对边。网格覆盖的面积就是叉积的模。')
+  areaPatch(k.rod(A,C,.019,mint,g),k.rod(B,C,.019,gold,g),sheet(k,[O,A,C,B],'#04e9ff',.34,g))
   const net=[]
   for(let j=1;j<8;j++)net.push([mul(A,j/8),plus(mul(A,j/8),B)],[mul(B,j/8),plus(mul(B,j/8),A)])
-  ruling(k,net,ice,.45,g)
+  areaPatch(ruling(k,net,ice,.45,g))
   const foot=[x,0,0]
-  if(x<0)k.rod(foot,O,.012,k.basic(amber,.62),g)
-  k.rod(foot,B,.018,k.basic(red),g)
-  k.rod(plus(foot,[0,0,-.12]),plus(foot,[.12,0,-.12]),.011,ivory,g)
-  k.rod(plus(foot,[.12,0,-.12]),plus(foot,[.12,0,0]),.011,ivory,g)
+  const height=part('底边上的高','从 b 的终点向底边所在直线作垂线，高为 |b| sin θ。钝角时，垂足落在底边的延长线上。')
+  if(x<0)height(k.rod(foot,O,.012,k.basic(amber,.62),g))
+  height(k.rod(foot,B,.018,k.basic(red),g),
+   k.rod(plus(foot,[0,0,-.12]),plus(foot,[.12,0,-.12]),.011,ivory,g),
+   k.rod(plus(foot,[.12,0,-.12]),plus(foot,[.12,0,0]),.011,ivory,g))
   if(step===1)k.label('高 ≈ '+round(y),plus(foot,[0,0,-y*.58]),red,g)
  }
  if(step>=2){
-  k.arrow(O,Z,enamel(k,'#fa296a',.54),.05,g);k.glow(Z,red,.85,g)
+  studyPart(k.arrow(O,Z,enamel(k,'#fa296a',.54),.05,g),'叉积向量','按右手定则，a × b 指向正 z 轴。箭长用独立比例尺表示面积，交换次序后方向反转。')
+  k.glow(Z,red,.85,g)
   k.label(step===2?'a × b  ·  +z':'面积 ≈ '+round(area),Z,red,g)
  }
- const bead=spark(k,O,amber,.045,g)
+ const bead=sector(spark(k,O,amber,.045,g))
  k.tick(t=>bead.position.set(.48*cos(angle*t),0,-.48*sin(angle*t)))
 }
 
@@ -384,18 +414,25 @@ function wave(k,[lambda,f],step){
  const rest=pos.array.slice(),original=normal.array.slice()
  const rope=k.mesh(data,enamel(k,'#00bea2',.21,.3));rope.frustumCulled=false
  choose(k,rope,0,cycle(lambda,2,4,.5))
+ studyPart(rope,'振动的绳','绳上各点在不同相位上下振动。把同一时刻各点的位置连起来，就能看到向右传播的正弦波形。')
  const ribbon=new T.PlaneGeometry(W,1,176,1),locations=ribbon.attributes.position
  const shade=new T.MeshBasicMaterial({color:'#05aa92',side:T.DoubleSide,opacity:.18,transparent:true,depthWrite:false})
  const strip=k.mesh(ribbon,shade);strip.frustumCulled=false
- const nodes=lights(k,sample(54,t=>[[X(t*L),0,0],ice,9]))
+ studyPart(strip,'横向位移色带','色带从平衡位置延伸到瞬时波形。固定横坐标，看色带在横轴上下交替出现。')
+ const nodes=lights(k,sample(54,t=>[[X(t*L),0,0],ice,9]),k.root,
+  part('绳上各质点','相邻亮点的水平间隔固定为 0.25 m。追踪任一点，可以看到它只沿竖直方向振动。'))
  const axis=k.basic('#3a565c',.792)
- k.arrow([X(0)-.14,0,0],[X(L)+.26,0,0],axis,.016)
- for(let i=0;i<=13;i++)k.rod([X(i),-.054,0],[X(i),.054,0],.009,axis)
+ const origin=part('平衡位置线','绳上各质点的平衡位置排成这条水平线。相邻刻度相距一米，向右是 x 轴正向。')
+ origin(k.arrow([X(0)-.14,0,0],[X(L)+.26,0,0],axis,.016))
+ for(let i=0;i<=13;i++)origin(k.rod([X(i),-.054,0],[X(i),.054,0],.009,axis))
  const px=6.6
- k.rod([X(px),-1.35,0],[X(px),1.35,0],.01,k.basic('#cc6110',.91))
+ const marker=part('定点振动标记','小球在 x = 6.6 m 处沿竖线上下振动。它每完成一次振动，波形就向前传一个波长。')
+ marker(k.rod([X(px),-1.35,0],[X(px),1.35,0],.01,k.basic('#cc6110',.91)))
  const bead=choose(k,spark(k,O,'#ff7113',.112),1,cycle(f,1,4,.5))
+ marker(bead)
  k.label('质点 x = '+px+' m',O,amber,bead)
  const peaks=choose(k,k.group(),0,cycle(lambda,2,4,.5)),gap=X(lambda)-X(0)
+ studyPart(peaks,'相邻波峰间距','两颗标记跟随相邻波峰，它们的水平间距是一个波长，当前为 '+lambda+' m。')
  if(step){
   for(const i of [0,1]){
    spark(k,[i*gap,A,0],'#008c77',.073,peaks)
@@ -405,12 +442,12 @@ function wave(k,[lambda,f],step){
   k.label(step===2?'T ≈ '+round(period)+' s':'λ = '+lambda+' m',[gap/2,A+.27,0],ice,peaks)
  }
  const end=[X(L),-1.34,0]
- k.arrow([X(L)-1.31,-1.34,0],end,'#08786b',.025)
+ studyPart(k.arrow([X(L)-1.31,-1.34,0],end,'#08786b',.025),'波的传播方向','箭头指向波形移动的方向。波速等于波长乘以频率，方向与质点振动方向垂直。')
  const baseline=k.soft([W+.368,.112,.81],k.mat('#24353a',1,.42,.33),[0,-1.611,0])
  choose(k,baseline,1,cycle(f,1,4,.5))
  const ticks=[]
  for(let i=0;i<=54;i++)ticks.push([[X(i/4),-1.548,.321],[X(i/4),-1.548,i%4?.226:-.255]])
- ruling(k,ticks,ivory,.81)
+ studyPart([baseline,ruling(k,ticks,ivory,.81)],'波长测量尺','长刻线之间相距一米，每小格为 0.25 m。用水平刻度比较相邻波峰的距离。')
  k.label(step===3?'波速 '+v+' m/s':'传播方向',end,ice)
  k.tick(t=>{
   const time=2*period*t
@@ -502,7 +539,8 @@ function digitalEarth(k,r){
  material.map=map
  const planet=k.mesh(new T.SphereGeometry(r,112,72),material)
  planet.rotation.order='YXZ';planet.rotation.y=2.3
- lens(k,new T.SphereGeometry(1.035*r,80,56),'#17afff',.94)
+ studyPart([planet,lens(k,new T.SphereGeometry(1.035*r,80,56),'#17afff',.94)],
+  '地球与经纬网','把地球看成球对称天体。经纬网帮助辨认方向，计算引力时用卫星到地心的距离。')
  k.glow(O,'#227bff',r*3.3)
 }
 function orbit(k,[r],step){
@@ -515,9 +553,12 @@ function orbit(k,[r],step){
   ticks.push([mul(u,R+.048),mul(u,R+(j%5?.096:.156))])
   if(j%5===0)markers.push([mul(u,R),j%30?amber:ivory,j%30?8:17])
  }
- ruling(k,ticks,'#26798d',.91);lights(k,markers)
- choose(k,k.ring(R,.019,k.basic('#ad580c')),0,cycle(r,8000,16000,1000))
+ const scale=part('轨道等分刻度','一周分成 120 个小格。匀速圆周运动中，卫星扫过相同格数所用的时间相等。')
+ scale(ruling(k,ticks,'#26798d',.91));lights(k,markers,k.root,scale)
+ studyPart(choose(k,k.ring(R,.019,k.basic('#ad580c')),0,cycle(r,8000,16000,1000)),
+  '圆形轨道','圆心在地心。点选圆环调节轨道半径，按周长 2πr 除以速率 v 求出绕行周期。')
  const radial=k.group(),sat=choose(k,k.group([R,0,0],radial),0,cycle(r,8000,16000,1000))
+ studyPart(sat,'卫星主体','模型放大了卫星的尺寸。跟踪舱体中心，能看到它与地心的距离在一圈内保持不变。')
  const panel=k.mat('#183ab5',1,.49,.24),silver=enamel(k,'#b5d7ff',.16,.63)
  const foil=enamel(k,'#ff8f21',.2,.61),rails=[]
  k.soft([.352,.31,.365],silver,O,sat,.042)
@@ -526,24 +567,26 @@ function orbit(k,[r],step){
  k.cyl(.065,.124,.043,silver,[0,.243,0],sat)
  const dish=k.mesh(new T.SphereGeometry(.163,28,10,0,tau,PI*.58,PI*.42),foil,[0,.422,0],sat)
  dish.material.side=T.DoubleSide
- k.rod([0,.28,0],[0,.469,0],.014,silver,sat)
- spark(k,[0,.482,0],amber,.029,sat)
+ studyPart([dish,k.rod([0,.28,0],[0,.469,0],.014,silver,sat),spark(k,[0,.482,0],amber,.029,sat)],
+  '卫星天线','反射面和馈源表示卫星的通信部件。本课只计算卫星绕地球的运动，不模拟天线指向控制。')
+ const panels=part('太阳能帆板','舱体两侧的太阳能帆板用于供电。计算轨道时把整颗卫星视作质点，忽略帆板的尺寸。')
  for(const d of [-1,1]){
-  k.rod([0,0,.15*d],[0,0,.64*d],.034,foil,sat)
-  k.soft([.418,.035,.51],silver,[0,0,.556*d],sat,.015)
-  k.box([.391,.041,.484],panel,[0,0,.556*d],sat)
+  panels(k.rod([0,0,.15*d],[0,0,.64*d],.034,foil,sat),
+   k.soft([.418,.035,.51],silver,[0,0,.556*d],sat,.015),
+   k.box([.391,.041,.484],panel,[0,0,.556*d],sat))
   for(let i=0;i<=8;i++){
    const z=d*(.314+i*.0605)
    rails.push([[-.194,.022,z],[.194,.022,z]])
   }
   for(let i=-2;i<=2;i++)rails.push([[.097*i,.022,d*.314],[.097*i,.022,d*.798]])
-  k.rod([.205,.024,.315*d],[.205,.024,.795*d],.008,foil,sat)
-  k.ball(.025,k.basic(ice),[0,.021,.82*d],sat)
+  panels(k.rod([.205,.024,.315*d],[.205,.024,.795*d],.008,foil,sat),k.ball(.025,k.basic(ice),[0,.021,.82*d],sat))
  }
- ruling(k,rails,'#77deff',.88,sat)
+ panels(ruling(k,rails,'#77deff',.88,sat))
  // The track is the arc actually covered since t=0, not a second orbit.
  const trail=k.tube(sample(160,u=>[R*cos(u*tau),0,-R*sin(u*tau)]),.025,k.basic('#ff891e'))
- const radius=k.rod(O,[R,0,0],.012,k.basic(ivory,.82),radial)
+ studyPart(trail,'已飞过的轨道弧','这段弧从出发点延伸到卫星当前位置。走完一整圈的时间就是卫星的轨道周期。')
+ const distance=part('地心到卫星的半径','从地心量到卫星是 '+r+' km。减去地球半径 6371 km，才是卫星离地面的高度。')
+ const radius=distance(k.rod(O,[R,0,0],.012,k.basic(ivory,.82),radial))
  if(step===0){
   // View the radius through the shaded sphere as a dashed construction.
   const dashed=[]
@@ -551,10 +594,13 @@ function orbit(k,[r],step){
   const helper=ruling(k,dashed,ivory,.84,radial);helper.material.depthTest=false;helper.renderOrder=3
   const pin=k.ball(.05,k.basic(amber),O,radial)
   pin.material.depthTest=false;pin.renderOrder=4
+  distance(helper,pin)
  }else{
   radius.material.opacity=.35
-  k.arrow([R,.04,0],[R,.04,-1.3],enamel(k,'#20ffc2'),.036,radial)
-  k.arrow([R,0,0],[R-min(.98,R-earth-.025),0,0],enamel(k,'#ff477a'),.038,radial)
+  studyPart(k.arrow([R,.04,0],[R,.04,-1.3],enamel(k,'#20ffc2'),.036,radial),
+   '切向速度','速度方向沿轨道切线，始终垂直于半径。卫星绕行时速度的大小不变，方向不断改变。')
+  studyPart(k.arrow([R,0,0],[R-min(.98,R-earth-.025),0,0],enamel(k,'#ff477a'),.038,radial),
+   '地球引力方向','地球引力指向地心，为卫星提供向心加速度。箭头只表示方向，长度不表示力的大小。')
  }
  k.label(step===0?'地心':'地球',O,ice)
  k.label(step===0?'r = '+r+' km':step===3?'周期 ≈ '+round(period/60)+' min':'卫星',O,amber,sat)
@@ -568,7 +614,7 @@ function orbit(k,[r],step){
 function field(k,[q,r],step){
  const {sign,magnitude}=calc.field(q,r),R=r*.426,color=sign>0?'#ff407a':'#00d4ff',lead=sign>0?'#ff9b43':'#39ffca'
  k.view([.18,.39,-.21,.29][step],[.31,.38,.24,.18][step],1.073)
- choose(k,k.ball(.274,enamel(k,color,.38,.58)),0,-q)
+ const charge=choose(k,k.ball(.274,enamel(k,color,.38,.58)),0,-q)
  k.glow(O,color,2.03)
  // The sign faces the observer even when the student orbits behind the charge.
  const badge=k.mesh(new T.PlaneGeometry(.42,.42),new T.ShaderMaterial({
@@ -579,11 +625,14 @@ function field(k,[q,r],step){
    void main(){if(abs(p.y)>.063&&(positive<0.||abs(p.x)>.063))discard;gl_FragColor=vec4(1.);}`
  }))
  badge.renderOrder=2
+ studyPart([charge,badge],'场源电荷','中心球代表一个静止点电荷。点选它切换正负号，观察电场方向如何反转。')
  k.label((q>0?'+':'')+q+' nC',O,sign>0?red:ice)
- lens(k,new T.SphereGeometry(R,72,44),'#5889ff',step===1?.84:.41,k.root,[20,10])
+ const shell=part('等距球面','球面上各点到电荷的距离都是 '+r+' m，场强大小相同，方向则随位置改变。')
+ shell(lens(k,new T.SphereGeometry(R,72,44),'#5889ff',step===1?.84:.41,k.root,[20,10]))
  for(const angles of [[-PI/2,0,0],[0,PI/2,0],[0,0,0]]){
-  k.ring(R,.011,k.basic('#8edcff',.81)).rotation.set(...angles)
+  shell(k.ring(R,.011,k.basic('#8edcff',.81))).rotation.set(...angles)
  }
+ const rays=part('径向电场线','箭头给出正试探电荷的受力方向。正电荷的场线向外，负电荷的场线向内。')
  const probes=[],arrowMat=enamel(k,lead,.61,.24)
  for(const [latitude,count] of [[0,10],[.78,6],[-.78,6],[PI/2,1],[-PI/2,1]]){
   for(let j=0;j<count;j++){
@@ -591,22 +640,23 @@ function field(k,[q,r],step){
    const u=[cos(latitude)*cos(angle),sin(latitude),cos(latitude)*sin(angle)]
    const start=mul(u,.304),end=mul(u,1.96)
    const a=mul(u,sign>0?1.66:.638),b=mul(u,sign>0?1.96:.338)
-   k.rod(start,end,.014,k.basic(color,.83))
-   k.arrow(a,b,arrowMat,.025)
+   rays(k.rod(start,end,.014,k.basic(color,.83)),k.arrow(a,b,arrowMat,.025))
    probes.push(u)
   }
  }
  const P=[R,0,0]
- k.rod(O,P,.022,gold)
- choose(k,spark(k,P,'#fe7007',.099),1,cycle(r,1,4))
+ studyPart([k.rod(O,P,.022,gold),choose(k,spark(k,P,'#fe7007',.099),1,cycle(r,1,4))],
+  '场强测量点','从场源到橙色测点的线段表示距离 r。保持电荷量不变，距离加倍，场强减至四分之一。')
  k.label(step<2?'r = '+r+' m':'E ≈ '+round(magnitude)+' N/C',P,amber)
  if(step===1){
   const other=[0,0,-R]
   trace(k,t=>[R*cos(tau*t),R*sin(tau*t),0],{color:amber})
-  k.rod(O,other,.018,gold);spark(k,other,amber,.063)
+  studyPart([k.rod(O,other,.018,gold),spark(k,other,amber,.063)],'等距对照点','两条半径互相垂直。这里的场强和橙色测点处一样大，两个场强矢量也互相垂直。')
   k.label('距中心同为 '+r+' m',other,ice)
  }else k.label(sign>0?'径向向外':'径向向内',[0,sign>0?1.9:1.26,0],ivory)
- const pulse=lights(k,probes.flatMap(()=>[[O,lead,21],[O,lead,10],[O,color,7]]))
+ const pulse=lights(k,probes.flatMap(()=>[[O,lead,21],[O,lead,10],[O,color,7]]),k.root,
+  step===1?part('球面采样点','每条径线在球面上标出一个等距位置，可以逐个比较这些位置的场强方向。'):
+   part('场向光标','亮点沿径线移动，帮助辨认场的方向。它们的运动不代表真实带电粒子的轨迹。'))
  k.tick(t=>{
   const distance=step===1?R:.33+1.54*(sign>0?t:1-t)
   for(let i=0;i<probes.length;i++){
@@ -626,16 +676,19 @@ function flow(k,[ratio,m],step){
  k.view([-.46,.18,.68,-.32][step],[.32,.18,.23,.25][step],1.052)
  const tube=lens(k,new T.CylinderGeometry(R,R,W,88,1,true),'#168a95',.77,k.root,[16,15])
  tube.rotation.z=PI/2;choose(k,tube,0,cycle(ratio,.5,2,.25))
+ studyPart(tube,'圆管内壁','圆管半径是参考值的 '+ratio+' 倍。管壁固定，紧贴管壁的液体相对管壁静止。')
+ const base=part('水平管支架','两端支架把圆管托在同一高度。这样比较压差时，两端的重力势能差为零。')
  const pedestal=k.soft([5.478,.139,1.586],k.mat('#27333d',1,.56,.34),[0,-1.477,0])
- choose(k,pedestal,1,cycle(m,1,3))
+ base(choose(k,pedestal,1,cycle(m,1,3)))
  for(const d of [-1,1]){
   const x=2.313*d
-  k.cyl(.163,.243,1.418-R,'#536471',[x,-(1.418+R)/2,0])
-  k.cyl(.258,.28,.066,'#829694',[x,-1.383,0])
-  k.rod([d*2.556,-1.448,.796],[d*1.749,-1.448,.796],.018,d===1?'#08c2aa':'#ff7623')
+  base(k.cyl(.163,.243,1.418-R,'#536471',[x,-(1.418+R)/2,0]),
+   k.cyl(.258,.28,.066,'#829694',[x,-1.383,0]),
+   k.rod([d*2.556,-1.448,.796],[d*1.749,-1.448,.796],.018,d===1?'#08c2aa':'#ff7623'))
  }
  // A local pressure-difference gauge is calibrated in multiples of Δp₀.
- const dial=k.group([0,-1.37,.853])
+ const pressure=part('压差表与引压管','两根细管分别连到圆管两端。表针指示两端压强之差是基准压差的多少倍。')
+ const dial=pressure(k.group([0,-1.37,.853]))
  k.cyl(.341,.341,.11,'#20333a',O,dial).rotation.x=PI/2
  k.ring(.342,.032,'#a6bdb6',[0,0,.068],dial).rotation.x=0
  const tickPoint=(v,d)=>[d*cos((1.196-v*.348)*PI),d*sin((1.196-v*.348)*PI),.074]
@@ -644,23 +697,23 @@ function flow(k,[ratio,m],step){
  ruling(k,graduations,ivory,.96,dial)
  k.rod([0,0,.068],tickPoint(m,.246),.019,'#fa7417',dial);k.ball(.038,peach,[0,0,.068],dial)
  choose(k,dial,1,cycle(m,1,3))
- for(const d of [-1,1])k.tube([[d*2.291,-R*.74,R*.67],[d*2.291,-1.269,.798],[d*1.481,-1.37,.831],[d*.323,-1.37,.831]],.019,'#74868b')
+ for(const d of [-1,1])pressure(k.tube([[d*2.291,-R*.74,R*.67],[d*2.291,-1.269,.798],[d*1.481,-1.37,.831],[d*.323,-1.37,.831]],.019,'#74868b'))
  const chrome=k.mat('#8cb8e8',1,.73,.19),shell=k.mat('#11335e',1,.52,.27)
  for(const side of [-1,1]){
   const x=side*W/2,color=side===-1?'#f1702d':'#00b099'
+  const port=side<0?part('高压入口','液体从左端流入。管长和黏度不变时，提高入口压强而保持出口压强不变，会增大流量。'):
+   part('低压出口','液体从右端流出。稳态下液体不可压缩，每秒流出的体积与入口处相同。')
   const collar=k.mesh(new T.CylinderGeometry(R+.078,R+.078,.24,84,1,true),shell,[x-side*.075,0,0])
   collar.rotation.z=PI/2;choose(k,collar,0,cycle(ratio,.5,2,.25))
-  rim(k,R+.042,x+side*.036,chrome,.052)
-  rim(k,R+.078,x-side*.06,k.basic(color),.023)
-  rim(k,R+.055,x-side*.199,chrome,.031)
-  rim(k,R*.99,x-side*.294,k.basic(color,.85),.012)
-  ruler(k,x+.041*side,R+.045,color)
+  port(collar,rim(k,R+.042,x+side*.036,chrome,.052),
+   rim(k,R+.078,x-side*.06,k.basic(color),.023),rim(k,R+.055,x-side*.199,chrome,.031),
+   rim(k,R*.99,x-side*.294,k.basic(color,.85),.012),ruler(k,x+.041*side,R+.045,color))
   const screws=[]
   for(let j=0;j<16;j++){
    const angle=j*PI/8
    screws.push([[x+.09*side,(R+.045)*cos(angle),(R+.045)*sin(angle)],color,8])
   }
-  lights(k,screws)
+  lights(k,screws,k.root,port)
  }
  const runners=[],rails=[],tracers=[]
  for(const [r,n,c] of [[0,1,'#ffb432'],[.45,6,'#ffe06e'],[.71,9,'#28ffdb'],[.9,12,'#5a9aff']]){
@@ -673,23 +726,28 @@ function flow(k,[ratio,m],step){
    }
   }
  }
- ruling(k,rails,'#22888a',.36)
- const dots=lights(k,tracers)
+ studyPart(ruling(k,rails,'#22888a',.36),'轴向流线','直线沿管轴方向排列。充分发展层流中，不同半径处的液体沿平行流线运动。')
+ const motion=part('示踪粒子','同一段时间里，靠近管轴的标记走得更远。动画以中心流速为基准，不能靠粒子数读出流量。')
+ const dots=lights(k,tracers,k.root,motion)
  const grains=new T.InstancedMesh(new T.SphereGeometry(.034,9,6),enamel(k,'#00736c',.067,.24),runners.length)
- grains.frustumCulled=false;k.root.add(grains)
+ grains.frustumCulled=false;k.root.add(grains);motion(grains)
  const grainMatrix=new T.Matrix4()
  if(step===1||step===3){
   const profile=u=>[.28+1.39*(1-u*u),u*R,0]
   const curve=sample(42,t=>new T.Vector2(R*t,.28+1.39*(1-t*t)))
-  lens(k,new T.LatheGeometry(curve,48),'#ff455a',.64,k.root,[12,5]).rotation.z=-PI/2
-  k.tube(sample(50,t=>profile(2*t-1)),.022,k.basic('#ff947a'))
-  for(let j=-3;j<=3;j++)k.arrow([.28,j/4*R,0],profile(j/4),k.basic('#ff967f'),.017)
+  const profileSurface=lens(k,new T.LatheGeometry(curve,48),'#ff455a',.64,k.root,[12,5])
+  profileSurface.rotation.z=-PI/2
+  studyPart([profileSurface,k.tube(sample(50,t=>profile(2*t-1)),.022,k.basic('#ff947a'))],
+   '流速分布面','沿管径剖开分布面得到抛物线。管轴处的流速最大，截面平均流速为最大值的一半。')
+  const speeds=part('各层流速','箭头长度表示同一截面上各处流速的相对大小。观察从管轴向两侧逐渐变短的箭头。')
+  for(let j=-3;j<=3;j++)speeds(k.arrow([.28,j/4*R,0],profile(j/4),k.basic('#ff967f'),.017))
  }else if(step===2){
-  k.cyl(R,R,.019,k.mat(mint,.51),[.96,0,0]).rotation.z=PI/2
-  rim(k,R,.96,k.basic(ice),.025)
-  k.rod([.96,0,0],[.96,R,0],.028,ivory)
+  const cut=k.cyl(R,R,.019,k.mat(mint,.51),[.96,0,0]);cut.rotation.z=PI/2
+  studyPart([cut,rim(k,R,.96,k.basic(ice),.025),k.rod([.96,0,0],[.96,R,0],.028,ivory)],
+   '通流截面','从管轴量到管壁得到半径 R。把面积 πR² 乘以截面平均流速，就得到体积流量。')
  }
- k.arrow([-.71,R+.31,0],[.71,R+.31,0],enamel(k,'#fd7b13'),.03)
+ studyPart(k.arrow([-.71,R+.31,0],[.71,R+.31,0],enamel(k,'#fd7b13'),.03),
+  '流动方向','水平圆管两端的压差驱动液体从左向右流动，箭头只指示流向。')
  k.label('压差 × '+m,[0,-1.37,.86],amber)
  k.label('高压端',[-W/2,R,0],red)
  k.label('低压端',[W/2,R,0],ice)
@@ -718,7 +776,7 @@ function methane(k,[pairIndex,yaw],step){
  const rest=points.flatMap((_,i)=>pair.includes(i)?[]:['H'+(i+1)]).join('、')
  const carbon=section('中心碳原子','碳在四个氢原子围成的正四面体中心。观察任意两条 C—H 键时，角的顶点都在碳原子中心。')
  const bonds=[
-  section('测角的两条 C—H 键','这两条单键分别指向 '+selected+'。两条单位方向向量的点积为 −1/3，夹角约为 109.47°。'),
+  section('测角用C—H键','这两条单键分别指向 '+selected+'。两条单位方向向量的点积为 −1/3，夹角约为 109.47°。'),
   section('另两条 C—H 键','青色的键分别指向 '+rest+'。四条 C—H 键等长且等价，颜色只区分本次有没有选中它们。')
  ]
  const frame=section('正四面体辅助面和棱','六条细线连起四个氢的位置，围成四个等边三角形。它们用来检查对称性，两个氢之间没有画出新的化学键。')
@@ -735,8 +793,8 @@ function methane(k,[pairIndex,yaw],step){
   const P=points[i],chosen=pair.includes(i),color=chosen?'#ffb227':'#6deaff'
   // Keep H1 to H4 in vertex order, including when the selected pair changes.
   const atoms=chosen
-   ?section('选中氢原子 '+selected,'橙色标出当前测角用的两个顶点。沿两颗氢的中心分别连到碳中心，就得到夹角的两条边。')
-   :section('另两颗氢 '+rest,'浅色氢和橙色氢属于同一种元素。切换键对编号，原来的浅色氢也能成为测角的端点。')
+   ?section('选中氢 '+selected,'橙色标出当前测角用的两个顶点。沿两颗氢的中心分别连到碳中心，就得到夹角的两条边。')
+   :section('其余氢 '+rest,'浅色氢和橙色氢属于同一种元素。切换键对编号，原来的浅色氢也能成为测角的端点。')
   const sticks=bonds[chosen?0:1]
   sphere(.305,P,chosen?'#ff9b18':'#e7faff',color,atoms,'atom-H'+(i+1))
   if(chosen)k.glow(P,'#ff9614',1.56,atoms)
@@ -785,11 +843,16 @@ function surface(k,[r],step){
   const g=k.group([x,0,0])
   const tint=side?'#f17a19':'#019e97'
   const membrane=k.mat(tint,step===1?.52:.19,.28,.22)
-  k.ball(R,membrane,O,g);lens(k,new T.SphereGeometry(R*1.01,64,36),tint,.88,g)
+  const skin=[k.ball(R,membrane,O,g),lens(k,new T.SphereGeometry(R*1.01,64,36),tint,.88,g)]
+  if(side)studyPart(skin,'模型细胞膜','球形模型的表面积为 4πr²。与参考球相比，膜面积变为原来的 ('+r+'/3)² 倍。')
+  else studyPart(skin,'参考细胞膜','参考球的半径固定为 3 μm，表面积是 36π μm²。用它比较不同半径下的膜面积。')
   k.glow(O,tint,2.286*R,g)
   if(side)choose(k,g,0,cycle(r,3,12))
   const inner=k.ball(R*.97,k.mat(side?'#ec8d36':'#24879a',step===2?.72:.14),O,g)
+  if(side)studyPart(inner,'模型细胞内部','球体积随半径的三次方增长。模型半径加倍，体积变为八倍，每单位体积对应的膜面积减半。')
+  else studyPart(inner,'参考细胞内部','参考球的体积为 36π μm³。每立方微米体积对应一平方微米的膜面积。')
   const grid=k.group(O,g)
+  studyPart(grid,'球面比较网格','两组网格标出球面弯曲的方向，亮点帮助比较面积。这些辅助标记不代表细胞膜的真实结构。')
   const n=Math.round(150*R*R)
   lights(k,sample(n-1,t=>{const y=1-2*t,h=sqrt(max(0,1-y*y)),a=t*n*2.399963;return [[R*h*cos(a),R*y,R*h*sin(a)],c,5]}),grid)
   for(let i=-2;i<=2;i++){
@@ -800,8 +863,7 @@ function surface(k,[r],step){
    const ring=k.ring(R,.009,k.basic(side?'#a4550b':'#026e6e',.49),O,grid)
    ring.rotation.set(0,PI*i/5,0)
   }
-  k.rod(O,[R,0,0],.023,c,g)
-  k.ball(.047,c,O,g)
+  studyPart([k.rod(O,[R,0,0],.023,c,g),k.ball(.047,c,O,g)],'两球半径','从各自的球心量到球面。参考半径是 3 μm，模型半径是 '+r+' μm，表面积与体积之比为 3/r。')
   k.label((side?'模型 ':'参考 ')+(side?r:3)+' μm',[0,R,0],c,g)
   if(step===3)k.label(side?'S/V ≈ '+round(ratio)+' μm⁻¹':'S/V = 1 μm⁻¹',[0,-R,0],c,g)
   k.tick(t=>{

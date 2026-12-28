@@ -2,6 +2,7 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {wheel as sine} from './wheel.js'
 import {measure,trace} from './lesson-trace.js'
+import {studyPart} from './study-part.js'
 
 const {PI,sin,cos,sqrt,atan2,abs,min,max,hypot,floor,round}=Math,tau=2*PI
 const O=[0,0,0]
@@ -98,26 +99,31 @@ function solid(k,[r,h],step,cone=false){
   // Open cutaway avoids intercepting a click on the interior of the base.
   const geo=new T.CylinderGeometry(0,R,H,104,1,true,PI*.258,PI*1.596)
   const side=k.mesh(geo,k.mat(jade,.54,.23,.2))
-  k.mesh(new T.CylinderGeometry(0,R,H,34,1,true,PI*1.854,PI*.404),k.mat(jade,.214,.22,.25))
+  const cutaway=k.mesh(new T.CylinderGeometry(0,R,H,34,1,true,PI*1.854,PI*.404),k.mat(jade,.214,.22,.25))
+  studyPart([side,cutaway],'圆锥侧面','侧面从底面圆周收拢到锥顶。较透明的部分方便看清里面的高，圆锥仍是完整的。')
   k.bind(side,1,next(h,1,12))
-  k.rod([0,-half,0],[0,half,0],.023,k.basic('#c94530'))
-  k.ball(.062,red,O,top)
+  const height=k.rod([0,-half,0],[0,half,0],.023,k.basic('#c94530'))
+  studyPart(k.ball(.062,red,O,top),'锥顶','圆锥侧面上的母线都经过这个点。改变高时，锥顶到底面的距离也会改变。')
   k.bind(top,1,next(h,1,12))
   const length=min(.178,H*.258,R*.41)
-  k.rod([0,-half+length,0],[length,-half+length,0],.012,ink)
-  k.rod([length,-half,0],[length,-half+length,0],.012,ink)
-  for(const angle of [PI*.258,PI*1.854])k.rod([0,half,0],[R*sin(angle),-half,R*cos(angle)],.013,line)
+  studyPart([height,
+   k.rod([0,-half+length,0],[length,-half+length,0],.012,ink),
+   k.rod([length,-half,0],[length,-half+length,0],.012,ink)
+  ],'圆锥高与直角标记','小方角标明高与底面垂直。从锥顶到底面圆心的距离是 '+h+' cm，计算体积时用这个长度。')
+  studyPart([PI*.258,PI*1.854].map(angle=>k.rod([0,half,0],[R*sin(angle),-half,R*cos(angle)],.013,line)),
+   '圆锥母线','母线沿侧面从锥顶连到底面圆周。它斜着走，比从锥顶垂直到底面的高更长。')
   if(step>0){
-   k.ring(R,.019,k.basic(slate,.89),O,top)
+   const rim=k.ring(R,.019,k.basic(slate,.89),O,top)
    const dashed=[]
    for(let j=0;j<8;j++)for(let i=0;i<12;i++){
     const p=t=>[R*cos(j*tau/8),H*(t-.5),R*sin(j*tau/8)]
     dashed.push([p(i/12),p((i+.55)/12)])
    }
-   batch(k,dashed,slate,.911)
+   studyPart([rim,batch(k,dashed,slate,.911)],'同底等高的圆柱','上方圆环和虚线勾出对照圆柱。它和圆锥底面积相同、高相等，体积是圆锥的三倍。')
    k.label('同底等高',[R,0,0],jade,top)
   }
   const slice=k.ring(R,.017,enamel(k,red,.15))
+  studyPart(slice,'平行截面圆周','沿与底面平行的方向切开圆锥，截面是圆。截面越靠近锥顶，圆的半径越小。')
   k.tick(t=>{
    const u=.51-.393*cos(tau*t)
    slice.position.y=H*(u-.5);slice.scale.setScalar(1-u)
@@ -131,15 +137,17 @@ function solid(k,[r,h],step,cone=false){
   for(let i=0;i<h;i++){
    const part=k.group()
    part.name='centimetre-layer'
-   part.userData.assembly={name:'第 '+(i+1)+' 个圆柱薄层',note:'厚度是 1 cm，底面半径和原圆柱相同。合拢时各层紧贴，观察间隙不计入体积。'}
+   part.userData.assembly={name:'第'+(i+1)+'个圆柱薄层',note:'厚度是 1 cm，底面半径和原圆柱相同。合拢时各层紧贴，观察间隙不计入体积。'}
    const disk=k.mesh(sliceGeo,layers[i%2],O,part)
    disk.userData.lengthPerUnit=s
    k.ring(R,.011,seam,[0,-s/2,0],part)
    if(i<h-1&&step>=2)k.ring(R,.009,k.basic('#02796d',.65),[0,s/2,0],part)
    k.bind(part,1,next(h,1,12));parts.push(part)
   }
+  studyPart(base,'下底面','圆环勾出了下底面的边界。上下两个底面是大小相同的圆，面积都是 '+(r===1?'':r*r)+'π cm²。')
   k.ring(R,.026,line,O,base)
   const x=R+.245,ruler=k.group()
+  studyPart(ruler,'圆柱高度尺','每格表示 1 cm。各层紧贴时，上下底面之间的垂直距离就是圆柱的高，这里是 '+h+' cm。')
   rail(k,[x,-half,0],[x,half,0],ink,ruler)
   const divisions=[]
   for(let i=1;i<h;i++)divisions.push([[x-.066,-half+i*s,0],[x+.066,-half+i*s,0]])
@@ -180,6 +188,7 @@ function fraction(k,[n,count],step){
  const rim=k.ring(2.103,.079,enamel(k,ink,.02,.46),[0,-.245,0])
  k.bind(rim,0,next(n,2,12))
  const tray=k.cyl(2.097,2.104,.105,k.mat(slate,1,.441,.314),[0,-.308,0])
+ studyPart([rim,tray],'等分圆托盘','把所有扇片拼回托盘，完整的圆表示 1。合拢后点托盘或外圈，可以改变等分的份数。')
  k.bind(tray,0,next(n,2,12))
  const geo=sliceMesh(R,n,h),selected=enamel(k,orange,.112),other=enamel(k,jade,.059)
  const slices=[]
@@ -194,7 +203,9 @@ function fraction(k,[n,count],step){
   k.bind(g,1,i+1);slices.push({g,theta,i})
  }
  // Fixed index at the top separates the first and last sectors.
- k.mesh(new T.ConeGeometry(.101,.149,3),orange,[0,-.112,-2.077]).rotation.x=PI/2
+ const index=k.mesh(new T.ConeGeometry(.101,.149,3),orange,[0,-.112,-2.077])
+ index.rotation.x=PI/2
+ studyPart(index,'数份起点','小三角对准第一份和最后一份之间的分界。从这里绕圆数一圈，每一份只数一次。')
  if(!step)trace(k,t=>[R*sin(tau*t),.284,-R*cos(tau*t)])
  k.label('取 '+count+' 份',[0,.18,1.103],orange,slices[count-1].g)
  k.label('共 '+n+' 份',[0,-.151,2.148],jade)
@@ -302,33 +313,42 @@ function array(k,[a,b],step){
  const width=b*d,height=a*d,pitch=[.921,1.051,1.09,1.239][step]
  k.view([.169,.058,.038,.014][step],pitch,.932)
  const plate=k.soft([width+.614,.171,height+.366],k.mat(ink,1,.393,.348),[-.158,-d*.451-.105,0],undefined,.073)
+ studyPart(plate,'点阵底板','珠子在底板上排成整齐的长方形。一横排有 '+b+' 颗，一竖列有 '+a+' 颗。')
  k.bind(plate,0,next(a,2,7))
  const x=i=>(i-(b-1)/2)*d,z=i=>(i-(a-1)/2)*d
  const positions=[],geo=new T.SphereGeometry(.385*d,34,22)
  const amber=enamel(k,orange,.11,.237),green=enamel(k,jade,.115,.247),pale=enamel(k,'#afcfcb',.019)
  const rowControls=k.group(),balls=k.group()
+ studyPart(rowControls,'排数调节钮','每排左边都有一颗红钮。合拢后点红钮可以改变排数，每排的珠子一样多。')
  k.bind(rowControls,0,next(a,2,7));k.bind(balls,1,next(b,2,8))
  const shaft=k.mat(silver,1,.558,.214)
+ const lanes=Array.from({length:columns?b:a},()=>[])
  for(let j=0;j<a;j++){
   const end=k.cyl(.16*d,.16*d,.118,enamel(k,red,.113),[-width/2-.255,-.147*d,z(j)],rowControls)
   end.rotation.z=PI/2
   k.rod([-width/2-.257,-.44*d,z(j)],[-width/2-.257,-.164*d,z(j)],.047,shaft,rowControls)
-  if(!columns)k.rod([-width/2-.099,0,z(j)],[width/2+.078,0,z(j)],.036*d,shaft)
+  if(!columns)lanes[j].push(k.rod([-width/2-.099,0,z(j)],[width/2+.078,0,z(j)],.036*d,shaft))
   for(let i=0;i<b;i++){
-   if(!j&&columns)k.rod([x(i),0,-height/2-.078],[x(i),0,height/2+.078],.036*d,shaft)
+   if(!j&&columns)lanes[i].push(k.rod([x(i),0,-height/2-.078],[x(i),0,height/2+.078],.036*d,shaft))
    const tint=step===0&&j?pale:(columns?i:j)%2?green:amber
    const bead=k.mesh(geo,tint,[x(i),0,z(j)],balls)
    bead.name='counting-bead'
+   lanes[columns?i:j].push(bead)
    positions.push({bead,i,j})
   }
  }
  const ruler=[]
- for(let j=0;j<(columns?b:a);j++){
+ for(const [j,nodes] of lanes.entries()){
+  studyPart(nodes,'第 '+(j+1)+(columns?' 列计数珠':' 排计数珠'),columns?
+   '每列有 '+a+' 颗，一共 '+b+' 列。换成按列数，总数还是 '+a*b+' 颗。':
+   '这一排有 '+b+' 颗珠子。各排的颗数相同，数完 '+a+' 排，一共是 '+a*b+' 颗。')
   const s=d*.457
   if(columns)ruler.push([[x(j)-s,-.433*d,-height/2],[x(j)-s,-.433*d,height/2]])
   else ruler.push([[-width/2,-.433*d,z(j)-s],[width/2,-.433*d,z(j)-s]])
  }
- batch(k,ruler,silver,.551)
+ studyPart(batch(k,ruler,silver,.551),columns?'分列线':'分排线',columns?
+  '每条竖线旁边是一列珠子。按列数时，先数出一列有几颗，再数有几列。':
+  '每条横线旁边是一排珠子。沿线从左往右数，就不会把别排的珠子也数进来。')
  k.label(a+' 排',[-width/2-.25,0,0],red)
  k.label(columns?b+' 列':'每排 '+b+' 颗',[0,0,columns?height/2:-height/2],orange)
  if(step>1)k.label('共 '+a*b+' 颗',[width/2,0,0],jade)
@@ -429,12 +449,14 @@ function net(k,[a,degrees],step){
   batch(k,grid,ink,.426,tile)
   return tile
  }
- const hinge=(p,parent)=>{
+ const hinge=(p,parent,lid=false)=>{
   const g=k.group(p,parent);joints.push(g)
   for(let i=0;i<3;i++){
    const x=(i-1)*s*.296
    k.rod([x-.126,0,0],[x+.126,0,0],.028,i%2?silver:ink,g)
   }
+  studyPart(g,lid?'顶面翻折轴':'底面翻折轴',
+   lid?'第六个面连在侧面的另一条边上。侧面立起时，它也跟着移动，再绕这条边盖住顶部。':'底面四条边上各有一条翻折轴。把四个侧面沿轴转过直角，它们就都和底面垂直。')
   return g
  }
  const bottom=makeFace(body,O,colors[0],true)
@@ -444,7 +466,7 @@ function net(k,[a,degrees],step){
   const wall=hinge([0,0,r],direction)
   makeFace(wall,[0,0,r],colors[1+i%2])
   if(i===2){
-   const lid=hinge([0,0,s],wall)
+   const lid=hinge([0,0,s],wall,true)
    cap=makeFace(lid,[0,0,r],colors[3])
   }
  }
@@ -478,10 +500,11 @@ function angle(k,[a],step){
  const rim=new T.Shape()
  rim.moveTo(-radius,0);rim.absarc(0,0,radius,PI,0,true);rim.closePath()
  const geo=new T.ExtrudeGeometry(rim,{depth:.114,bevelThickness:.018,bevelSize:.018,bevelSegments:3,curveSegments:94})
- k.mesh(geo,k.mat('#b3ded6',.357,.211,.238),[0,0,-.191],base)
+ const plate=k.mesh(geo,k.mat('#b3ded6',.357,.211,.238),[0,0,-.191],base)
  const bezel=k.mesh(new T.RingGeometry(radius-.537,radius,148,1,0,PI),k.basic(ink),[0,0,-.061],base)
  k.bind(bezel,0,next(a,5,180,5))
- k.tube(arc(100,t=>at(t*PI,radius,.004)),.037,slate,base)
+ const arcEdge=k.tube(arc(100,t=>at(t*PI,radius,.004)),.037,slate,base)
+ studyPart([plate,arcEdge],'半圆量角器','量角器的中心要对准角的顶点。让角的一条边对准零刻度，再读另一条边的位置。')
  const ticks=[],numbers=[]
  for(let j=0;j<=180;j++){
   const phi=PI*j/180,length=j%5?.055:j%10?.094:.16
@@ -491,29 +514,37 @@ function angle(k,[a],step){
    numbers.push([j,x,max(.124,y),.004,.123])
   }
  }
- batch(k,ticks,cream,.976,base);marks(k,numbers,cream,base)
+ studyPart([bezel,batch(k,ticks,cream,.976,base),marks(k,numbers,cream,base)],
+  '角度刻度带','从右边的 0° 沿弧线读到左边的 180°。每小格是 1°，相邻两个标出的数相差 15°。')
  const start=k.arrow([0,0,.033],[2.875,0,.033],enamel(k,orange),.033,base)
+ studyPart(start,'起始射线','这条射线指向右边的 0°。量角时从这里开始数，合拢后点它可以把角调到 90°。')
  k.bind(start,0,90)
  const ray=k.group(O,base);ray.name='moving-ray'
  k.arrow([0,0,.074],[2.875,0,.074],enamel(k,jade),.034,ray)
  const handle=button(k,[2.568,0,.076],jade,.104,ray)
+ studyPart(ray,'活动射线','拖动圆柄，让这条边绕顶点转。看它与刻度带相交的位置，就能读出角的大小。')
  const readAngle=(x,y)=>({0:atan2(max(0,y-y0),x)*180/PI})
  readAngle.planeZ=handle.position.z
  k.dragXY(ray,readAngle)
- k.cyl(.144,.144,.138,ink,[0,0,.093],base).rotation.x=PI/2
- k.cyl(.094,.094,.021,enamel(k,honey,.174,.53),[0,0,.168],base).rotation.x=PI/2
+ const pivot=k.cyl(.144,.144,.138,ink,[0,0,.093],base)
+ const cap=k.cyl(.094,.094,.021,enamel(k,honey,.174,.53),[0,0,.168],base)
+ pivot.rotation.x=cap.rotation.x=PI/2
+ studyPart([pivot,cap],'顶点转轴','转轴中心是两条射线共同的起点，也就是角的顶点。改变角度时，顶点保持不动。')
  const sectorGeo=new T.CircleGeometry(1.711,96,0,v)
  const sector=k.mesh(sectorGeo,k.basic(jade,.391),[0,0,.004],base)
  sector.name='angle-sector'
  sector.userData.assembly={name:'两条射线的夹角',note:'沿弧从 0° 朝活动边读数。射线画得长或短不改变角的大小。'}
  const p=sectorGeo.attributes.position,mark=k.group(O,base)
  const marker=button(k,[1.709,0,.035],honey,.058,mark)
+ studyPart(marker,'弧上标记点',step===1?'活动边转开时，标记点停在两条边的正中方向，跟着角度读数一起移动。':'标记点沿弧线从起始边走到活动边，帮你看清这个角从哪里量到哪里。')
  const value=k.label(a+'°',[1.53,0,0],orange,mark)
  k.label('0° 起点',[2.85,0,0],orange,base)
  if(step===3){
-  k.rod([0,0,.007],[0,1.933,.007],.011,line,base)
-  k.rod([.267,0,.019],[.267,.267,.019],.011,line,base)
-  k.rod([.267,.267,.019],[0,.267,.019],.011,line,base)
+  studyPart([
+   k.rod([0,0,.007],[0,1.933,.007],.011,line,base),
+   k.rod([.267,0,.019],[.267,.267,.019],.011,line,base),
+   k.rod([.267,.267,.019],[0,.267,.019],.011,line,base)
+  ],'直角参照线','竖线和起始边成 90°。把活动边与这条线比较，就能判断角比直角小、相等还是大。')
   k.label('90°',[0,2.33,0],red,base)
  }
  k.tick(t=>{
@@ -547,11 +578,11 @@ function pythagoras(k,[a,b],step){
   const geo=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false})
   return k.mesh(geo,enamel(k,c,.099,.169))
  }
- make([P,A,B],cream,.177)
+ studyPart(make([P,A,B],cream,.177),'直角三角形','两条直角边长分别为 '+a+' cm 和 '+b+' cm。与直角相对的那条边是斜边。')
  const tops=polygons.map((pts,i)=>{
   const plate=make(pts,colours[i],.133)
   plate.name='outward-square';plate.userData.area=[a*a,b*b,a*a+b*b][i]
-  plate.userData.assembly={name:['直角边 a 上的正方形','直角边 b 上的正方形','斜边上的正方形'][i],note:'面积为 '+plate.userData.area+' cm²。斜边正方形可分成两块，与两直角边上的正方形分别等积。'}
+  plate.userData.assembly={name:['直角边a上的正方形','直角边b上的正方形','斜边上的正方形'][i],note:'面积为 '+plate.userData.area+' cm²。斜边正方形可分成两块，与两直角边上的正方形分别等积。'}
   if(i!==2)k.bind(plate,i,next(i?b:a,1,8))
   const lines=[],on=(u,v,z=.139)=>plus(lerp(lerp(pts[0],pts[1],u),lerp(pts[3],pts[2],u),v),[0,0,z])
   if(i<2)for(let j=1;j<(i?b:a);j++){
@@ -569,11 +600,16 @@ function pythagoras(k,[a,b],step){
   const one=panel(k,[A,foot,other,D].map(plane),orange,.82,tops[2])
   const two=panel(k,[foot,B,C,other].map(plane),jade,.82,tops[2])
   one.name='a-projection';two.name='b-projection'
-  k.rod(plane(foot),plane(other),.014,ink,tops[2])
-  k.rod(plus(P,[0,0,.191]),plus(foot,[0,0,.191]),.013,slate)
+  studyPart(one,'与a²等积的矩形','这块长方形的面积为 '+a*a+' cm²，与直角边a上的正方形面积相等。')
+  studyPart(two,'与b²等积的矩形','这块长方形的面积为 '+b*b+' cm²，与直角边b上的正方形面积相等。两块合起来正好铺满斜边上的正方形。')
+  studyPart([
+   k.rod(plane(foot),plane(other),.014,ink,tops[2]),
+   k.rod(plus(P,[0,0,.191]),plus(foot,[0,0,.191]),.013,slate)
+  ],'斜边高与分割线','从直角顶点向斜边作垂线，再把它延长。延长线把斜边上的正方形分成两个长方形。')
  }
  const d=min(a,b)*.226,h=.195
- k.rod(p(d,0,h),p(d,d,h),.014,ink);k.rod(p(0,d,h),p(d,d,h),.014,ink)
+ studyPart([k.rod(p(d,0,h),p(d,d,h),.014,ink),k.rod(p(0,d,h),p(d,d,h),.014,ink)],
+  '直角标记','这个小方角标明两条直角边互相垂直。确认有直角后，才可以用勾股定理求边长。')
  const follow=pts=>measure(k,pts.map(([x,y])=>[x,y,.304]))
  if(step===0)follow([P,A,B,P])
  else if(step===1)for(const face of polygons.slice(0,2))follow([...face,face[0]])
@@ -591,7 +627,7 @@ function graph(k,[a,b],step,quad){
  const d=.306,f=x=>quad?(x-a)**2+b:a*x+b
  const xy=(x,y,z=.037)=>[x*d,y*d,z],point=x=>xy(x,f(x))
  k.view([.116,.038,.012,.008][step],[.133,.075,.021,.008][step],1.041)
- k.soft([6.378,4.2,.147],k.mat(ink,1,.326,.38),[0,0,-.102],undefined,.071)
+ const board=k.soft([6.378,4.2,.147],k.mat(ink,1,.326,.38),[0,0,-.102],undefined,.071)
  const grid=[],ticks=[],numbers=[]
  for(let i=-9;i<=9;i++){
   grid.push([xy(i,-6,-.011),xy(i,6,-.011)])
@@ -603,11 +639,13 @@ function graph(k,[a,b],step,quad){
   ticks.push([xy(-.149,j,0),xy(.149,j,0)])
   if(j!==0&&j%2===0)numbers.push([j,-.169,d*j,.017,.137])
  }
- batch(k,grid,silver,.327);batch(k,ticks,cream,.91)
- marks(k,numbers,cream)
- marks(k,[['x',3.004,-.16,.019,.223],['y',.156,1.923,.019,.214]],jade)
- k.arrow([-2.929,0,0],[3.015,0,0],k.basic(cream),.011)
- k.arrow([0,-1.963,0],[0,2.016,0],k.basic(cream),.011)
+ studyPart([board,batch(k,grid,silver,.327)],'坐标方格板','横竖每小格都表示一个单位。沿格线找到横坐标和纵坐标，就能在板上确定一个点。')
+ studyPart([
+  batch(k,ticks,cream,.91),marks(k,numbers,cream),
+  marks(k,[['x',3.004,-.16,.019,.223],['y',.156,1.923,.019,.214]],jade),
+  k.arrow([-2.929,0,0],[3.015,0,0],k.basic(cream),.011),
+  k.arrow([0,-1.963,0],[0,2.016,0],k.basic(cream),.011)
+ ],'坐标轴与刻度','两轴在原点相交。沿箭头方向读数增大，相邻两个标出的偶数之间相差两个单位。')
  const lo=quad?a-sqrt(6-b):max(-9,min((6-b)/a,(-6-b)/a))
  const hi=quad?a+sqrt(6-b):min(9,max((6-b)/a,(-6-b)/a))
  const curve=k.tube(arc(134,t=>point(lo+(hi-lo)*t)),.026,enamel(k,honey,.253,.177))
@@ -622,29 +660,38 @@ function graph(k,[a,b],step,quad){
  }
  if(quad){
   const vertex=makeHandle(a,jade,(x,y)=>({0:x/d,1:y/d}),'vertex')
+  studyPart(curve,'抛物线','图上各点满足 y＝(x−h)²＋k。横坐标离 h 越远，点就越高。画板只显示曲线的一段。')
+  studyPart(vertex,'顶点','当 x＝'+a+' 时，平方项为零，纵坐标最小，为 '+b+'。拖动顶点能平移整条曲线。')
   k.label('顶点 ('+a+', '+b+')',O,jade,vertex)
   const axis=arc(24,t=>[xy(a,-6+t*12),xy(a,min(6,-6+t*12+.262))])
-  batch(k,axis,'#77fbce',.96)
+  studyPart(batch(k,axis,'#77fbce',.96),'抛物线对称轴','这条竖直虚线经过顶点。沿 x＝'+a+' 对折，抛物线的左右两半正好重合。')
   k.label('x = '+a,xy(a,5.172),jade)
   if(step===3){
    const left=point(a-1),right=point(a+1)
-   k.rod(left,right,.013,k.basic('#ff7254'))
+   const pair=[k.rod(left,right,.013,k.basic('#ff7254'))]
    for(const x of [a-1,a+1]){
-    button(k,point(x),red,.071)
+    pair.push(button(k,point(x),red,.071))
     k.label('(' +x+', '+f(x)+')',point(x),red)
    }
+   studyPart(pair,'等高对称点','两点到对称轴的距离都是一格，纵坐标同为 '+(b+1)+'，都比顶点高一格。')
   }
  }else{
   const A=makeHandle(0,jade,(x,y)=>({1:y/d}),'intercept')
   const B=makeHandle(1,red,(x,y)=>({0:round(y/d-b)===0?(a<0?-1:1):y/d-b}),'slope')
+  studyPart(curve,'一次函数图像','直线上各点满足 y＝kx＋b。沿横轴正方向看，斜率为正时直线上升，为负时下降。')
+  studyPart(A,'截距点','令 x＝0，得到 y＝'+b+'。点 A 是直线与纵轴的交点，拖动它可以改变截距 b。')
+  studyPart(B,'斜率控制点','点 B 在 x＝1 处。用 B 的纵坐标减去 A 的纵坐标，就得到斜率 '+a+'。')
   k.label('A (0, '+b+')',O,jade,A);k.label('B (1, '+(a+b)+')',O,red,B)
   if(step===1||step===3){
    const corner=xy(1,b)
-   k.rod(point(0),corner,.014,k.basic(jade));k.rod(corner,point(1),.014,k.basic(red))
-   panel(k,[point(0),corner,point(1)],jade,.188)
+   studyPart([
+    k.rod(point(0),corner,.014,k.basic(jade)),k.rod(corner,point(1),.014,k.basic(red)),
+    panel(k,[point(0),corner,point(1)],jade,.188)
+   ],'斜率三角形','从 A 到 B，向右走一格，再向'+(a>0?'上':'下')+'走 '+abs(a)+' 格。纵坐标的变化量除以横坐标的变化量就是斜率。')
   }
  }
  const cursor=k.ball(.058,k.basic('#fff5a0'))
+ studyPart(cursor,'图像描点','光点从左向右沿图像移动。停下来读出它的横坐标，再对照纵坐标检查函数值。')
  k.tick(t=>{
   const x=lo+t*(hi-lo)
   cursor.position.set(...point(x))

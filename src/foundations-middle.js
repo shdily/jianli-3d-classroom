@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {systemPoint} from './foundations.js'
 import {measure} from './lesson-trace.js'
+import {studyPart} from './study-part.js'
 
 const {PI,sin,cos,tan,atan2,hypot,min,max,round}=Math
 const tau=PI*2,degree=PI/180,O=[0,0,0]
@@ -54,7 +55,7 @@ function lineSet(g,lines,color,opacity=1){
  return o
 }
 function dotted(k,a,b,r,color,g,n=10){
- for(let i=0;i<n;i++)k.rod(mix(a,b,i/n),mix(a,b,(i+.57)/n),r,color,g)
+ return Array.from({length:n},(_,i)=>k.rod(mix(a,b,i/n),mix(a,b,(i+.57)/n),r,color,g))
 }
 // Engraved strokes form a single mesh per colour on both the scale and the plotter.
 const key={'0':'abcdef','1':'bc','2':'abdeg','3':'abcdg','4':'bcfg','5':'acdfg','6':'acdefg','7':'abc','8':'abcdefg','9':'abcdfg',
@@ -87,6 +88,7 @@ function equation(k,[n,x],step){
  const trial=step===0||step===3,half=(n-3)/2
  const delta=trial?2*x+3-n:0,tipping=clamp(delta*.034,-.182,.182)
  const post=k.group([0,-1.697,0])
+ studyPart(post,'天平底座与支柱','支柱托住横梁的中心。比较两边轻重时，先看支柱两侧的梁臂是不是一样长。')
  // Beam trunnion and a calibrated arc show only the sign of the imbalance.
  k.soft([2.28,.226,1.26],edge,O,post,.11)
  k.soft([1.977,.052,1.151],brassM,[0,.119,0],post,.03)
@@ -96,12 +98,14 @@ function equation(k,[n,x],step){
  k.cyl(.124,.117,1.734,brassM,[0,1.457,-.071],post)
  for(const h of [.484,.539,2.297,2.349])k.cyl(.205,.205,.039,brassM,[0,h,0],post)
  const pivot=[0,.818,0],beam=name(k.group(pivot),'beam',{delta})
+ studyPart(beam,'等臂横梁','两盘到转轴的距离相等。哪边下沉，哪边表示的数就大，横梁水平表示两边相等。')
  k.soft([3.725,.186,.22],edge,O,beam,.052)
  k.soft([3.586,.056,.025],brassM,[0,.025,.117],beam,.008)
- k.rod([0,0,.08],[0,.768,.08],.027,copper,beam)
- k.cyl(0,.066,.158,copper,[0,.772,.08],beam)
+ studyPart([k.rod([0,0,.08],[0,.768,.08],.027,copper,beam),
+  k.cyl(0,.066,.158,copper,[0,.772,.08],beam)],'平衡指针','指针跟着横梁一起转。试填一个数，看指针是否对准中线，就能检验等式是否成立。')
  for(const [r,h,z,m] of [[.259,.315,.004,blue],[.208,.082,.184,brassM],[.145,.068,.231,edge],[.06,.045,.273,brassM]])axisDisc(k,[0,0,z],r,h,m,beam)
  const gauge=k.group(pivot)
+ studyPart(gauge,'平衡刻度','中央刻线给出平衡位置。看指针偏向哪一侧可以比较大小，不能按偏转格数直接求差。')
  const arc=Array.from({length:49},(_,i)=>point(.941,PI/2-.49+.98*i/48,-.097))
  k.tube(arc,.052,edge,gauge)
  for(let j=-6;j<=6;j++){
@@ -112,7 +116,7 @@ function equation(k,[n,x],step){
  for(const sign of [-1,1]){
   const left=sign<0,center=[sign*1.784,0,0]
   const tray=name(k.group(center,beam),'pan',{sign})
-  tray.userData.assembly={name:left?'左盘及盒子':'右盘及单位砝码',note:left?'每盒表示同样的未知量 x。':'每个小砝码代表一个单位。两边同时减去相同的数量，等量关系保持不变。'}
+  studyPart(tray,left?'左托盘':'右托盘',left?'左盘承载等号左边的量。把盒子表示的数与盘中另外的砝码数相加，得到左边的总数。':'右盘承载等号右边的量。解方程时，左边减去多少或分成几份，右边也要做同样的操作。')
   trays.push(tray)
   axisDisc(k,O,.104,.324,brassM,tray)
   axisDisc(k,[0,0,.172],.07,.036,blue,tray)
@@ -127,6 +131,8 @@ function equation(k,[n,x],step){
   k.ring(.902,.031,brassM,O,floor)
   k.cyl(.845,.845,.017,slate,[0,.002,0],floor)
   const set=k.group([0,.028,-.123],floor)
+  if(left)studyPart(set,'未知数盒',step===2?'把两只等值的盒子平分成两组。取其中一组，只剩一只盒子，表示一个 x。':'每盒表示同样的未知量 x。两盒合起来表示 2x，试数时两盒要同时换成同一个数。')
+  else studyPart(set,'单位砝码',step===2?'每个小砝码代表一个单位。右边也只取原来两组中的一组，数出这一组就得到 x。':'每个小砝码代表一个单位。前面的三个砝码移走后，留下的两摞一样多，分别对应左边的两只盒子。')
   const slots=step===2?[0]:[-1,1]
   function stack(g,number,m,index){
    for(let j=0;j<number;j++){
@@ -150,6 +156,7 @@ function equation(k,[n,x],step){
   if(!left)k.bind(set,0,next(n,9,19,2))
   if(step!==2){
    const extras=name(k.group([0,.028,.466],floor),'extras',{sign})
+   studyPart(extras,'两盘各三个砝码','左盘的三个砝码表示加上的 3，右盘也找出三个。两边同时减去相同的数量，等量关系保持不变。')
    stack(extras,3,satin(k,step===1?ruby:gold),2)
    if(!left)k.bind(extras,0,next(n,9,19,2))
    removed.push(extras)
@@ -176,23 +183,25 @@ function triangle(k,[a,b],step){
  const h=min(2.97,5.73/(runA+runB)),half=h*(runA+runB)/2
  const p=[-half,-h/2,0],q=[half,-h/2,0],r=[h*runA-half,h/2,0]
  const radius=min(.653,.741*half,.395*h)
- name(flat(k,[p,q,r],k.basic('#b3dbdc',.48)),'triangle')
+ studyPart(name(flat(k,[p,q,r],k.basic('#b3dbdc',.48)),'triangle'),'三角形内部','三条边围出的区域确定了每个顶点的内侧。取内角时要选朝向这个区域的角。')
  const hubs=[p,q,r],colors=[orange,teal,ruby]
  for(let i=0;i<3;i++){
   const a=hubs[i],b=hubs[(i+1)%3]
-  k.rod(a,b,.044,satin(k,navy))
-  k.rod(on(a,-.093),on(b,-.093),.023,satin(k,slate))
-  k.rod(a,on(a,-.093),.037,navy)
+  const edge=[k.rod(a,b,.044,satin(k,navy)),
+   k.rod(on(a,-.093),on(b,-.093),.023,satin(k,slate)),
+   k.rod(a,on(a,-.093),.037,navy)]
+  if(i===0)studyPart(edge,'底边 AB','底边连接两个已知角的顶点。过 C 作平行线时，让新直线与这条底边方向相同。')
+  else studyPart(edge,'两条斜边','斜边 AC 和 BC 分别截过底边与上方的平行线，各自确定一对相等的内错角。')
  }
  if(step>0){
   const l=max(half+.472,2.36)
-  name(k.rod([-l,h/2,0],[l,h/2,0],.022,satin(k,slate)),'parallel')
+  studyPart(name(k.rod([-l,h/2,0],[l,h/2,0],.022,satin(k,slate)),'parallel'),'过 C 的平行线','过顶点 C 作底边的平行线。把两个底角移到 C 旁边，就能沿这条直线拼成平角。')
   for(const y of [-h/2,h/2]){
    const cx=y<0?0:r[0]>.01?-.853:.853
    for(const dx of [-.048,.048]){
     const x=cx+dx
-    k.rod([x-.076,y-.107,.038],[x+.015,y,.038],.012,teal)
-    k.rod([x-.076,y+.107,.038],[x+.015,y,.038],.012,teal)
+    studyPart([k.rod([x-.076,y-.107,.038],[x+.015,y,.038],.012,teal),
+     k.rod([x-.076,y+.107,.038],[x+.015,y,.038],.012,teal)],'平行标记','上下两处相同的双箭头表示两条线平行，凭这个条件才能用内错角相等。')
    }
   }
  }
@@ -200,6 +209,11 @@ function triangle(k,[a,b],step){
  const starts=[0,PI-B,PI+A],spans=[A,B,PI-A-B]
  for(let i=0;i<3;i++){
   const $=name(k.group(on(hubs[i],.058)),'sector',{i,start:starts[i],span:spans[i],radius})
+  studyPart($,['底角 A','底角 B','顶角 C'][i],[
+   '底角 A 的角片转半圈移到 C 的左侧，开口大小不变。它和原来的角是一对内错角。',
+   '底角 B 的角片转半圈移到 C 的右侧，和原来的角一样大。改变 B，观察它给顶角留下多少空间。',
+   '顶角 C 的角片留在原处。把平角的 180° 减去两侧的底角度数，就得到这个角的度数。'
+  ][i])
   const pts=Array.from({length:46},(_,j)=>point(radius,starts[i]+spans[i]*j/45))
   flat(k,[O,...pts],k.basic(colors[i],.895),$)
   k.tube(pts,.02,satin(k,colors[i]),$)
@@ -209,12 +223,15 @@ function triangle(k,[a,b],step){
   if(i<2)k.bind($,i,next(i?b:a,i?35:30,80,5))
   sectors.push($)
   const cap=knob(k,on(hubs[i],.101),.079,colors[i])
+  if(i<2)studyPart(cap,'底角调节点','两个底端圆点分别调节 A 和 B。角片移走后，圆点仍标出原来两个底角的顶点。')
+  else studyPart(cap,'拼角顶点 C','两个底角移到这里后，三个角共用同一顶点，相邻的边重合，最外侧两边方向相反。')
   if(i<2)k.bind(cap,i,next(i?b:a,i?35:30,80,5))
  }
  k.label('A · '+a+'°',on(p,.083),orange)
  k.label('B · '+b+'°',on(q,.083),teal)
  k.label('C'+(step===3?' · '+(180-a-b)+'°':''),on(r,.107),ruby)
  const tracer=k.ball(.054,satin(k,brass))
+ studyPart(tracer,'描角光点',step===0?'光点沿三条边依次走过三个顶点。每次到达顶点，找出两条相邻边夹出的内角。':step===1?'光点沿过 C 的辅助直线移动，对照底边，观察这两条平行线的方向。':'光点沿拼好的三片角走过半圆，提示三片角合起来恰好是 180°。')
  function animate(t){
   const transfer=step<2?0:step===2?ease((t-.04)/.819):1
   for(let i=0;i<2;i++){
@@ -241,6 +258,7 @@ function plotter(k,bounds){
  const X=x=>(x-(x1+x0)/2)*s,Y=y=>(y-(y1+y0)/2)*s
  const xy=(x,y,z=0)=>[X(x),Y(y),z]
  const back=name(k.group(),'plotter',{s,bounds,origin:xy(0,0)})
+ studyPart(back,'坐标板','横轴与纵轴在同一板面上按相同单位长度绘制。图形缩放后，先找原点再数格。')
  const edge=satin(k,navy,.04,.51),rim=satin(k,brass,.089,.44)
  k.soft([w+.627,h+.58,.214],edge,[0,0,-.265],back,.095)
  k.soft([w+.523,h+.482,.039],rim,[0,0,-.146],back,.049)
@@ -261,11 +279,13 @@ function plotter(k,bounds){
   ticks.push([xy(0,j,-.075),[X(0)-.053,Y(j),-.075]])
   if(j%inc===0&&j!==0&&j<y1-.19)labels.push([j,X(0)-.128,Y(j),-.052,.105])
  }
- lineSet(back,lines,'#a5c9ca')
- lineSet(back,ticks,navy)
- for(const [a,b] of [[xy(x0,0,-.074),xy(x1,0,-.074)],[xy(0,y0,-.074),xy(0,y1,-.074)]])k.arrow(a,b,navy,.016,back)
+ studyPart(lineSet(back,lines,'#a5c9ca'),'单位方格','每条网格线都对应一个整数坐标。两根轴的单位长度相同，横竖各走一格的距离相等。')
+ const marks=lineSet(back,ticks,navy)
+ for(const [a,b] of [[xy(x0,0,-.074),xy(x1,0,-.074)],[xy(0,y0,-.074),xy(0,y1,-.074)]]){
+  studyPart(k.arrow(a,b,navy,.016,back),'坐标轴','两轴交点是原点。横轴向右为正，纵轴向上为正，读坐标时先读横轴再读纵轴。')
+ }
  labels.push(['0',X(0)-.12,Y(0)-.12,-.044,.117],['x',w/2+.094,Y(0),-.044,.168],['y',X(0),h/2+.086,-.044,.151])
- engraving(k,labels,navy,back)
+ studyPart([marks,engraving(k,labels,navy,back)],'坐标刻度','短线每隔一个单位画一条。数字可能隔几格才标一次，读数时要先看相邻数字相差多少。')
  const read=(x,y)=>[(x-X(0))/s,(y-Y(0))/s]
  return {xy,s,read,back}
 }
@@ -278,6 +298,8 @@ function system(k,[sum,diff],step){
  const d=xy(min(9,8+diff),min(8,9-diff))
  const line=(p,q,m,key,drag)=>{
   const g=name(k.group(),key,{p,q})
+  if(key==='sum')studyPart(g,'和固定的直线','直线上每个点的 x 与 y 相加都得到指定的和。向右走一格，就要向下走一格。')
+  else studyPart(g,'差固定的直线','这条线上的点都给出相同的差 x − y。向右走一格再向上走一格，差保持不变。')
   k.rod(p,q,.042,satin(k,m,.142),g)
   for(const tip of [p,q])ring(k,tip,.055,.014,satin(k,m),g)
   k.dragXY(g,(u,v)=>drag(...read(u,v)))
@@ -291,10 +313,11 @@ function system(k,[sum,diff],step){
   line(c,d,orange,'difference',(u,v)=>({1:clamp(2*round((u-v)/2),-2,2)}))
   k.label('x − y = '+diff,mix(c,d,.918),orange)
   if(step>=2){
-   dotted(k,p,xy(x,0,.059),.012,navy)
-   if(step===3)dotted(k,p,xy(0,y,.059),.012,navy)
+   studyPart(dotted(k,p,xy(x,0,.059),.012,navy),'横坐标引线','沿竖直虚线把交点投到横轴上。上下移动不会改变横坐标，落点的读数就是 x。')
+   if(step===3)studyPart(dotted(k,p,xy(0,y,.059),.012,navy),'纵坐标引线','沿水平虚线把交点投到纵轴上。左右移动不会改变纵坐标，落点的读数就是 y。')
   }
   const cross=name(knob(k,p,.119,ruby),'intersection',{x,y})
+  studyPart(cross,'两直线交点','交点同时落在两条直线上。把它的两个坐标代回两个方程，可以分别核对和与差。')
   const readIntersection=(u,v)=>{
    const [cx,cy]=read(u,v)
    return {0:clamp(round(cx+cy),4,8),1:clamp(2*round((cx-cy)/2),-2,2)}
@@ -304,7 +327,14 @@ function system(k,[sum,diff],step){
   k.label(step===3?'('+x+', '+y+')':step===2?'x = '+x:'交点',p,ruby)
  }
  const bead=k.ball(.063,satin(k,brass))
+ studyPart(bead,'读数光点',[
+  '跟着光点沿表示和的直线移动，看一个数每增加一格，另一个数怎样变化。',
+  '光点沿表示差的直线移动。它经过另一条线时，两个坐标同时满足和与差的条件。',
+  '光点沿竖直方向在交点与横轴之间往返，提示先读出交点的横坐标。',
+  '光点沿水平方向从交点移向纵轴，读出 y，再和横坐标一起写成有序数对。'
+ ][step])
  const halo=ring(k,p,.196,.015,k.basic(ruby,.67))
+ studyPart(halo,'交点提示圈','提示圈的圆心标出两条直线的公共点。读解时看圆心位置，圈的大小不代表解的范围。')
  halo.visible=step!==0
  function animate(t){
   const u=.5-.472*cos(t*tau)
@@ -324,22 +354,29 @@ function similar(k,[a,b,n],step){
   const p=vertex(anchor,0,0),q=vertex(anchor,scale,0),r=vertex(anchor,0,scale)
   const points=[p,q,r]
   const holder=name(k.group(),small?'original':'enlarged',{points,unit})
+  if(small)studyPart(holder,'原三角形','左边的直角三角形给出原来的两条直角边。用它作标准，比较右边对应的边长和面积。')
+  else studyPart(holder,'相似三角形','右边两条直角边按同一个倍数变化。倍数是 1 时，左右两个三角形完全一样大。')
   const face=flat(k,points,k.basic(small?'#c2efdf':'#e6f3e9'),holder)
   // The comparison board is gridded in units of the original side lengths.
   if(!small)k.bind(face,2,next(n,1,3))
   for(const [u,v,color,idx] of [[p,q,orange,0],[p,r,teal,1],[q,r,navy,2]]){
    const line=k.rod(u,v,.044,satin(k,color),holder)
    k.bind(line,idx,next([a,b,n][idx],[2,2,1][idx],[6,5,3][idx]))
-   k.rod(on(u,-.11),on(v,-.11),.036,slate,holder)
-   if(step>0&&!small)for(let i=1;i<n;i++)knob(k,mix(u,v,i/n),.056,color,holder)
+   const back=k.rod(on(u,-.11),on(v,-.11),.036,slate,holder)
+   studyPart([line,back],['对应底边','对应竖边','对应斜边'][idx],[
+    '比较两个三角形的水平直角边。用右图底边长除以左图底边长，得到从左图到右图的放大倍数。',
+    '两条竖直的直角边也是一对对应边。检查它们的长度比是否和两条底边的长度比相同。',
+    '两个直角所对的边互相对应。两条直角边同时变为原来的几倍，斜边也变为原来的几倍。'
+   ][idx])
+   if(step>0&&!small)for(let i=1;i<n;i++)studyPart(knob(k,mix(u,v,i/n),.056,color,holder),'对应边分点','分点把右图的每条边分成等长的小段，每段都和左图的对应边一样长。数段数就能读出倍数。')
   }
   for(const point of points){
-   axisDisc(k,on(point,-.054),.062,.149,satin(k,brass),holder)
-   ring(k,on(point,.02),.062,.014,satin(k,navy),holder)
+   studyPart([axisDisc(k,on(point,-.054),.062,.149,satin(k,brass),holder),
+    ring(k,on(point,.02),.062,.014,satin(k,navy),holder)],'三角形顶点','先把左右两图的直角顶点配对，再沿对应边找出另外两对顶点。对应顶点处的角一样大。')
   }
   const size=min(.184,A*.302,B*.302)
-  k.rod(add(p,[0,size,.052]),add(p,[size,size,.052]),.015,navy,holder)
-  k.rod(add(p,[size,0,.052]),add(p,[size,size,.052]),.015,navy,holder)
+  studyPart([k.rod(add(p,[0,size,.052]),add(p,[size,size,.052]),.015,navy,holder),
+   k.rod(add(p,[size,0,.052]),add(p,[size,size,.052]),.015,navy,holder)],'直角标记','两幅图的底边和竖边都垂直。计算每个三角形的面积时，可以把这两条边分别当作底和高。')
   return points
  }
  const [p,q,r]=triangle(-span/2,1,true)
@@ -353,6 +390,8 @@ function similar(k,[a,b,n],step){
     if(reversed&&i+j+1===n)continue
     const tri=reversed?[rt,far,t]:[l,rt,t]
     const tile=name(k.group([0,0,.012]),'tile',{reversed})
+    if(reversed)studyPart(tile,'倒置拼片','倒置的小三角形转半圈就能和原三角形重合。数面积时也要把这些拼片算进去。')
+    else studyPart(tile,'正向拼片','这些小三角形与左图大小和方向都相同。把右图所有方向的拼片数相加，就是面积的倍数。')
     flat(k,tri,k.basic(reversed?'#ffcb7e':'#70d8c9'),tile)
     for(let v=0;v<3;v++)k.rod(tri[v],tri[(v+1)%3],.012,satin(k,white),tile)
     tiles.push(tile)
@@ -370,6 +409,7 @@ function similar(k,[a,b,n],step){
   k.label(a*b*n*n/2+' cm²',mix(mix(P,Q,.39),R,.32),orange)
  }
  const probe=[p,P].map(()=>k.ball(.064,satin(k,ruby,.21)))
+ studyPart(probe,'对应边光点','两个光点从对应顶点一起出发，到达另一对顶点时也同步。比较它们走过的路程，检查边长的倍数。')
  function animate(t){
   const f=.5-.5*cos(t*tau)
   for(const [i,tri] of [[0,[p,q,r]],[1,[P,Q,R]]]){
@@ -391,10 +431,11 @@ function inverse(k,[area,x],step){
  const {xy,s,read}=plotter(k,[xmin,xmax,both?-limit:-.75,limit])
  const origin=xy(0,0),base=xy(x,0),p=xy(x,y),end=xy(0,y)
  const rectangle=name(flat(k,[origin,base,p,end],k.basic(jade,.325)),'rectangle',{x,y,s})
+ studyPart(rectangle,'定面积矩形','以原点和动点作对角顶点，长方形面积是 x 与 y 的乘积。固定面积后，底变长，高就要缩短。')
  const width=k.rod(origin,base,.03,satin(k,orange))
  const height=k.rod(base,p,.03,satin(k,teal))
- k.rod(end,p,.018,teal)
- k.rod(end,origin,.025,navy)
+ studyPart([width,k.rod(end,p,.018,teal)],'矩形的底','底边从原点伸到动点正下方，它的长度是正数 x。左右拖动底边，可以改变 x。')
+ studyPart([height,k.rod(end,origin,.025,navy)],'矩形的高','高等于面积除以底，也就是 y。面积固定时，如果底变成两倍，高就缩短到一半。')
  k.bind(rectangle,0,next(area,2,12,2))
  k.bind(height,0,next(area,2,12,2))
  const dragX=(u,v)=>({1:clamp(round(read(u,v)[0]),1,5)})
@@ -408,16 +449,21 @@ function inverse(k,[area,x],step){
     return xy(u,area/u,.036)
    })
    const branch=name(k.tube(curve,.027,satin(k,sign===1?teal:orange)),'hyperbola',{curve,sign})
+   if(sign>0)studyPart(branch,'第一象限曲线','第一象限里 x 和 y 都为正。保持乘积不变，曲线上的点越往右，离横轴就越近。')
+   else studyPart(branch,'第三象限曲线','把第一象限点的两个坐标同时变号，乘积不变。第三象限这一支与第一象限那一支关于原点对称。')
    k.bind(branch,0,next(area,2,12,2))
   }
  }
  const marker=name(knob(k,on(p,.074),.113,ruby),'point',{x,y})
+ studyPart(marker,'矩形右上顶点','这个顶点的横坐标是底，纵坐标是高。左右拖动它，观察两个坐标的乘积是否保持不变。')
  k.dragXY(marker,Object.assign((u,v)=>dragX(u,v),{planeZ:marker.position.z}))
  k.label('x = '+x,base,orange)
  k.label('y '+(Number.isInteger(y*100)?'=':'≈')+' '+Number(y.toFixed(2)),p,teal)
  if(both)k.label('第三象限',xy(-Math.sqrt(area),-Math.sqrt(area),.045),orange)
  const dot=k.ball(.051,satin(k,brass))
+ studyPart(dot,'跟踪光点',step===0?'光点沿矩形的边走一圈，经过横轴上的底和竖直的高。求面积只需把这两条边的长度相乘。':step===1?'光点沿右边上下移动，标出底边到顶点的距离。把这个高度乘底，检查面积是否正确。':'光点沿第一象限的曲线往返。每到一处，把对应的横坐标和纵坐标相乘，结果都一样。')
  const other=both?k.ball(.051,satin(k,brass)):null
+ if(other)studyPart(other,'对称光点','两个光点到原点的距离相等，方向相反。下方光点的横纵坐标都为负，不能直接当作矩形边长。')
  function animate(t){
   const f=.5-.5*cos(t*tau)
   if(step<=1){
@@ -440,56 +486,59 @@ function tangent(k,[r,angle],step){
  const normal=point(1,q),unit=point(1,q+PI/2)
  const P=mul(normal,R),Q=add(P,mul(unit,2*s))
  const body=name(k.group(),'disk',{R,s,P,Q,unit})
+ studyPart(body,'可调圆面','点圆面可以改变半径。比较切线与圆的关系时，要看圆周上的公共点有几个。')
  const edge=satin(k,navy),goldM=satin(k,brass,.131,.49)
  axisDisc(k,[0,0,-.149],R,.119,k.mat('#bcdfdf',.421,.09,.33),body)
  ring(k,[0,0,-.179],R,.031,edge,body)
  const boundary=name(ring(k,[0,0,0],R,.043,satin(k,teal),body),'circle')
+ studyPart(boundary,'圆周','圆周上的每个点到圆心都相距一个半径。直线与这条边界只有一个公共点时，叫作圆的切线。')
  k.bind(body,0,next(r,2,5))
  const ticks=[]
  for(let i=0;i<72;i++){
   const a=i*5*degree
   const inner=i%6?.944:.861
   ticks.push([point(R*inner,a,-.046),point(R*.979,a,-.046)])
-  if(i%18===0)axisDisc(k,point(R*.814,a,-.056),.033,.032,goldM,body)
+  if(i%18===0)studyPart(axisDisc(k,point(R*.814,a,-.056),.033,.032,goldM,body),'四分圆标记','四个标记把一周分成四等份。切点转过相邻两个标记之间的角度，半径就转了 90°。')
  }
  // Decorative ticks must not intercept a drag on the adjacent contact pin.
- lineSet(body,ticks,slate).raycast=()=>{}
+ studyPart(lineSet(body,ticks,slate),'圆周角度刻度','沿圆周相邻短刻度间隔 5°。读刻度可以确定半径 OP 从起始方向转过的角度。').raycast=()=>{}
  const rightLine=point(R,0,-.055)
- dotted(k,[0,0,-.055],rightLine,.009,slate,body,11)
- if(q>0)k.tube(Array.from({length:57},(_,i)=>point(.36*R,q*i/56,-.019)),.014,goldM,body)
- name(k.rod(O,P,.039,satin(k,orange)),'OP')
+ studyPart(dotted(k,[0,0,-.055],rightLine,.009,slate,body,11),'零度方向','从圆心水平向右的虚线给出转角的起点。沿逆时针方向量到半径 OP，得到点 P 的位置角。')
+ if(q>0)studyPart(k.tube(Array.from({length:57},(_,i)=>point(.36*R,q*i/56,-.019)),.014,goldM,body),'半径转角弧','弧线从零度方向扫到半径 OP。拖动 P 会改变这个角，半径与切线的夹角始终是直角。')
+ studyPart(name(k.rod(O,P,.039,satin(k,orange)),'OP'),'半径 OP','从圆心 O 连到圆周上的 P。过 P 作垂直于 OP 的直线，就得到圆在 P 处的切线。')
  for(let j=1;j<r;j++){
   const pos=mul(normal,j*s)
-  k.rod(add(pos,mul(unit,-.047)),add(pos,mul(unit,.047)),.012,navy)
+  studyPart(k.rod(add(pos,mul(unit,-.047)),add(pos,mul(unit,.047)),.012,navy),'半径分度线','分度线把半径分成每段 1 cm 的小段。从圆心数到圆周，就能读出半径有多少厘米。')
  }
  const A=add(P,mul(unit,-L*s)),B=add(P,mul(unit,L*s))
  let other
  if(step>0){
   const line=name(k.rod(A,B,.033,edge),'tangent',{A,B})
+  studyPart(line,'过 P 的切线','这条直线经过 P 并垂直于 OP。圆心到直线的距离恰好是半径，直线与圆只有一个公共点。')
   k.bind(line,1,next(angle,0,345,5))
   const u=mul(unit,.16),v=mul(normal,-.16)
-  k.rod(add(P,u),add(add(P,u),v),.016,teal)
-  k.rod(add(P,v),add(add(P,u),v),.016,teal)
+  studyPart([k.rod(add(P,u),add(add(P,u),v),.016,teal),
+   k.rod(add(P,v),add(add(P,u),v),.016,teal)],'切点直角标记','小方角标在 P 处。它标明半径 OP 与切线垂直，拖动切点后这两条线仍然垂直。')
   if(step<3){
-   name(flat(k,[O,P,Q],k.basic(gold,.31)),'right-triangle')
-   name(k.rod(O,Q,.023,satin(k,ruby)),'OQ')
-   knob(k,Q,.088,ruby)
+   studyPart(name(flat(k,[O,P,Q],k.basic(gold,.31)),'right-triangle'),'直角三角形 OPQ','OP 和 PQ 是两条直角边。用勾股定理可得 OQ²＝OP²＋PQ²，因而 OQ 比半径长。')
+   studyPart(name(k.rod(O,Q,.023,satin(k,ruby)),'OQ'),'斜边 OQ','OQ 连接圆心与切线上另一个点。直角三角形的斜边长于直角边 OP，所以 Q 在圆外。')
+   studyPart(knob(k,Q,.088,ruby),'切线上一点 Q','从切点 P 沿切线走 2 cm 到达 Q。比较 OQ 和 OP 的长度，看看哪个点离圆心更远。')
    k.label('Q',Q,ruby)
   }else{
    // The comparison line goes through P. Its other intersection S follows from |P+t·w|²=R².
    const alpha=.412,dir=add(mul(unit,cos(alpha)),mul(normal,-sin(alpha)))
    const S=add(P,mul(dir,2*R*sin(alpha))),F=mix(P,S,.5)
    const start=add(P,mul(dir,-.341)),end=add(S,mul(dir,.322))
-   name(k.rod(start,end,.025,satin(k,ruby)),'secant',{S,F,start,end})
-   knob(k,S,.081,ruby)
-   dotted(k,O,F,.013,navy,undefined,11)
+   studyPart(name(k.rod(start,end,.025,satin(k,ruby)),'secant',{S,F,start,end}),'过 P 的割线','这条直线也经过 P，但与 OP 不垂直。它穿过圆内，又从另一点穿出，和圆有两个公共点。')
+   studyPart(knob(k,S,.081,ruby),'第二交点','沿割线从 P 向圆内走，再次到达圆周的位置就是第二交点。它到圆心的距离也等于半径。')
+   studyPart(dotted(k,O,F,.013,navy,undefined,11),'圆心到割线的垂线','从圆心向割线作垂线，垂足在两个交点的正中间。虚线段短于半径，说明这条直线穿过圆内。')
    k.label('第二交点',S,ruby)
    other=[start,end]
   }
  }
- axisDisc(k,O,.097,.148,edge)
- axisDisc(k,[0,0,.071],.061,.044,goldM)
+ studyPart([axisDisc(k,O,.097,.148,edge),axisDisc(k,[0,0,.071],.061,.044,goldM)],'圆心 O','圆心是半径的起点。判断一条直线与圆的位置关系时，从这里量到直线的垂直距离。')
  const pin=name(knob(k,on(P,.044),.119,gold),'contact')
+ studyPart(pin,'切点 P','拖动 P 可以换一个相切的位置。半径的末端和切线在这里相遇，P 始终留在圆周上。')
  const readContact=(x,y)=>{
   if(hypot(x,y)<1e-8)return {1:angle}
   const deg=(atan2(y,x)/degree+360)%360
@@ -500,6 +549,12 @@ function tangent(k,[r,angle],step){
  k.label('O',O,navy)
  k.label('P · '+angle+'°',P,orange)
  const dot=k.ball(.047,satin(k,jade))
+ studyPart(dot,'作图光点',[
+  '光点沿半径从圆心到圆周往返。观察它的终点 P，下一步的切线就经过这里。',
+  '光点沿切线经过 P，只有到 P 时才落在圆周上，其余位置都在圆外。',
+  '光点顺着斜边 OQ 来回移动。比较它到达 Q 和到达圆周时离圆心的距离。',
+  '光点沿割线移动，先后经过两个交点。两次经过圆周之间的那段路位于圆内。'
+ ][step])
  function animate(t){
   const f=.5-.5*cos(t*tau)
   const [start,end]=step===0?[O,P]:step===1?[A,B]:step===2?[O,Q]:other

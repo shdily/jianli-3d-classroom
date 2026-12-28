@@ -2,8 +2,9 @@ import * as T from 'three'
 import {bridgeworksCalc as calc} from './bridgeworks.js'
 import {studyGeometry} from './college-models.js'
 import {round,equal} from './courses.js'
+import {studyPart as part} from './study-part.js'
 
-const {enamel,ruling,segment,sheet}=studyGeometry
+const {enamel,ruling,sheet}=studyGeometry
 const {PI,sin,cos,atan2,sqrt,min,max,abs,floor,hypot}=Math,tau=2*PI
 const orange='#ff7819',jade='#00bda2',red='#ff3456',ink='#243239',steel='#526472',silver='#adc2bd',paper='#fff3c8'
 const O=[0,0,0],mul=(p,q)=>p.map(x=>x*q),add=(a,b)=>a.map((x,i)=>x+b[i])
@@ -24,11 +25,11 @@ function rim(k,r,thick,col,pos,parent){
  node.rotation.x=0
  return node
 }
-function board(k,x,y,w,h,z){
+function board(k,x,y,w,h,z,name,note){
  const m=k.mat(ink,1,.45,.33)
- const shell=k.soft([w,h,.148],m,[x,y,z-.079],undefined,.071)
+ const shell=part(k.soft([w,h,.148],m,[x,y,z-.079],undefined,.071),name,note)
  for(const a of [-1,1])for(const b of [-1,1]){
-  k.cyl(.041,.041,.019,silver,[x+a*(w/2-.14),y+b*(h/2-.14),z]).rotation.x=PI/2
+  part(k.cyl(.041,.041,.019,silver,[x+a*(w/2-.14),y+b*(h/2-.14),z]),name,note).rotation.x=PI/2
  }
  return shell
 }
@@ -41,14 +42,13 @@ function plinth(k,w,depth,y,x=0,z=0){
 }
 function arcSector(k,P,r,angle,col,z=.014){
  const arc=seq(44,t=>add(P,[r*cos(t*angle),r*sin(t*angle),z]))
- sheet(k,[add(P,[0,0,z]),...arc],col,.28)
- k.tube(arc,.019,enamel(k,col,.27))
+ return [sheet(k,[add(P,[0,0,z]),...arc],col,.28),k.tube(arc,.019,enamel(k,col,.27))]
 }
 
 function binomial(k,[p,j],step){
- const {prob,dist,mean}=calc.binomial(p,j)
+ const {prob,dist,mean,count}=calc.binomial(p,j)
  k.view([.21,.03,-.21,.03][step],[.15,.04,.18,.07][step],1.02)
- const shell=board(k,0,0,6.47,4.19,-.17)
+ const shell=board(k,0,0,6.47,4.19,-.17,'六层分路板','一颗球从顶端出发，经过六层独立选择。点选分路板可同时改变每层向右的概率 p。')
  bind(k,shell,0,next(p,.25,.75,.125))
  const peg=(row,i)=>[(i-row/2)*.856,1.636-.384*row,.054]
  const guides=[],brass=enamel(k,orange,.11,.43)
@@ -56,18 +56,20 @@ function binomial(k,[p,j],step){
   const point=peg(row,i)
   for(let d=0;d<=1;d++)guides.push([point,peg(row+1,i+d)])
   const node=k.cyl(.055,.061,.29,brass,[point[0],point[1],-.026])
+  part(node,'分路钉','每到一颗钉子，球都按同一个概率 p 向右，按 1 − p 向左。上一层的结果不影响下一层。')
   node.rotation.x=PI/2
   bind(k,node,0,next(p,.25,.75,.125))
  }
- ruling(k,guides,silver,.49)
+ part(ruling(k,guides,silver,.49),'可选路径网','每过一层，向右的次数增加一或保持原值。不同路线只要向右次数相同，就落入同一槽。')
  const route=[]
  for(let row=0;row<=6;row++){
   const [x,y]=peg(row,Math.round(j*row/6))
   route.push([x,y,.174])
  }
  const rail=enamel(k,jade,.53)
- for(let i=0;i<6;i++)k.rod(route[i],route[i+1],.024,rail)
+ for(let i=0;i<6;i++)part(k.rod(route[i],route[i+1],.024,rail),'示范路线','这条路线向右 '+j+' 次、向左 '+(6-j)+' 次。把六步的概率相乘，得到 p^'+j+' × (1 − p)^'+(6-j)+'。')
  const cursor=marker(k,route[0],paper,.086)
+ part(cursor,'示范小球','小球按预设路线落进选中的槽。重复播放只会重走同一条路，不能用播放次数估计概率。')
  const floor=-1.818,heights=dist.map(q=>q*2.96)
  for(let i=0;i<=6;i++){
   const x=peg(6,i)[0],h=heights[i]
@@ -77,7 +79,9 @@ function binomial(k,[p,j],step){
   bind(k,track,1,i)
   const col=k.box([.58,h,.235],enamel(k,i===j?orange:jade,.23),[x,floor+h/2,.055])
   bind(k,col,1,i)
-  k.rod([x-.336,floor,.18],[x+.336,floor,.18],.01,silver)
+  part([track,k.rod([x-.336,floor,.18],[x+.336,floor,.18],.01,silver)],'接球槽与基线','七个槽从左到右编号为 0 至 6，槽号等于向右的次数。选定一个槽，从底部的基线向上量柱高。')
+  if(i===j)part(col,'目标槽概率柱','到达 '+j+' 号槽有 '+count+' 条等概率路线。把这些路线的概率相加，得到约 '+round(100*prob)+'%。')
+  else part(col,'其他槽概率柱','所有柱子共用同一条基线，高度表示各槽的理论概率。把这六根和目标柱的概率相加，结果为 1。')
  }
  const landing=[peg(6,j)[0],floor+heights[j]+.086,.126]
  route.push(landing)
@@ -85,7 +89,7 @@ function binomial(k,[p,j],step){
  k.label(step===3?'概率 '+round(100*prob)+'%':j+' 号槽',landing,orange)
  if(step===3){
   const x=(mean-3)*.856
-  k.rod([x,floor,.205],[x,-.62,.205],.013,red)
+  part(k.rod([x,floor,.205],[x,-.62,.205],.013,red),'期望位置','槽号的期望等于六次向右次数的期望之和，即 6p = '+mean+'。这个平均位置可以落在两个槽之间。')
   k.label('期望 '+mean,[x,-.61,.205],red)
  }else k.label('6 层',peg(5,0),jade)
  k.tick(t=>{
@@ -98,11 +102,11 @@ function normalcurve(k,[sigma,h],step){
  const {density,prob}=calc.normalcurve(sigma,h)
  k.view([.22,-.27,.03,.015][step],[.17,.19,.06,.02][step],1.045)
  const y=-1.38,X=x=>.698*x,P=(x,z=.15)=>[X(x),y+5.89*density(x),z]
- const base=plinth(k,6.3,1.34,y)
+ const base=part(plinth(k,6.3,1.34,y),'密度图底座','底座的上沿对应密度为零的位置。点选底座更换标准差，观察峰高和曲线宽度的变化。')
  bind(k,base,0,next(sigma,.75,1.5,.25))
  const lines=[]
  for(let j=-4;j<=4;j++)lines.push([[X(j),y+.006,-.41],[X(j),y+.006,.46]])
- ruling(k,lines,silver,.85)
+ part(ruling(k,lines,silver,.85),'横轴刻度','中央刻线表示均值 0，相邻刻线相差 1 个单位。区间从中心向左右各伸出一个半宽。')
  // A thin extruded graph with a separate central area. Its front face is
  // the density plot and the extrusion depth never enters the integral.
  const region=(a,b,central)=>{
@@ -111,23 +115,29 @@ function normalcurve(k,[sigma,h],step){
   for(const [x,h] of seq(104,t=>P(a+(b-a)*t)))outline.lineTo(x,h)
   outline.lineTo(X(b),y);outline.closePath()
   const geo=new T.ExtrudeGeometry(outline,{depth:.31,steps:1,bevelEnabled:false})
-  const part=k.mesh(geo,k.mat(central?jade:'#429f9d',central?.65:.23,.22,.21),[0,0,-.154])
-  bind(k,part,0,next(sigma,.75,1.5,.25))
+  const regionMesh=k.mesh(geo,k.mat(central?jade:'#429f9d',central?.65:.23,.22,.21),[0,0,-.154])
+  if(central)part(regionMesh,'中心区间面积','从正面看，曲线下 −'+h+' 到 '+h+' 的面积表示区间概率，约为 '+round(100*prob)+'%。板的厚度不参与计算。')
+  else part(regionMesh,'左右尾部','左右尾部的面积相等。画面只展示尾部的一段，完整的尾部还会向两侧无限延伸。')
+  bind(k,regionMesh,0,next(sigma,.75,1.5,.25))
  }
  region(-4.24,-h,false);region(-h,h,true);region(h,4.24,false)
- k.tube(seq(144,t=>P(8.48*t-4.24,.166)),.028,enamel(k,jade,.27))
+ part(k.tube(seq(144,t=>P(8.48*t-4.24,.166)),.028,enamel(k,jade,.27)),'正态密度曲线','曲线上每一点的高度给出该处的概率密度。增大标准差会使曲线变宽、峰顶降低，完整曲线下的面积仍为 1。')
  for(const d of [-1,1]){
   const top=P(h*d,.18),end=[X(h*d),y,.18]
-  k.rod(end,top,.017,orange)
+  const boundary=k.rod(end,top,.017,orange)
   const grip=marker(k,top,orange,.092)
+  part([boundary,grip],'对称区间边界','拖动任一端点，两边同时向外或向内移动。两条竖线到中心的距离相等，区间总宽为 '+2*h+'。')
   k.dragXY(grip,Object.assign(x=>({1:abs(x)/.698}),{planeZ:top[2]}))
   k.label((d<0?'−':'')+h,end,orange)
  }
  k.label(step<2?'σ = '+sigma:'概率 ≈ '+round(100*prob)+'%',P(0),jade)
- const sweep=segment(k,.016,red),tip=marker(k,O,red,.049)
+ const sweep=k.rod(O,[0,1,0],.016,red),tip=marker(k,O,red,.049)
+ part([sweep,tip],'密度扫描线','竖线从区间左端扫到右端。把各处线高乘很小的宽度再累加，可以近似得到区间概率。')
  k.tick(t=>{
   const x=h*(2*t-1),vertex=P(x,.223)
-  sweep([X(x),y,.223],vertex);tip.position.set(...vertex)
+  sweep.position.set(X(x),(y+vertex[1])/2,.223)
+  sweep.scale.y=vertex[1]-y
+  tip.position.set(...vertex)
  })
 }
 
@@ -137,26 +147,32 @@ function dihedral(k,[r,angle],step){
  k.view([.46,.015,-.36,.03][step],[.33,.02,.22,.06][step],1.055)
  const hinge=k.rod(add(P,[0,0,-1.6]),add(P,[0,0,1.6]),.062,steel)
  bind(k,hinge,0,next(r,2,4))
- const ribs=[]
+ const ribs=[],hingeParts=[hinge]
  for(const [q,col] of [[0,jade],[a,orange]]){
   const face=sheet(k,[at(q,-1.42,0),at(q,-1.42),at(q,1.42),at(q,1.42,0)],col,.32)
   bind(k,face,0,next(r,2,4))
-  for(const z of [-1.42,1.42])k.rod(at(q,z,0),at(q,z),.022,col)
-  k.rod(at(q,-1.42),at(q,1.42),.034,enamel(k,col,.23))
-  k.rod(P,at(q),.034,enamel(k,col,.23))
+  const edges=[face]
+  for(const z of [-1.42,1.42])edges.push(k.rod(at(q,z,0),at(q,z),.022,col))
+  edges.push(k.rod(at(q,-1.42),at(q,1.42),.034,enamel(k,col,.23)))
+  if(q)part(edges,'活动页','绕折痕转动这一页，页内的 OB 跟着转动。即使张角大于直角，也要量指定的两页之间的角。')
+  else part(edges,'固定页','选这页作参照。折痕上的 O 和外边缘的 A 确定第一条测角射线的方向。')
+  part(k.rod(P,at(q),.034,enamel(k,col,.23)),'页内垂线','OA 和 OB 都从 O 出发，在各自的页内垂直于折痕，长度都等于页宽 '+r+' cm。')
   for(let j=-3;j<=3;j++)if(j)ribs.push([at(q,j*.35,0),at(q,j*.35)])
   for(let j=1;j<r;j++)ribs.push([at(q,-1.42,j/r),at(q,1.42,j/r)])
  }
- ruling(k,ribs,steel,.51)
- for(let j=-3;j<=3;j++)k.rod(add(P,[0,0,j*.422-.153]),add(P,[0,0,j*.422+.153]),.067,j%2?silver:steel)
- arcSector(k,P,.56,a,red)
+ part(ruling(k,ribs,steel,.51),'折页网格','网格沿折痕方向和垂直折痕的方向铺开。顺着横跨页宽的线，可以找出各页的垂线。')
+ for(let j=-3;j<=3;j++)hingeParts.push(k.rod(add(P,[0,0,j*.422-.153]),add(P,[0,0,j*.422+.153]),.067,j%2?silver:steel))
+ part(hingeParts,'公共棱与铰链','铰链的中心线就是两个半平面的公共棱。沿棱看过去，两页分别投影成两条线段。')
+ part(arcSector(k,P,.56,a,red),'二面角的平面角','在垂直于公共棱的截面中，量出 OA 和 OB 的夹角。当前 ∠AOB 为 '+angle+'°。')
  const A=at(0),B=at(a),M=along(A,B,.5)
- k.rod(A,B,.019,red)
- if(step>=2)k.rod(P,M,.016,steel)
+ const spanLine=k.rod(A,B,.019,red)
+ if(step>=2)part(k.rod(P,M,.016,steel),'底边上的高','等腰三角形 OAB 的高把底边 AB 和顶角都平分。取一半，就能用正弦求出半段底边。')
  const grip=marker(k,B,orange,.12)
+ part(grip,'活动端点 B','拖动 B 改变页宽和张角。让 B 与 O 的距离不变，观察翻页时 AB 长度怎样变化。')
  k.dragXY(grip,(x,y)=>({0:hypot(x-P[0],y-P[1])/s,1:atan2(max(0,y-P[1]),x-P[0])*180/PI}))
- bind(k,marker(k,A,jade),0,next(r,2,4))
+ bind(k,part(marker(k,A,jade),'固定页端点 A','A 在固定页的外边缘，OA 给出折页宽度。点选 A 会同时改变两页的宽度。'),0,next(r,2,4))
  const tracer=marker(k,A,red,.054)
+ part([spanLine,tracer],'外缘间距 AB','亮点沿直线从 A 移向 B。两端的直线距离为 2r sin(θ/2)，与翻页时 B 走过的弧长不同。')
  k.label('A',A,jade);k.label('B · 拖动',B,orange)
  k.label('O · '+angle+'°',P,red)
  if(step>=2)k.label('AB '+fmt(span)+' cm',M,red)
@@ -167,42 +183,45 @@ function lineplane(k,[d,h],step){
  const {angle,length}=calc.lineplane(d,h),s=.64,Q=[-2.04,-1.214,0]
  const A=add(Q,[d*s,0,0]),P=add(A,[0,h*s,0])
  k.view([.45,-.32,.14,.02][step],[.34,.21,.16,.05][step],1.035)
- const base=plinth(k,5.443,2.19,Q[1]-.032)
+ const base=part(plinth(k,5.443,2.19,Q[1]-.032),'水平地面','把地面看作水平平面。观察点 O 和无人机正下方的 A 都在这个平面上。')
  bind(k,base,0,next(d,2,6))
  const grid=[]
  for(let j=0;j<=7;j++)grid.push([add(Q,[j*s,-.021,-.92]),add(Q,[j*s,-.021,.92])])
  for(let j=-2;j<=2;j++)grid.push([add(Q,[-.32,-.021,j*.41]),add(Q,[4.49,-.021,j*.41])])
- ruling(k,grid,silver,.66)
- sheet(k,[Q,A,P],jade,.134)
- k.rod(Q,A,.026,jade);k.rod(Q,P,.031,enamel(k,orange,.28))
+ part(ruling(k,grid,silver,.66),'地面参照网格','从 O 沿 OA 的方向数格，每格代表 1 m。横向网格用来辨认地面的朝向。')
+ part(sheet(k,[Q,A,P],jade,.134),'直角三角形 OAP','竖直截面内，OA 和 AP 是直角边，OP 是斜边。用高度除以水平距离得到线面角的正切。')
+ const projection=k.rod(Q,A,.026,jade),sight=k.rod(Q,P,.031,enamel(k,orange,.28))
  const dots=seq(19,t=>[along(A,P,t),along(A,P,min(1,t+.027))])
- ruling(k,dots,red,.95)
- arcSector(k,Q,.565,angle*PI/180,orange)
+ part(ruling(k,dots,red,.95),'铅垂线 PA','从飞行器中心 P 垂直降到地面，落点就是 A。这条垂线的长度是飞行高度 '+h+' m。')
+ part(arcSector(k,Q,.565,angle*PI/180,orange),'线面角 ∠POA','视线与它的正投影在 O 处相交，取两者的锐角。当前正切为 '+h+'/'+d+'，夹角约为 '+round(angle)+'°。')
  const square=add(A,[-.142,.142,.02])
- k.rod(add(A,[-.142,0,.02]),square,.013,red);k.rod(square,add(A,[0,.142,.02]),.013,red)
- marker(k,Q,orange,.057);marker(k,A,jade,.059)
- const drone=k.group(P)
+ part([k.rod(add(A,[-.142,0,.02]),square,.013,red),k.rod(square,add(A,[0,.142,.02]),.013,red),marker(k,A,jade,.059)],
+  '垂足与直角标记','小方角标出 PA 与 OA 在 A 处垂直。所求线面角在 O 点，注意区分这两个角。')
+ part([projection,marker(k,Q,orange,.057)],'地面投影 OA','观察点 O 投影后位置不变，P 的投影是 A。连接两点得到 OP 在地面上的正投影，长 '+d+' m。')
+ const drone=part(k.group(P),'无人机机身','用机身中心标记目标点 P。拖动机身调整高度和水平距离，观察视线方向怎样变化。')
  k.soft([.49,.188,.359],enamel(k,jade,.16),O,drone)
  k.soft([.298,.083,.21],ink,[0,.122,0],drone)
  k.ball(.065,steel,[0,-.054,.17],drone)
  for(const i of [-1,1])for(const j of [-1,1]){
   const axis=[.41*i,.064,.384*j]
-  k.rod(O,axis,.033,ink,drone);k.cyl(.049,.068,.14,steel,axis,drone)
-  k.ring(.204,.018,ink,add(axis,[0,.066,0]),drone)
-  k.rod(add(axis,[-.173,.066,0]),add(axis,[.173,.066,0]),.019,orange,drone)
+  part([k.rod(O,axis,.033,ink,drone),k.cyl(.049,.068,.14,steel,axis,drone),
+   k.ring(.204,.018,ink,add(axis,[0,.066,0]),drone),
+   k.rod(add(axis,[-.173,.066,0]),add(axis,[.173,.066,0]),.019,orange,drone)],
+   '机臂与旋翼','四副旋翼标出机身姿态。量视线长度时取机身中心为端点，忽略旋翼伸出的长度。')
  }
  k.dragXY(drone,(x,y)=>({0:(x-Q[0])/s,1:(y-Q[1])/s}))
  k.label(step===3?'θ '+fmt(angle)+'°':'O',Q,orange)
  k.label('A · '+d+' m',A,jade)
  k.label('P · 高 '+h+' m',P,red)
  const scanner=marker(k,Q,orange,.055)
+ part([sight,scanner],'视线 OP','亮点从地面观察点 O 直达机身中心 P。由勾股定理可得视线长约 '+round(length)+' m。')
  if(step===3)k.label('OP '+fmt(length)+' m',along(Q,P,.56),orange)
  k.tick(t=>scanner.position.set(...along(Q,P,t)))
 }
 
 // Optical-stage rails, clamps and micrometer stops share the same scale.
 function opticalBed(k,width,y,stations){
- const base=plinth(k,width,1.282,y)
+ const base=part(plinth(k,width,1.282,y),'光学导轨','两根平行导轨固定光具的排列方向。前沿刻度供对齐位置，屏上读数另有刻度。')
  for(const side of [-1,1]){
   const z=side*.336
   k.rod([.064-width/2,.051,z],[width/2-.064,.051,z],.047,silver,base)
@@ -213,42 +232,47 @@ function opticalBed(k,width,y,stations){
  }
  ruling(k,marks,paper,.87,base)
  for(const x of stations){
-  k.soft([.467,.164,.979],steel,[x,.115,0],base,.036)
-  k.rod([x,.116,.446],[x,.116,.583],.069,orange,base)
-  k.cyl(.125,.164,.154,ink,[x,.255,0],base)
+  part([k.soft([.467,.164,.979],steel,[x,.115,0],base,.036),
+   k.rod([x,.116,.446],[x,.116,.583],.069,orange,base),
+   k.cyl(.125,.164,.154,ink,[x,.255,0],base)],'光具滑座','滑座把光具固定在导轨的三个位置上。沿着导轨看，可以找出光经过各个光具的顺序。')
  }
  return base
 }
 function flux(k,[B,angle],step){
  const {a,flux,peak}=calc.flux(B,angle)
  k.view([.41,-.37,.23,.034][step],[.33,.46,.23,.097][step],.921)
- const mount=plinth(k,4.88,2.97,-1.62)
+ const mount=part(plinth(k,4.88,2.97,-1.62),'磁场演示底座','底座标出磁场示意区的下边界。点选底座切换磁感应强度，观察线圈不转时磁通量怎样变。')
  k.root.position.y=.164
  bind(k,mount,0,next(B,.1,.5,.1))
- const lines=k.group(),arrows=[],count=2+Math.round(B*10)
+ const lines=part(k.group(),'匀强磁场','所有箭头平行向上。磁感应强度越大，示意线画得越密，具体数值以磁感应强度读数为准。')
+ const arrows=[],count=2+Math.round(B*10)
  for(const z of [-.943,.943])for(let j=0;j<count;j++){
   const x=-1.92+j*3.84/(count-1)
   k.arrow([x,-1.623,z],[x,1.55,z],enamel(k,jade,.17),.018,lines)
   arrows.push(k.ball(.044,enamel(k,jade,.37),[x,0,z],lines))
  }
+ part(arrows,'磁场方向标记','小球沿箭头向上移动，帮助辨认磁场方向。这里的磁场保持恒定，小球的快慢没有物理含义。')
  bind(k,lines,0,next(B,.1,.5,.1))
- const frame=k.group();frame.rotation.z=-a
+ const frame=part(k.group(),'单匝正方形线圈','线圈边长 20 cm。转动线圈只改变它相对磁场的朝向，边长和实际面积都保持不变。')
+ frame.rotation.z=-a
  const corner=[[-1.186,0,-1.186],[1.186,0,-1.186],[1.186,0,1.186],[-1.186,0,1.186]]
- sheet(k,corner,orange,.183,frame)
+ part(sheet(k,corner,orange,.183,frame),'线圈所围的面','面积为 0.2 × 0.2 = 0.04 m²。磁场沿所选法线的分量乘以这个面积，就得到有向磁通量。')
  for(let i=0;i<4;i++){
   k.rod(corner[i],corner[(i+1)%4],.056,enamel(k,orange,.13,.53),frame)
   k.ball(.061,orange,corner[i],frame)
  }
  bind(k,frame,1,next(angle,0,180,30))
- k.rod([0,0,-1.437],[0,0,1.437],.029,steel)
- k.arrow(O,[0,1.64,0],red,.041,frame)
+ part(k.rod([0,0,-1.437],[0,0,1.437],.029,steel),'线圈转轴','转轴穿过线圈中心和一组对边的中点。线圈绕它转动时，选定的正法向也跟着转。')
+ const axis=k.arrow(O,[0,1.64,0],red,.041,frame)
  const normal=[1.72*sin(a),1.72*cos(a),0]
  const grip=marker(k,normal,red,.094)
+ part([axis,grip],'线圈正法向','箭头始终垂直于线圈平面。拖动端点让法线从与磁场同向转到反向，磁通量就从正最大值变到负最小值。')
  k.dragXY(grip,(x,y)=>({1:atan2(max(0,x),y-k.root.position.y)*180/PI}))
- k.rod(O,[0,1.62,0],.015,jade)
+ part(k.rod(O,[0,1.62,0],.015,jade),'磁场方向基准线','把磁场方向平移到线圈中心，以竖直向上为量角起点。线圈转动时，这条基准线保持不动。')
  if(angle){
   const arc=seq(40,t=>[.59*sin(a*t),.59*cos(a*t),.033])
-  sheet(k,[O,...arc],red,.22);k.tube(arc,.013,red)
+  part([sheet(k,[O,...arc],red,.22),k.tube(arc,.013,red)],'法线与磁场夹角',
+   '扇形量出磁场与正法向的夹角 '+angle+'°。'+(angle===90?'它们垂直，穿过线圈的磁通量为零。':angle<90?'夹角为锐角，余弦为正，磁通量为正。':'余弦为负，磁通量为负。'))
  }
  k.label('法线 · '+angle+'°',normal,red)
  k.label('B = '+B+' T',[-1.92,1.55,-.943],jade)
@@ -260,9 +284,9 @@ function emf(k,[length,speed],step){
  const {voltage,distance}=calc.emf(length,speed)
  k.view([-.31,.44,-.15,.13][step],[.23,.34,.18,.08][step],1.044)
  const s=4.21,y=s*length/2
- const panel=board(k,0,0,6.195,3.769,-.416)
+ const panel=board(k,0,0,6.195,3.769,-.416,'导轨安装板','从正面看，棒竖直放置，导轨水平排列。点选安装板改变两导轨的间距。')
  bind(k,panel,0,next(length,.2,.6,.1))
- const field=k.group()
+ const field=part(k.group(),'向外的匀强磁场','箭头从安装板指向观察者。磁感应强度为 0.5 T，磁场同时垂直于导体棒和滑动方向。')
  for(let i=-3;i<=3;i++)for(let j=-1;j<=1;j++){
   const x=.81*i,h=j*1.03
   k.arrow([x,h,-.357],[x,h,.258],k.basic(jade,.88),.016,field)
@@ -270,18 +294,22 @@ function emf(k,[length,speed],step){
  bind(k,field,1,next(speed,2,6))
  for(const sign of [-1,1]){
   const rail=k.rod([-2.832,y*sign,0],[2.832,y*sign,0],.052,k.mat(silver,1,.58,.23))
+  part(rail,'开路平行导轨','两条导轨之间的距离决定棒的有效长度。两端没有接成闭合回路，电荷分离后没有持续电流。')
   bind(k,rail,0,next(length,.2,.6,.1))
-  for(const x of [-2.832,2.832])k.rod([x,y*sign,-.42],[x,y*sign,.033],.097,steel)
+  for(const x of [-2.832,2.832])part(k.rod([x,y*sign,-.42],[x,y*sign,.033],.097,steel),'导轨支柱','四根支柱把两条导轨固定在同一个平面内。量棒长时，只量两轨之间的距离。')
  }
  const carriage=k.group(),col=enamel(k,orange,.21,.53)
- k.rod([0,-y,.055],[0,y,.055],.103,col,carriage)
+ part(k.rod([0,-y,.055],[0,y,.055],.103,col,carriage),'滑动导体棒','有效长度为 '+length+' m。棒与速度、磁场两两垂直，动生电动势为 0.5 × '+length+' × '+speed+' = '+round(voltage)+' V。')
  for(const sign of [-1,1]){
-  k.soft([.256,.158,.236],sign>0?jade:red,[0,sign*y,.061],carriage)
-  k.rod([-.058,y*sign,.195],[.058,y*sign,.195],.012,k.basic(paper),carriage)
-  if(sign<0)k.rod([0,-y-.051,.195],[0,-y+.051,.195],.012,k.basic(paper),carriage)
+  const terminal=[k.soft([.256,.158,.236],sign>0?jade:red,[0,sign*y,.061],carriage),
+   k.rod([-.058,y*sign,.195],[.058,y*sign,.195],.012,k.basic(paper),carriage)]
+  if(sign<0){
+   terminal.push(k.rod([0,-y-.051,.195],[0,-y+.051,.195],.012,k.basic(paper),carriage))
+   part(terminal,'下端正极','下端因电子减少而带正电，电势高于上端。电荷分离产生的电场从下端指向上端。')
+  }else part(terminal,'上端负极','自由电子带负电，所受磁力指向上方。上端聚集电子，直到沿棒的电场力与磁力平衡。')
  }
  bind(k,carriage,1,next(speed,2,6))
- k.arrow([-.314,.039,.23],[.376,.039,.23],k.basic(orange),.027,carriage)
+ part(k.arrow([-.314,.039,.23],[.376,.039,.23],k.basic(orange),.027,carriage),'滑动方向箭头','导体棒以 '+speed+' m/s 向右滑动，0.2 s 内移动 '+round(distance)+' m。用右手判断 v × B 的方向，正电荷所受磁力向下。')
  k.label('上端 −',[0,y,.137],jade,carriage)
  k.label('下端 +',[0,-y,.137],red,carriage)
  k.label(step===3?'ℰ = '+round(voltage)+' V':'v = '+speed+' m/s',[.375,.039,.23],orange,carriage)
@@ -293,30 +321,38 @@ function transformer(k,[primary,secondary],step){
  const {voltage}=calc.transformer(primary,secondary)
  k.view([.385,-.246,.159,.025][step],[.307,.277,.241,.066][step],.993)
  k.root.position.y=.123
- plinth(k,4.95,1.755,-1.724)
- const core=k.mat('#394852',1,.54,.29),lines=[]
+ const stand=[plinth(k,4.95,1.755,-1.724)]
+ const core=k.mat('#394852',1,.54,.29),lines=[],iron=[],bobbin=[]
  for(const d of [-1,1]){
-  k.soft([3.63,.422,.676],core,[0,d*1.397,0])
-  k.soft([.485,2.45,.675],core,[d*1.543,0,0])
+  iron.push(k.soft([3.63,.422,.676],core,[0,d*1.397,0]))
+  iron.push(k.soft([.485,2.45,.675],core,[d*1.543,0,0]))
   for(let j=-2;j<=2;j++){
    lines.push([[-1.734,d*1.397+.078*j,.339],[1.734,d*1.397+.078*j,.339]])
    lines.push([[d*1.543+.084*j,-1.129,.339],[d*1.543+.084*j,1.129,.339]])
   }
-  k.soft([.72,.142,1.065],steel,[d*1.543,-1.653,0])
+  stand.push(k.soft([.72,.142,1.065],steel,[d*1.543,-1.653,0]))
  }
- ruling(k,lines,silver,.36)
+ part(stand,'铁芯固定座','两个支脚托住左右芯柱。沿支脚向上找，就能分清输入和输出线圈绕在哪根柱上。')
+ iron.push(ruling(k,lines,silver,.36))
+ part(iron,'闭合铁芯','两根芯柱和上下横梁构成闭合磁路。理想模型忽略漏磁，穿过两边每一匝线圈的磁通量相同。')
  for(const [d,n,color,i] of [[-1,primary,orange,0],[1,secondary,jade,1]]){
   const x=d*1.543,m=enamel(k,color,.147,.55)
-  for(const h of [-1.068,1.068])k.cyl(.563,.563,.079,ink,[x,h,0])
+  for(const h of [-1.068,1.068])bobbin.push(k.cyl(.563,.563,.079,ink,[x,h,0]))
   const helix=seq(n*31,t=>[x+d*.491*cos(tau*n*t),1.852*(t-.5),.491*sin(tau*n*t)])
   const coil=k.tube(helix,.057,m)
+  if(i)part(coil,'副线圈','副线圈共绕 '+n+' 匝。每匝感应电压相同，所以输出电压与原线圈输入电压之比为 '+n+'/'+primary+'。')
+  else part(coil,'原线圈','输入 12 V 交流电压，原线圈绕了 '+n+' 匝。固定输入电压，增加原线圈匝数会减小每匝电压。')
   bind(k,coil,i,next(n,4,12,2))
+  const leads=[]
   for(const end of [helix[0],helix.at(-1)]){
    const pin=[2.71*d,end[1],0]
-   k.rod(end,pin,.049,m);k.rod(pin,add(pin,[.121*d,0,0]),.077,steel)
+   leads.push(k.rod(end,pin,.049,m),k.rod(pin,add(pin,[.121*d,0,0]),.077,steel))
   }
+  if(i)part(leads,'输出接线端','两个端子接在副线圈的首尾。按理想变压器的匝数比计算，两端电压约为 '+round(voltage)+' V。')
+  else part(leads,'输入接线端','左侧两端连接交流电源。改变原线圈匝数时，两端的输入电压仍保持 12 V。')
   k.label((i?'副线圈 ':'原线圈 ')+n+' 匝',[x,0,.5],color)
  }
+ part(bobbin,'绕组挡板','上下挡板标出每个绕组占据的范围。数匝数时只数导线绕芯柱的完整圈数。')
  // Flux direction along a closed path changes with the sign of the AC flux.
  const arrows=[]
  for(const d of [-1,1]){
@@ -324,6 +360,7 @@ function transformer(k,[primary,secondary],step){
   const arrow=k.arrow([-.584*d,0,0],[.584*d,0,0],k.basic('#ffe897'),.028,pivot)
   arrows.push(arrow)
  }
+ part(arrows,'交变磁通方向','上下横梁中的箭头一起反向，表示铁芯中磁通的方向交替改变。磁通的变化使线圈产生感应电动势。')
  k.label(step<2?'输入 12 V':'输出 '+fmt(voltage)+' V',[step<2?-2.71:2.71,.926,0],step<2?orange:jade)
  k.tick(t=>{
   const value=cos(tau*t)
@@ -340,7 +377,7 @@ function twoslit(k,[nm,d],step){
  const stand=opticalBed(k,5.921,-1.742,[-2.476,slit,screen])
  // A collimated source feeds both apertures. The slit halves are shown at a
  // much larger scale than the propagation distance or detector pitch.
- const collimator=k.group([-2.476,0,0])
+ const collimator=part(k.group([-2.476,0,0]),'单色光准直器','准直器把波长为 '+nm+' nm 的单色光送向两缝。点选光源切换波长，比较相邻亮纹的距离。')
  k.rod([0,-1.568,0],[0,-.59,0],.068,silver,collimator)
  k.cyl(.596,.644,.426,ink,O,collimator).rotation.z=PI/2
  for(const q of [-1,1])k.cyl(.633,.633,.057,q===1?steel:orange,[.208*q,0,0],collimator).rotation.z=PI/2
@@ -348,7 +385,7 @@ function twoslit(k,[nm,d],step){
  for(let j=-1;j<=1;j++)k.cyl(.401,.401,.032,silver,[-.298+.04*j,0,0],collimator).rotation.z=PI/2
  bind(k,collimator,0,next(nm,400,650,50))
  bind(k,stand,0,next(nm,400,650,50))
- const pieces=k.group([slit,0,0])
+ const pieces=part(k.group([slit,0,0]),'双缝挡板','三块挡板之间留出两条窄缝。点选挡板改变两缝中心的距离，缝宽和缝间距在图中均放大示意。')
  for(const [lo,hi] of [[-1.315,-pitch-half],[-pitch+half,pitch-half],[pitch+half,1.166]]){
   k.soft([.112,hi-lo,1.49],ink,[0,(lo+hi)/2,0],pieces,.018)
  }
@@ -358,10 +395,12 @@ function twoslit(k,[nm,d],step){
   for(const q of [-1,1])k.rod([-.06,q*1.046,z],[.06,q*1.046,z],.061,orange,pieces)
  }
  bind(k,pieces,1,next(d,.2,.5,.1))
- const illumination=k.group()
+ const illumination=part(k.group(),'同相入射光','两条光路从同一束平行光中取出，两缝处入射光同相、等强，因此屏中央形成亮纹。')
  for(const q of [-1,1]){
   k.rod([-2.266,q*pitch,0],[slit,q*pitch,0],.019,k.basic(color),illumination)
-  k.rod([slit,q*pitch,-.331],[slit,q*pitch,.331],.024,k.basic(color),pieces)
+  // The parent already sits in the slit plane.
+  part(k.rod([0,q*pitch,-.331],[0,q*pitch,.331],.024,k.basic(color),pieces),'两条透光窄缝',
+   '两条亮线标出透光位置。两缝中心相距 '+d+' mm，波长和屏距一定时，缝间距越大，条纹越密。')
  }
  bind(k,illumination,0,next(nm,400,650,50))
  const receiver=k.soft([.166,3.415,2.174],ink,[screen+.093,-.039,0])
@@ -379,18 +418,24 @@ function twoslit(k,[nm,d],step){
  detector.rotation.y=-PI/2;bind(k,detector,0,next(nm,400,650,50))
  const ticks=[]
  for(let j=-24;j<=24;j++)ticks.push([[screen-.04,j*scale/4,j%4?.969:.867],[screen-.04,j*scale/4,1.044]])
- for(const z of [-.993,.993])k.rod([screen+.01,-1.554,z],[screen+.01,1.554,z],.018,silver)
+ const screenFrame=[receiver]
+ for(const z of [-.993,.993])screenFrame.push(k.rod([screen+.01,-1.554,z],[screen+.01,1.554,z],.018,silver))
+ part(screenFrame,'接收屏与边框','接收屏位于双缝后方 1 m 处。光路和屏上条纹的缩放比例不同，测量时按屏边刻度读数。')
+ part(detector,'明暗干涉条纹','两路光在屏上叠加。光程差为整波长时出现亮纹，光程差为半个波长的奇数倍时出现暗纹。')
  // Exact interval according to the same small-angle pattern, at the edge of the readout.
  const x=screen-.046,S=spacing*scale
- k.rod([x,0,-.839],[x,S,-.839],.014,paper)
- for(const y of [0,S])k.rod([x,y,-.921],[x,y,-.743],.016,paper)
- ruling(k,ticks,paper,.96)
+ const interval=[k.rod([x,0,-.839],[x,S,-.839],.014,paper)]
+ for(const y of [0,S])interval.push(k.rod([x,y,-.921],[x,y,-.743],.016,paper))
+ part(interval,'相邻亮纹间距','两端对准中央亮纹与第一级亮纹的中心。小角近似下间距约为 '+round(spacing)+' mm。')
+ part(ruling(k,ticks,paper,.96),'屏边毫米刻度','从中央亮纹向上下两侧各量 6 mm。相邻短刻度相差 0.25 mm，长刻度相隔 1 mm。')
  const goal=[screen-.033,step?spacing*scale:0,0]
  const tracer=[]
  for(const q of [-1,1]){
   const src=[slit,q*pitch,0]
-  k.rod(src,goal,.016,k.basic(color,.94))
+  const ray=k.rod(src,goal,.016,k.basic(color,.94))
   const cursor=marker(k,src,color,.046)
+  part([ray,cursor],q>0?'上缝到屏的光路':'下缝到屏的光路',
+   (q>0?'从上缝':'从下缝')+'到'+(step?'第一级亮纹，路程比另一条光路'+(q>0?'短':'长')+'一个波长。':'中央亮纹，两条光路的长度相同。')+'亮点只标出路径。')
   tracer.push(t=>cursor.position.set(...along(src,goal,t)))
  }
  k.label('d = '+d+' mm',[slit,.648,.756],jade)
@@ -406,23 +451,26 @@ function doppler(k,[frequency,speed],step){
  // the fixed location where it was emitted, even when the source moves.
  const scale=.456,T=1/frequency,dt=5*T,u=speed*scale,R=1.858
  const sourceX=time=>u*(time-dt/2)
- const source=k.group(),tone=enamel(k,orange,.26,.25)
- const bench=plinth(k,6.279,1.135,-1.539)
+ const source=part(k.group(),'发声器','声源每秒发出 '+frequency+' 个波峰。移动声源只改变相邻波峰的发出位置，声源本身的频率保持不变。')
+ const tone=enamel(k,orange,.26,.25)
+ const bench=part(plinth(k,6.279,1.135,-1.539),'声源导轨','两端的接收器固定在台上。沿导轨观察声源的位置，把声源运动与波峰向外传播区分开。')
  k.rod([-2.795,.121,-.144],[2.795,.121,-.144],.043,silver,bench)
  k.ball(.132,tone,O,source);k.ring(.158,.022,ink,O,source).rotation.z=PI/2
  k.cyl(.061,.115,.129,steel,[.13,0,0],source).rotation.z=-PI/2
  bind(k,source,1,next(speed,0,136,34))
- if(speed)k.arrow([0,.24,0],[.27+speed/204,.24,0],orange,.024,source)
- const halo=k.group()
+ if(speed)part(k.arrow([0,.24,0],[.27+speed/204,.24,0],orange,.024,source),'声源速度箭头','声源向右匀速运动，速度为 '+speed+' m/s。箭头只指示声源速度，声音仍向四周传播。')
+ const halo=part(k.group(),'球面波峰截线','每个圆都以发出波峰时声源所在的位置为中心。波峰以 340 m/s 向外传播，圆心留在原处。')
  const waves=[]
  for(let j=-7;j<=5;j++){
   const origin=sourceX(j*T),front=rim(k,1,.012,k.basic(jade,.85),[origin,0,0],halo)
   waves.push({node:front,emitted:j*T})
  }
  bind(k,halo,0,next(frequency,300,600,100))
- k.rod([-2.786,0,0],[2.786,0,0],.008,k.basic(steel,.61))
+ part(k.rod([-2.786,0,0],[2.786,0,0],.008,k.basic(steel,.61)),'前后观测轴','这条轴穿过两个静止的接收器和声源。沿轴比较声源前后相邻两个波峰的间隔。')
  for(const d of [-1,1]){
   const mic=k.group([d*2.626,0,0])
+  if(d>0)part(mic,'前方接收器',speed?'声源向它靠近，波峰抵达的间隔缩短。用声速除以前方波长，得到约 '+round(high)+' Hz。':'声源静止时，前方波峰按发出的时间间隔抵达，接收频率等于声源频率。')
+  else part(mic,'后方接收器',speed?'声源离它越来越远，波峰抵达的间隔变长。后方听到的频率约为 '+round(low)+' Hz。':'声源静止时，两侧的波峰间距相等，后方接收器和前方接收器读数相同。')
   k.soft([.278,.441,.236],steel,O,mic)
   for(let i=-2;i<=2;i++)k.rod([-.084,i*.064,.123],[.084,i*.064,.123],.016,ink,mic)
   k.rod([0,-.221,0],[0,-1.483,0],.041,silver,mic)
@@ -431,6 +479,8 @@ function doppler(k,[frequency,speed],step){
   k.cyl(.199,.254,.116,steel,[0,-1.481,0],mic)
   const length=(d===1?front:back)*scale
   const marks=k.group([d*.282,-.769,.094])
+  if(d>0)part(marks,'前方波长尺','一个周期内，波峰前进 cT，声源前进 uT。前方相邻波峰间距为 (c − u)T，约 '+round(front)+' m。')
+  else part(marks,'后方波长尺','一个周期内，后方波峰向左传播 cT，声源向右位移 uT。后方波长为 (c + u)T，约 '+round(back)+' m。')
   k.rod(O,[d*length,0,0],.018,d===1?red:jade,marks)
   for(const j of [0,d*length])k.rod([j,-.088,0],[j,.088,0],.019,steel,marks)
   bind(k,marks,0,next(frequency,300,600,100))
@@ -438,7 +488,7 @@ function doppler(k,[frequency,speed],step){
   bind(k,mic,0,next(frequency,300,600,100))
   k.label((d>0?'前方 ':'后方 ')+fmt(d>0?high:low)+' Hz',[0,.26,0],d>0?red:jade,mic)
  }
- const cart=k.group([0,0,-.144],source)
+ const cart=part(k.group([0,0,-.144],source),'声源滑车','滑车沿直线带动发声器。点选滑车改变速率，观察相同时间内声音发出的位置怎样变化。')
  k.rod([0,-.106,0],[0,-1.349,0],.035,steel,cart)
  k.soft([.442,.159,.578],orange,[0,-1.344,0],cart)
  k.cyl(.129,.145,.112,ink,[0,-.206,0],cart)
@@ -464,26 +514,29 @@ function doppler(k,[frequency,speed],step){
 function gaswork(k,[pressure,change],step){
  const {work,end}=calc.gaswork(pressure,change),x=-1.711,y=-1.387,h=.731
  k.view([.33,-.14,.038,.012][step],[.246,.176,.104,.043][step],1.076)
- plinth(k,6.025,2.04,y-.085)
- k.cyl(.951,.96,.125,steel,[x,y-.058,0])
+ part(plinth(k,6.025,2.04,y-.085),'气缸底座','底座固定气缸，缸底的位置保持不变，方便对照活塞上升的距离。')
+ const cylinder=[k.cyl(.951,.96,.125,steel,[x,y-.058,0])]
  const shell=k.mesh(new T.CylinderGeometry(.854,.854,2.761,72,1,true),k.mat('#74c6be',.143,.29,.18),[x,y+1.38,0])
  bind(k,shell,0,next(pressure,80,160,20))
- k.ring(.859,.042,steel,[x,y+2.76,0])
- for(const q of [-1,1])k.rod([x+q*.855,y,0],[x+q*.855,y+2.76,0],.036,steel)
+ cylinder.push(shell,k.ring(.859,.042,steel,[x,y+2.76,0]))
+ for(const q of [-1,1])cylinder.push(k.rod([x+q*.855,y,0],[x+q*.855,y+2.76,0],.036,steel))
+ part(cylinder,'等截面气缸','缸筒各处的横截面积相等，活塞每升高相同的距离，气体就增加相同的体积。')
  const ticks=[]
  for(let i=0;i<=14;i++)ticks.push([[x+.848,y+i*h/4,.037],[x+.848+(i%4?.087:.186),y+i*h/4,.037]])
- ruling(k,ticks,steel,.866)
- const piston=k.group()
+ const volumeMarks=[ruling(k,ticks,steel,.866)]
+ const piston=part(k.group(),'活塞与密封环','活塞把气体封在下方。气体向上推动活塞，力和位移同向，气体对外做正功。')
  k.cyl(.829,.829,.13,k.mat(silver,1,.52,.31),[0,.064,0],piston)
  k.ring(.825,.025,orange,[0,.079,0],piston)
  k.cyl(.117,.133,.389,ink,[0,.31,0],piston)
  k.cyl(.375,.423,.096,steel,[0,.516,0],piston)
  bind(k,piston,1,next(change,.5,2.5,.5))
  const gas=k.cyl(.809,.809,1,k.mat('#00d0ad',.38,.21,.3),[x,y,0])
+ part(gas,'缸内气体','气体从 1 L 膨胀到 '+end+' L。看气柱的上沿，读出活塞下方气体当前占据的体积。')
  bind(k,gas,1,next(change,.5,2.5,.5))
  // A five-position pressure dial is connected to the fixed lower chamber.
  const dial=k.group([-2.655,.967,.342])
- k.tube([[x-.812,y+.328,0],[-2.825,y+.328,0],[-2.825,.656,0],[-2.655,.656,.342]],.034,steel)
+ const pipe=k.tube([[x-.812,y+.328,0],[-2.825,y+.328,0],[-2.825,.656,0],[-2.655,.656,.342]],.034,steel)
+ part([pipe,dial],'压强表与导管','导管连通缸内气体。等压膨胀时指针停在 '+pressure+' kPa，与右图水平线的纵坐标一致。')
  k.cyl(.409,.409,.127,ink,O,dial).rotation.x=PI/2
  rim(k,.412,.036,silver,[0,0,.063],dial)
  const point=(p,r)=>[r*cos((220-(p-80)*3.25)*PI/180),r*sin((220-(p-80)*3.25)*PI/180),.078]
@@ -493,23 +546,26 @@ function gaswork(k,[pressure,change],step){
  k.rod([0,0,.078],point(pressure,.314),.016,enamel(k,orange),dial)
  k.ball(.046,orange,[0,0,.09],dial)
  bind(k,dial,0,next(pressure,80,160,20))
- for(let i=1;i<=3;i++)k.ring(.846,.009,k.basic(steel,.7),[x,y+i*h,0])
- const chart=board(k,1.442,.016,3.12,3.055,-.285)
+ for(let i=1;i<=3;i++)volumeMarks.push(k.ring(.846,.009,k.basic(steel,.7),[x,y+i*h,0]))
+ part(volumeMarks,'气缸体积刻度','从缸底起，每一小格代表 0.25 L。三个水平环依次标出 1 L、2 L、3 L。')
+ const chart=board(k,1.442,.016,3.12,3.055,-.285,'压强体积图板','图板记录膨胀过程。点选图板切换压强，对照左边的表针与右边的矩形高度。')
  bind(k,chart,0,next(pressure,80,160,20))
  const xy=(V,p,z=-.206)=>[.11+.715*V,-1.176+.0142*p,z]
  const grid=[]
  for(let i=1;i<=7;i++)grid.push([xy(i/2,0),xy(i/2,170)])
  for(let p=20;p<=160;p+=20)grid.push([xy(0,p),xy(3.65,p)])
- ruling(k,grid,silver,.29)
- k.arrow(xy(0,0),xy(0,178),silver,.018)
- k.arrow(xy(0,0),xy(3.888,0),silver,.018)
+ part([ruling(k,grid,silver,.29),k.arrow(xy(0,0),xy(0,178),silver,.018),k.arrow(xy(0,0),xy(3.888,0),silver,.018)],
+  '坐标轴与网格','横轴每格代表体积 0.5 L，纵轴每格代表压强 20 kPa。一个完整小格的面积对应 10 J。')
  const area=k.box([1,.0142*pressure,.027],k.basic(jade,.56),xy(1,pressure/2,-.171))
+ part(area,'累积功的面积','矩形宽度表示已经增加的体积，高度表示恒定压强。膨胀结束时，对外做功为 '+pressure+' × '+change+' = '+work+' J。')
  bind(k,area,1,next(change,.5,2.5,.5))
- k.rod(xy(1,pressure,-.13),xy(end,pressure,-.13),.021,orange)
- k.rod(xy(1,0,-.13),xy(1,pressure,-.13),.011,orange)
+ const path=k.rod(xy(1,pressure,-.13),xy(end,pressure,-.13),.021,orange)
+ part(k.rod(xy(1,0,-.13),xy(1,pressure,-.13),.011,orange),'初始体积线','竖线在 1 L 处标出积分下限。计算功时，只取从这里开始增加的体积。')
  const endpoint=marker(k,xy(end,pressure,-.1),orange,.083)
+ part(endpoint,'膨胀终点','左右拖动终点改变终态体积，上下拖动改变压强。比较两种操作怎样改变矩形面积。')
  k.dragXY(endpoint,(x,y)=>({0:(y+1.176)/.0142,1:(x-.11)/.715-1}))
  const cursor=marker(k,xy(1,pressure),paper,.062)
+ part([path,cursor],'等压过程线','亮点向右移动时体积逐渐增加，纵坐标保持不变。它与左侧活塞的位置一一对应。')
  k.label('p = '+pressure+' kPa',xy(0,pressure),jade)
  k.label('V₂ = '+end+' L',xy(end,0),orange)
  k.label(step===3?'W = '+work+' J':'ΔV = '+change+' L',xy(1+change/2,pressure/2),jade)
@@ -525,7 +581,7 @@ function gaswork(k,[pressure,change],step){
 
 // A travelling transverse electric field. Build the tube once, then update
 // each section in the plane perpendicular to the optical axis.
-function electricTrace(k,a,b,size,axis,col){
+function electricTrace(k,a,b,size,axis,col,name,note){
  const n=144,sides=9,r=.023
  const tube=new T.CylinderGeometry(r,r,b-a,sides,n,true)
  tube.rotateZ(-PI/2)
@@ -534,6 +590,7 @@ function electricTrace(k,a,b,size,axis,col){
  const mesh=k.mesh(tube,enamel(k,col,.28))
  mesh.frustumCulled=false
  const pulse=marker(k,O,col,.04)
+ part([mesh,pulse],name,note)
  const wave=(x,t)=>size*sin(tau*(x/1.21-t*2))
  k.tick(t=>{
   const u=a+(b-a)*t,A=wave(u,t)
@@ -557,10 +614,11 @@ function polarizer(k,[input,angle],step){
  k.view([.558,-.727,.454,.348][step],[.237,.183,.193,.133][step],1.001)
  k.root.position.y=.194
  opticalBed(k,6.796,-1.712,[-3.078,0,3.078])
- k.rod([0,-1.64,0],[0,-1.206,0],.105,steel)
- k.rod([-3.13,0,0],[3.13,0,0],.014,steel)
- const disc=k.group()
- k.cyl(1.222,1.222,.071,k.mat('#56899a',.247,.49,.18),O,disc).rotation.z=PI/2
+ const post=k.rod([0,-1.64,0],[0,-1.206,0],.105,steel)
+ part(k.rod([-3.13,0,0],[3.13,0,0],.014,steel),'光的传播轴','光沿这条直线从入射端传到出射端。电场在垂直于传播轴的平面内振动。')
+ const disc=k.group(),angles=[],direction=[]
+ part([disc,post],'偏振片镜架','外圈固定偏振片的位置。点选镜架切换透振轴方向，保持光沿同一条轴传播。')
+ part(k.cyl(1.222,1.222,.071,k.mat('#56899a',.247,.49,.18),O,disc),'理想偏振片','把入射电场分解为沿透振轴和垂直透振轴的两个分量。理想偏振片只让沿轴的分量通过。').rotation.z=PI/2
  const frame=rim(k,1.252,.045,ink,O,disc);frame.rotation.y=PI/2
  const collar=k.mesh(new T.CylinderGeometry(1.246,1.246,.232,112,1,true),k.mat(steel,1,.574,.23),O,disc)
  collar.rotation.z=PI/2
@@ -568,24 +626,28 @@ function polarizer(k,[input,angle],step){
   const edge=rim(k,1.252,.056,ink,[.128*d,0,0],disc);edge.rotation.y=PI/2
   const line=rim(k,1.223,.016,silver,[.177*d,0,0],disc);line.rotation.y=PI/2
   const arc=(t,r)=>[d*.183,r*cos(t),r*sin(t)]
-  if(angle)k.tube(seq(48,t=>arc(t*a,1.119)),.023,orange,disc)
-  k.rod(arc(0,1.039),arc(0,1.175),.02,steel,disc)
-  k.rod(arc(a,1.039),arc(a,1.175),.02,orange,disc)
+  if(angle)angles.push(k.tube(seq(48,t=>arc(t*a,1.119)),.023,orange,disc))
+  angles.push(k.rod(arc(0,1.039),arc(0,1.175),.02,steel,disc))
+  angles.push(k.rod(arc(a,1.039),arc(a,1.175),.02,orange,disc))
  }
  const ticks=[]
  for(let i=0;i<72;i++){
   const phi=i*tau/72,p=r=>[.167,r*cos(phi),r*sin(phi)]
   ticks.push([p(1.271),p(i%3?1.331:1.403)])
  }
- ruling(k,ticks,steel,.96)
- k.rod(mul(axis,-1.225),mul(axis,1.225),.037,enamel(k,jade),disc)
- for(const d of [-1,1])marker(k,mul(axis,1.254*d),orange,.076,disc)
+ angles.push(ruling(k,ticks,steel,.96))
+ part(angles,'偏振角刻度','每小格 5°，长刻线相隔 15°。从入射电场的方向量到透振轴，当前夹角为 '+angle+'°。')
+ direction.push(k.rod(mul(axis,-1.225),mul(axis,1.225),.037,enamel(k,jade),disc))
+ for(const d of [-1,1])direction.push(marker(k,mul(axis,1.254*d),orange,.076,disc))
+ part(direction,'透振轴','两个端点确定同一条轴。沿它取入射电场的投影，振幅变为原来的 cos '+angle+'° 倍。')
  bind(k,disc,1,next(angle,0,90,15))
- const incoming=electricTrace(k,-2.997,-.049,size,[0,1,0],orange)
+ const incoming=electricTrace(k,-2.997,-.049,size,[0,1,0],orange,'入射电场','入射光是线偏振光，电场沿竖直方向振动。光强与电场振幅的平方成正比。')
  bind(k,incoming,0,next(input,4,20,4))
- if(factor>0)electricTrace(k,.049,2.997,size*factor,axis,jade)
+ if(factor>0)electricTrace(k,.049,2.997,size*factor,axis,jade,'透射电场','电场沿透振轴振动。振幅乘以 cos θ，光强就乘以 cos² θ，夹角增大到 90° 时透射光消失。')
  for(const d of [-1,1]){
   const p=[3.094*d,0,0],sensor=k.group(p)
+  if(d<0)part(sensor,'入射光强表','外圈的弧长表示入射光强，满圈为 20 W/m²。中间的线段标出电场方向和振幅范围。')
+  else part(sensor,'透射光强表',factor?'与入射表使用同一量程。当前透射光强约为 '+round(output)+' W/m²，可对比两表的弧长。':'透振轴与入射电场垂直，投影为零。此时输出为零，表上没有亮弧。')
   k.cyl(.996,.996,.102,k.mat('#315057',.53,.29,.3),O,sensor).rotation.z=PI/2
   rim(k,1.012,.048,ink,O,sensor).rotation.y=PI/2
   const level=d===-1?input:output
@@ -609,7 +671,7 @@ function grating(k,[nm,m],step){
  const {angle,theta}=calc.grating(nm,m),center=[-.998,0,0]
  const col=nm<450?'#9664fe':nm<500?'#378aff':nm<550?'#00ecc4':nm<600?'#87ff51':'#ff9a1e'
  k.view([.304,-.211,.117,.022][step],[.218,.226,.15,.037][step],1.046)
- const panel=board(k,0,0,6.463,4.281,-.237)
+ const panel=board(k,0,0,6.463,4.281,-.237,'衍射测角板','板面固定了入射方向和量角刻度。点选板面切换波长，比较同一级亮斑离零级有多远。')
  bind(k,panel,0,next(nm,400,600,50))
  const from=(a,r=2.146)=>add(center,[r*cos(a),r*sin(a),.065])
  const graduations=[]
@@ -617,14 +679,14 @@ function grating(k,[nm,m],step){
   const a=j*PI/180
   graduations.push([from(a,2.03),from(a,j%5?2.08:2.166)])
  }
- ruling(k,graduations,silver,.748)
- k.tube(seq(128,t=>from((t-.5)*130*PI/180,2.008)),.009,silver)
- const source=k.group([-2.443,0,.08])
+ part([ruling(k,graduations,silver,.748),k.tube(seq(128,t=>from((t-.5)*130*PI/180,2.008)),.009,silver)],
+  '衍射角刻度','从零级方向向上下两侧量角。短刻度每隔 1° 一条，长刻度相隔 5°，两侧量程各为 65°。')
+ const source=part(k.group([-2.443,0,.08]),'单色光源','光源一次发出一种波长的光。点选它切换波长，光栅的缝间距保持不变。')
  k.cyl(.216,.216,.799,steel,O,source).rotation.z=PI/2
  for(const x of [-.372,-.194,.34])k.cyl(.229,.229,.054,x<0?ink:orange,[x,0,0],source).rotation.z=PI/2
  bind(k,source,0,next(nm,400,600,50))
- k.rod([-2.04,0,.065],from(0,0),.043,k.basic(col))
- const gate=k.group(center)
+ part(k.rod([-2.04,0,.065],from(0,0),.043,k.basic(col)),'垂直入射光','光垂直照到光栅上，相邻狭缝处的入射光同相。入射光的延长线给出零级方向。')
+ const gate=part(k.group(center),'等间距光栅','相邻缝的中心间距为 2000 nm。各缝发出的光在同一方向叠加，光程差为整波长时形成主极大。')
  for(let j=-6;j<=6;j++)k.rod([0,j*.122,-.134],[0,j*.122,.235],.027,silver,gate)
  for(const y of [-.84,.84])k.soft([.191,.157,.472],orange,[0,y,0],gate)
  bind(k,gate,1,next(m,1,3))
@@ -633,13 +695,16 @@ function grating(k,[nm,m],step){
   const a=calc.grating(nm,j).theta,chosen=abs(j)===m
   const ray=k.rod(from(a,0),from(a,2.017),chosen?.027:.015,k.basic(col,chosen?1:.473))
   const node=marker(k,from(a,2.022),chosen?orange:col,chosen?.075:.052)
+  if(!j)part([ray,node],'零级亮斑','沿原入射方向，相邻缝的光程差为零。调整波长时，中央亮斑的位置保持不变。')
+  else part([ray,node],'第 '+abs(j)+' 级亮斑','两侧的同级亮斑关于零级方向对称。这一级相邻缝的光程差大小为 '+abs(j)+' × '+nm+' nm。')
   if(j){bind(k,ray,1,abs(j));bind(k,node,1,abs(j))}
   if(chosen){
    const pulse=marker(k,O,paper,.053)
+   part(pulse,'选级方向指示点','两个亮点从光栅中心出发，分别指向正、负 '+m+' 级的亮斑，方便比较两侧的偏转角。')
    movers.push(t=>pulse.position.set(...from(a,t*1.976)))
   }
  }
- k.tube(seq(41,t=>from(theta*t,.769)),.014,orange)
+ part(k.tube(seq(41,t=>from(theta*t,.769)),.014,orange),'选定级次的偏角','圆弧从零级量到正 '+m+' 级。由 sin θ = '+m+' × '+nm+'/2000 得到 θ 约为 '+round(angle)+'°。')
  const locator=from(theta,2.217)
  k.label('第 '+m+' 级 · '+fmt(angle)+'°',locator,orange)
  k.label('零级',from(0,2.038),jade)
