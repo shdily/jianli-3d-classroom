@@ -15,7 +15,7 @@ for(const flag of args)assert(['--write','--strict','--target'].includes(flag),'
 const target=2000
 const levels=['小学','初中','高中','大学']
 const rows=new Map(levels.map(level=>[level,{
- courses:new Set(),terms:new Map(),labs:0,tasks:0,topics:new Set(),questions:new Map()
+ courses:new Set(),terms:new Map(),labs:0,tasks:0,topics:new Map(),questions:new Map()
 }]))
 const allTerms=new Set()
 const clean=s=>s.normalize('NFKC').trim().toLowerCase().replace(/[\s\p{P}]/gu,'')
@@ -42,7 +42,8 @@ for(const c of catalog){
 
 // A workshop takes precedence over a second registration of its question.
 // Strip numerals before matching to expose exercises that only change data.
-const repeats=[],sameFormula=[],labCourses=new Set(),taskCourses=new Set()
+const repeats=[],sameFormula=[],sameSetup=[],sameTopic=[],setups=new Map()
+const labCourses=new Set(),taskCourses=new Set()
 function record(id,stage,question){
  const row=rows.get(stage)
  assert(row,id+' · 未知学段 '+stage)
@@ -86,7 +87,13 @@ for(const task of activities){
   const topic=key(title)
   assert(topic,id+' · 请填写可辨认的主题')
   row.tasks++
-  row.topics.add(topic)
+  if(row.topics.has(topic))sameTopic.push([stage,row.topics.get(topic),id,title])
+  else row.topics.set(topic,id)
+  // Reversing A and B does not create a new setup. Different observations
+  // can still be legitimate, so list shared setups for editorial review.
+  const setup=JSON.stringify([course,step,[a,b].map(v=>v.join(',')).sort()])
+  if(setups.has(setup))sameSetup.push([stage,setups.get(setup),id,question])
+  else setups.set(setup,id)
   taskCourses.add(course)
   if(formulas[0]===formulas[1])sameFormula.push([stage,id,course,String(step+1),task.observe])
  }
@@ -140,6 +147,13 @@ report.push('','## 同学段重复词条','',
 if(repeats.length)report.push('| 学段 | 已计编号 | 暂缓编号 | 问题 |','| --- | --- | --- | --- |',
  ...repeats.map(row=>'| '+row.map(display).join(' | ')+' |'))
 else report.push('当前规则未发现重复问题。')
+if(sameTopic.length)report.push('','## 已合并的同名探究主题','',
+ '| 学段 | 首次编号 | 同名编号 | 主题 |','| --- | --- | --- | --- |',
+ ...sameTopic.map(row=>'| '+row.map(display).join(' | ')+' |'))
+if(sameSetup.length)report.push('','## 共用操作条件的不同问题','',
+ '同课、同步骤、两组取值完全一致的探究列在下方，交换 A 和 B 也视为同一组。需人工确认问题和证据确实独立。','',
+ '| 学段 | 首次编号 | 共用编号 | 问题 |','| --- | --- | --- | --- |',
+ ...sameSetup.map(row=>'| '+row.map(display).join(' | ')+' |'))
 if(sameFormula.length)report.push('','## 需复核观测证据的探究','',
  '| 学段 | 探究编号 | 课号 | 步骤 | 观察方法 |','| --- | --- | --- | ---: | --- |',
  ...sameFormula.map(row=>'| '+row.map(display).join(' | ')+' |'))

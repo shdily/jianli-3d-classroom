@@ -154,5 +154,155 @@ export const activities=[
   expected:'两次都从 1 L 膨胀至 2.5 L。1 kPa·L = 1000 Pa × 0.001 m³ = 1 J。A 做功 150 J，B 做功 240 J，多做了 90 J。',
   limit:'气体缓慢等压膨胀，取气体对外做功为正。若压强随体积变化，要分段求面积。气体与外界交换的热量还与内能变化有关。',
   source:physics(2,'3-2-work-heat-and-internal-energy','3.2 Work, Heat, and Internal Energy')
+ },
+ {
+  id:'h-molecule-atom-count',course:'mole',title:'等物质的量的分子中有多少氧原子',
+  question:'各取 1 mol 氧气和二氧化碳，哪一份含有更多氧原子？哪一份的原子总数更多？',
+  step:3,a:[1,2],b:[1,4],
+  observe:'让计数塔上始终只有一枚圆牌。依次选择 2 号氧分子和 4 号二氧化碳分子，在放大模型中数出每个分子含有几个氧原子、几个其他原子。分别预测两份样品的原子总数，再核对读数。',
+  explain:'计量前先说明数的是什么。1 mol 分子中恰有 6.02214076 × 10²³ 个分子。O₂ 和 CO₂ 的化学式中，O 的下标都是 2，因此每个分子各贡献两个氧原子。CO₂ 还有一个没有标下标的 C，每个分子多贡献一个碳原子。把每个分子中的原子数乘以分子总数，就能从分子计数换算到原子计数。',
+  expected:'两份各含 2 mol 氧原子。A 的全部原子共 2 mol，即 1.204428152 × 10²⁴ 个。B 加上 1 mol 碳原子后共 3 mol，即 1.806642228 × 10²⁴ 个，原子总数是 A 的 1.5 倍。',
+  limit:'圆牌上的 1 mol 指选定的分子。氧原子的数目包含化合物中结合的氧，不能由此推断二氧化碳中含有游离的氧气分子。',
+  source:['国际计量局 BIPM · SI base unit: mole (mol)','https://www.bipm.org/en/si-base-units/mole']
+ },
+ {
+  id:'h-pentane-branches',course:'isomers',title:'从分支点辨认戊烷的两种支链骨架',
+  question:'两个分子都含五个碳，为什么一个能沿碳链连续走过四个碳，另一个最多只能走过三个？',
+  step:2,a:[2],b:[3],
+  observe:'先看 2 号骨架，再看 3 号骨架。转动模型，找出直接连着最多碳原子的那个碳。沿高亮链从一端走到另一端，试着绕进剩下的支链，检查会不会重复经过同一个碳。',
+  explain:'最长碳链要求相邻碳之间有键相连，而且每个碳只能经过一次。经过分支点的链只能选两条臂，一条进入，一条离开。2 号骨架有三条臂，分别含 2、1、1 个碳，挑最长的两条再加上分支点就有四个碳。3 号骨架有四条臂，每条都只有一个碳，任取两条都只能拼出三个碳的链。',
+  expected:'A 是 2-甲基丁烷，最长链含 4 个碳，链外还有 1 个甲基。B 是 2,2-二甲基丙烷，最长链含 3 个碳，链外还有 2 个甲基。两者分子式同为 C₅H₁₂。',
+  limit:'这里只比较戊烷的两种支链异构体。旋转视角或绕碳碳单键转动都保留相邻关系，不能把看上去较直的一排球直接认作最长链。',
+  source:['OpenStax · Organic Chemistry · 3.2 Alkanes and Alkane Isomers','https://openstax.org/books/organic-chemistry/pages/3-2-alkanes-and-alkane-isomers']
+ },
+ {
+  id:'h-domain-angle-count',course:'vsepr',title:'三角双锥与正八面体的键角计数',
+  question:'中心原子的成键方向从五个增至六个，为什么方向对更多，键角的种类却更少？',
+  step:3,a:[5],b:[6],
+  observe:'把两个相对的外球转到上下位置，沿这条轴俯视其余外球。比较中间一圈围成的图形。以中心为顶点，给每一对方向记一次角度，分别统计 90°、120°、180° 有几对。',
+  explain:'五个方向构成三角双锥。赤道面内三个方向均分一周，两两成 120°，上下两个轴向都垂直于赤道面。正八面体的六个方向则分成三对相反的方向，三条轴互相垂直。任取两个方向，要么在同一条轴上彼此相反，要么在两条垂直的轴上。用 n(n−1)/2 计算方向对总数，可以检查有无重复或遗漏。',
+  expected:'A 有 2×3 = 6 对直角、3 对 120° 和 1 对平角，共 10 对。B 有 3 对平角，其余 15−3 = 12 对全是直角，120° 消失。',
+  limit:'假定中心原子没有孤电子对，周围配体相同，采用理想几何构型。连接外球的细线只是轮廓线，测角时要用从中心出发的两条线。',
+  source:['OpenStax · Chemistry 2e · 7.6 Molecular Structure and Polarity','https://openstax.org/books/chemistry-2e/pages/7-6-molecular-structure-and-polarity']
+ },
+ {
+  id:'h-equal-rates',course:'dynamicbalance',title:'可逆反应中浓度相等与速率相等的区别',
+  question:'反应物和生成物浓度相等时，净速率一定为零吗？平衡时还能看见双向转化吗？',
+  step:3,a:[3,3],b:[3,6],
+  observe:'让物质 A 的浓度保持在 3 mmol/L。把物质 B 的浓度先设为 3 mmol/L，再设为 6 mmol/L。每次比较两条弧线上移动的光点数，记下中央符号和净速率，判断哪一组处在平衡状态。',
+  explain:'对模型给定的 A ⇌ B，正向速率常数为 2 s⁻¹，逆向为 1 s⁻¹。用各自的速率常数乘以出发物质的浓度。两种物质等浓度时，单位时间正向转化的量恰好是逆向的两倍。要使两边相互抵消，B 的浓度得是 A 的两倍。此时 B 的生成速率和消耗速率都大于零，浓度却能保持不变。',
+  expected:'第一组正向为 6、逆向为 3，净速率为 +3 mmol/(L·s)，中央箭头指向 B。第二组正逆速率都为 6 mmol/(L·s)，中央变为等号，净速率为零，两条弧线上的光点仍在移动。',
+  limit:'两组分别给定不同的初始组成，画面只比较当下的速率。假定密闭、恒温恒容且正逆反应均为一级基元反应，不能把相同的速率式直接套到其他反应。',
+  source:['OpenStax · Chemistry 2e · 13.1 Chemical Equilibria','https://openstax.org/books/chemistry-2e/pages/13-1-chemical-equilibria']
+ },
+ {
+  id:'h-ph-reciprocals',course:'phscale',title:'以中性水为参照比较氢离子活度',
+  question:'pH 为 5 和 9 的两份水溶液都离 7 两格，它们的氢离子活度相差多少倍？',
+  step:3,a:[5,7],b:[9,7],
+  observe:'把下方乙标尺固定在 pH 7。将上方甲标尺的读数从 5 换到 9，两次都先判断甲与乙的活度比大于还是小于 1。记下两个比值，再用第一次的比值除以第二次的比值。',
+  explain:'pH 是氢离子活度的负常用对数。把定义反过来写就得到 a(H⁺) = 10^(−pH)。甲的 pH 每比乙低一格，甲与乙的活度比就多一个因子 10。每高一格，比值就除以 10。两次使用同一个参照，两个比值相除时参照量会约掉，剩下的就是两份待测溶液的活度比。',
+  expected:'A 读作 100，B 读作 1/100。两次的比值互为倒数。由 100 ÷ (1/100) = 10000 可知，pH 5 溶液的氢离子活度是 pH 9 溶液的 1 万倍。',
+  limit:'按 25 ℃ 下中性水的 pH 约为 7 选参照。这里严格比较的是活度，稀溶液中才可近似地按浓度比理解。标尺颜色只用于定位读数。',
+  source:['IUPAC · Gold Book · pH','https://goldbook.iupac.org/terms/view/P04524']
+ },
+ {
+  id:'h-sarcomere-overlap',course:'sarcomere',title:'肌节缩短时的 H 带与肌丝重叠区',
+  question:'肌节缩短到看不见 H 带时，粗肌丝也缩短了吗？每侧重叠区增加了多长？',
+  step:3,a:[2600],b:[2000],
+  observe:'正对肌节找到两端的 Z 盘，先读出 2600 nm 时下方的 A 带和 H 带宽度，再把肌节缩短至 2000 nm。比较两条标尺，观察两侧细肌丝的末端在哪里相遇。',
+  explain:'细肌丝从两端的 Z 盘向中央伸出，每侧长 1000 nm。中央只有粗肌丝的部分称为 H 带，它的宽度等于两端 Z 盘的间距减去两段细肌丝长度。A 带覆盖粗肌丝的全长，既包括 H 带，也包括两侧与细肌丝重叠的区域。对称滑动时，把 A 带宽度减去 H 带宽度再平分，就得到一侧的重叠长度。',
+  expected:'A 带始终宽 1600 nm。肌节长 2600 nm 时，H 带宽 600 nm，每侧重叠 500 nm。肌节长 2000 nm 时，两侧细肌丝末端相遇，H 带宽为零，每侧重叠 800 nm，增加了 300 nm。',
+  limit:'粗、细肌丝的长度取自模型设定。这里仅讨论两侧细肌丝尚未交叠的区间。H 带消失只说明中央不再有单独分布的粗肌丝区，不能据此判定肌肉输出的力最大。',
+  source:['OpenStax · Anatomy and Physiology 2e · 10.3 肌丝滑行模型，图 10.10','https://openstax.org/books/anatomy-and-physiology-2e/pages/10-3-muscle-fiber-contraction-and-relaxation']
+ },
+ {
+  id:'h-plant-energy-budget',course:'productivity',title:'植物呼吸占比与净初级生产力',
+  question:'两块样地每天固定同样多的能量，为什么其中一块的净初级生产力只有另一块的一半？',
+  step:3,a:[200,20],b:[200,60],
+  observe:'把总初级生产力固定为 200 kJ/(m²·d)。先算下方十格中每格代表多少能量，再把植物呼吸占比从 20% 调至 60%。数两次剩下的绿色格子，核对呼吸量和净生产力之和。',
+  explain:'总初级生产力 GPP 记录植物通过光合作用固定能量的速率。其中一部分用于植物自身的呼吸，扣去这部分 R，就得到净初级生产力 NPP。令呼吸占比为 r，则 NPP = GPP × (1−r)。比较两次净生产力时，应把剩余的两个比例相除。呼吸占比增至三倍，并不意味着剩余的份额也按三倍变化。',
+  expected:'每格表示 20 kJ/(m²·d)。A 有 8 格绿色，200−40 = 160 kJ/(m²·d)。B 有 4 格绿色，200−120 = 80 kJ/(m²·d)。剩余份额从 80% 降至 40%，净初级生产力减半。',
+  limit:'只扣植物本身的呼吸，给定的占比用于比较。新形成的有机物可能被动物取食或成为枯落物，因此不能把净初级生产力直接当成植被现存量的增加速率。',
+  source:['OpenStax · Biology 2e · 46.2 Energy Flow through Ecosystems','https://openstax.org/books/biology-2e/pages/46-2-energy-flow-through-ecosystems']
+ },
+ {
+  id:'h-migration-threshold',course:'population',title:'净迁出抵消自然增长的临界值',
+  question:'岛上这种鸟出生数比死亡数多 8 只，什么情况下期末数量仍比期初少？',
+  step:3,a:[8,-8],b:[8,-12],
+  observe:'从期初 40 只开始，保持自然增加 8 只。将“迁入数减迁出数”先设为 −8，再设为 −12。观察岛旁箭头的方向，按每满一排 10 只清点期末个体，再算每组和期初相差几只。',
+  explain:'先划定观察区域。出生、迁入各使区域内个体增加，死亡、迁出各使个体减少。因此期末减期初等于自然增加数加净迁移数。用 m 表示迁入减迁出，总变化就是 8 + m。若要数量持平，需有 m = −8。要让数量下降，净迁出就必须超过 8 只。即使出生多于死亡，迁移仍能改变总变化的方向。',
+  expected:'A 的箭头向外，期末正好 4 排，共 40 只，自然增加与净迁出相抵。B 的箭头也向外，期末 3 整排加 6 只，共 36 只，较期初减少 4 只。',
+  limit:'两组使用同一种鸟、同一统计范围和等长时段。净迁出 8 只也可能来自迁入 2 只、迁出 10 只。仅凭净值和期末数量无法还原每只鸟的经历。',
+  source:['科罗拉多州立大学 · Gary C. White · Modeling Population Dynamics，第 1 页','https://sites.warnercnr.colostate.edu/wp-content/uploads/sites/73/2017/06/chapter.pdf#page=1']
+ },
+ {
+  id:'h-dry-parcel-zero',course:'dryparcel',title:'从两次干绝热抬升估计零度位置',
+  question:'一团 18 ℃ 的未饱和空气上升到哪里会降至 0 ℃？怎样用两个终点温度缩小估计范围？',
+  step:3,a:[18,1500],b:[18,2000],
+  observe:'保持起点温度 18 ℃，让气团先后抬升 1500 m 和 2000 m。观察温度计液柱与零度刻线的相对位置，读出两个终点温度。按每上升 500 m 的温降，估计从第一个终点还要升高多少米才到 0 ℃。',
+  explain:'气团抬升时外界气压降低，气团膨胀并对外做功。在没有热量交换、也没有凝结放热的条件下，内能减少，温度随之降低。这里取每千米降温 9.8 ℃。两个观测高度之间的温度随高度近似线性变化，到达零度所需的额外高度占 500 m 的比例，等于第一个终点的温度与两点温差的比值。',
+  expected:'A 终点约 3.3 ℃，B 终点约 −1.6 ℃，相隔 500 m 降低 4.9 ℃。从 A 再升 500×3.3÷4.9 ≈ 337 m 即到零度，合计比起点高约 1837 m。',
+  limit:'全程假设气团未饱和，途中若有水汽凝结，降温率会改变。1837 m 是相对起点的抬升量，描述这一气团的温度变化，不能直接当作当地大气零度层的海拔。',
+  source:['美国国家气象局 · Dry Adiabatic Lapse Rate','https://forecast.weather.gov/glossary.php?word=adiabat']
+ },
+ {
+  id:'h-seismic-delay-range',course:'seismic',title:'用两种地震波的到时差反推震源距离',
+  question:'台站只记下两种波的到达时刻，没有记录发震时刻，还能估算震源到台站的距离吗？',
+  step:3,a:[24],b:[60],
+  observe:'先后选择 24 km 和 60 km 的传播距离。观察哪个波前先到台站，记录每组 P 波、S 波的传播时间。将路程除以到时差，检查两次得到的换算系数，再推算时差为 4 s 时的路程。',
+  explain:'两个波从同一震源同时出发。若发震时刻为 t₀，路程 d 用千米表示，P 波与 S 波的到达时刻分别为 t₀ + d/6 和 t₀ + d/4，时间单位为秒。后者减去前者，未知的 t₀ 正好消去。两波每传播 1 km，时差就增加 1/4−1/6 = 1/12 秒。所以在这组波速下，每多 1 秒时差，路程就多 12 km。',
+  expected:'A 的 P 波用 4 s、S 波用 6 s，相差 2 s。B 分别用 10 s 和 15 s，相差 5 s。24÷2 与 60÷5 都是 12。若时差为 4 s，估算震源距为 48 km。',
+  limit:'假定均匀固体中两种直达波路径等长，波速取 6 和 4 km/s。真实地球内波速随介质变化，换算系数会改变。单个台站的一组时差只能约束距离，不能确定震源方向。',
+  source:['美国地质调查局 · Body waves inside the earth','https://earthquake.usgs.gov/earthquakes/events/1906calif/18april/earthwaves.php']
+ },
+ {
+  id:'h-ellipse-eccentricity',course:'ellipse',title:'椭圆的离心率与短轴长',
+  question:'保持椭圆的长轴长为 10，把两个焦点向外各移一个单位，短轴怎样变化？',
+  step:3,a:[5,3],b:[5,4],
+  observe:'固定长半轴 a = 5，依次把半焦距 c 设为 3、4。找到短轴顶点 P、中心 O 和右焦点 F₂ 围成的直角三角形。读出 OP，算出两组的短轴全长和离心率 c/a，比较椭圆的扁平程度。',
+  explain:'点 P 在两焦点连线的垂直平分线上，到两焦点等距。根据椭圆定义，这两段距离之和是 2a，故每段长 a。直角三角形 OPF₂ 的斜边固定为 a，两条直角边分别为 b 和 c。因此 b² = a²−c²。把等式两边除以 a²，得到 (b/a)² = 1−e²，其中 e = c/a。离心率越大，短轴与长轴之比越小。',
+  expected:'A 的 b = √(25−9) = 4，短轴长 8，离心率为 0.6。B 的 b = √(25−16) = 3，短轴长 6，离心率为 0.8。两组的 PF₂ 都是 5，B 更扁。',
+  limit:'焦距是 2c，面板调节的是半焦距 c。这里保持 a 不变并满足 0 < c < a。若继续增大 c，短半轴不会按相同的差值逐次减小。',
+  source:['OpenStax · College Algebra · 8.1 The Ellipse','https://openstax.org/books/college-algebra/pages/8-1-the-ellipse']
+ },
+ {
+  id:'h-imaginary-quarter-turn',course:'argand',title:'复数乘以 i 和 −i 的几何意义',
+  question:'把 1 + i 分别乘以 i 和 −i，两个积落在哪些象限？它们与原点有什么位置关系？',
+  step:3,a:[1,90],b:[1,270],
+  observe:'固定乘数的模为 1。正对复平面，从指向 1 + i 的箭头出发，依次观察逆时针转 90° 与 270° 后的终点。先按象限预测实部、虚部的符号，再用读数检查两个终点是否关于原点对称。',
+  explain:'复数相乘时模相乘、辐角相加。i 的模为 1，辐角可取 90°，−i 的模也为 1，辐角可取 270°。因此两次只改变方向，到原点的距离都保持为 √2。用代数也能验证，利用 i² = −1 可得 (x + yi)i = −y + xi，而乘以 −i 的结果正好是它的相反数。',
+  expected:'A 的方向为 45° + 90° = 135°，终点 (−1, 1) 在第二象限。B 为 315°，终点 (1, −1) 在第四象限。两点的坐标分别互为相反数，连线中点就是原点。',
+  limit:'以实轴向右、虚轴向上为准。逆时针转 270° 与顺时针转 90° 终点相同，沿途经过的位置不同。两个条件都从原来的 1 + i 出发。',
+  source:['OpenStax · Algebra and Trigonometry · 10.5 Polar Form of Complex Numbers','https://openstax.org/books/algebra-and-trigonometry/pages/10-5-polar-form-of-complex-numbers']
+ },
+ {
+  id:'h-binomial-mirror-slots',course:'binomial',title:'二项分布中对称槽位的概率比',
+  question:'六层分路板上，通往 2 号槽和 4 号槽的路线一样多，为什么小球更可能落进 4 号槽？',
+  step:3,a:[0.75,2],b:[0.75,4],
+  observe:'把每层向右的概率固定为 0.75，先选 2 号槽，再选 4 号槽。数一数示范路线各向右、向左走了几步。比较两次橙色柱子的高度和概率读数，用单条路线的概率解释差距。',
+  explain:'把通往 2 号槽的路线左右互换，就得到通往 4 号槽的一条路线。两边都各有 15 条路线。通往 2 号槽要向右两次、向左四次，一条路线的概率是 0.75² × 0.25⁴。通往 4 号槽要向右四次、向左两次。相当于把两步向左换成向右，每换一步概率乘 3，连换两步就乘 9。',
+  expected:'A 的概率为 135/4096，约 3.30%。B 为 1215/4096，约 29.66%。两边路线数相同，所以总概率之比与单条路线的概率之比相同，B 恰好是 A 的 9 倍。',
+  limit:'各层选择相互独立，向右概率恒定。画面只演示一条选定路线，柱高表示理论概率。用已舍入的百分数相除会与精确的 9 略有差异。',
+  source:['OpenStax · Introductory Statistics 2e · 4.3 Binomial Distribution','https://openstax.org/books/introductory-statistics-2e/pages/4-3-binomial-distribution']
+ },
+ {
+  id:'h-normal-fixed-window',course:'normalcurve',title:'固定误差范围内的正态概率',
+  question:'测量误差的平均值都是零，标准差翻倍后，误差落在 ±1.5 范围内的概率会减半吗？',
+  step:3,a:[0.75,1.5],b:[1.5,1.5],
+  observe:'保持两条橙色边界在 −1.5 和 1.5，分别选择标准差 0.75 与 1.5。正对图形比较峰高和中间阴影面积，记录两次区间概率，再求每次误差超过右侧上限的概率。',
+  explain:'均值为零时，将误差 X 除以标准差 σ，就得到标准正态变量 Z。固定的上限 1.5 在两组中分别对应 2 个和 1 个标准差。标准差翻倍使钟形曲线变宽，峰高减半，但靠近区间边缘的密度变化比例与峰顶不同。求概率要看整个区间内的面积。由于曲线左右对称，区间外的概率由两端平分。',
+  expected:'A 的区间概率约为 95.45%，超过右侧上限的概率约为 2.28%。B 的区间概率约为 68.27%，超过右侧上限的概率约为 15.87%。区间概率下降约 27.18 个百分点，仍高于原来的一半。',
+  limit:'假设误差服从均值为零的正态分布。图形仅显示有限范围，概率按包含两端长尾的完整分布计算。厚度便于看清图形，计算时只取正面曲线下的面积。',
+  source:['OpenStax · Introductory Statistics 2e · 6.1 The Standard Normal Distribution','https://openstax.org/books/introductory-statistics-2e/pages/6-1-the-standard-normal-distribution']
+ },
+ {
+  id:'h-run-length-break-even',course:'runlength',title:'游程编码从增加字节到节省字节的分界',
+  question:'同样只用两种颜色，为什么逐个换色会使编码后数据变大，连续涂色却能节省空间？',
+  step:3,a:[1,4],b:[4,4],
+  observe:'保持四段颜色交替，先令每段只有 1 个像素，再改为 4 个。跟随扫描线，把上排每个同色段对应到下排的一组计数和颜色。比较原始与编码字节数，推算每段有几个像素时两者正好相等。',
+  explain:'原图每个像素用一个字节记录颜色索引。游程编码把一段相邻的同色像素写成两个字节，第一个记录连续像素数，第二个记录颜色索引。每段含 w 个像素时，四段原始数据共 4w 字节，编码后始终是 8 字节。因此每段恰好两个像素时收支相抵，平均段长超过两个像素才会节省空间。',
+  expected:'A 的 4 个像素原占 4 B，编码后占 8 B，节省量是 −4 B。B 的 16 个像素原占 16 B，编码后仍为 8 B，节省 8 B。下排计数点数改变，记录的组数不变。',
+  limit:'只比较一行 8 位索引色像素和 BI_RLE8 编码模式下的数对。每段的长度都能用一个非零字节记录，未计文件头、调色板、对齐和结束标记。完整位图还可以混用其他记录模式。',
+  source:['Microsoft Learn · Bitmap Compression · BI_RLE8','https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-compression']
  }
 ]
