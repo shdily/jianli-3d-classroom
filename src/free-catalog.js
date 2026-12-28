@@ -83,18 +83,15 @@ export const benches={
   import(/* webpackChunkName: "free-string" */ './free/string-lessons.js')
  ])}
 }
-// Fetch follow-up investigations alongside the apparatus, only for benches that use them.
-const primary=()=>import(/* webpackChunkName: "free-extra-primary" */ './free/primary-lab-inquiries.js')
-const middle=()=>import(/* webpackChunkName: "free-extra-middle" */ './free/middle-lab-inquiries.js')
-const high=()=>import(/* webpackChunkName: "free-extra-high" */ './free/high-lab-inquiries.js')
-const college=()=>import(/* webpackChunkName: "free-extra-college" */ './free/college-lab-inquiries.js')
+// Every bench has follow-up investigations. Only load its own level.
 const supplements={
- p:primary,pipes:primary,rgb:primary,shadow:primary,
- m:middle,float:middle,hoist:middle,belt:middle,swing:middle,
- h:high,collision:high,fringe:high,elastic:high,launch:high,
- u:college,polar:college,transient:college,sampling:college,string:college
+ p:()=>import(/* webpackChunkName: "free-extra-primary" */ './free/primary-lab-inquiries.js'),
+ m:()=>import(/* webpackChunkName: "free-extra-middle" */ './free/middle-lab-inquiries.js'),
+ h:()=>import(/* webpackChunkName: "free-extra-high" */ './free/high-lab-inquiries.js'),
+ u:()=>import(/* webpackChunkName: "free-extra-college" */ './free/college-lab-inquiries.js')
 }
 export async function loadBench(key){
- const [[{lab},{investigations}],more]=await Promise.all([benches[key].load(),supplements[key]?.()])
- return {lab,investigations:more?[...investigations,...more.extra[key]]:investigations}
+ const bench=benches[key]
+ const [[{lab},{investigations}],{extra}]=await Promise.all([bench.load(),supplements[bench.level]()])
+ return {lab,investigations:[...investigations,...(extra[key]??[])]}
 }
