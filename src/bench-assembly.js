@@ -43,14 +43,19 @@ export function assemblies(root,resolve){
 
 // The same CSS-pixel cells drive drawing, caption placement and pointer picking.
 // Fit each assembly's enclosing sphere above its caption, for any orbit angle.
-export function partition(count,width,height){
- const foot=height<300?26:32
- let cols=1,score=-Infinity
+export function partition(count,width,height,captionHeight){
+ const base=height<300?26:32
+ let cols=1,score=-Infinity,foot=base
  for(let c=1;c<=count;c++){
   const rows=Math.ceil(count/c)
-  const size=Math.min(width/c,height/rows-foot)
-  const value=size*(.8+.2*count/(rows*c))
-  if(value>score){cols=c;score=value}
+  const balance=.8+.2*count/(rows*c)
+  // Measuring wrapped text can force a reflow. Skip layouts whose best
+  // possible size already loses to a previously measured arrangement.
+  if(Math.min(width/c,height/rows-base)*balance<=score)continue
+  const needed=captionHeight?Math.max(base,captionHeight(width/c)+4):base
+  const size=Math.min(width/c,height/rows-needed)
+  const value=size*balance-(needed-base)*.35
+  if(value>score){cols=c;score=value;foot=needed}
  }
  const w=width/cols,h=height/Math.ceil(count/cols)
  return Array.from({length:count},(_,i)=>{
@@ -72,11 +77,11 @@ export class AssemblySheet{
   if(this.selected||!this.cells)return -1
   return this.cells.findIndex(c=>Math.abs(x*this.width-c.x)<=c.w/2&&Math.abs(y*this.height-c.y)<=c.h/2)
  }
- arrange([w,h],yaw,pitch,zoom){
+ arrange([w,h],yaw,pitch,zoom,captionHeight){
   const camera=this.camera,solo=this.selected
   if(w!==this.width||h!==this.height){
    this.width=w;this.height=h
-   this.cells=partition(this.list.length,w,h)
+   this.cells=partition(this.list.length,w,h,captionHeight)
    const depth=Math.max(w,h)*4
    Object.assign(camera,{left:-w/2,right:w/2,top:h/2,bottom:-h/2,near:.1,far:2*depth})
    camera.position.z=depth;camera.updateProjectionMatrix()

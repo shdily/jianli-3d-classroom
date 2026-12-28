@@ -144,13 +144,20 @@ export class LessonInspection{
   stage.pan=[0,0]
   this.stage=stage
   this.page=0
-  this.perPage=stage.w<560?4:6
+  this.perPage=this.pageSize
   this.show(-1)
  }
+ get pageSize(){return this.stage.w<560?4:6}
  get totalPages(){return Math.ceil(this.items.length/this.perPage)}
  get selected(){return this.items[this.index]}
  show(index,page=this.page){
-  const {sheet,stage,area,items,perPage}=this
+  const {stage}=this
+  this.setPage(index,page)
+  stage.pan=[0,0]
+  stage.change([stage.pose[0],stage.pose[1],1],true)
+ }
+ setPage(index,page){
+  const {sheet,area,items,perPage}=this
   for(const p of items)p.pivot.visible=false
   this.index=index
   this.page=index<0?page:Math.floor(index/perPage)
@@ -158,8 +165,6 @@ export class LessonInspection{
   sheet.list=items.slice(this.start,this.start+perPage)
   sheet.index=index<0?-1:index-this.start
   sheet.width=0 // A shorter last page has a different grid.
-  stage.pan=[0,0]
-  stage.change([stage.pose[0],stage.pose[1],1],true)
   area.replaceChildren()
   if(index<0)for(const [i,item] of sheet.list.entries()){
    const b=document.createElement('button')
@@ -182,13 +187,27 @@ export class LessonInspection{
   const [yaw,pitch,zoom]=pose
   const w=area.clientWidth,h=area.clientHeight
   if(!w||!h)return
+  if(this.perPage!==this.pageSize){
+   this.perPage=this.pageSize
+   // Preserve the selected assembly and its orbit, zoom and pan. In
+   // overview keep the first visible item and refresh the page controls.
+   if(this.selected)this.setPage(this.index)
+   else this.select(-1,Math.floor(this.start/this.perPage))
+  }
   const changed=w!==sheet.width||h!==sheet.height
-  sheet.arrange([w,h],yaw,pitch,zoom)
+  const buttons=Array.from(area.children)
+  const limitWidth=width=>{
+   for(const b of buttons)b.style.maxWidth=Math.floor(width-6)+'px'
+  }
+  const measure=width=>{
+   limitWidth(width)
+   return Math.max(...buttons.map(b=>b.offsetHeight))
+  }
+  sheet.arrange([w,h],yaw,pitch,zoom,buttons.length?measure:null)
   sheet.layer.position.set(this.selected?pan[0]:0,this.selected?-pan[1]:0,0)
   this.lights.forEach((l,i)=>scene.children[i+1].color.copy(l.color))
   if(!this.selected){
-   const buttons=Array.from(area.children)
-   if(changed)buttons.forEach((b,i)=>b.style.maxWidth=(sheet.cells[i].w-6)+'px')
+   if(changed)limitWidth(sheet.cells[0].w)
    const positions=buttons.map((b,i)=>partCaption(sheet,i,b.offsetWidth,b.offsetHeight))
    buttons.forEach((b,i)=>{
     const {left,top}=positions[i]

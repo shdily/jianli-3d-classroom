@@ -1,0 +1,22 @@
+#studyStart{display:flex;align-items:center;gap:10px;padding-block:13px}
+#studyStart strong{font-size:16px;margin-right:6px;white-space:nowrap}
+#studyStart input,#studyStart select,#studyStart button{min-height:42px;min-width:0;border-radius:10px;padding:0 13px;font-size:15px}
+#studyStart input,#studyStart select{border:1px solid #dbe4f3;color:var(--ink);background:#f8faff}
+#studyStart select{cursor:pointer}
+#studyStart input{flex:1}
+#studyStart input:focus,#studyStart select:focus{outline:2px solid #96baff;background:white}
+#studyStart button{background:var(--blue);color:white;font-weight:600;gap:7px;padding:0 24px}
+#studyStart button:hover{background:#1548cc}
+#studyStart button .icon{width:17px;height:17px}
+.finderPanel .facet button:disabled{color:#73849a;opacity:.6;cursor:default}
+.wordList button:hover{color:var(--blue);text-decoration:underline}
+@media(max-width:950px){
+ #studyStart strong{display:none}
+ #studyStart{gap:6px}
+ #studyStart input,#studyStart select,#studyStart button{font-size:14px;padding-inline:8px}
+}
+@media(max-width:760px){
+ #studyStart{display:grid;grid-template-columns:1fr 1.22fr 1fr;padding-block:9px}
+ #studyStart select,#studyStart input,#studyStart button{min-height:38px;width:100%;padding-inline:4px;font-size:13px}
+ #studyStart input{grid-column:1/3;padding-inline:8px;font-size:16px}
+}

@@ -5,6 +5,7 @@ import {availableExhibits,sceneUrl} from './showcase.js'
 import {subjectArt} from './subject-design.js'
 import {$,$$,drawIcons,icon,esc,read,save} from './ui.js'
 import {groupCatalog} from './subjects.js'
+import {studyStart} from './study-start.js'
 import {launchFeedback} from './feedback.js'
 
 const catalog=__CATALOG__.sort((a,b)=>b.grade-a.grade)
@@ -52,7 +53,9 @@ function ranked(list,stage){
  return list.slice().sort((a,b)=>b.grade-a.grade||score(a)-score(b))
 }
 let level=preferredLevel('大学')
+const syncStart=studyStart($('.homePanel'),domains)
 function spotlight(l){
+ syncStart()
  level=l;$('#levelBar').innerHTML=filters([...levels,'全部'],level)
  const list=catalog.filter(c=>l==='全部'||c.stage===l),chosen=(titles[l]||titles.大学).map(id=>list.find(c=>c.id===id)).filter(Boolean)
  $('#gradeLessons').innerHTML=[...new Set([...chosen,...list])].slice(0,4).map(tile).join('')
@@ -60,6 +63,7 @@ function spotlight(l){
 }
 $('.moreCourses').onclick=()=>location.hash=level==='全部'?'grade/all':'grade/'+levels.indexOf(level)
 $('#levelBar').onclick=e=>{const el=e.target.closest('[data-level]');if(el)spotlight(chooseLevel(el.dataset.level))}
+$('#studyStart select[name=stage]').addEventListener('change',()=>spotlight(preferredLevel()))
 $('#counts').textContent=domains.length+' 个学科方向　/　'+catalog.length+' 节互动课'
 let alt=read('artEdition',Math.random()>.5)
 if(!location.hash||oldLink==='home'){

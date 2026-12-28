@@ -22,7 +22,7 @@
 :root[data-theme=ivory] #disassemble[aria-pressed=true]{background:#215ae7;color:white}
 .inspecting :is(.dock,.gizmo,#snap,#tags),.inspecting:not(.singlePiece) .zooming{display:none}
 #partShelf{position:absolute;inset:88px 26px 108px;pointer-events:none;z-index:1}
-#partShelf button{position:absolute;transform:translate(-50%,-50%);display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;pointer-events:auto;font-size:13px;line-height:24px;padding:0 12px;color:var(--blue);border:1px solid var(--line);background:var(--overlay);border-radius:7px}
+#partShelf button{position:absolute;transform:translate(-50%,-50%);display:block;width:max-content;overflow-wrap:anywhere;text-wrap:balance;pointer-events:auto;font-size:13px;line-height:18px;padding:3px 9px;color:var(--blue);border:1px solid var(--line);background:var(--overlay);border-radius:7px}
 #partShelf button:hover{background:var(--soft);color:var(--blue)}
 #partBar{position:absolute;bottom:20px;left:25px;right:25px;display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid var(--edge);border-radius:12px;background:var(--overlay);color:var(--read);z-index:2;padding:12px 18px}
 .partText{display:grid;font-size:13px;color:var(--sub);gap:3px;line-height:1.5;overflow:auto;max-height:59px}
@@ -34,13 +34,14 @@
 :root[data-theme=ivory] .stage .partNav button:hover{background:#dbe7fe;color:#0d4fca}
 @media(max-width:740px){
  #disassemble{padding:0 6px;gap:3px;font-size:12px}
- #partShelf{inset:59px 9px 127px}
+ #partShelf{inset:53px 9px 124px}
  #partBar{left:9px;right:9px;bottom:9px;gap:5px;display:grid;justify-content:stretch;padding:8px 12px}
  .partNav{justify-content:center}
  .partNav button{height:30px}
  #partShelf button,.partText{font-size:12px}
  #partTitle{font-size:13px}
- .partText{max-height:56px}
+ #partShelf button{line-height:16px;padding:2px 7px}
+ .partText{max-height:56px;gap:2px;line-height:1.4}
  .stageInfo{flex:1;max-width:none}
  #operation{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
  .inspecting #operation{display:none}
