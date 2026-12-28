@@ -53,6 +53,7 @@ export function setupTour(stage,lab,show){
  for(const b of cuts.children)b.onclick=()=>go(7,false,[...chapters[7][1].slice(0,5),+b.dataset.cut])
  setRun(false)
  return {
+  begin:()=>go(0),
   stop:()=>setRun(false),
   close:()=>wide.removeEventListener('change',arrange),
   frame(elapsed){

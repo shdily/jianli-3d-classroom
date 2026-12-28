@@ -95,6 +95,7 @@ export function walkthrough(stage,lab,lesson,show,remember){
  q('.walkPrev').onclick=()=>jump(step-1)
  next.onclick=()=>step===steps.length-1?finish(false):jump(step+1)
  return {
+  begin:()=>jump(0),
   update(values){current=values;stop()},
   stop,
   close:()=>wide.removeEventListener('change',arrange)

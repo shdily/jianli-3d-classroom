@@ -7,15 +7,16 @@ const benches=__BENCH_DIRECTORY__
 const subjects=['全部',...new Set(benches.map(b=>b.topic))]
 const stages=['全部',...levels.slice().reverse()]
 for(const b of benches){
- b.words=[b.title,b.question,b.topic,b.stage,apparatus[b.key][1],...b.slots].map(normalizeTerm).join(' ')
+ b.words=[b.title,b.question,b.topic,b.stage,apparatus[b.key][1],...b.slots,...b.walk].map(normalizeTerm).join(' ')
 }
-const tile=({key,stage,title,topic,question,count})=>`<article data-bench="`+key+`">
- <a class="benchStart" href="#experiments/free/`+key+`">
-  <img width="118" height="86" alt="" src="`+diagram(key)+`">
-  <div><small>`+stage+' · '+topic+`</small><h3>`+esc(title)+`</h3></div>
-  <p>`+esc(question)+`</p><strong>自由搭建 `+icon('ArrowRight')+`</strong>
+const tile=({key,stage,title,topic,question,count,walk})=>`<article data-bench="${key}">
+ <a class="benchStart" href="#experiments/free/${key}">
+  <img width="118" height="86" alt="" src="${diagram(key)}">
+  <div><small>${stage} · ${topic}</small><h3>${esc(title)}</h3></div>
+  <p>${esc(question)}</p><strong>自由搭建 ${icon('ArrowRight')}</strong>
  </a>
- <a class="benchTrials" href="#discover?kind=studio&amp;stage=`+stage+'&amp;topic=bench-'+key+`" aria-label="`+esc(title)+'的'+count+'项探究">'+count+' 项探究 '+icon('ChevronRight')+'</a></article>'
+ <a class="benchTour" href="#experiments/free/${key}?walk=1" title="${esc(walk[0])}" aria-label="跟着做 · ${esc(walk[0])}">${icon('Play')}跟着做</a>
+ <a class="benchTrials" href="#discover?kind=studio&amp;stage=${stage}&amp;topic=bench-${key}" aria-label="${esc(title)}的${count}项探究">${count} 项探究 ${icon('ChevronRight')}</a></article>`
 
 export function mountDirectory(host){
  const q=s=>$(s,host)
@@ -23,7 +24,7 @@ export function mountDirectory(host){
  let stage=isLevel(params.get('stage'))?params.get('stage'):preferredLevel()
  let topic=subjects.includes(params.get('topic'))?params.get('topic'):'全部'
  host.innerHTML=`<div class="searchBand"><div><h1>装置目录</h1>
-  <p>选一台装置自由搭建，或跟着探究任务逐步验证。</p></div>
+  <p>选「跟着做」，先预测，再看演示。</p></div>
   <label class="finderInput">`+icon('Search')+`<input type="search" aria-label="搜索装置" maxlength="60" placeholder="搜知识点或器材，如正弦"></label>
  </div>
  <div class="finderPanel">

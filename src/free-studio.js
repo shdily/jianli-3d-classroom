@@ -25,7 +25,8 @@ export async function openStudio(id){
 function mount(shelf,key,lab,investigations,audio,guide){
  const {level,pose}=benches[key]
  const choices=Object.entries(benches).filter(([,entry])=>entry.level===level)
- const direct=new URLSearchParams(location.hash.split('?')[1]).get('task')
+ const params=new URLSearchParams(location.hash.split('?')[1])
+ const direct=params.get('task')
  let current=investigations.find(x=>x.id===direct)
  const {title,intro,slots,presets,source,rule,limit}=lab
  const storage='studio.v1.'+key
@@ -106,7 +107,7 @@ function mount(shelf,key,lab,investigations,audio,guide){
  let ctx,release,muted=false,sequence=0
  function silence(){sequence++;release?.();release=null}
  async function playPipe(){
-  if(!audio)return
+  if(!audio||openingWalk)return
   silence()
   const {frequency}=lab.solve(values),token=sequence
   if(!frequency||muted||document.hidden||stopped)return
@@ -458,7 +459,7 @@ function mount(shelf,key,lab,investigations,audio,guide){
  const visibility=new IntersectionObserver(([entry])=>{active=entry.isIntersecting;schedule()})
  resize.observe(canvas);visibility.observe(canvas)
  document.addEventListener('visibilitychange',schedule)
- let priorTask
+ let priorTask,openingWalk=false
  function showStep(next,restore=false){
   if(dual.active)stopTwin()
   if(restore&&priorTask)setTask(priorTask)
@@ -468,11 +469,16 @@ function mount(shelf,key,lab,investigations,audio,guide){
    tour.update(values)
    if(audio)playPipe()
   }else apply(next)
-  restart()
+  if(!openingWalk||!matchMedia('(prefers-reduced-motion: reduce)').matches)restart()
  }
  const stage=q('.freeStage')
  const tour=guide?walkthrough(stage,lab,guide,showStep,()=>{priorTask=current}):lab.setupTour?.(stage,lab,showStep)
  renderTask();apply(values,false);list()
+ if(!direct&&params.get('walk')==='1'){
+  openingWalk=true
+  try{tour.begin()}finally{openingWalk=false}
+  history.replaceState(null,'','#experiments/free/'+key)
+ }
  q('.freeStudio').dataset.ready=key
  return ()=>{
   stopped=true;cancelAnimationFrame(raf)

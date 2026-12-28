@@ -27,14 +27,15 @@ try{
  for(const id of ids){
   const {lab,investigations}=await loadBench(id)
   const stage=levels[benches[id].level]
-  assert.deepEqual(cards.find(x=>x[0]===id),[id,lab.title,topics[id][1],'#experiments/free/'+id,'#discover?kind=studio&stage='+stage+'&topic=bench-'+id,investigations.length])
+  assert.deepEqual(cards.find(x=>x[0]===id),[id,lab.title,topics[id][1],'#experiments/free/'+id,'#experiments/free/'+id+'?walk=1','#discover?kind=studio&stage='+stage+'&topic=bench-'+id,investigations.length])
  }
  for(const width of [1360,768,390,320]){
   await p.setViewportSize({width,height:870})
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+' 横向溢出')
   assert(await q(full).evaluateAll(nodes=>nodes.every(n=>{
    const a=n.querySelector('strong').getBoundingClientRect(),b=n.querySelector('.benchTrials').getBoundingClientRect()
-   return a.y>=b.top-2&&a.bottom<=b.bottom+2&&n.querySelector('p').getBoundingClientRect().bottom<=b.top+1
+   const c=n.querySelector('.benchTour').getBoundingClientRect()
+   return a.right<=c.left&&c.right<=b.left&&a.y>=b.top-2&&a.bottom<=b.bottom+2&&n.querySelector('p').getBoundingClientRect().bottom<=b.top+1
   })),width+' 入口重叠')
   if(process.env.REVIEW_STUDIO){mkdirSync('.cache',{recursive:true});await p.screenshot({path:'.cache/bench-finder-'+width+'.png'})}
  }
@@ -78,6 +79,19 @@ try{
  await q('.bread a[href="#experiments"]').click()
  await q('.directoryLink').click()
  await q(search).waitFor()
+ await q('.benchDirectory .finderStatus button').click()
+ await q(search).fill('一块抵几块')
+ await q('.benchTour').click()
+ await q('.freeStudio[data-ready=p] [data-walk="0"][aria-pressed=true]').waitFor()
+ await q('.walkNext').click()
+ await q('.walkAnswers button').first().click()
+ await q('.walkResult output').waitFor()
+ await p.goBack()
+ await q('.benchTour').waitFor()
+ assert.equal(await q(search).inputValue(),'一块抵几块')
+ await q(search).fill('从螺旋到正弦')
+ await q('.benchTour').click()
+ await q('.freeStudio[data-ready=trigbench] [data-chapter="0"][aria-pressed=true]').waitFor()
  await p.goto(route+'?stage=小学&topic=unknown')
  await q('#benchStage [data-choice="小学"][aria-pressed=true]').waitFor()
  assert.equal(await q(full).count(),ids.filter(i=>benches[i].level==='p').length)

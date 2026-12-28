@@ -57,7 +57,8 @@ function demonstrate(lab,values,where){
 }
 async function check(key){
  const {tour}=await import('../src/free/tours/'+key+'.js')
- const {lab}=await loadBench(key)
+ const {lab,guide}=await loadBench(key)
+ assert.equal(guide,tour,key+' 分步讲解注册与装置不一致')
  assert(tour&&Array.isArray(tour.steps)&&tour.steps.length===6,key+' 需要六步讲解')
  copy(tour.title,key+' 标题',4,12)
  copy(tour.question,key+' 总问题',24,55)
@@ -81,6 +82,10 @@ async function check(key){
    assert(Number.isInteger(v)&&v>=0&&v<slot.options.length,where+' 无效选项 '+slot.name+' '+v)
   }
   unique(vectors,values.join(','),where+' 配置')
+  if(i){
+   const previous=tour.steps[i-1][1]
+   assert.equal(values.filter((v,j)=>v!==previous[j]).length,1,where+' 需要只改变一个装置条件')
+  }
   const {readings}=lab.solve(values.slice())
   assert(Array.isArray(readings)&&Number.isInteger(index)&&index>=0&&index<readings.length&&
    Array.isArray(readings[index])&&readings[index].length>=2,where+' 测量项无效')

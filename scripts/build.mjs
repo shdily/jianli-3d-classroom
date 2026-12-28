@@ -103,8 +103,11 @@ for(const x of activities){
  const variable=byId.get(x.course).params[axis(x)].label
  practice.inquiry.push([x.id,x.course,x.title,x.question,variable])
 }
+const walkTitles={}
 for(const [key,{level}] of Object.entries(benches)){
- const {lab,investigations}=await loadBench(key)
+ const {lab,investigations,guide}=await loadBench(key)
+ if(!guide&&!lab.setupTour)throw Error('未提供分步讲解 '+key)
+ walkTitles[key]=guide?[guide.title,...guide.steps.map(s=>s[0])]:['从螺旋到正弦']
  const questions=investigations.map(x=>[x.id,x.title,x.question,axis(x)])
  practice.studio.push([key,levels[level],lab.title,lab.slots.map(slot=>slot.name),questions])
 }
@@ -118,7 +121,7 @@ const directory=practice.studio.map(([key,stage,title,slots,questions])=>{
   linkedLessons[key]=[course,lesson.stage,lesson.title]
   ;(linkedBenches[course]??=[]).push([key,stage,title])
  }
- return {key,stage,title,slots,topic,question,count:questions.length}
+ return {key,stage,title,slots,topic,question,count:questions.length,walk:walkTitles[key]}
 })
 const dir=path.resolve('dist'),assets=dir+'/assets',temp=path.resolve('.cache/assets-'+process.pid)
 fs.mkdirSync(assets,{recursive:true})
