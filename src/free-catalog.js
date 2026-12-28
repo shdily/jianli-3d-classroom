@@ -1,5 +1,7 @@
 // Keep lesson text and geometry out of unrelated classroom entries.
 // A new bench needs a matching investigation list and a geometry test.
+import {supplements} from './free-supplements.js'
+
 export const levels={p:'小学',m:'初中',h:'高中',u:'大学'}
 export const benches={
  p:{level:'p',title:'积木跷跷板',pose:[.37,.31],load:()=>Promise.all([
@@ -87,15 +89,8 @@ export const benches={
   import(/* webpackChunkName: "free-vernier" */ './free/vernier-lessons.js')
  ])}
 }
-// Every bench has follow-up investigations. Only load its own level.
-const supplements={
- p:()=>import(/* webpackChunkName: "free-extra-primary" */ './free/primary-lab-inquiries.js'),
- m:()=>import(/* webpackChunkName: "free-extra-middle" */ './free/middle-lab-inquiries.js'),
- h:()=>import(/* webpackChunkName: "free-extra-high" */ './free/high-lab-inquiries.js'),
- u:()=>import(/* webpackChunkName: "free-extra-college" */ './free/college-lab-inquiries.js')
-}
 export async function loadBench(key){
  const bench=benches[key]
- const [[{lab},{investigations}],{extra}]=await Promise.all([bench.load(),supplements[bench.level]()])
- return {lab,investigations:[...investigations,...(extra[key]??[])]}
+ const [[{lab},{investigations}],extra]=await Promise.all([bench.load(),supplements[key]?.()])
+ return {lab,investigations:[...investigations,...(extra??[])]}
 }

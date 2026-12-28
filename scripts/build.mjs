@@ -14,6 +14,7 @@ import {cards,summaries} from './workshops.mjs'
 import {exhibits} from '../src/showcase.js'
 import {activities} from '../src/activities.js'
 import {benches,levels,loadBench} from '../src/free-catalog.js'
+import {supplements} from '../src/free-supplements.js'
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const read=f=>fs.readFileSync(f,'utf8'),write=(f,x)=>fs.writeFileSync(f,x)
 const version=JSON.parse(read('package.json')).version
@@ -82,7 +83,19 @@ function inquiryModules(){
   lists.push(level+':'+lazy('inquiry-list-'+level,cards))
  }
  modules['inquiry-loaders']='export const list={'+lists.join(',')+'},units=['+units.join(',')+'],courseUnit='+JSON.stringify(courses)
- return new webpack.experiments.schemes.VirtualUrlPlugin(modules)
+ // Use the same chunk name as the apparatus so its follow-up questions
+ // arrive in the same request, even when opened directly from file://.
+ const benchNames={p:'primary',m:'middle',h:'high',u:'college'}
+ const loads=Object.entries(supplements).map(([key,read])=>{
+  if(!Object.hasOwn(benches,key))throw Error('没有对应装置的补充题 '+key)
+  const load=lazy('free-'+(benchNames[key]??key),read())
+  return JSON.stringify(key)+':'+load+'.then(m=>m.default)'
+ })
+ modules['free-supplements']='export const supplements={'+loads.join(',')+'}'
+ return [
+  new webpack.NormalModuleReplacementPlugin(/^\.\/free-supplements\.js$/,'virtual:free-supplements'),
+  new webpack.experiments.schemes.VirtualUrlPlugin(modules)
+ ]
 }
 const axis=x=>x.a.findIndex((n,i)=>n!==x.b[i])
 for(const x of activities){
@@ -101,7 +114,7 @@ const compiler=webpack({
  context:process.cwd(),mode:'production',devtool:false,target:['web','es2020'],
  entry:{home:'./src/home.js',lesson:'./src/app.js',lab:'./src/lab.js',experiment:'./src/experiment.js'},
  output:{path:temp,filename:'[name].[contenthash:10].js',chunkFilename:'[name].[contenthash:10].js',publicPath:'assets/',chunkLoading:'jsonp',chunkLoadTimeout:15000,uniqueName:'jianli3d'},
- plugins:[inquiryModules(),new webpack.DefinePlugin({__MODEL_PACKS__:JSON.stringify(packs),__GUIDE_FILES__:JSON.stringify(guides),__FINDER__:JSON.stringify(finder),__PRACTICE__:JSON.stringify(practice),__CATALOG__:JSON.stringify(compact),__EXPERIMENTS__:JSON.stringify(cards),__VERSION__:JSON.stringify(version)})],
+ plugins:[...inquiryModules(),new webpack.DefinePlugin({__MODEL_PACKS__:JSON.stringify(packs),__GUIDE_FILES__:JSON.stringify(guides),__FINDER__:JSON.stringify(finder),__PRACTICE__:JSON.stringify(practice),__CATALOG__:JSON.stringify(compact),__EXPERIMENTS__:JSON.stringify(cards),__VERSION__:JSON.stringify(version)})],
  optimization:{moduleIds:'deterministic',chunkIds:'deterministic',minimize:false,splitChunks:{chunks:'all',minSize:8500,cacheGroups:{
    three:{name:'webgl',test:/[\\/]node_modules[\\/]three[\\/]/,priority:50,enforce:true,reuseExistingChunk:true},
    icons:{name:'icons',test:/[\\/]node_modules[\\/]lucide[\\/]/,priority:48,enforce:true,reuseExistingChunk:true},
