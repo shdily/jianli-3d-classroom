@@ -51,6 +51,36 @@ function faceplate(parts){
 }
 const restore=geometryCanvas()
 try{
+ run('coaster',[5,8],[0,4],(parts,H,h,t)=>{
+  const tires=parts.车轮
+  assert.equal(tires.length,4)
+  for(const tire of tires){
+   const roller=tire.parent
+   const shaft=roller.children.find(o=>o.geometry?.type==='LatheGeometry'&&!tires.includes(o))
+   const center=tire.getWorldPosition(V())
+   const out=V(0,0,Math.sign(tire.position.z)).transformDirection(roller.matrixWorld)
+   const hit=(obj,start,dir)=>{
+    const [face]=new T.Raycaster(start,dir).intersectObject(obj,false)
+    assert(face,'missing wheel or axle surface')
+    return face.distance
+   }
+   // Check both sides of the joint separately, including the surfaces
+   // exposed in the parts view. Sample all facets at mid-travel.
+   const count=t===.5?320:3
+   for(let i=0;i<count;i++){
+    const angle=tau*i/count+.0012
+    const radial=V(cos(angle),0,sin(angle)).transformDirection(tire.matrixWorld)
+    const offset=(d)=>center.clone().addScaledVector(radial,d)
+    const bore=hit(tire,center,radial)
+    const hub=.09-hit(shaft,offset(.09),radial.clone().negate())
+    assert(bore-hub>.000049&&bore-hub<.0007)
+    const seat=hit(shaft,offset(.039),out)
+    const side=.1-hit(tire,offset(.039).addScaledVector(out,.1),out.clone().negate())
+    near(seat,side)
+    near(side,.033)
+   }
+  }
+ })
  run('spherecut',values(4,5),values(5,0),(parts,R,d,t)=>{
   const [rim,marker]=parts.截面圆周,p=marker.position
   const y=d*1.84/R,r=1.84*Math.sqrt(1-(d/R)**2)

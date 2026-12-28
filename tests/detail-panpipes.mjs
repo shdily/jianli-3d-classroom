@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {Raycaster,Vector3} from 'three'
+import {Box3,Raycaster,Vector3} from 'three'
 import {makeKit,dispose} from '../src/primitives.js'
 import {panpipes} from '../src/panpipes-model.js'
 import {pipeTone} from '../src/music.js'
@@ -16,7 +16,13 @@ let seats=0,frames=0,minGap=Infinity,minBolt=Infinity,maxMeshes=0,maxTris=0
 
 function checkCutContacts(k,cut,L){
  const parts=studyParts(k,{id:'panpipes'})
- const [wall,trim,stop]=['选中管的纵剖面','剖面管口与护箍','剖面封底塞'].map(name=>parts.find(p=>p.name===name))
+ const [wall,trim,foot,stop]=['选中管的纵剖面','剖面管口与护箍','剖面底箍与铜托','剖面封底塞'].map(name=>parts.find(p=>p.name===name))
+ // An isolated trim must not include unrelated hardware at the opposite end.
+ for(const group of [trim,foot]){
+  const box=new Box3()
+  for(const node of group.nodes)box.expandByObject(node)
+  assert(!box.isEmpty()&&box.max.y-box.min.y<.34,group.name)
+ }
  // Cast separately against each detached group so the assembled wall
  // cannot stand in for a missing back face on a ferrule or plug.
  function contact(first,second,point,normal){
@@ -34,10 +40,11 @@ function checkCutContacts(k,cut,L){
   const axial=new Vector3(0,-1,0),apothem=Math.cos(Math.PI/64)
   contact(wall,trim,at(.332,L-.056),axial)
   contact(stop,wall,at(.332,-.06),axial)
-  contact(trim,stop,at(.093,-.095),axial)
-  contact(stop,trim,at(.093,-.112),axial)
+  contact(foot,stop,at(.093,-.095),axial)
+  contact(stop,foot,at(.093,-.112),axial)
   contact(wall,stop,at(.292*apothem,-.03),radial)
-  for(const y of [L-.13,L-.2,.12,.042,.198])contact(trim,wall,at(.37*apothem,y),radial)
+  for(const y of [L-.13,L-.2])contact(trim,wall,at(.37*apothem,y),radial)
+  for(const y of [.12,.042,.198])contact(foot,wall,at(.37*apothem,y),radial)
  }
 }
 

@@ -182,14 +182,25 @@ function ellipse(k,[a,c],step){
  studyPart(pen,'描点笔','用笔尖 P 拉紧细线。笔尖到达短轴顶点时，左右两段线等长，都等于长半轴 a。')
  const threads=part('两条焦半径','笔尖把细线分成 PF₁ 和 PF₂ 两段。一段变长时，另一段就缩短同样的长度。')
  const left=segment(k,.023,k.basic(ice),k.root,threads),right=segment(k,.023,k.basic(amber),k.root,threads)
- k.cyl(.069,.012,.228,brass,[0,.128,0],pen)
+ // The grip moves while the point stays on the ellipse. The brass stem
+ // runs inside a blind socket, with a shoulder stop at the lowest setting.
+ const turned=(profile,finish,parent)=>k.mesh(new T.LatheGeometry(
+  profile.map(([r,y])=>new T.Vector2(r,y)),64),finish,O,parent)
+ turned([[0,.014],[.012,.014],[.057,.194],[.061,.2],[.053,.198],
+  [.053,.301],[.05,.304],[0,.304]],brass,pen)
  const grip=k.group(O,pen),rubber=k.basic(ice)
- k.cyl(.076,.076,.54,steel,[0,.47,0],grip)
- for(let j=0;j<4;j++){
-  const band=k.mesh(new T.TorusGeometry(.075,.012,8,40),rubber,[0,.24+.045*j,0],grip)
-  band.rotation.x=-PI/2
- }
- k.cyl(.075,.075,.06,gold,[0,.735,0],grip)
+ const barrel=[[0,.309],[.0545,.309],[.0545,.204],[.0585,.2],[.072,.2],[.076,.204]]
+ const grooves=[.24,.285,.33,.375]
+ for(const y of grooves)barrel.push([.076,y-.013],[.063,y-.013],[.063,y+.013],[.076,y+.013])
+ barrel.push([.076,.699],[.072,.704],[.0545,.704],[.0545,.685],[0,.685])
+ turned(barrel,steel,grip)
+ // The rings touch the groove floors and leave 0.001 at either shoulder.
+ const bands=new T.InstancedMesh(new T.TorusGeometry(.075,.012,8,64),rubber,grooves.length)
+ const seat=new T.Matrix4().makeRotationX(-PI/2)
+ grooves.forEach((y,i)=>bands.setMatrixAt(i,seat.setPosition(0,y,0)))
+ grip.add(bands)
+ turned([[0,.688],[.053,.688],[.053,.706],[.068,.704],[.075,.708],
+  [.075,.76],[.068,.765],[0,.765]],gold,grip)
  spark(k,[0,.025,0],ivory,.046,pen)
  k.label(step>1?'P · 短轴顶点':step===1?'两段和 = '+d:'P',O,ice,pen)
  if(step>=2){

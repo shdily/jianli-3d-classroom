@@ -191,11 +191,22 @@ function lensDigits(k,r,size){
      const b=size*(y+h*(w>h?sign/2:j/6-.5))
      points.push(a,b,Math.sqrt((r+.006)**2-a*a-b*b))
     }
-    for(let j=start;j<start+12;j+=2)indices.push(j,j+1,j+2,j+2,j+1,j+3)
+    // Horizontal strips advance along X, so their two across-strip
+    // vertices have the opposite winding from those of vertical strips.
+    for(let j=start;j<start+12;j+=2){
+     if(material.isMeshStandardMaterial&&w>h)indices.push(j,j+2,j+1,j+2,j+3,j+1)
+     else indices.push(j,j+1,j+2,j+2,j+1,j+3)
+    }
    }
    const geo=new T.BufferGeometry()
    geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
    geo.setIndex(indices)
+   if(material.isMeshStandardMaterial){
+    // The origin is the centre of the spherical lens. Radial normals
+    // match at the ends of adjacent strokes, even on a narrow numeral.
+    geo.setAttribute('normal',geo.attributes.position.clone())
+    geo.normalizeNormals()
+   }
    shapes.set(value,geo)
   }
   const glyph=k.mesh(shapes.get(value),material,[0,y,0],parent)
@@ -379,7 +390,7 @@ function logic(k,[a,b,g],step){
  if(out)k.glow([0,0,.56],mint,1.87,disk)
  const ring=pulse(k,disk,.805,[0,0,.33],out?signal:dim)
  ring.rotation.x=0
- lensDigits(k,.786,.61)(disk,out,0,out?base:ice)
+ lensDigits(k,.786,.61)(disk,out,0,k.mat(out?base:ice))
  k.label(gates[g-1]+'门 · 点击切换',[0,1.12,.06],lilac)
  k.label('输出 '+out,[2.79,.66,.12],out?signal:ice)
  if(step===0)k.label('点击输入',[-2.8,1.49,.43],mint)
@@ -398,13 +409,28 @@ function stack(k,[popped],step){
  blocks(record,trim,range(5).map(i=>[.712,.058,.85,(i-2)*.842,.194,0])).name='record-seats'
  blocks(record,k.basic(lilac),range(5).map(i=>[.42,.011,.042,(i-2)*.842,.1705,-.507]))
  const shoe=new T.CylinderGeometry(.089,.095,.015,20),ferrule=new T.CylinderGeometry(.043,.069,.045,16)
+ // The stack must fit through the mouth at the full width between the
+ // uprights. Flare each retaining cap outwards below its equator, leaving
+ // the inboard tangent flush with the post. Both share a 32-sided seam.
+ const r=.064,rim=.109,neck=1.84-Math.sqrt(rim**2-r**2)
+ const post=new T.CylinderGeometry(r,r,neck+1.39,32)
+ const cap=new T.SphereGeometry(rim,32,22,PI/2,tau,0,PI-Math.asin(r/rim))
+ const points=cap.attributes.position,finish=k.basic(ice),guide=k.basic(ice,.7)
+ for(let i=0;i<points.count;i++){
+  const offset=points.getY(i)<0?Math.hypot(points.getX(i),points.getZ(i))-r:rim-r
+  points.setX(i,points.getX(i)+offset)
+ }
+ cap.computeVertexNormals()
  for(const dir of [-1,1]){
+  const px=x+dir*.969
+  const foot=k.mesh(shoe,trim,[px,-1.3975,-.45])
+  const sleeve=k.mesh(ferrule,trim,[x+dir*.984,-1.3825,.28])
+  const upright=k.mesh(post,shell,[px,(neck-1.39)/2,-.45])
+  const head=k.mesh(cap,finish,[px,1.84,-.45])
+  if(dir<0)head.rotation.y=PI
   studyPart([
-   k.mesh(shoe,trim,[x+dir*.969,-1.3975,-.45]),
-   k.mesh(ferrule,trim,[x+dir*.984,-1.3825,.28]),
-   k.rod([x+dir*.969,-1.39,-.45],[x+dir*.969,1.84,-.45],.064,shell),
-   k.ball(.109,k.basic(ice),[x+dir*.969,1.84,-.45]),
-   k.rod([x+dir*.984,-1.36,.28],[x+dir*.984,1.72,.28],.017,k.basic(ice,.7))
+   foot,sleeve,upright,head,
+   k.rod([x+dir*.984,-1.36,.28],[x+dir*.984,1.72,.28],.017,guide)
   ],'栈口导轨','两侧导轨把积木限制成一列。入栈和出栈都从上端进行，不能从中间抽走一块。')
  }
  for(let i=1;i<=5;i++){

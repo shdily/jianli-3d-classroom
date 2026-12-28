@@ -547,7 +547,10 @@ function buoyancy(k,[rho],step){
  const d=rho/1000,H=1.75,low=-d*H,high=low+H,center=(low+high)/2
  view([.4,.035,.18,0][step],[.29,.02,.21,.014][step],.94)
  const base=node=>part(node,'水槽底座','方块底面与槽底之间留有水。方块自由漂浮，槽底没有直接支撑它。')
- base(soft([5.44,.15,2.6],shade,[0,-1.89,0]))
+ // A flat ledge supports the four feet outside the water. The inset
+ // light strip fills the gap between the plates instead of crossing them.
+ const plate=new RoundedBoxGeometry(5.44,.06,2.64,2,.008)
+ for(const [y,h] of [[-1.837,.044],[-1.929,.072]])base(k.mesh(plate,shade,[0,y,0])).scale.y=h/.06
  // A recessed water surface follows the block footprint down to its base.
  // The displaced region remains empty when the two solids are separated.
  const water=part(k.group(),'排水后的水体','水面凹口所空出的体积等于浸入水中的体积。静止时，排开水的重力等于方块所受浮力。')
@@ -566,21 +569,33 @@ function buoyancy(k,[rho],step){
  const shape=new T.BufferGeometry()
  shape.setAttribute('position',new T.Float32BufferAttribute(points,3));shape.computeVertexNormals()
  k.mesh(shape,fluid,[0,0,0],water)
- base(soft([5.41,.034,2.61],basic('#1cd2ff'),[0,-1.876,0]))
+ base(soft([5.41,.034,2.61],basic('#1cd2ff'),[0,-1.876,0],k.root,.009))
  part(box([2.6,-low,1.6],luminous(k,'#09d7ca',.14,.51),[0,low/2,0]),'方块浸入部分','水线下的部分占总体积的 '+rho/10+'%。长方体截面积相同，也可直接比较高度。')
  part(box([2.6,high,1.6],luminous(k,'#ff9c0b',.19,.47),[0,high/2,0]),'方块露出部分','水线以上的部分占总体积的 '+(100-rho/10)+'%。两种颜色标记同一物体的不同区域。')
  const frame=node=>part(node,'水槽边框','四根立柱和上沿标出水槽的范围。比较浸入深度时，要以槽内的水平水线为准。')
  const post=luminous(k,'#008dff',.42),socket=mat('#84a8d5',1,.75,.16)
- for(const x of [-2.65,2.65]){
-  for(const z of [-1.26,1.26]){
-   frame(rod([x,-1.82,z],[x,.51,z],.029,post))
-   for(const y of [-1.8,.49])frame(soft([.125,.185,.125],socket,[x,y,z]))
+ // Turned foot, post, waterline connector and corner cap meet at
+ // flat faces. Leave the fluid's corner clear along the full post.
+ const X=2.673,Z=1.272,cap=.047,joint=.032,feet=[],joints=[],posts=[]
+ const foot=new T.LatheGeometry([[0,0],[.035,0],[.038,.004],[.038,.018],[.035,.022],
+  [.035,.088],[.038,.092],[.038,.101],[.032,.1075],[0,.1075]].map(p=>new T.Vector2(...p)),32)
+ for(const x of [-X,X]){
+  for(const z of [-Z,Z]){
+   feet.push([[x,-1.815,z]])
+   joints.push([[x,0,z]])
+   for(const [lo,hi] of [[-1.7075,-joint],[joint,.3975]]){
+    posts.push([[x,(lo+hi)/2,z],[1,hi-lo,1]])
+   }
+   frame(soft([2*cap,.185,2*cap],socket,[x,.49,z],k.root,.015))
   }
-  frame(rod([x,.51,-1.26],[x,.51,1.26],.017,ivory))
+  frame(rod([x,.51,cap-Z],[x,.51,Z-cap],.017,ivory))
  }
- for(const z of [-1.26,1.26]){
-  frame(rod([-2.65,.51,z],[2.65,.51,z],.016,ivory))
-  part(rod([-2.65,0,z],[2.65,0,z],.021,basic(pale,.88)),'水面基准线','前后两条线标出静止的水面。方块位于水面以下的体积就是排开水的体积。')
+ frame(batch(k,foot,socket,feet))
+ frame(batch(k,new T.CylinderGeometry(.029,.029,1,12),post,posts))
+ frame(batch(k,new RoundedBoxGeometry(2*joint,2*joint,2*joint,2,.0025),socket,joints))
+ for(const z of [-Z,Z]){
+  frame(rod([cap-X,.51,z],[X-cap,.51,z],.016,ivory))
+  part(rod([joint-X,0,z],[X-joint,0,z],.021,basic(pale,.88)),'水面基准线','前后两条线标出静止的水面。方块位于水面以下的体积就是排开水的体积。')
  }
  for(let i=1;i<20;i++){
   const y=low+H*i/20

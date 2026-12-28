@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {Box3,Vector3} from 'three'
+import {Box3,Raycaster,Vector3} from 'three'
 import {makeKit,dispose} from '../src/primitives.js'
 import {studioModels} from '../src/studio-models.js'
 
@@ -116,6 +116,45 @@ for(let a=-4;a<=4;a++)for(let b=-5;b<=5;b++)for(const step of [2,3])run('signed'
   const edge=tip.localToWorld(new Vector3(0,end(tip),0))
   near(edge.x,b>0?box(dest).min.x:box(dest).max.x)
   near(edge.y,pos(dest).y);near(edge.z,pos(dest).z)
+ }
+})
+totals.mean=0
+const levels=Array.from({length:9},(_,i)=>[i+1,i+1,i+1])
+for(const v of [...levels,[3,7,5],[3,8,5],[1,9,1]])for(const step of [2,3])run('mean',v,step,(k,get)=>{
+ const frame=get('mean'),{base,unit,sum}=frame.userData
+ const group=(root,name)=>root.children.filter(o=>o.userData.assembly?.name===name)
+ const uprights=group(k.root,'标尺立杆'),marks=group(k.root,'层高尺')
+ const parts=group(frame,'高度框定位套')
+ assert.equal(marks.length,10)
+ assert.equal(parts.length,4)
+ for(const [j,mark] of marks.entries()){
+  near(pos(mark).y,base+3*unit*j)
+  assert(box(mark).max.x<box(parts[0]).min.x)
+  assert(box(mark).min.x<box(parts[1]).min.x)
+ }
+ for(const i of [0,1]){
+  const sign=i?1:-1,post=uprights[3*i+1],link=parts[2*i],sleeve=parts[2*i+1]
+  const centre=pos(sleeve),r=post.geometry.parameters.radiusTop
+  near(centre.x,pos(post).x);near(centre.z,pos(post).z)
+  const bore=new Raycaster(centre,new Vector3(-sign,0,0)).intersectObject(sleeve)[0]
+  assert(bore&&bore.distance>r+.0039)
+  const arm=box(link)
+  assert(arm.distanceToPoint(centre)>bore.distance)
+  assert(arm.intersectsBox(box(sleeve)))
+  // Cast through the opening at the actual thickness of the graduation.
+  // Both exposed cheeks must be closed, with room on each side of the pin.
+  const thickness=marks[1].geometry.parameters.radiusTop
+  for(const dz of [-1,1]){
+   const p=centre.clone().add(new Vector3(.028*sign,.007,0))
+   const face=new Raycaster(p,new Vector3(0,0,dz)).intersectObject(sleeve)[0]
+   assert(face&&face.distance>thickness+.003&&face.distance<.03)
+   p.set(centre.x,centre.y,centre.z+dz*thickness)
+   assert.equal(new Raycaster(p,new Vector3(sign,0,0)).intersectObject(sleeve).length,0)
+  }
+ }
+ return ()=>{
+  for(const part of parts)near(pos(part).y,base+sum*unit)
+  if(sum%3===0)near(pos(marks[sum/3]).y,pos(parts[1]).y)
  }
 })
 console.log('studio geometry passed',{totals,frames})

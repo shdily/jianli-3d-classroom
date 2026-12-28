@@ -143,5 +143,27 @@ for(const i of [1,2])exercise('carbon',[i],k=>{
  }
 })
 assert(minMarker>.042)
+for(let angle=0;angle<=120;angle+=5)exercise('elbow',[angle],k=>{
+ const arm=k.root.getObjectByName('forearm')
+ const triceps=arm.parent.children.find(o=>o.userData.assembly?.name==='肱三头肌')
+ const wrap=triceps.children.at(-1),shaft=triceps.children.at(-2)
+ const seats=instances(wrap.children.find(o=>o.isInstancedMesh))
+ const p=wrap.geometry.attributes.position,n=wrap.geometry.parameters.radialSegments+1
+ assert.equal(seats.length,2)
+ // Test every vertex of the two open rims in the fitted ellipsoids' unit
+ // coordinates. 0.9 stays inside the facets of the 16 x 10 sphere.
+ for(const [i,seat] of seats.entries()){
+  const toSeat=seat.clone().invert().multiply(wrap.matrixWorld)
+  for(let j=0;j<n;j++){
+   const point=new T.Vector3().fromBufferAttribute(p,(i?p.count-n:0)+j)
+   assert(point.applyMatrix4(toSeat).length()<.9,'open triceps rim at '+angle)
+  }
+ }
+ const exit=shaft.localToWorld(new T.Vector3(0,shaft.geometry.parameters.height/2,0))
+ near(exit.distanceTo(new T.Vector3().setFromMatrixPosition(seats[0])),0)
+ const [olecranon]=instances(arm.children.find(o=>o.isInstancedMesh))
+ const tip=new T.Vector3().setFromMatrixPosition(seats[1])
+ assert(tip.applyMatrix4(olecranon.invert()).length()<.95,'detached insertion at '+angle)
+})
 restore()
 console.log({scenes,frames,minRing,minMarker,costs})

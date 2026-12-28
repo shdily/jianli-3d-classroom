@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {Box3,Matrix4,Vector3} from 'three'
+import {Box3,Matrix4,Raycaster,Vector3} from 'three'
 import {geometryCanvas} from '../scripts/parts.mjs'
 import {makeKit,dispose} from '../src/primitives.js'
 import {biosphereModels} from '../src/biosphere-models.js'
@@ -16,6 +16,25 @@ const points=o=>{
 }
 const checks={},costs={}
 let scenes=0,frames=0,maxError=0,minGap=Infinity,chainGap=Infinity,wingGap=Infinity
+
+checks.bean=({n,one,parts})=>{
+ const bud=one('part-3'),[stem,,left,right]=bud.children
+ const [ring]=parts('部位标记')
+ const middle=position(stem).x
+ assert(box(left).max.x<middle-.003&&box(right).min.x>middle+.003,'两侧幼叶越过芽轴中线')
+ for(const shoot of [left,right]){
+  // Trace inward to the stem at the actual basal pole of the tilted
+  // ellipsoid. Clearing the opposite blade must not detach the leaf.
+  const blade=shoot.children[0],base=blade.localToWorld(v(0,-1,0))
+  const radial=base.clone().sub(position(stem)).setY(0).normalize()
+  const from=base.clone().addScaledVector(radial,.1)
+  const contact=new Raycaster(from,radial.negate()).intersectObject(stem)[0]
+  assert(contact&&contact.distance>.09&&contact.distance<.099,'幼叶基部与芽轴未贴合')
+ }
+ return ()=>{
+  if(n===3)assert(box(ring).min.z>box(bud).max.z+.01,'胚芽金环穿进幼叶')
+ }
+}
 
 checks.butterfly=({one,parts})=>{
  const larva=one('stage-2')
@@ -153,6 +172,7 @@ checks.bcc=({all,one,parts})=>{
 const restore=geometryCanvas()
 try{
  const ranges={butterfly:[1,4],molarmass:[1,4],vsepr:[2,6],isomers:[1,3],ethane:[0,120,10],bcc:[250,400,25],octa:[1,5]}
+ ranges.bean=[1,5]
  for(const [id,[lo,hi,step=1]] of Object.entries(ranges))for(let n=lo;n<=hi;n+=step)for(let s=0;s<4;s++){
   const k=makeKit(),all=name=>k.root.getObjectsByProperty('name',name)
   const parts=name=>{const result=[];k.root.traverse(o=>{if(o.userData.assembly?.name===name)result.push(o)});return result}

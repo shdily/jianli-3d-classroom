@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {batchRigidParts} from './batches.js'
 import {favorable,timeText} from './studio.js'
 import {studyPart} from './study-part.js'
@@ -491,16 +492,31 @@ function mean(k,v,step){
  }
  avg.visible=step>=2
  if(step>=2)k.label('平均 '+(sum%3?sum+'/3':sum/3)+' 层',[2.69,0,.686],gold,avg)
+ // The fixed graduations run outwards through the slot in the travelling
+ // collar. The zero graduation comes out of the wider foot of the post.
  const scaleMarks=[]
- for(let i=0;i<=9;i++)scaleMarks.push(k.rod([-2.862,base+i*.389,-.28],[-2.751,base+i*.389,-.28],.012,slate))
+ for(let i=0;i<=9;i++){
+  const y=base+i*.389
+  scaleMarks.push(k.rod([i?-2.878:-2.957,y,-.28],[-3.022,y,-.28],.012,slate))
+ }
+ const profile=[[.026,-.041],[.029,-.0445],[.045,-.0445],[.048,-.041],
+  [.048,.041],[.045,.0445],[.029,.0445],[.026,.041],[.026,-.041]].map(p=>new T.Vector2(...p))
+ const open=.65,face=new T.ShapeGeometry(new T.Shape(profile))
+ const collar=mergeGeometries([
+  new T.LatheGeometry(profile,64,open-PI/2,tau-2*open),
+  face.clone().rotateY(open-PI),face.rotateX(PI).rotateY(PI-open)
+ ])
  for(const sign of [-1,1]){
   const x=sign*2.861
   studyPart([k.cyl(.086,.108,.088,platform,[x,base+.0225,-.28]),
    k.rod([x,base,-.28],[x,base+9*.389+.083,-.28],.022,slate),
    k.cyl(.043,.043,.036,gilt,[x,base+9*.389+.083,-.28])],
    '标尺立杆','两根立杆分立在三座塔的两侧，左边的杆上有刻度。移平时它们托住水平框的两端，让三座塔都能对照同一个高度。')
-  studyPart([k.rod([x,0,-.28],[sign*2.71,0,-.28],.021,navy,avg),
-   k.cyl(.048,.048,.089,gilt,[x,0,-.28],avg)],
+  // End the link inside each wall, clear of the shaft and the bore.
+  const link=k.rod([sign*2.82,0,-.28],[sign*2.719,0,-.28],.021,navy,avg)
+  const sleeve=k.mesh(collar,gilt,[x,0,-.28],avg)
+  if(sign>0)sleeve.rotation.y=PI
+  studyPart([link,sleeve],
    '高度框定位套','看立杆上连着横框的金色套环。总共添一层，多出的三片正好每塔分一片，两个套环就一起升高三分之一层。')
  }
  studyPart(scaleMarks,'层高尺','左边最下面的短线和塔底对齐。相邻两条短线之间能放三片，正好是一层。数一数有几段，就能读出层数。')

@@ -1019,10 +1019,24 @@ function grating(k,[nm,m],step){
  part(scaleParts,
   '衍射角刻度','从零级方向向上下两侧量角。短刻度每隔 1° 一条，长刻度相隔 5°，两侧量程各为 65°。')
  const source=part(k.group([-2.443,0,.065]),'单色光源','光源一次发出一种波长的光。点选它切换波长，光栅的缝间距保持不变。')
- k.cyl(.216,.216,.799,steel,O,source).rotation.z=PI/2
- for(const x of [-.372,-.194,.34])turned(k,[[.216,-.027],[.229,-.027],[.229,.027],[.216,.027]],x<0?ink:orange,[x,0,0],source,'x',36)
+ const inner=.216,outer=.229,half=.027
+ const barrel=k.cyl(inner,inner,.799,steel,O,source)
+ barrel.rotation.z=PI/2
+ // Match both sides of the bands to the barrel facets. The saddle follows
+ // eight rear facets in the (-z,y) plane and tapers back to the panel.
+ const segments=barrel.geometry.parameters.radialSegments
+ const band=turnedGeometry([[inner,-half],[outer,-half],[outer,half],[inner,half]],segments)
+ for(const x of [-.372,-.194,.34])k.mesh(band,x<0?ink:orange,[x,0,0],source).rotation.z=-PI/2
+ const seat=new T.Shape(seq(8,t=>{
+  const a=(t-.5)*8*tau/segments
+  return new T.Vector2(outer*cos(a),outer*sin(a))
+ }))
+ seat.lineTo(.307,.077)
+ seat.lineTo(.307,-.077)
+ seat.closePath()
+ const saddle=new T.ExtrudeGeometry(seat,{depth:2*half,bevelEnabled:false}).translate(0,0,-half).rotateY(PI/2)
  for(const x of [-.372,.34]){
-  k.box([.054,.154,.078],ink,[x,0,-.268],source)
+  k.mesh(saddle,ink,[x,0,0],source)
   k.rod([x,0,-.455],[x,0,-.473],.066,silver,source)
  }
  k.rod([.3995,0,0],[.414,0,0],.102,ink,source)

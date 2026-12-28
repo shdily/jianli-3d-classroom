@@ -892,26 +892,81 @@ function bridge(k,[x,w],s){
 
 // Mesh the actual side port instead of running a closed tube through
 // both moving columns. The connector lands on a curved cylinder wall.
-function portWall(radius,top){
- const verts=[],idx=[],arc=Math.asin(.14/radius)
- function strip(a,b,above){
-  let prev
-  for(const [z,h] of a){
-   const x=above===undefined?radius*cos(z):sqrt(radius*radius-z*z)
-   const depth=above===undefined?radius*sin(z):z
-   const start=verts.length/3
-   verts.push(x,h,depth,x,b,depth)
-   if(prev!==undefined)idx.push(prev,prev+1,start,start,prev+1,start+1)
-   prev=start
+function portWall(radius,top,column=false){
+ const bottom=column?-.5:.05,port=column?.14:.182,arc=Math.asin(port/radius)
+ const verts=[],normals=[],idx=[],lip=[],rim=[]
+ // The port uses the same 32 angular samples as the connecting tube.
+ // Each pair of strips meets at one vertex at either side of the hole.
+ const segments=column?64:48
+ const vertex=(x,y,z,cap=0)=>{
+  normals.push(cap?0:x/radius,cap,cap?0:z/radius)
+  return verts.push(x,y,z)/3-1
+ }
+ const quad=(a,b,c,d)=>idx.push(a,b,c,c,b,d)
+ for(let i=0;i<=segments;i++){
+  const a=arc+(tau-2*arc)*i/segments
+  rim.push([radius*cos(a),radius*sin(a)])
+ }
+ for(let i=1;i<16;i++){
+  const z=-port*cos(i*PI/16)
+  rim.push([sqrt(radius*radius-z*z),z])
+ }
+ // Store the lip first. It is the only part of the scaled liquid
+ // column that needs an attribute upload during the stroke.
+ for(let i=0;i<32;i++){
+  const y=.246+port*sin(i*PI/16),z=-port*cos(i*PI/16)
+  lip.push(y)
+  vertex(sqrt(radius*radius-z*z),y,z)
+ }
+ const sides=rim.map(([x,z])=>[vertex(x,bottom,z),vertex(x,top,z)])
+ for(let i=0;i<rim.length;i++){
+  const [a,b]=sides[i],[c,d]=sides[(i+1)%rim.length]
+  // Split the adjacent long edges at the lateral tips of the hole.
+  if(i===0)idx.push(a,16,c,16,d,c,16,b,d)
+  else if(i===segments-1)idx.push(a,b,0,a,0,c,b,d,0)
+  else if(i<segments)quad(a,b,c,d)
+  else{
+   const j=i-segments
+   quad(a,(32-j)%32,c,31-j)
+   quad(j,b,j+1,d)
   }
  }
- strip(range(49).map(i=>[arc+(tau-2*arc)*i/48,.05]),top)
- for(const sign of [-1,1]){
-  const cut=range(17).map(i=>[.14*sin(i*PI/16-PI/2),.246+sign*.14*sin(i*PI/16)])
-  strip(cut,sign<0?.05:top,true)
+ // The end face of the tube wall bridges the outer rim and the bore.
+ if(!column){
+  const start=verts.length/3
+  for(let i=0;i<32;i++){
+   const z=-.14*cos(i*PI/16),y=.246+.14*sin(i*PI/16)
+   vertex(sqrt(radius*radius-z*z),y,z)
+   const next=(i+1)%32
+   quad(i,next,start+i,start+next)
+  }
+ }
+ if(column)for(const sign of [-1,1]){
+  const y=sign>0?top:bottom,center=vertex(0,y,0,sign)
+  const cap=rim.map(([x,z])=>vertex(x,y,z,sign))
+  for(let i=0;i<cap.length;i++){
+   const a=cap[i],b=cap[(i+1)%cap.length]
+   if(sign>0)idx.push(center,b,a)
+   else idx.push(center,a,b)
+  }
  }
  const geo=new T.BufferGeometry()
- geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals()
+ const position=new T.Float32BufferAttribute(verts,3)
+ geo.parameters={radiusTop:radius,radiusBottom:radius,height:top-bottom}
+ geo.setAttribute('position',position)
+ geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+ geo.setIndex(idx)
+ if(column){
+  // The column scales with the stroke. Counter-scale only the lip so
+  // its world-space position stays locked to the stationary side port.
+  position.setUsage(T.DynamicDrawUsage)
+  geo.setHeight=height=>{
+   for(let i=0;i<lip.length;i++)position.setY(i,bottom+lip[i]/height)
+   position.clearUpdateRanges()
+   position.addUpdateRange(0,lip.length*3)
+   position.needsUpdate=true
+  }
+ }
  return geo
 }
 function portTube(radii,r,span){
@@ -950,7 +1005,10 @@ function hydraulics(k,[ratio,force],s){
   if(i)sleeve.rotation.y=PI
   const ring=turned([[r+.006,0],[r+.063,0],[r+.075,.012],[r+.075,.042],[r+.063,.05],[r+.006,.05],[r+.006,0]],64).rotateX(-PI/2)
   for(const y of [base,rimY-.036])named(k.mesh(ring,steel,[0,y,0],shell),'collar-'+i)
-  const water=named(k.cyl(r,r,1,fluid,[0,0,0],shell),'water-'+i)
+  const column=portWall(r,.5,true)
+  column.setHeight(begin-base)
+  const water=named(k.mesh(column,fluid,[0,0,0],shell),'water-'+i)
+  if(i)water.rotation.y=PI
   part(water,i?'大缸液柱':'小缸液柱',i?'大缸增加的液体体积与小缸排出的相同。截面积越大，液柱升高得越少。':'液体近似不可压缩。小缸排出的液体体积等于小活塞面积乘下压距离。')
   const piston=named(k.group([0,begin,0],shell),'piston-'+i)
   part(piston,i?'大活塞':'小活塞',i?'大活塞受到液体向上的推力。忽略自重与摩擦，输出力等于压强增量乘大活塞面积。':'小活塞把向下的力传给液体。用输入力除以小活塞面积，得到压强增量。')
@@ -968,6 +1026,7 @@ function hydraulics(k,[ratio,force],s){
   k.tick(t=>{
    const y=begin+step*t
    piston.position.y=y;water.position.y=(y+base)/2;water.scale.y=y-base
+   column.setHeight(y-base)
   })
   k.label(i?'输出 '+output+' N':'输入 '+force+' N',[0,button+.07,0],i?amber:ice,piston)
   k.label(i?'上升 '+travel+' cm':'下压 12 cm',[x,base+.362,r],i?amber:ice)

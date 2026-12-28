@@ -357,13 +357,24 @@ function mole(k,[n,i],step){
  const tokens=part(k,'摩尔计数塔',[2.382,-1.419,-.24])
  studyPart(tokens,'摩尔计数塔','沿竖轴从下往上数实心圆牌。圆牌数不变时，切换指定实体不会改变实体总数。')
  ax(k,tokens,[0,0,0],.644,.177,navy)
- ax(k,tokens,[0,1.431,0],.108,2.685,steel)
- orb(k,tokens,[0,2.869,0],.126,amber)
+ const shaft=ax(k,tokens,[0,1.431,0],.108,2.685,steel)
+ const spot=new T.SphereGeometry(1,17,12)
+ k.mesh(spot,amber,[0,2.869,0],tokens).scale.setScalar(.126)
  const discs=[]
- const token=new T.LatheGeometry([[.116,-.1365],[.474,-.1365],[.504,-.112],[.509,.107],
-  [.481,.1365],[.116,.1365],[.116,-.1365]].map(p=>new T.Vector2(...p)),36)
+ const half=.1365
+ const token=new T.LatheGeometry([[.116,-half],[.474,-half],[.504,-.112],[.509,.107],
+  [.481,half],[.116,half],[.116,-half]].map(p=>new T.Vector2(...p)),36)
  const trim=new T.TorusGeometry(.492,.021,8,36),stripe=new T.TorusGeometry(.502,.014,8,36)
- const collar=new T.TorusGeometry(.116,.008,6,32)
+ // The moving flanges clear the shaft even at their polygonal flats.
+ // Each lower stop carries one token. The upper stop leaves axial play.
+ const flangeHalf=.011,stopHalf=.012
+ const washer=(bore,r,h)=>new T.LatheGeometry([
+  [bore,-h],[r-.008,-h],[r,-h+.005],[r,h-.005],[r-.008,h],[bore,h],[bore,-h]
+ ].map(p=>new T.Vector2(...p)),36)
+ const collar=washer(.111,.166,flangeHalf)
+ const stops=new T.InstancedMesh(washer(shaft.geometry.parameters.radiusTop,.151,stopHalf),shaft.material,2*n)
+ const pose=new T.Matrix4()
+ tokens.add(stops)
  const empty=new T.TorusGeometry(.496,.021,8,36),pale=k.mat(steel,.424)
  for(let j=0;j<6;j++){
   const g=part(k,j<n?'摩尔圆牌':'空刻度',[0,.293+j*.429,0],tokens)
@@ -372,8 +383,12 @@ function mole(k,[n,i],step){
    k.mesh(token,j%2?azure:cyan,[0,0,0],g)
    k.mesh(trim,silver,[0,.122,0],g).rotation.x=PI/2
    k.mesh(stripe,pearl,[0,-.091,0],g).rotation.x=PI/2
-   for(const side of [-1,1])k.mesh(collar,steel,[0,side*.141,0],g).rotation.x=PI/2
-   orb(k,g,[0,.004,.492],[.104,.087,.024],gold)
+   for(const side of [-1,1]){
+    k.mesh(collar,steel,[0,side*(half+flangeHalf),0],g)
+    const y=g.position.y+side*(half+2*flangeHalf+stopHalf)+(side>0?.004:0)
+    stops.setMatrixAt(2*j+(side>0?1:0),pose.makeTranslation(0,y,0))
+   }
+   k.mesh(spot,gold,[0,.004,.492],g).scale.set(.104,.087,.024)
    discs.push(g)
   }else{
    studyPart(g,'摩尔空刻度','空环是尚未选入的刻度。合拢后点选某个空环，下方直到这一层都会换成实心圆牌。')

@@ -115,6 +115,32 @@ const checks={
   const panel=bounds(parts.衍射测角板[0])
   const beam=bounds(parts.垂直入射光[0])
   close(beam.min.x,bounds(parts.单色光源.at(-1)).max.x)
+  if(!t){
+   const [barrel,left,middle,right,leftSeat,leftNut,rightSeat,rightNut]=parts.单色光源
+   const hit=(origin,direction,node)=>{
+    const point=new T.Raycaster(origin,direction).intersectObject(node)[0]?.point
+    assert(point,'Missing contact surface on the grating light source')
+    return point
+   }
+   // Compare the opposed surfaces, including the flanks of each saddle.
+   // A flat seat against a round band passes a centre-line check alone.
+   for(const [band,seat,nut] of [[left,leftSeat,leftNut],[right,rightSeat,rightNut]]){
+    close(bounds(seat).min.z,panel.max.z)
+    close(bounds(nut).max.z,panel.min.z)
+    close(bounds(seat).min.x,bounds(band).min.x)
+    close(bounds(seat).max.x,bounds(band).max.x)
+    for(const dx of [-.022,0,.022])for(const y of [-.076,-.052,-.021,0,.021,.052,.076]){
+     const axis=world(band).add(new T.Vector3(dx,y,0))
+     const back=axis.clone().add(new T.Vector3(0,0,-.4))
+     close(hit(axis,new T.Vector3(0,0,-1),seat).z,hit(back,new T.Vector3(0,0,1),band).z)
+    }
+   }
+   for(const band of [left,middle,right])for(let j=0;j<64;j++){
+    const a=2*Math.PI*(j+.5)/64,radial=new T.Vector3(0,Math.sin(a),Math.cos(a))
+    const inside=world(band),outside=inside.clone().addScaledVector(radial,.4)
+    close(hit(inside,radial,band).distanceTo(hit(outside,radial.clone().negate(),barrel)),0)
+   }
+  }
   assert(bounds(parts.等间距光栅[0]).min.z>panel.max.z)
   const gate=bounds(parts.等间距光栅[1])
   for(const pulse of parts.选级方向指示点){

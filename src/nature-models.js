@@ -638,8 +638,9 @@ function lens(k,[u],step){
  const face=arc(8,t=>new T.Vector2(aperture*t,.177-(R-Math.sqrt(R*R-(aperture*t)**2))))
  const glass=[...face.map(p=>new T.Vector2(p.x,-p.y)),...face.reverse()]
  k.mesh(new T.LatheGeometry(glass,64),shell('#55ccff',.29,1.32),[0,0,0],lens).rotation.z=-PI/2
- const edge=[[aperture,-.055],[1.54,-.055],[1.556,-.039],[1.556,.039],[1.54,.055],[aperture,.055],[aperture,-.055]]
- k.mesh(new T.LatheGeometry(edge.map(p=>new T.Vector2(...p)),64),k.mat(navy,1,.61,.21),[0,0,0],lens).rotation.z=-PI/2
+ const outer=1.556,flat=.039,facets=64
+ const edge=[[aperture,-.055],[1.54,-.055],[outer,-flat],[outer,flat],[1.54,.055],[aperture,.055],[aperture,-.055]]
+ k.mesh(new T.LatheGeometry(edge.map(p=>new T.Vector2(...p)),facets),k.mat(navy,1,.61,.21),[0,0,0],lens).rotation.z=-PI/2
  const rim=new T.TorusGeometry(1.516,.017,6,64),rimMat=luminous(k,'#15bfff',.2)
  for(const side of [-1,1])k.mesh(rim,rimMat,[side*.055,0,0],lens).rotation.y=PI/2
  const axis=part(k.group(),'主光轴与焦点','金色小球标出焦点，到光心的距离为 10 cm。更外侧的刻度标出两倍焦距。')
@@ -676,7 +677,17 @@ function lens(k,[u],step){
  }
  k.cyl(.096,.139,.052,steel,[0,-1.674,0],bench)
  k.cyl(.066,.066,.068,blue,[0,-1.614,0],bench)
- k.box([.112,.027,.182],steel,[0,-1.5665,0],bench)
+ // Match the four lowest facets of the rim exactly, including their
+ // chord breaks. The wider foot covers the whole top of the post.
+ const saddle=new T.BoxGeometry(2,2,2,1,1,4),p=saddle.attributes.position
+ const postTop=-1.58
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),z=p.getZ(i),angle=z*2*tau/facets
+  if(p.getY(i)>0)p.setXYZ(i,flat*x,-outer*cos(angle)-postTop,outer*sin(angle))
+  else p.setXYZ(i,.083*x,0,.108*z)
+ }
+ saddle.computeVertexNormals()
+ k.mesh(saddle,steel,[0,postTop,0],bench)
  for(const [j,mid] of [[0,[0,h,0]],[1,[0,0,0]]]){
   const c=j?mint:'#ffb64d'
   const ray=part(k.group(),j?'通过光心的光线':'平行入射光线',j?'在薄透镜模型里，这条光线通过光心后沿原方向传播。':'平行主光轴入射的光线经过凸透镜后通过另一侧的焦点。')

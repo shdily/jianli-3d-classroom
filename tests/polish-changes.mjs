@@ -42,11 +42,45 @@ run('mole',[[1,1],[2,2],[3,3],[6,4]],(one,[n],k)=>{
  assert.equal(tokens.length,n)
  const r=one('摩尔计数塔').children[1].geometry.parameters.radiusTop
  for(const disk of tokens)assert.ok(disk.children[0].geometry.parameters.points.every(p=>p.x>r))
+ const tower=one('摩尔计数塔'),shaft=tower.children[1],axis=world(shaft)
+ const stops=tower.children.find(o=>o.isInstancedMesh)
+ assert.equal(stops.count,2*n)
+ // The fixed stops follow the same polygon as the shaft. Probe a common
+ // radius so the contact checks cannot pass for disjoint annular faces.
+ const bore=Math.min(...stops.geometry.parameters.points.map(p=>p.x))
+ near(bore,r)
+ assert.equal(stops.geometry.parameters.segments,shaft.geometry.parameters.radialSegments)
+ const collars=tokens.flatMap((disk,i)=>{
+  const body=disk.children[0]
+  const pair=disk.children.filter(o=>o!==body&&o.geometry?.type==='LatheGeometry')
+   .sort((a,b)=>a.position.y-b.position.y)
+  assert.equal(pair.length,2)
+  const probe=new T.Vector3(axis.x+.124,world(disk).y,axis.z+.039)
+  for(const [j,collar] of pair.entries()){
+   const dir=new T.Vector3(0,j?1:-1,0)
+   const stop=new T.Raycaster(probe,dir).intersectObject(stops,false)[0]
+   assert.equal(stop.instanceId,i*2+j)
+   const inner=new T.Raycaster(probe,dir).intersectObject(collar,false)[0]
+   near(inner.point.y,j?box(body).max.y:box(body).min.y)
+   const outer=new T.Raycaster(probe.clone().addScaledVector(dir,.2),dir.clone().negate()).intersectObject(collar,false)[0]
+   near((stop.point.y-outer.point.y)*dir.y,j?.004:0)
+   const {points,segments}=collar.geometry.parameters
+   assert.ok(Math.min(...points.map(p=>p.x))*Math.cos(Math.PI/segments)-r>.0025)
+  }
+  return pair
+ })
  const zoom=one('实体观察台').getObjectByName('单个实体')
  return t=>{
   near(zoom.rotation.y,.651*Math.sin(t*2*Math.PI))
   near(box(zoom).min.y,box(stand.children[2]).max.y)
   tokens.forEach((o,i)=>near(o.rotation.y,.427*Math.sin(2*Math.PI*t-i*.417)))
+  for(const collar of collars){
+   const p=world(collar)
+   near(p.x,axis.x);near(p.z,axis.z)
+   const ray=new T.Raycaster(p,new T.Vector3(.28,0,1).normalize())
+   const gap=ray.intersectObject(collar,false)[0].distance-r
+   assert.ok(gap>.0025&&gap<.0031)
+  }
  }
 })
 

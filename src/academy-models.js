@@ -292,10 +292,24 @@ function coasterRail(A,end,radius){
 function coasterAxles(k,wagon,A,railRadius){
  const radius=.075,offset=radius+railRadius,halfGauge=.214
  const steel=k.mat(stone,1,.6,.29)
- const wheel=new T.LatheGeometry([[.037,-.033],[.066,-.033],[radius,-.024],
-  [radius,.024],[.066,.033],[.037,.033]].map(p=>new T.Vector2(...p)),32)
- const axle=new T.LatheGeometry([[-.254,0],[-.254,.031],[-.246,.037],[-.18,.037],
-  [-.18,.017],[.18,.017],[.18,.037],[.246,.037],[.254,.031],[.254,0]]
+ // The wheel and axle can be inspected separately. Close the bore and
+ // leave its polygonal flats just clear of the shaft's outer vertices.
+ const segments=32,hub=.037,hole=(hub+.00005)/cos(PI/segments)
+ const halfWidth=.033,seat=halfGauge+halfWidth
+ const wheel=new T.LatheGeometry([[hole,-halfWidth],[.066,-halfWidth],[radius,-.024],
+  [radius,.024],[.066,halfWidth],[hole,halfWidth],[hole,-halfWidth]]
+  .map(p=>new T.Vector2(...p)),segments)
+ // Match the shading at the two copies of the profile's closing edge.
+ const normals=wheel.attributes.normal,stride=wheel.parameters.points.length
+ for(let i=0;i<normals.count;i+=stride){
+  const ref=i+stride-2
+  normals.setXYZ(i,normals.getX(ref),-normals.getY(ref),normals.getZ(ref))
+  normals.copyAt(i+stride-1,normals,i)
+ }
+ // The two shoulders meet the outer wheel faces, keeping the tread centred
+ // over each rail without extending the axle or moving its end markers.
+ const axle=new T.LatheGeometry([[-.254,0],[-.254,.031],[-seat,.043],[-seat,hub],[-.18,hub],
+  [-.18,.017],[.18,.017],[.18,hub],[seat,hub],[seat,.043],[.254,.031],[.254,0]]
   .map(([z,r])=>new T.Vector2(r,z)),20)
  const saddle=new T.Shape()
  saddle.moveTo(-.035,.047)

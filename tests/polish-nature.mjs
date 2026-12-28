@@ -173,9 +173,43 @@ function pressure(k,parts,force,area){
   near(bbox(o).getCenter(vector()).x,(j-1.5)*1.22)
  })
 }
+function lensSeat(k,parts){
+ const [,rim]=parts('凸透镜和镜框')[0].children
+ const [post,seat]=parts('带刻度的光具座')[0].children.slice(-2)
+ const rise=new T.Raycaster(vector(),new T.Vector3(0,1,0))
+ const fall=new T.Raycaster(vector(),new T.Vector3(0,-1,0))
+ const face=(o,x,z,fromBelow)=>{
+  const ray=fromBelow?rise:fall
+  ray.ray.origin.set(x,fromBelow?-1.8:-1.3,z)
+  const [hit]=ray.intersectObject(o,false)
+  assert(hit,'missing support at '+[x,z])
+  return hit.point.y
+ }
+ // Inspect both contact surfaces. Overlapping bounding boxes alone
+ // cannot detect a flat seat cutting into the rim and missing its edges.
+ for(const x of [-.038,0,.038])for(let j=-15;j<=15;j++){
+  const z=j*.02
+  const gap=Math.abs(face(rim,x,z,true)-face(seat,x,z,false))
+  assert(gap<1e-6)
+  stats.maxSeatMismatch=Math.max(stats.maxSeatMismatch??0,gap)
+ }
+ const vertices=post.geometry.attributes.position,top=bbox(post).max.y
+ for(let i=0;i<vertices.count;i++){
+  const p=vector().fromBufferAttribute(vertices,i).applyMatrix4(post.matrixWorld)
+  if(Math.abs(p.y-top)<1e-6)near(face(seat,p.x,p.z,true),top)
+ }
+ const dots=k.root.children.filter(o=>o.userData.helper)
+ assert.equal(dots.length,2)
+ const ceiling=bbox(seat).max.y
+ return ()=>{
+  for(const dot of dots)assert(bbox(dot).min.y>ceiling)
+  near(face(rim,0,0,true),face(seat,0,0,false))
+ }
+}
 const restore=geometryCanvas()
 try{
  for(let step=0;step<4;step++){
+  for(const u of [15,20,25,30])inspect('lens',[u],step,lensSeat)
   for(let z=1;z<=10;z++)inspect('shells',[z],step,shells)
   for(let d=1;d<=3;d++)for(const type of [1,2])inspect('salt',[d,type],step,salt)
   for(let f=2;f<=10;f++)for(const a of [10,20,30,40])inspect('pressure',[f,a],step,pressure)

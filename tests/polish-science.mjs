@@ -18,6 +18,43 @@ const instances=o=>Array.from({length:o.count},(_,i)=>{
 const ids=['reflection','refraction','buoyancy','plant','animal','lungs','water','co2','conserve']
 let frames=0,scenes=0
 const gap={scale:Infinity,ripple:Infinity,wall:Infinity,end:Infinity,sleeve:Infinity}
+function tankJoints(part){
+ const water=box(part('排水后的水体')[0])
+ const plates=part('水槽底座').map(box).sort((a,b)=>b.max.y-a.max.y)
+ near(plates[0].max.y,water.min.y)
+ for(let i=1;i<plates.length;i++)near(plates[i].max.y,plates[i-1].min.y)
+ const frame=part('水槽边框').flatMap(o=>Array.from({length:o.isInstancedMesh?o.count:1},(_,i)=>{
+  const m=new T.Matrix4()
+  if(o.isInstancedMesh)o.getMatrixAt(i,m)
+  return new T.Box3().setFromPoints(points(o,m.premultiply(o.matrixWorld)))
+ }))
+ const lines=part('水面基准线').map(box)
+ for(const sx of [-1,1])for(const sz of [-1,1]){
+  const column=frame.filter(b=>b.getCenter(new V()).x*sx>2&&b.getCenter(new V()).z*sz>1)
+   .sort((a,b)=>a.min.y-b.min.y)
+  assert.equal(column.length,5)
+  const [foot,lower,joint,,cap]=column,c=foot.getCenter(new V())
+  // The turned foot clears the water diagonally, even though its
+  // axis-aligned box extends past both faces at the corner.
+  const radius=foot.getSize(new V()).x/2
+  assert.ok(Math.hypot(Math.abs(c.x)-water.max.x,Math.abs(c.z)-water.max.z)>radius+.004)
+  assert.ok(Math.abs(c.x)+radius<=plates[0].max.x-.0079&&Math.abs(c.z)+radius<=plates[0].max.z-.0079)
+  near(foot.min.y,plates[0].max.y)
+  for(const [i,b] of column.entries()){
+   near(b.getCenter(new V()).x,c.x);near(b.getCenter(new V()).z,c.z)
+   if(i)near(b.min.y,column[i-1].max.y)
+  }
+  for(const b of [lower,joint])assert.ok(Math.abs(c.x)-b.getSize(new V()).x/2>water.max.x)
+  const xRail=frame.find(b=>b.min.x<0&&b.max.x>0&&b.getCenter(new V()).z*sz>0)
+  const zRail=frame.find(b=>b.min.z<0&&b.max.z>0&&b.getCenter(new V()).x*sx>0)
+  const line=lines.find(b=>b.getCenter(new V()).z*sz>0)
+  near(line.getCenter(new V()).y,water.max.y)
+  assert.ok((sz>0?line.min.z:-line.max.z)>water.max.z+.005)
+  near(sx>0?line.max.x:line.min.x,sx>0?joint.min.x:joint.max.x)
+  near(sx>0?xRail.max.x:xRail.min.x,sx>0?cap.min.x:cap.max.x)
+  near(sz>0?zRail.max.z:zRail.min.z,sz>0?cap.min.z:cap.max.z)
+ }
+}
 function sample(id,value,step){
  const k=makeKit()
  k.glow=(p,c,s,parent)=>k.group(p,parent)
@@ -43,6 +80,7 @@ function sample(id,value,step){
   near(segments[0].end.distanceTo(segments[1].start),0)
   motion=()=>near(Math.min(...segments.map(l=>l.closestPointToPoint(dot.position,true,new V()).distanceTo(dot.position))),0)
  }else if(id==='buoyancy'){
+  tankJoints(part)
   const fluid=points(part('排水后的水体')[0].children[0])
   let volume=0
   for(let i=0;i<fluid.length;i+=3)volume+=fluid[i].dot(new V().crossVectors(fluid[i+1],fluid[i+2]))/6

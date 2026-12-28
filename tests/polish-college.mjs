@@ -13,6 +13,7 @@ const mat=(node,i)=>{const m=new T.Matrix4();node.getMatrixAt(i,m);return m}
 const Y=new T.Vector3(0,1,0)
 let models=0,frames=0,markerGap=Infinity,arrowGap=Infinity,wireGap=Infinity
 const cases={
+ ellipse:[[5,1],[5,4],[7,1],[7,4]],
  derivative:[[-1,.7],[0,.1],[1,.7]],
  disks:[[2,30],[3,10],[4,4],[4,30]],
  cross:[[30,1],[90,2],[150,2]],
@@ -20,8 +21,49 @@ const cases={
  methane:Array.from({length:6},(_,i)=>[i+1,60*i]),
  surface:[[3],[6],[12]]
 }
+// Intersect the actual first meridian of each turned part with a horizontal
+// plane. This distinguishes a sliding bore from two overlapping solid rods.
+function checkPen(pen,step,t){
+ const [tip,grip]=pen.children,[barrel,bands,cap]=grip.children
+ const center=position(pen),lift=step<2?0:.031*Math.sin(Math.PI*t)**2
+ const section=o=>Array.from({length:o.geometry.parameters.points.length},(_,i)=>{
+  const p=xyz(o,i).applyMatrix4(o.matrixWorld)
+  return {r:Math.hypot(p.x-center.x,p.z-center.z),y:p.y}
+ })
+ const radial=(profile,y)=>{
+  const radii=[]
+  for(let i=1;i<profile.length;i++){
+   const a=profile[i-1],b=profile[i]
+   if((a.y>y)!==(b.y>y))radii.push(a.r+(b.r-a.r)*(y-a.y)/(b.y-a.y))
+  }
+  return radii.sort((a,b)=>a-b)
+ }
+ const shaft=section(tip),body=section(barrel),plug=section(cap)
+ const bottom=Math.min(...body.map(p=>p.y)),top=Math.max(...shaft.map(p=>p.y))
+ near(bottom-Math.max(...shaft.filter(p=>p.r>.06).map(p=>p.y)),lift)
+ near(top-bottom,.104-lift)
+ near(body[0].y-top,.005+lift)
+ for(const y of [bottom+.006,(bottom+top)/2,top-.004])
+  near(radial(body,y)[0]-radial(shaft,y)[0],.0015)
+ near(radial(body,.697+lift)[0]-radial(plug,.697+lift)[0],.0015)
+ near(plug[0].y-body.at(-1).y,.003)
+ assert.equal(bands.count,4)
+ for(let j=0;j<bands.count;j++){
+  const transform=mat(bands,j).premultiply(bands.matrixWorld)
+  const mid=new T.Vector3().setFromMatrixPosition(transform)
+  near(mid.x,center.x);near(mid.z,center.z)
+  const shoulders=body.filter(p=>Math.abs(p.y-mid.y)<.014&&p.r<.07)
+  assert.equal(shoulders.length,2)
+  const ring=Array.from({length:bands.geometry.parameters.radialSegments+1},(_,i)=>
+   xyz(bands,i*(bands.geometry.parameters.tubularSegments+1)).applyMatrix4(transform))
+  near(Math.min(...ring.map(p=>p.y))-shoulders[0].y,.001)
+  near(shoulders[1].y-Math.max(...ring.map(p=>p.y)),.001)
+  near(Math.min(...ring.map(p=>Math.hypot(p.x-mid.x,p.z-mid.z))),radial(body,mid.y).at(-1))
+ }
+}
 function verify(id,k,parts,[a,b],s,t){
  const get=name=>parts[name][0]
+ if(id==='ellipse')checkPen(get('描点笔'),s,t)
  if(id==='derivative'){
   const p=get('基准点 P'),q=get('邻近点 Q')
   const h=s===2?b*(1-.99*t*t*(3-2*t)):s===3?0:b

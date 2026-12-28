@@ -3,6 +3,7 @@ import * as T from 'three'
 import {makeKit,dispose} from '../src/primitives.js'
 import {computingModels} from '../src/computing-models.js'
 import {traversal} from '../src/computing.js'
+import {geometryCanvas} from '../scripts/parts.mjs'
 
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} ≠ ${b}`)
 const bounds=o=>new T.Box3().setFromObject(o)
@@ -177,3 +178,63 @@ for(let n=2;n<=10;n++)for(let step=0;step<4;step++)test('growth',[n],step,(k,get
  return t=>checks.forEach(fn=>fn(t))
 })
 console.log(`tree / shortest / growth · ${scenes} 场景 · ${frames} 帧含复位 · ${contacts} 个斜接头 · ${joints} 个层间支点`)
+
+// A pop changes the stack discretely. Its exit must nevertheless admit a
+// straight lift of the whole block through both rear caps, at every pulse.
+for(let n=0;n<=5;n++)test('stack',[n],n%4,(k,get)=>{
+ const guides=k.root.children.filter(o=>o.userData.assembly?.name==='栈口导轨')
+ const heads=guides.filter(o=>o.geometry.type==='SphereGeometry').sort((a,b)=>a.position.x-b.position.x)
+ assert.equal(heads.length,2)
+ const [left,right]=heads.map((head,i)=>{
+  const post=guides.find(o=>o.geometry.parameters.height>3&&o.position.x===head.position.x)
+  const cap=bounds(head),shaft=bounds(post),side=i?'min':'max'
+  near(shaft.max.y,cap.min.y)
+  near(shaft[side].x,cap[side].x)
+  const rim=vertices(head).filter(p=>Math.abs(p.y-cap.min.y)<1e-6)
+  const top=vertices(post).filter(p=>Math.abs(p.y-shaft.max.y)<1e-6)
+  assert(rim.length>=32)
+  for(const p of rim)assert(top.some(q=>p.distanceTo(q)<1e-6))
+  return cap[side].x
+ })
+ near(right-left,1.81)
+ const top=get('inside-'+(5-n))
+ assert.equal(!!top,n<5)
+ if(top){
+  const body=bounds(top.children[0])
+  near(body.min.x-left,.04);near(right-body.max.x,.04)
+ }
+ return ()=>{
+  if(!top)return
+  const all=bounds(top)
+  assert(all.min.x-left>.03&&right-all.max.x>.03)
+ }
+})
+
+// The single-sided, lit output numeral needs both an outward normal and
+// front-facing triangles. Check each stroke, including the two bars of 0.
+const restoreCanvas=geometryCanvas()
+try{
+ for(const a of [0,1])for(const b of [0,1])for(const gate of [1,2,3]){
+  test('logic',[a,b,gate],2*a+b,(_,get)=>{
+   const value=[a&b,a|b,a^b][gate-1]
+   const glyph=get('output-'+value).getObjectByName('glyph-'+value)
+   const {attributes:{normal,position},index}=glyph.geometry
+   assert(glyph.material.isMeshStandardMaterial&&glyph.material.side===T.FrontSide)
+   assert.equal(normal.count,position.count)
+   for(let j=0;j<normal.count;j++){
+    const p=V().fromBufferAttribute(position,j),n=V().fromBufferAttribute(normal,j)
+    near(n.length(),1);meets(n,p.normalize())
+   }
+   const pts=vertices(glyph),ray=new T.Raycaster()
+   assert.equal(index.count/3,value?24:72)
+   for(let j=0;j<index.count;j+=3){
+    const center=V()
+    for(let i=0;i<3;i++)center.add(pts[index.getX(j+i)])
+    center.divideScalar(3)
+    ray.set(center.clone().add(V(0,0,1)),V(0,0,-1))
+    assert(ray.intersectObject(glyph).some(hit=>hit.faceIndex===j/3))
+   }
+   return ()=>meets(glyph.localToWorld(V()),get('output-'+value).getWorldPosition(V()))
+  })
+ }
+}finally{restoreCanvas()}

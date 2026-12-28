@@ -288,16 +288,20 @@ function bean(k,[n],s){
  const stem=(g,color,profile)=>k.mesh(new T.LatheGeometry(profile.map(([y,r])=>new T.Vector2(r,y)),32),color,[0,0,0],g)
  stem(bud,'#8bae34',[[.043,0],[.043,.071],[.115,.066],[.197,.051],[.292,.029],[.322,0]])
  const leaflet=new T.SphereGeometry(1,24,16)
+ // Clear the midline by the tilted blade's horizontal support radius.
+ // Leave the basal poles seated inside the stem at the same height.
+ const angle=.478,width=.108,length=.327
+ const spread=Math.hypot(width*cos(angle),length*sin(angle))+.004
  for(let i=0;i<3;i++){
   const sign=i===0?0:i===1?-1:1
-  const shoot=k.group([sign*.148,i?.393:.509,i?.055:-.057],bud)
-  shoot.rotation.z=-.478*sign
-  k.mesh(leaflet,i?'#59ad36':'#8bd84f',[0,0,0],shoot).scale.set(.108,.327,.054)
+  const shoot=k.group([sign*spread,i?.393:.509,i?.055:-.057],bud)
+  shoot.rotation.z=-angle*sign
+  k.mesh(leaflet,i?'#59ad36':'#8bd84f',[0,0,0],shoot).scale.set(width,length,.054)
   // Each ridge follows its own curved surface rather than crossing the gap.
   for(const face of [-1,1]){
    const points=arc(12,t=>{
     const h=1.74*t-.87
-    return [0,.327*h,face*.053*sqrt(1-h*h)]
+    return [0,length*h,face*.053*sqrt(1-h*h)]
    })
    k.tube(points,.009,'#dbf48d',shoot)
   }
@@ -306,7 +310,7 @@ function bean(k,[n],s){
  stem(root,k.mat('#df7f23',1,.091,.38),[
   ...arc(22,t=>[-.814*(1-t),.13*t**.459]),[.005,.123],[.005,0]
  ])
- const parts=[skin,seeds,bud,axis,root],pins=[[-2.601,1.266,.126],[2.37,1.296,0],[.703,.813,.331],[.703,0,.341],[.703,-.886,.282]]
+ const parts=[skin,seeds,bud,axis,root],pins=[[-2.601,1.266,.126],[2.37,1.296,0],[.703,.813,.369],[.703,0,.341],[.703,-.886,.282]]
  const notes=[
   '种皮原来包在菜豆种子的最外面，保护里面的胚。图中把它移到一旁，方便看清里面的结构。',
   '这两片肥厚的子叶都是胚的一部分。图中把它们向两侧分开，方便看中间的胚芽。子叶储存的养分供小苗刚开始生长时使用。',

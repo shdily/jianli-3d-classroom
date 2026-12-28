@@ -126,3 +126,45 @@ for(const mode of [1,2,3])for(const v of [1,5])check('plates',[mode,v],1,(t,get)
  }
 })
 console.log('atlas · 7 课',scenes,'个装配',frames,'帧含复位')
+
+// The side ports stay still as the two pistons move. Test the actual
+// ring of vertices as well as line of sight through the liquid and glass.
+function portFit(pipe,wall,sign){
+ const p=pipe.geometry.attributes.position,q=wall.geometry.attributes.position
+ const v=new T.Vector3(),u=new T.Vector3(),matches=new Set()
+ for(let j=0;j<p.count;j++){
+  v.fromBufferAttribute(p,j).applyMatrix4(pipe.matrixWorld)
+  if(Math.sign(v.x)!==sign)continue
+  for(let i=0;i<q.count;i++){
+   u.fromBufferAttribute(q,i).applyMatrix4(wall.matrixWorld)
+   if(v.distanceToSquared(u)<1e-12){matches.add(i);break}
+  }
+ }
+ assert.equal(matches.size,32,'接头整圈必须与管口吻合')
+}
+const firstPortFrame=frames
+for(const ratio of [2,3,4,5])for(const force of [10,30]){
+ check('hydraulics',[ratio,force],2,(t,get)=>{
+  const pipe=get('pipe-water'),y=world(pipe).y
+  for(const i of [0,1]){
+   const sign=i?1:-1,water=get('water-'+i),sleeve=get('sleeve-'+i)
+   portFit(pipe,water,sign)
+   portFit(get('pipe-wall'),sleeve,sign)
+   const x=world(water).x,ray=new T.Raycaster(new T.Vector3(x,y,0),new T.Vector3(-sign,0,0))
+   const blocked=wall=>ray.intersectObject(wall).length>0
+   for(const wall of [water,sleeve]){
+    ray.ray.origin.set(x,y,0)
+    assert(!blocked(wall),'液柱和缸壁不得封住管口')
+    for(let n=0;n<8;n++){
+     const a=(n+.5)*Math.PI/4
+     for(const r of [.133,.15]){
+      ray.ray.origin.set(x,y+r*Math.sin(a),r*Math.cos(a))
+      assert.equal(blocked(wall),r>.14,'管口内畅通，外缘连续')
+     }
+    }
+   }
+   joined(water,get('piston-'+i).getObjectByName('piston-plate'))
+  }
+ })
+}
+console.log('hydraulics · 两侧管口',frames-firstPortFrame,'帧含复位')

@@ -423,7 +423,13 @@ function elbow(k,[deg],s){
  const extensor=muscle([-2.412,-.361,-.169],exit,.282-.062*bend,cyan,2)
  const tail=[exit,[-.18,-.372,ulnaZ],[0,-.329,ulnaZ]]
  if(a)tail.push(...arc(Math.max(1,Math.ceil(a*10)),t=>[.329*sin(a*t),-.329*cos(a*t),ulnaZ]).slice(1))
- k.tube(tail,.042,tendon,extensor.parent)
+ const wrapped=k.tube(tail,.042,tendon,extensor.parent)
+ // Seat both open rims of the wrap. The broader insertion turns with the
+ // olecranon while the bend at the muscle end stays on the upper arm.
+ batch(k,ends,tendon,[
+  [exit,.056],
+  [follow([0,-hinge-.061,ulnaZ]),[.049,.061,.064],[0,0,a]]
+ ],wrapped)
  const angles=part(k.group([0,0,0],elbow),'角度示意','橙色弧线表示从伸直位置转过的角度，最后一步的绿色弧线表示两段骨之间的夹角。')
  if(a>0){
   k.tube(arc(51,t=>[1.15*cos(a*t),1.15*sin(a*t),.31]),.019,luminous(k,gold),angles)
