@@ -7,6 +7,12 @@ import {benches,levels,loadBench} from './free-catalog.js'
 const same=(a,b)=>a.length===b.length&&a.every((n,i)=>b[i]===n)
 const btn=(id,pic,text)=>'<button id="'+id+'" title="'+text+'" aria-label="'+text+'">'+icon(pic)+'</button>'
 const option=(t,i)=>'<option value="'+i+'">'+esc(t)+'</option>'
+const prompts={
+ p:['猜一猜','从 A 换到 B，我猜会看到……'],
+ m:['写下预测','只改这个条件，哪个现象会变？为什么？'],
+ h:['预测与依据','估计读数怎样变化，写下依据或计算过程。'],
+ u:['可检验的假设','预测量值或趋势，指出前提和能推翻假设的证据。']
+}
 export async function openStudio(id){
  const key=Object.hasOwn(benches,id)?id:Object.keys(levels).find(k=>levels[k]===preferredLevel())||'p'
  const [{lab,investigations},audio]=await Promise.all([loadBench(key),key==='pipes'&&import(/* webpackChunkName: "instrument-sound" */ './instrument-sound.js')])
@@ -74,7 +80,7 @@ function mount(shelf,key,lab,investigations,audio){
  view.reset()
  let model,elapsed=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,raf=0,last=0
  let active=true,stopped=false,reference=null
- const undo=[],selectors=all('[data-slot]')
+ const undo=[],selectors=all('[data-slot]'),drafts=new Map()
  let ctx,release,muted=false,sequence=0
  function silence(){sequence++;release?.();release=null}
  async function playPipe(){
@@ -202,6 +208,7 @@ function mount(shelf,key,lab,investigations,audio){
   compare(lab.solve(values))
  }
  q('#freePin').onclick=()=>pin(reference?null:values)
+ const differences=(a,b)=>slots.flatMap(({name,options},i)=>a[i]===b[i]?[]:[[name,options[a[i]],options[b[i]]]])
  function compare(now){
   const output=q('#freeResults'),hint=q('#freeHint')
   output.hidden=!reference
@@ -210,22 +217,24 @@ function mount(shelf,key,lab,investigations,audio){
    hint.textContent=compact?'留住这一次，再换一样器材。':'固定后改动一个条件，对照两次读数。'
    return
   }
-  const changes=slots.flatMap(({name,options},i)=>values[i]===reference[i]?[]:[[name,options[reference[i]],options[values[i]]]])
+  const changes=differences(reference,values)
   hint.textContent=!changes.length?'已固定。试着改动一个条件。':changes.length===1
    ?'只改了「'+changes[0][0]+'」，其余条件相同。'
    :compact?'换了 '+changes.length+' 处。一次只换一处，更容易找到原因。':'已改动 '+changes.length+' 个条件，无法单独判断某一项的作用。'
-  const before=lab.solve(reference)
+  output.innerHTML=table(changes,lab.solve(reference),now,'固定','当前')+
+   '<button id="freeRestore">还原固定搭配</button>'
+  q('#freeRestore').disabled=!changes.length
+  q('#freeRestore').onclick=()=>apply(reference)
+ }
+ function table(changes,before,now,left,right){
   // When an instrument changes modes a meter may show a different quantity.
   const a=new Map(before.readings),b=new Map(now.readings)
   const row=([key,left,right])=>'<tr><th scope="row">'+esc(key)+'</th><td>'+esc(left??'—')+
    '</td><td'+(left===right?'':' class="changed"')+'>'+esc(right??'—')+'</td></tr>'
-  output.innerHTML='<table aria-label="固定读数与当前读数"><thead><tr><th scope="col">对照项</th>'+
-   '<th scope="col">固定</th><th scope="col">当前</th></tr></thead><tbody>'+
+  return '<table class="freeReadings" aria-label="'+left+'读数与'+right+'读数"><thead><tr><th scope="col">对照项</th>'+
+   '<th scope="col">'+left+'</th><th scope="col">'+right+'</th></tr></thead><tbody>'+
    changes.map(row).join('')+[...new Set([...a.keys(),...b.keys()])].map(n=>row([n,a.get(n),b.get(n)])).join('')+
-   row(['现象',before.headline,now.headline])+'</tbody></table>'+
-   '<button id="freeRestore">还原固定搭配</button>'
-  q('#freeRestore').disabled=!changes.length
-  q('#freeRestore').onclick=()=>apply(reference)
+   row(['现象',before.headline,now.headline])+'</tbody></table>'
  }
  function markTrial(){
   if(!current)return
@@ -241,7 +250,18 @@ function mount(shelf,key,lab,investigations,audio){
   const {question,a,b,observe,expected,explain,limit,source}=current
   const axis=a.findIndex((n,i)=>n!==b[i]),slot=slots[axis]
   const setup=(v,key)=>'<button data-setup="'+key+'">'+key.toUpperCase()+' · '+esc(slot.options[v[axis]])+'</button>'
-  prompt.innerHTML='<strong>'+esc(question)+'</strong><div><span>'+esc(slot.name)+'</span>'+setup(a,'a')+setup(b,'b')+'</div><p>'+esc(observe)+'</p>'
+  const [label,hint]=prompts[level]
+  prompt.innerHTML='<strong>'+esc(question)+'</strong><div><span>'+esc(slot.name)+'</span>'+setup(a,'a')+setup(b,'b')+'</div><p>'+esc(observe)+'</p>'+
+   '<label for="freePrediction">'+label+'<small>选填，记录实验时一起保存</small></label>'+
+   '<textarea id="freePrediction" rows="2" placeholder="'+hint+'"></textarea>'+
+   '<details id="freePair"><summary>对照 A、B 两组读数</summary></details>'
+  const field=q('#freePrediction'),pair=q('#freePair'),id=current.id
+  field.value=drafts.get(id)||''
+  field.oninput=()=>drafts.set(id,field.value)
+  // Opening the guided comparison must not replace a learner’s pinned setup.
+  pair.ontoggle=()=>{
+   if(pair.open&&!pair.querySelector('table'))pair.insertAdjacentHTML('beforeend',table(differences(a,b),lab.solve(a),lab.solve(b),'A','B'))
+  }
   for(const control of all('[data-setup]'))control.onclick=()=>{
    const next=current[control.dataset.setup]
    apply(next)
@@ -266,9 +286,9 @@ function mount(shelf,key,lab,investigations,audio){
  function list(){
   q('#freeExport').disabled=!records.length
   q('#freeRecords').innerHTML=records.length?records.map((rec,i)=>{
-   const {date,setup,result,note,topic}=unpack(rec)
+   const {date,setup,result,note,topic,prediction}=unpack(rec)
    return `<details class="freeEntry"><summary>${esc(result.headline)} <small>${esc(date)}</small></summary>
-    ${topic?'<strong>'+esc(topic)+'</strong>':''}<p>${esc(setup.join('，'))}</p><p>${result.readings.map(([n,v])=>esc(n+' '+v)).join(' · ')}</p>
+    ${topic?'<strong>'+esc(topic)+'</strong>':''}${prediction?'<p class="freeGuess">我的预测 · '+esc(prediction)+'</p>':''}<p>${esc(setup.join('，'))}</p><p>${result.readings.map(([n,v])=>esc(n+' '+v)).join(' · ')}</p>
     <textarea data-note="${i}" rows="2" aria-label="记录 ${i+1} 的实验笔记" placeholder="我的预测、观察和解释…">${esc(note)}</textarea>
     <div class="freeLine"><button data-recall="${i}">恢复这组搭配</button><button data-pin="${i}">与当前对比</button><button data-remove="${i}">删除记录</button></div></details>`
   }).join(''):'<p>搭好后点“记录这次实验”，再换一种搭法试试。记录保存在这台设备上。</p>'
@@ -289,7 +309,8 @@ function mount(shelf,key,lab,investigations,audio){
  q('#freeClear').onclick=()=>apply(empty)
  q('#freeUndo').onclick=()=>{if(undo.length)apply(undo.pop(),false)}
  q('#freeRecord').onclick=()=>{
-  records.unshift({task:current?.id,values:values.slice(),date:new Date().toLocaleString('zh-CN'),note:''})
+  const prediction=current?drafts.get(current.id)?.trim()||undefined:undefined
+  records.unshift({task:current?.id,prediction,values:values.slice(),date:new Date().toLocaleString('zh-CN'),note:''})
   save(storage,records);list()
   q('.freeEntry').open=true
   toast('已记录这次搭配和读数，可在下方补充笔记。')
