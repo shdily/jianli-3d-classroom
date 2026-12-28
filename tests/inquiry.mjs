@@ -28,7 +28,9 @@ try{
   await q('.inquiryLink').click()
   await q('.inquiryFilters a[href$="/'+id[0]+'"]').click()
   const group=activities.filter(entry=>entry.id[0]===id[0])
-  await page.waitForFunction(n=>document.querySelectorAll('[data-inquiry]').length===Math.min(16,n),group.length)
+  // Another grade can already have the same first page length during a hash change.
+  await q('[data-inquiry="'+group[0].id+'"]').waitFor()
+  assert.equal(await q('[data-inquiry]').count(),Math.min(16,group.length))
   while(await q('#inquiryMore').isVisible())await q('#inquiryMore').click()
   assert.deepEqual(await q('[data-inquiry]').evaluateAll(list=>list.map(e=>e.dataset.inquiry)),group.map(e=>e.id))
   await check()

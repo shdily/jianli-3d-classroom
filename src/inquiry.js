@@ -3,10 +3,10 @@ import {preferredLevel} from './levels.js'
 
 const labels={p:'小学',m:'初中',h:'高中',u:'大学'}
 const load={
- p:()=>import(/* webpackChunkName: "inquiry-primary" */ './activities/primary.js'),
- m:()=>import(/* webpackChunkName: "inquiry-middle" */ './activities/middle.js'),
- h:()=>import(/* webpackChunkName: "inquiry-high" */ './activities/high.js'),
- u:()=>import(/* webpackChunkName: "inquiry-college" */ './activities/college.js')
+ p:()=>import(/* webpackChunkName: "inquiry-primary" */ './activities/primary-index.js'),
+ m:()=>import(/* webpackChunkName: "inquiry-middle" */ './activities/middle-index.js'),
+ h:()=>import(/* webpackChunkName: "inquiry-high" */ './activities/high-index.js'),
+ u:()=>import(/* webpackChunkName: "inquiry-college" */ './activities/college-index.js')
 }
 const route=key=>'#experiments/inquiry/'+key
 export function inquiryGallery(shelf,catalog,filter){
