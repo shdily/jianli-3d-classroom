@@ -81,6 +81,10 @@ export const benches={
  string:{level:'u',title:'弦振动与驻波',pose:[.13,.105],load:()=>Promise.all([
   import(/* webpackChunkName: "free-string" */ './free/string.js'),
   import(/* webpackChunkName: "free-string" */ './free/string-lessons.js')
+ ])},
+ vernier:{level:'u',title:'游标卡尺与零点校正',pose:[.11,.10],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-vernier" */ './free/vernier.js'),
+  import(/* webpackChunkName: "free-vernier" */ './free/vernier-lessons.js')
  ])}
 }
 // Every bench has follow-up investigations. Only load its own level.
