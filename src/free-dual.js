@@ -4,7 +4,7 @@ import {dispose} from './primitives.js'
 // demonstration time. Only an explicit comparison builds the second model.
 export function dualView(view,frame,lab){
  const labels=frame.querySelector('.freeCaptions')
- const {renderer,scene,camera}=view
+ const {renderer,scene}=view
  const captionHeight=28
  let fixed,setup,region
  function close(){
@@ -37,7 +37,7 @@ export function dualView(view,frame,lab){
   a.title=a.textContent;b.title=b.textContent
  }
  function draw(time){
-  const current=view.k,full=view.dimensions
+  const current=view.k,full=view.dimensions,camera=view.camera
   if(!full)return
   const [width,height,dpr]=full
   current.update(Math.min(time,current.duration??Infinity))

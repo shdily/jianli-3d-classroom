@@ -3,6 +3,7 @@ import {Museum,bindOrbit} from './museum.js'
 import {dispose} from './primitives.js'
 import {preferredLevel} from './levels.js'
 import {dualView} from './free-dual.js'
+import {OrthographicCamera} from 'three'
 
 import {benches,levels,loadBench} from './free-catalog.js'
 const same=(a,b)=>a.length===b.length&&a.every((n,i)=>b[i]===n)
@@ -53,6 +54,11 @@ function mount(shelf,key,lab,investigations,audio){
        <canvas aria-label="${esc(title)}三维装置，所有选择也可在器材面板完成"></canvas>
        <div class="freeCaptions" hidden aria-live="polite"><span></span><span></span></div>
       </div>
+      <label class="freeSeek" hidden>
+       <span>${lab.clockScale?'模拟时间':'演示进度'}</span>
+       <input type="range" min="0" id="freeSeek" value="0" aria-label="拖动并暂停演示">
+       <span id="freeClock" aria-hidden="true"></span>
+      </label>
       <div class="freeBar freeTransport"><div><button id="freePlay"></button>${btn('freeReplay','RotateCcw','从头演示')}</div>
        <span id="freeActive"></span><div><button id="freeFront">正面</button><button id="freeTop">俯视</button></div></div>
      </div>
@@ -82,6 +88,7 @@ function mount(shelf,key,lab,investigations,audio){
  const q=s=>$(s,shelf),all=s=>$$(s,shelf)
  const canvas=q('canvas'),view=new Museum(canvas,true)
  const dual=dualView(view,q('.freeFrame'),lab)
+ const seek=q('#freeSeek'),clock=q('#freeClock')
  view.config={width:9.3,height:5.7,pose,airborne:true}
  view.reset()
  let model,elapsed=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,raf=0,last=0
@@ -118,7 +125,17 @@ function mount(shelf,key,lab,investigations,audio){
   window.addEventListener('pagehide',silence)
  }
  function draw(){
-  if(!stopped&&model)dual.draw(elapsed)
+  if(stopped||!model)return
+  dual.draw(elapsed)
+  if(seek.parentNode.hidden)return
+  const n=Math.round(elapsed*seekUnits())
+  const value=lab.clockScale?(n/1000).toFixed(3)+' s':Math.round(n/10)+'%'
+  seek.value=String(n)
+  seek.style.setProperty('--fill',100*n/Number(seek.max)+'%')
+  if(clock.textContent!==value){
+   clock.textContent=value
+   seek.setAttribute('aria-valuetext',value)
+  }
  }
  function tick(now){
   if(last)elapsed=Math.min(duration(),elapsed+Math.min(.09,(now-last)/1000))
@@ -128,6 +145,14 @@ function mount(shelf,key,lab,investigations,audio){
  }
  const duration=()=>Math.max(model?.duration??Infinity,dual.duration)
  const startTime=()=>!playing&&Number.isFinite(duration())?duration():0
+ // Some animations deliberately pause on impact or stretch their final
+ // segment. Show physical time only for a calibrated constant time scale.
+ const seekUnits=()=>lab.clockScale?1000*lab.clockScale:1000/duration()
+ seek.oninput=()=>{
+  playing=false
+  elapsed=seek.value===seek.max?duration():seek.valueAsNumber/seekUnits()
+  playback();draw()
+ }
  function twinStatus(){
   const trial=current&&!reference
   const b=q('#freeTwin')
@@ -163,6 +188,8 @@ function mount(shelf,key,lab,investigations,audio){
   play.innerHTML=idle?'静止':ended?icon('RotateCcw')+'重播':running?icon('Pause')+'暂停':icon('Play')+'播放'
   play.setAttribute('aria-pressed',String(running))
   replay.hidden=ended
+  seek.parentNode.hidden=idle||!Number.isFinite(duration())
+  if(!seek.parentNode.hidden)seek.max=String(Math.round(duration()*seekUnits()))
   schedule()
  }
  function zoom(n){view.scale=Math.min(4,Math.max(.55,view.scale*n));draw()}
@@ -183,12 +210,22 @@ function mount(shelf,key,lab,investigations,audio){
    return
   }
  }
- bindOrbit(canvas,view,{draw,pick,zoom})
+ const orbitCamera=view.camera,frontCamera=new OrthographicCamera(-1,1,1,-1,.04,98)
+ const perspective=()=>{
+  view.camera=orbitCamera
+  q('#freeFront').setAttribute('aria-pressed','false')
+ }
+ bindOrbit(canvas,view,{draw,pick,zoom,change:perspective})
  q('#freeIn').onclick=()=>zoom(1.2)
  q('#freeOut').onclick=()=>zoom(1/1.2)
- q('#freeReset').onclick=()=>{view.reset();draw()}
- q('#freeFront').onclick=()=>{view.yaw=0;view.pitch=0;draw()}
- q('#freeTop').onclick=()=>{view.yaw=0;view.pitch=1.56;draw()}
+ q('#freeReset').onclick=()=>{perspective();view.reset();draw()}
+ q('#freeFront').title='正面读数，消除前后刻度的视差'
+ q('#freeFront').onclick=()=>{
+  view.camera=frontCamera;view.yaw=0;view.pitch=0
+  q('#freeFront').setAttribute('aria-pressed','true')
+  draw()
+ }
+ q('#freeTop').onclick=()=>{perspective();view.yaw=0;view.pitch=1.56;draw()}
  const restart=()=>{playing=true;elapsed=0;playback();draw()}
  q('#freePlay').onclick=()=>{
   if(elapsed>=duration())return restart()

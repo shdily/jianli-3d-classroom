@@ -65,6 +65,22 @@ export const benches={
  sampling:{level:'u',title:'采样与混叠',pose:[.12,.17],load:()=>Promise.all([
   import(/* webpackChunkName: "free-sampling" */ './free/sampling.js'),
   import(/* webpackChunkName: "free-sampling" */ './free/sampling-lessons.js')
+ ])},
+ pour:{level:'p',title:'量杯与排水',pose:[.18,.14],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-pour" */ './free/pour.js'),
+  import(/* webpackChunkName: "free-pour" */ './free/pour-lessons.js')
+ ])},
+ swing:{level:'m',title:'单摆与计时',pose:[.12,.09],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-swing" */ './free/swing.js'),
+  import(/* webpackChunkName: "free-swing" */ './free/swing-lessons.js')
+ ])},
+ launch:{level:'h',title:'平抛与落点',pose:[.12,.105],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-launch" */ './free/launch.js'),
+  import(/* webpackChunkName: "free-launch" */ './free/launch-lessons.js')
+ ])},
+ string:{level:'u',title:'弦振动与驻波',pose:[.13,.105],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-string" */ './free/string.js'),
+  import(/* webpackChunkName: "free-string" */ './free/string-lessons.js')
  ])}
 }
 export async function loadBench(key){
