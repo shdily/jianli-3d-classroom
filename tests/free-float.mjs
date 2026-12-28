@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {lab} from '../src/free/float.js'
+import {benches} from '../src/free-catalog.js'
 import {investigations} from '../src/free/float-lessons.js'
+import {extra} from '../src/free/middle-lab-inquiries.js'
 import {dispose} from '../src/primitives.js'
 
 const near=(x,y,tol=1e-7)=>assert(Math.abs(x-y)<=tol,x+' ≠ '+y)
@@ -36,6 +38,39 @@ function checkControls(root){
    if(pick!==undefined)break
   }
   assert.equal(pick,i,slot.name)
+ }
+}
+
+// At the default load the waterline runs almost exactly through the centres
+// of the upper four ballast lights. Check their sightlines in both views.
+function checkDials(root){
+ root.updateMatrixWorld(true)
+ const [yaw,pitch]=benches.float.pose
+ const eye=new T.Vector3().setFromSphericalCoords(16,Math.PI/2-pitch,yaw)
+ const dials=root.getObjectByName('配重指示窗')
+ const surface=root.getObjectByName('液面')
+ const obstacles=[]
+ root.traverseVisible(o=>{
+  // Include bright edge strips but allow the translucent water and glass.
+  if(o.isMesh&&(!o.material.transparent||o.parent===surface&&o.geometry.type==='BoxGeometry'))obstacles.push(o)
+ })
+ const lights=dials.children.filter(o=>o.geometry.type==='CylinderGeometry')
+ assert(lights.length>=8)
+ for(const lamp of lights){
+  const target=lamp.getWorldPosition(new T.Vector3())
+  for(const from of [eye,target.clone().add(new T.Vector3(0,0,10))]){
+   ray.set(from,target.clone().sub(from).normalize())
+   const hit=ray.intersectObjects(obstacles,false)[0].object
+   assert(hit.parent===dials&&hit.geometry.type==='CylinderGeometry','配重指示点被遮挡')
+  }
+ }
+ // The white line remains readable on both graduated edges of every block.
+ const hull=new T.Box3().setFromObject(root.getObjectByName('块体'))
+ const y=surface.getWorldPosition(new T.Vector3()).y
+ const inset=.2*root.scale.x
+ for(const x of [hull.min.x+inset,hull.max.x-inset]){
+  ray.set(new T.Vector3(x,y,10),new T.Vector3(0,0,-1))
+  assert.equal(ray.intersectObjects(obstacles,false)[0].object.parent.name,'吃水线')
  }
 }
 
@@ -79,18 +114,35 @@ function verify(values){
  const lift=root.getObjectByName('浮力柱')
  const weight=root.getObjectByName('重力柱')
  const hull=root.getObjectByName('块体')
+ const pointer=root.getObjectByName('液位标')
  root.updateMatrixWorld(true)
+ const guide=new T.Box3().setFromObject(root.getObjectByName('液位标导轨'))
+ const pane=new T.Box3().setFromObject(root.getObjectByName('前槽壁'))
+ near(guide.min.z,pane.max.z)
+ assert.equal(pointer.visible,!!l)
+ // Measure the actual support under the centre, including the tank offset.
+ ray.set(body.localToWorld(new T.Vector3(0,1.1,0)),new T.Vector3(0,-1,0))
+ const grate=root.worldToLocal(ray.intersectObject(root.getObjectByName('槽架'),true)[0].point).y
+ near(grate,-1.29)
  if(hull){
-  const size=new T.Box3().setFromObject(hull).getSize(new T.Vector3())
+  const bounds=new T.Box3().setFromObject(hull)
+  const size=bounds.getSize(new T.Vector3())
+  near(root.worldToLocal(bounds.min).y,body.position.y)
   near(size.x*size.y*size.z/(.2*root.scale.x)**3,volume*1e6,.001)
  }
  if(preset)checkControls(root)
  const pose=t=>{
   update(t)
   const y=body.position.y,h=surface.position.y
-  assert(y>=-1.29&&y+1<1.91,'越过格栅或槽口')
+  assert(y>=grate-1e-7&&y+1<1.91,'越过格栅或槽口')
   assert(h<1.91,'液体溢出')
-  near(h,root.getObjectByName('液位标').position.y)
+  near(h,pointer.position.y)
+  if(pointer.visible){
+   const slide=new T.Box3().setFromObject(pointer)
+   near(slide.min.z,guide.max.z)
+   assert(slide.min.x<guide.min.x&&slide.max.x>guide.max.x)
+   assert(slide.min.y>=guide.min.y&&slide.max.y<=guide.max.y,'液位标脱轨')
+  }
   const fraction=l&&b?Math.min(1,Math.max(0,h-y)):0
   // Liquid volume is conserved even during the damped transient.
   near((h-.81)/.2*31*16,fraction*volume*1e6)
@@ -106,10 +158,11 @@ function verify(values){
  for(let i=0;i<60;i++)pose(duration*i/60)
  const end=pose(duration)
  near(end[2]/.162,buoyancy)
+ if(l&&b&&floating)checkDials(root)
+ if(b&&(!l||sinking))near(end[0],grate)
  if(l&&b){
-  if(sinking)near(end[0],-1.29)
-  else if(floating)near(end[1]-end[0],displacement/volume)
-  else assert.deepEqual(start,end)
+  if(floating)near(end[1]-end[0],displacement/volume)
+  else if(!sinking)assert.deepEqual(start,end)
  }
  assert.deepEqual(pose(1e6),end)
  assert.deepEqual(pose(duration*.25),mid)
@@ -146,4 +199,44 @@ for(const lesson of investigations){
  const results=[a,b].map(x=>lab.solve(x).readings.map(([,value])=>parseFloat(value)))
  assert.deepEqual(results,checkpoints[id.slice(8)],id)
 }
-console.log('浮沉与载重通过 · '+combinations+' 种搭配 · '+models+' 组几何与运动 · '+investigations.length+' 项对照探究')
+const extended={
+ freeboard:[[9.5,9.5,791.67,79.17],[10,10,833.33,83.33]],
+ 'bottom-pressure':[[5.25,5.25,583.33,77.78],[5.25,5.25,437.5,58.33]],
+ 'surface-drop':[[5,5,500,50],[7.5,7.5,750,75]],
+ overshoot:[[7,7,700,70],[10,10,1000,100]]
+}
+const all=[...investigations,...extra.float]
+assert.equal(new Set(all.map(x=>x.id)).size,all.length)
+for(const [key,readings] of Object.entries(extended)){
+ const lesson=extra.float.find(x=>x.id==='m-float-'+key)
+ const {a,b,source}=lesson
+ assert.match(source[1],/^https:\/\/openstax.org\//)
+ assert.equal(a.filter((v,i)=>v!==b[i]).length,1)
+ for(const [index,values] of [a,b].entries()){
+  const result=lab.solve(values).readings.map(([,s])=>parseFloat(s))
+  assert.deepEqual(result,readings[index])
+  const {root,update,duration}=lab.create(values)
+  const pointer=root.getObjectByName('液位标'),block=root.getObjectByName('密封浮块')
+  const start=pointer.position.y
+  update(duration)
+  const draft=(pointer.position.y-block.position.y)/.2
+  if(key==='freeboard')assert.equal(5-draft>=1,index===0)
+  if(key==='bottom-pressure')near(draft*.01*10*[900,1200][index],350)
+  if(key==='surface-drop')near((start-pointer.position.y)/.2,[500,250][index]/496)
+  if(key==='overshoot'){
+   const y=block.position.y,force=root.getObjectByName('浮力柱')
+   let below=false
+   for(let i=0;i<=120;i++){
+    update(i*duration/120)
+    if(force.scale.y/.162<result[0]-.1){
+     below=true
+     assert.ok(block.position.y>y)
+    }
+   }
+   assert.equal(below,index===0)
+   near(block.position.y,y)
+  }
+  dispose(root)
+ }
+}
+console.log('浮沉与载重通过 · '+combinations+' 种搭配 · '+models+' 组几何与运动 · '+all.length+' 项对照探究')

@@ -108,7 +108,7 @@ function create(values){
  const navy=mat('#143550',1,.44,.29),ocean=mat('#13778c'),pale=mat('#8acada')
  const aqua=basic('#55f4dd'),coral=basic('#ff8969')
  const tag=(o,i)=>{o.userData.slot=i;return o}
- const frameGroup=group()
+ const frameGroup=named(group(),'槽架')
  const tank=group([-.55,0,0],frameGroup)
  const rim=1.91,mid=(floor+rim)/2,wallH=rim-floor
  const width=volume/50*cm
@@ -133,7 +133,7 @@ function create(values){
  // The tank has four clear panes, a metal edge and a perforated support.
  const glass=mat('#a3deeb',.073,.18,.12)
  for(const s of sides){
-  box([W,wallH,.047],glass,[0,mid,s*(D/2+.0235)],tank)
+  named(box([W,wallH,.047],glass,[0,mid,s*(D/2+.0235)],tank),s>0?'前槽壁':'后槽壁')
   box([.047,wallH,D+.094],glass,[s*(W/2+.0235),mid,0],tank)
   for(const y of [rim,floor+.066]){
    soft([W+.28,.117,.131],ocean,[0,y,s*(D/2+.062)],tank,.043)
@@ -157,10 +157,14 @@ function create(values){
   box([major?.218:.10,.016,.008],white,[-2.56-(major?.109:.05),grate+j*.10,1.712],tank)
   if(j%10===0)text(String(j/2),.19,.177,[-2.869,grate+j*.10,1.72],tank)
  }
- const pointer=tag(named(group([-.55-2.60,0,1.74]),'液位标'),0)
+ // A rail along the ruler's right edge bridges the pane and the slider.
+ // Keep the arm short enough to leave the divisions visible.
+ const paneZ=D/2+.047,sliderZ=1.72
+ named(box([.04,3.04,sliderZ-paneZ],ocean,[-2.5345,grate+1.50,(sliderZ+paneZ)/2],tank),'液位标导轨')
+ const pointer=tag(named(group([tank.position.x-2.42,0,sliderZ+.02]),'液位标'),0)
  pointer.visible=!!liquid
- soft([.698,.050,.039],gold,[0,0,0],pointer,.018)
- cyl('z',.076,.035,gold,[.323,0,.036],pointer)
+ soft([.34,.050,.04],gold,[0,0,0],pointer,.018)
+ cyl('z',.076,.035,gold,[.143,0,.0375],pointer)
 
  // Live force meters share one scale and one zero. The lower numeric
  // readouts in the surrounding studio report equilibrium only.
@@ -208,7 +212,9 @@ function create(values){
    const pane=mesh(new T.PlaneGeometry(W,1),side,[0,.5,s*D/2],walls)
    if(s<0)tag(pane,0)
    mesh(new T.PlaneGeometry(D,1),side,[s*W/2,.5,0],walls).rotation.y=Math.PI/2
-   box([W,.018,.016],glint,[0,0,s*(D/2-.01)],surface)
+   // Keep the front highlights beside the block, clear of its indicators.
+   if(s<0||!block)box([W,.018,.016],glint,[0,0,s*(D/2-.01)],surface)
+   if(block)box([(W-width)/2,.018,.016],glint,[s*(W+width)/4,0,D/2-.01],surface)
    box([.016,.018,D],glint,[s*(W/2-.01),0,0],surface)
   }
   function patch(w,d,x,z){
@@ -243,6 +249,10 @@ function create(values){
   const hull=tag(named(group(undefined,body),'块体'),1)
   box([width-.642,H,B],skin,[0,H/2,0],hull)
   const whiteLine=basic('#efffff')
+  // Leave the ballast window clear, including when a row of lights is
+  // exactly at the free surface. Both draft scales still meet the line.
+  const dialWidth=1.211,segment=(width-dialWidth)/2-.01
+  box([width,.028,.003],whiteLine,[0,0,-B/2-.008],waterline)
   for(const s of sides){
    const x=s*(width/2-.197)
    box([.248,H,B],navy,[x,H/2,0],hull)
@@ -250,7 +260,7 @@ function create(values){
    for(let i=1;i<=9;i++){
     box([i%2?.09:.211,.019,.003],white,[x,i/10,B/2+.003],body)
    }
-   box([width,.028,.003],whiteLine,[0,0,s*(B/2+.008)],waterline)
+   box([segment,.028,.003],whiteLine,[s*(width-segment)/2,0,B/2+.008],waterline)
    box([.003,.028,B+.016],whiteLine,[s*(width/2+.002),0,0],waterline)
   }
   const size=tag(named(group([0,H,0],body),'体积铭牌'),2)
@@ -259,7 +269,7 @@ function create(values){
   text(volume+' cm³',1.056,.29,[0,.015,0],size,'#fff8ed',-Math.PI/2)
   const dials=tag(named(group([0,.5,B/2],body),'配重指示窗'),3)
   dials.scale.z=.1
-  soft([1.211,.655,.022],navy,[0,0,.011],dials,.011)
+  soft([dialWidth,.655,.022],navy,[0,0,.011],dials,.011)
   for(let i=0;i<8;i++){
    const x=(i%4-1.5)*.28,y=i<4?-.151:.151
    cyl('z',.12,.012,i<count?gold:ocean,[x,y,.028],dials)

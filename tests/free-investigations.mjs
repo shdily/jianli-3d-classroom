@@ -10,7 +10,7 @@ page.on('pageerror',err=>errors.push(err.message))
 page.on('requestfailed',request=>errors.push(request.url()))
 page.setDefaultTimeout(8000)
 try{
- for(const slug of Object.keys(benches)){
+ for(const slug of process.argv.length>2?process.argv.slice(2):Object.keys(benches)){
   const {lab,investigations}=await loadBench(slug)
   await page.goto(base+'#experiments/free/'+slug+'?task='+investigations[0].id)
   await q('.freeStudio[data-ready="'+slug+'"]').waitFor()

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {lab,sampling} from '../src/free/sampling.js'
 import {investigations} from '../src/free/sampling-lessons.js'
+import {extra} from '../src/free/college-lab-inquiries.js'
 import {dispose} from '../src/primitives.js'
 
 const near=(actual,expected,tolerance=1e-10)=>{
@@ -97,15 +98,18 @@ const answers={
  overload:[q=>q.maxError,.0625,.2625]
 }
 assert.deepEqual(investigations.map(x=>x.id),Object.keys(answers).map(k=>'u-sampling-'+k))
-assert.equal(new Set(investigations.map(x=>x.question)).size,10)
-for(const lesson of investigations){
+const all=[...investigations,...extra.sampling]
+for(const field of ['id','question'])assert.equal(new Set(all.map(x=>x[field])).size,all.length)
+for(const lesson of all){
  const {id,a,b,expected,source}=lesson
  assert.equal(a.filter((v,i)=>v!==b[i]).length,1)
  assert.equal(new URL(source[1]).protocol,'https:')
  for(const field of ['title','question','observe','explain','expected','limit'])assert.ok(lesson[field].length)
- const [measure,...results]=answers[id.slice('u-sampling-'.length)]
+ remember(a);remember(b)
+ const reference=answers[id.slice('u-sampling-'.length)]
+ if(!reference)continue
+ const [measure,...results]=reference
  for(const [i,v] of [a,b].entries()){
-  remember(v)
   near(measure(sampling(v)),results[i],.00005)
   assert.ok(expected.includes(String(results[i]).replace('-','−')),id)
  }
@@ -115,13 +119,57 @@ for(let n=0;n<8;n++){
  near(sampling(phases.a).points[n].v,sampling(phases.b).points[n].v)
  near(sampling(mirror.a).points[n].v,-sampling(mirror.b).points[n].v)
 }
+// Recover the quantities from the samples a student can read on the strip.
+function compare(key,check){
+ const {a,b,expected}=extra.sampling.find(x=>x.id==='u-sampling-'+key)
+ return [a,b].map((values,i)=>check(sampling(values),i,expected,values))
+}
+compare('quadrature',({f,fs,points,samplePP},i,expected)=>{
+ assert.equal(f,2);assert.equal(fs,8)
+ const [{v:y},{v:x}]=points,angle=Math.atan2(y,x)*180/Math.PI
+ near(y,.4);near(x,i?-.6928:.6928,.00005);near(samplePP,1.3856,.00005)
+ near(Math.hypot(x,y),.8);near(angle,i?150:30)
+ assert.ok(expected.includes(Math.round(angle)+'°'))
+})
+const candidates=compare('two-clocks',({f,fs,alias,points},i,expected)=>{
+ assert.equal(f,14);assert.equal(fs,i?12:8);assert.equal(alias,2)
+ const second=points[1].v
+ near(points[0].v,0);near(second,i ? .6928 : -.8,.00005)
+ const matches=[]
+ for(let k=0;k*fs-alias<=16;k++){
+  const hz=k*fs+Math.sign(second)*alias
+  if(hz>0&&hz<=16)matches.push(hz)
+ }
+ assert.deepEqual(matches,i?[2,14]:[6,14])
+ assert.ok(expected.includes('14 Hz'))
+ return matches
+})
+assert.deepEqual(candidates[0].filter(f=>candidates[1].includes(f)),[14])
+compare('window-mean',({f,fs,points},i,expected)=>{
+ assert.equal(f,i?3:2);assert.equal(fs,16)
+ const sum=xs=>xs.reduce((s,p)=>s+p.v,0)
+ const first=sum(points.slice(0,8)),last=sum(points.slice(8))
+ near(first,i?1.4966:0,.00005);near(first/8,i ? .1871 : 0,.00005)
+ near(last,-first);near(sum(points)/16,0)
+ for(let n=0;n<8;n++)near(points[n+8].v,i?-points[n].v:points[n].v)
+ assert.ok(expected.includes('−0.1871 V'))
+})
+// Count codes from the animated LEDs in scene(), once per sample.
+const histograms=new Map()
+compare('code-histogram',({f,fs,bits,samplePP,outputPP},i,expected,values)=>{
+ assert.equal(f,1);assert.equal(fs,i?32:8);assert.equal(bits,3)
+ near(samplePP,2);near(outputPP,1.75)
+ const counts=i?[7,4,2,2,4,2,4,7]:[1,2,0,0,2,0,2,1]
+ assert.ok(expected.includes(counts.join('、')))
+ histograms.set(values.join(),counts)
+})
 for(const {values} of lab.presets)remember(values)
 remember([0,0,0,0,0,0])
 // Exercise every pointer angle, including both ends of each control.
 for(let i=0;i<lab.slots[0].options.length;i++)remember(lab.slots.map(s=>i%s.options.length))
 
 const bounds=new T.Box3(new T.Vector3(-4,-2.45,-2.1),new T.Vector3(4,2.45,2.1))
-function geometry(root){
+function geometry(root,values){
  root.updateMatrixWorld(true)
  const parts=[]
  root.traverse(o=>{
@@ -141,8 +189,29 @@ function geometry(root){
   }
   parts.push([o,a])
  })
- for(const [i,{name}] of lab.slots.entries()){
-  const target=root.getObjectByName(name+'旋钮').localToWorld(new T.Vector3(0,0,.304))
+ const back=new T.Box3().setFromObject(root.getObjectByName('采样仪机身'),true).min.z
+ const rear=new T.Vector3(0,0,-16)
+ let previous=-Infinity
+ for(let i=0;i<8;i++){
+  const led=root.getObjectByName('量化码位'+i)
+  const box=new T.Box3().setFromObject(led,true)
+  near(box.max.z,back,1e-6)
+  assert.ok(box.min.y>previous)
+  previous=box.max.y
+  // Aim inside a cap triangle, away from the fan's shared centre and seams.
+  const target=led.localToWorld(new T.Vector3(.02,0,.01))
+  const ray=new T.Raycaster(rear,target.sub(rear).normalize())
+  assert.ok(ray.intersectObject(root)[0]?.object===led,led.name+' 被遮挡')
+ }
+ for(const [i,{name,options}] of lab.slots.entries()){
+  const knob=root.getObjectByName(name+'旋钮')
+  const pointer=knob.children.find(o=>o.geometry.type==='BoxGeometry')
+  const ticks=knob.children.filter(o=>o.geometry.parameters.radiusTop===.017)
+  assert.equal(ticks.length,options.length)
+  const tick=ticks[values[i]]
+  assert.ok(pointer.material===tick.material)
+  near(Math.atan2(tick.position.x,tick.position.y),-pointer.rotation.z)
+  const target=knob.localToWorld(new T.Vector3(0,0,.304))
   for(const [yaw,pitch] of [[.12,.17],[0,0]]){
    const from=new T.Vector3().setFromSphericalCoords(16,Math.PI/2-pitch,yaw)
    const ray=new T.Raycaster(from,target.clone().sub(from).normalize())
@@ -165,7 +234,7 @@ function canvas(){
 }
 function scene(values){
  const q=sampling(values),{root,duration,update}=lab.create(values)
- geometry(root)
+ geometry(root,values)
  const graph=root.getObjectByName('波形'),strip=root.getObjectByName('逐点读数')
  const dots=graph.material.map.image.getContext('2d').arcs
  const marker=root.getObjectByName('输出光圈'),guide=root.getObjectByName('采样时刻')
@@ -175,14 +244,22 @@ function scene(values){
  }
  assert.equal(duration,Infinity);assert.equal(dots.length,q.fs)
  const {width,height}=graph.geometry.parameters
+ const expected=histograms.get(values.join()),counts=Array(8).fill(0)
+ const from=new T.Vector3().setFromSphericalCoords(16,Math.PI/2-.17,.12)
  for(let k=0;k<=q.fs;k++){
   const n=k%q.fs,p=q.points[n]
-  for(const t of [k*.4,k*.4+.3999]){
-   update(t)
+  for(const offset of [0,.3999]){
+   update(k*.4+offset)
    const [x,y]=dots[n]
    near(x,94+1248*p.t);near(y,248-144*p.out)
    near(marker.position.x,width*(x/1400-.5));near(marker.position.y,height*(.5-y/482))
    near(guide.position.x,marker.position.x)
+   if(!offset){
+    root.updateMatrixWorld()
+    const target=marker.localToWorld(new T.Vector3(.071,.003,0))
+    const ray=new T.Raycaster(from,target.sub(from).normalize())
+    assert.ok(ray.intersectObject(root)[0]?.object===marker,'光圈被遮挡 n='+n)
+   }
    assert.deepEqual(strip.material.map.image.getContext('2d').texts,[
     'n = '+n,Number((p.t*1000).toFixed(2))+' ms','样本  '+fmt(p.v),'输出  '+fmt(p.out)
    ])
@@ -190,13 +267,15 @@ function scene(values){
    for(let b=0;b<8;b++)if(root.getObjectByName('量化码位'+b).material.isMeshBasicMaterial)code+=2**b
    if(q.bits)near((code+.5)*q.step-1,p.out)
    else assert.equal(code,0)
+   if(expected&&k<q.fs&&!offset)counts[code]++
   }
  }
+ if(expected)assert.deepEqual(counts,expected)
  dispose(root)
 }
 const headless=lab.create(lab.presets[0].values)
-headless.update(1.2);geometry(headless.root);dispose(headless.root)
+headless.update(1.2);geometry(headless.root,lab.presets[0].values);dispose(headless.root)
 globalThis.document={createElement:canvas}
 try{for(const values of cases.values())scene(values)}
 finally{delete globalThis.document}
-console.log(lab.title,active+idle,'组参数，',investigations.length,'项探究，',cases.size,'个场景的几何、点选与逐点演示通过')
+console.log(lab.title,active+idle,'组参数，',all.length,'项探究，',cases.size,'个场景的几何、点选与逐点演示通过')
