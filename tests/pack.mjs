@@ -65,7 +65,7 @@ try{
  }
  // Take only public, flat project folders into the throw-away fixture. No
  // dependency directory, repository metadata or adjacent project is copied.
- for(const folder of ['src','src/covers','src/evidence','src/guides','tests','scripts','docs','examples','art','dist','dist/assets','dist/art']){
+ for(const folder of ['src','src/covers','src/evidence','src/guides','src/activities','tests','scripts','docs','examples','art','dist','dist/assets','dist/art']){
   const src=path.join(root,folder)
   if(!fs.existsSync(src))continue
   assert.ok(fs.lstatSync(src).isDirectory())
@@ -103,7 +103,7 @@ try{
   assert.equal(source.has(item),false,item)
   assert.equal(runtime.has(item.replace(/^dist\//,'')),false,item)
  }
- for(const key of ['src/studio-reflections.js','src/studio-reflections-data.js','src/drive-models.js','src/guides/drive.js','src/evidence/drive.js','scripts/pack.mjs',
+ for(const key of ['src/activities.js','src/activities/primary.js','src/activities/middle.js','src/activities/high.js','src/activities/college.js','src/studio-reflections.js','src/studio-reflections-data.js','src/drive-models.js','src/guides/drive.js','src/evidence/drive.js','scripts/pack.mjs',
   'docs/核对记录.csv','docs/核对记录.json','docs/本地打包.md','tests/pack.mjs','examples/样例.json','LICENSE','.gitignore']){
   assert.ok(source.has(key),key)
  }

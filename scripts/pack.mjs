@@ -21,6 +21,7 @@ const publicDirs=[
  ['src',/^[a-z0-9][a-z0-9-]*\.(?:js|css|html)$/i],
  ['src/covers',/^[a-z0-9][a-z0-9-]*\.js$/i],
  ['src/evidence',/^[a-z0-9][a-z0-9-]*\.js$/i],
+ ['src/activities',/^[a-z0-9][a-z0-9-]*\.js$/i],
  ['src/guides',/^[a-z0-9][a-z0-9-]*\.js$/i],
  ['scripts',/^[a-z0-9][a-z0-9-]*\.mjs$/i],
  ['tests',/^[a-z0-9][a-z0-9-]*\.mjs$/i],
