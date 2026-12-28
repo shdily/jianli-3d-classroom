@@ -9,14 +9,16 @@ export function createFootprint(scene,renderer){
  const camera=new T.OrthographicCamera(-6,6,6,-6,.01,10)
  camera.position.set(0,-2.38,0);camera.up.set(0,0,-1);camera.lookAt(0,0,0);camera.updateMatrixWorld()
  const shade=new T.ShaderMaterial({
+  uniforms:{floorY:{value:-2.22}},
   vertexShader:`
+   uniform float floorY;
    void main(){
     vec4 p=vec4(position,1.);
     #ifdef USE_INSTANCING
      p=instanceMatrix*p;
     #endif
     p=modelMatrix*p;
-    float y=max(0.,p.y+2.22);
+    float y=max(0.,p.y-floorY);
     gl_Position=vec4((p.x+.22*y)/6.,(-p.z+.14*y)/6.,y*.22-.98,1.);
    }`,
   fragmentShader:`void main(){
@@ -57,6 +59,9 @@ export function createFootprint(scene,renderer){
  pool.rotation.x=-Math.PI/2;pool.position.y=-2.23;pool.renderOrder=-13;scene.add(pool)
  let last=null,prev=0,pose=-1
  return (k,t,u,pitch,theme)=>{
+  const ground=k.groundY??-2.22
+  shade.uniforms.floorY.value=ground
+  plane.position.y=ground+.01;pool.position.y=ground-.01
   pool.visible=pitch>.035&&theme==='amber'
   plane.visible=pitch>.035
   if(!plane.visible)return

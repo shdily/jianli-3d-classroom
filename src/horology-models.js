@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {batchRigidParts} from './batches.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export const parts={
@@ -6,6 +7,7 @@ export const parts={
  '上链表冠':'转动表冠可经上链机构给发条储能。这里省略了柄轴内端的离合和换挡机构。',
  '表盘与刻度':'外圈每小格对应分针走过的一分钟。合上表壳后能看到完整珐琅盘，透视时保留刻度圈。',
  '分针与分轮':'长针装在中心分轮的管轴上。这个小齿轮是本课两级减速的输入轮。',
+ '中央秒针':'红色细针一圈计 60 秒。秒针与时分针同心，转速独立于本课可调的两级指针传动。',
  '跨轮':'右下方的大轮与中心分轮外啮合。齿数越多，同样的分轮转角带它走过的角度就越小。',
  '跨轮齿轴':'与跨轮固连的小齿轮，两者转角总相同。小齿轮再带动中心时轮。',
  '时轮与时针':'短针与时轮连接。时轮和分轮同轴却可相对转动，标准十二小时表的时针每小时转过 30°。',
@@ -29,9 +31,13 @@ function piece(o,part,assemblyNote,outward=up){
 // Geometry is normalized to the centre distance. Each meshing pair has its own module.
 export function watchDrive(a,b,seconds=0){
  const distance=.72,phi=-.42
- const theta1=-P/3-Tau*seconds/56,theta4=11*P/36-Tau*seconds/56*a/(3*b)
+ // Elapsed simulated seconds from 10:10:00. All three tips point along
+ // local +Y, so clockwise as seen from the crystal is negative Z rotation.
+ const turns=seconds/3600
+ const theta1=-Tau*(1/6+turns),theta4=Tau*(11/72-turns*a/(3*b))
+ const secondAngle=-Tau*seconds/60
  const theta2=phi+P-P/b+a/b*(phi-theta1),theta3=phi+P-P/12+3*(phi-theta4)
- return {distance,phi,angles:[theta1,theta2,theta3,theta4],radii:[distance*a/(a+b),distance*b/(a+b),distance/4,3*distance/4]}
+ return {distance,phi,secondAngle,angles:[theta1,theta2,theta3,theta4],radii:[distance*a/(a+b),distance*b/(a+b),distance/4,3*distance/4]}
 }
 export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  const root=k.group(),drive=watchDrive(a,b),{distance,phi,radii}=drive
@@ -197,26 +203,33 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  rim(shell,1.24,1.37,.203,.122,rose,.025,144)
  // Alternating polished and brushed faceted links, pivot caps and case lugs.
  for(const side of [-1,1]){
-  const links=rot(k.group(undefined,body),side>0?0:P)
-  for(let j=0;j<4;j++){
-   const y=.484-.023*j,w=.784-.04*j
-   const link=k.group([1.829+j*.39,0,-.096-.035*j*j],links)
-   link.rotation.y=.07+j*.155
-   piece(link,'表链链节','两侧链耳夹住相邻链节，横向销轴充当铰链。',[1,0,-.3])
-   const linkPin=piece(k.group([0,0,.007],links),'链节销轴','横穿链节耳部形成转动副。没有对锁止结构建模。',[0,1,0])
-   linkPin.position.copy(link.position)
-   k.cyl(.036,.036,y*2.51,chrome,[0,0,.007],linkPin)
-   k.soft([.376,1.5*y,.196],gun,[0,0,-.053],link,.054)
-   k.soft([.36,w,.218],steel,[0,0,-.01],link,.045)
-   k.soft([.357,.54*w,.237],navy,[0,0,.015],link,.04)
-   k.soft([.242,.46*w,.056],blue,[0,0,.132],link,.028)
+  // Each half crosses a half-circle and then follows a tangent to
+  // the clasp. The pin axes are transverse to the bracelet, even at the bend.
+  const links=rot(k.group(undefined,body),side*P/2)
+  function centre(i){
+   const q=Math.min(10,i)*P/10
+   return [1.89+1.26*Math.sin(q)-Math.max(0,i-10)*.396,0,-.1-1.26*(1-Math.cos(q))]
+  }
+  for(let j=0;j<14;j++){
+   const location=centre(j),next=centre(j+1)
+   const link=k.group(location,links)
+   const taper=j===0?.71:j===1?1.12:j<4?1.06:1
+   link.scale.y=taper
+   link.rotation.y=Math.min(10,j)*P/10
+   piece(link,'表链链节','两侧链耳夹住相邻链节，横向销轴充当铰链。',[0,0,1])
+   const pivot=location.map((v,i)=>(v+next[i])/2)
+   const linkPin=piece(k.group(pivot,links),'链节销轴','横向连接相邻链节，圆弧两侧的销轴彼此平行。',[0,1,0])
+   linkPin.scale.y=j===0?1.12:taper
+   k.cyl(.052,.052,1.011,gun,[0,0,0],linkPin)
+   k.soft([.341,.947,.166],gun,[0,0,-.026],link,.048)
+   k.soft([.344,.405,.21],navy,[0,0,0],link,.039)
+   k.soft([.252,.32,.036],blue,[0,0,.106],link,.016)
    for(const sign of [-1,1]){
-    k.soft([.394,.11,.233],rose,[.068,sign*.364*w,.013],link,.033)
-    k.soft([.36,.061,.019],light,[.068,sign*.364*w,.126],link,.009)
-    k.soft([.377,.53*y,.25],steel,[0,y*sign,.015],link,.061)
-    k.soft([.247,.41*y,.04],chrome,[0,y*sign,.128],link,.02)
-    k.cyl(.057,.057,.024,gun,[0,1.253*y*sign,.007],linkPin)
-    k.cyl(.032,.032,.034,rose,[0,1.26*y*sign,.007],linkPin)
+    k.soft([.343,.089,.191],rose,[0,sign*.247,0],link,.025)
+    k.soft([.331,.201,.218],steel,[0,.396*sign,0],link,.042)
+    k.soft([.224,.142,.027],chrome,[0,.396*sign,.104],link,.012)
+    k.cyl(.063,.063,.022,steel,[0,.506*sign,0],linkPin)
+    k.cyl(.034,.034,.019,rose,[0,.52*sign,0],linkPin)
    }
   }
   for(const sign of [-1,1]){
@@ -230,9 +243,19 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
    for(const o of lug.children.slice(0,2))piece(o,'表耳','固定在中壳两侧，承接表链端节。',[0,1,.2])
   }
  }
- const crown=part('上链表冠',polar(1.892,.616,0),body)
- piece(crown,'表冠与柄轴','外部旋钮通过柄轴向上链或拨针机构传递转动。',polar(1,.616))
- crown.rotation.set(0,P/2,.616,'ZXY')
+ const clasp=piece(k.group([0,0,-2.62],body),'折叠表扣','两侧末节用销轴接入扣座。翻到背面看扣盖、两侧按钮和安全扣。',down)
+ k.soft([1.038,1.01,.19],gun,[0,0,0],clasp,.06)
+ k.soft([.983,.94,.075],steel,[0,0,-.115],clasp,.03)
+ k.soft([.714,.847,.031],navy,[0,0,-.155],clasp,.015)
+ for(const d of [-1,1]){
+  k.soft([.042,.794,.018],rose,[d*.394,0,-.157],clasp,.007)
+  k.soft([.093,.29,.101],gold,[d*.54,.051,0],clasp,.038)
+  k.soft([.056,.815,.039],steel,[d*.35,0,.097],clasp,.012)
+ }
+ for(const y of [-.16,0,.16])rot(k.soft([.205,.046,.017],light,[0,y,-.179],clasp,.006),-.38)
+ const crown=part('上链表冠',polar(1.892,0,0),body)
+ piece(crown,'表冠与柄轴','外部旋钮通过柄轴向上链或拨针机构传递转动。',polar(1,0))
+ crown.rotation.set(0,P/2,0,'ZXY')
  disc(crown,.098,-.19,.397,dark)
  rim(crown,.05,.187,-.137,.092,rose,.024)
  rim(crown,.05,.165,-.081,.05,gun,.01)
@@ -246,6 +269,12 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  rim(face,1.285,1.718,.26,.13,rose,.038,144)
  rim(face,1.588,1.68,.336,.058,light,.019,144)
  rim(face,1.594,1.645,.365,.017,navy,.003,144)
+ // Rehaut, seating ledge and bezel meet the crystal above the hand stack.
+ rim(face,1.59,1.68,.515,.282,steel,.034,144)
+ rim(face,1.586,1.701,.542,.089,gun,.018,144)
+ rim(face,1.586,1.691,.64,.063,rose,.012,144)
+ rim(face,1.559,1.666,.684,.045,light,.012,144)
+ rim(face,1.582,1.615,.713,.028,navy,.005,144)
  marks(face,120,1.62,.379,[.031,.011,.004],rose,j=>j%5===0)
  marks(face,24,1.62,.381,[.046,.02,.006],light)
  rim(face,1.208,1.586,.33,.097,navy,.012,144)
@@ -269,19 +298,19 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  for(const r of [.553,.608,1.177])rim(dial,r,r+.008,.314,.008,steel)
  rim(dial,.11,.55,.316,.017,navy,0,112)
  marks(dial,72,.427,.327,[.16,.013,.007],blue)
- // Arc of engraved five-minute readings. Segments are individual metal inlays.
+ // Upright hour numerals. Segments are individual metal inlays.
  const strokes=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg']
  const segments={a:[0,.04,0],b:[.021,.02,P/2],c:[.021,-.02,P/2],d:[0,-.04,0],e:[-.021,-.02,P/2],f:[-.021,.02,P/2],g:[0,0,0]}
  const ticks=[]
  for(let i=0;i<12;i++){
   const q=P/2-i*P/6,l=polar(1.066,q)
-  const text=String(i*5).padStart(2,'0')
-  for(let j=0;j<2;j++)for(const segment of strokes[Number(text[j])]){
+  const text=String(i||12)
+  for(let j=0;j<text.length;j++)for(const segment of strokes[Number(text[j])]){
    const [x,y,angle]=segments[segment]
-   ticks.push([l[0]+x+(j-.5)*.068,l[1]+y,.323,angle])
+   ticks.push([l[0]+x*1.52+(j-(text.length-1)/2)*.102,l[1]+y*1.52,.327,angle])
   }
  }
- repeat(dial,new T.BoxGeometry(.042,.009,.009),light,ticks)
+ repeat(dial,new T.BoxGeometry(.066,.015,.011),light,ticks)
  rim(dial,.948,.958,.318,.009,rose,.001,120)
  // Precision pinion on the minute pipe and coaxial hour wheel.
  const minute=part('分针与分轮',[0,0,.043],movement)
@@ -310,13 +339,21 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  }
  needle(minuteHand,1.395,.072,cobalt)
  needle(hourHand,1.011,.108,navy)
- disc(minuteHand,.078,.039,.067,navy,44)
- rim(minuteHand,.031,.064,.074,.016,rose,.004,42)
- disc(minuteHand,.033,.082,.011,jewel,32)
+ disc(minuteHand,.078,.039,.06,navy,44)
+ rim(minuteHand,.031,.064,.071,.016,rose,.004,42)
+ const secondsHand=part('中央秒针',[0,0,.637],hands)
+ piece(secondsHand,'秒针','以 12 点为零秒，细长的一端顺时针每秒前进 6°。短尾圆环用于平衡。')
+ const red=alloy('#ff4430',.29,.19);red.emissive.setHex(0x760606)
+ relief(secondsHand,[[-.016,-.314],[-.022,.198],[-.014,1.432],[0,1.556],[.014,1.432],[.022,.198],[.016,-.314]],0,.013,red,.002)
+ const counter=k.group([0,-.37,0],secondsHand)
+ rim(counter,.04,.074,0,.018,red,.004,32)
+ disc(secondsHand,.085,0,.038,red,44)
+ rim(secondsHand,.033,.065,.021,.022,gold,.005,44)
+ disc(secondsHand,.032,.032,.015,jewel,32)
  const frame=piece(k.group(undefined,face),'刻度圈与表圈','包围表盘，十二点使用双标记。每小格间隔 6°。')
  for(const o of [...face.children])if(o!==frame)frame.add(o)
- const crystal=disc(face,1.58,.621,.021,k.mat('#a6dbfc',.024,.12,.112),128)
- piece(crystal,'表镜','透明表镜位于两根指针上方，留出指针转动空间。')
+ const crystal=disc(face,1.58,.717,.021,k.mat('#a6dbfc',.024,.12,.112),128)
+ piece(crystal,'表镜','透明表镜位于三根指针上方，留出指针转动空间。')
  crystal.raycast=()=>{}
  piece(minute,'分轮与管轴','分针压在管轴端，分轮齿圈与跨轮啮合。',down)
  piece(intermediate,'跨轮','同轴的跨轮齿轴随跨轮转动，两者转角相等。',down)
@@ -444,6 +481,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   applyPose()
  }
  function split(value){
+  if(spread===value)return
   spread=Math.min(1,Math.max(0,value))
   applyPose()
  }
@@ -486,16 +524,18 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
    paths.position.copy(movement.position);paths.scale.copy(movement.scale)
   }else movement.scale.setScalar(1)
   face.position.set(2.135*fan,0,1.34*lift)
+  crystal.position.z=.717+(1.872-1.34)*lift
   dial.position.set(1.777*fan,0,1.066*lift)
   hands.position.set(2.762*fan,0,1.872*lift)
  }
- function advanceAt(seconds){
-  const {angles}=watchDrive(a,b,seconds)
+ function advanceAt(seconds,oscillatorTime=seconds){
+  const {angles,secondAngle}=watchDrive(a,b,seconds)
+  secondsHand.rotation.z=secondAngle
   wheels.forEach((o,i)=>o.rotation.z=angles[i])
   minuteHand.rotation.z=angles[0];hourHand.rotation.z=angles[3]
-  follower1.rotation.z=axis-seconds*.295
-  follower2.rotation.z=axis+P-P/30+seconds*.295*4/3
-  const t=seconds*1.77,phase=Tau*t,amplitude=1.14*Math.sin(phase)
+  follower1.rotation.z=axis-oscillatorTime*.295
+  follower2.rotation.z=axis+P-P/30+oscillatorTime*.295*4/3
+  const t=oscillatorTime*1.77,phase=Tau*t,amplitude=1.14*Math.sin(phase)
   rimMass.rotation.z=amplitude;balanceStaff.rotation.z=amplitude
   // Hairspring deforms with the staff, while its outer point remains stationary.
   const attr=spring.geometry.attributes.position,base=springBase
@@ -513,14 +553,15 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  }
  const springBase=spring.geometry.attributes.position.array.slice()
  if(!preview){
-  k.view(.28,.19,1.01)
+  k.groundY=-3.29
+  k.view(step===0?.31:.08,step===0?.145:.055,step===0?.66:step===3?1.03:1.01)
   const next1=a<16?a+2:10,next2=b<60?b+4:36
   k.bind?.(minute,0,next1);k.bind?.(intermediate,1,next2)
   k.bind?.(minuteHand,0,next1)
   if(step===0){
-   k.label('发条盒',[-.687,.406,.174],'#f58b34',train)
-   k.label('摆轮与游丝',[-.628,-.722,.139],'#018b87',train)
-   k.label('跨轮',polar(distance,phi,.211),'#30c7c3',movement)
+   k.label('分针',[0,1.04,.073],'#008ba9',minuteHand)
+   k.label('时针',[0,.69,.079],'#ee9b30',hourHand)
+   k.label('秒针',[0,1.24,.033],'#df392c',secondsHand)
   }else if(step===1){
    k.label('分轮 · '+a+' 齿',[0,.018,.153],'#efa92b',movement)
    k.label('跨轮 · '+b+' 齿',polar(distance,phi,.16),'#03a6a5',movement)
@@ -531,7 +572,10 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
    k.label('分针',[0,1.04,.073],'#008ba9',minuteHand)
    k.label('时针',[0,.69,.079],'#ee9b30',hourHand)
   }
-  k.tick(t=>advanceAt(56*t))
+  // Avoid aliasing a seconds hand at six revolutions per second when
+  // comparing a full hour. The detailed gear views use the same time base.
+  if(step===3)secondsHand.visible=false
+  k.tick(t=>advanceAt(step===0?(t-1)*60:3600*t,t*10))
  }
  // Omit parts hidden by the mode switch from both model and exhibition hit tests.
  root.traverse(o=>{
@@ -542,8 +586,9 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
    return cast.call(this,ray,hits)
   }
  })
- setMode(!preview&&step===3?'shell':!preview&&step>0?'flow':'cut')
+ setMode(!preview&&(step===1||step===2)?'flow':'shell')
  advanceAt(0)
+ if(preview||step===0||step===3)batchRigidParts(k,body)
  return {advanceAt,split,setMode}
 }
 export const horologyModels={watch:buildWatch}

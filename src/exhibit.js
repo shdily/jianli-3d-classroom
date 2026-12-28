@@ -13,7 +13,7 @@ export async function mountExhibit({items,choose,initial,chooseIndex,coverCopy})
   raf=0
   if(!active||document.hidden||!host.clientWidth)return
   const dt=Math.min(.075,(t-(prev||t-28))/1000)
-  if(dt<.029&&!request){raf=requestAnimationFrame(loop);return}
+  if(dt<.014&&!request){raf=requestAnimationFrame(loop);return}
   prev=t;request=false
   if(run&&goal===0&&spread===0)time+=dt
   spread=reduced?goal:spread+(goal-spread)*(1-Math.exp(-dt*9))
@@ -84,7 +84,7 @@ export async function mountExhibit({items,choose,initial,chooseIndex,coverCopy})
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)draw()})
  document.addEventListener('jianli-overlay',e=>{active=!e.detail;if(active)draw()})
  $$('[data-mode]').forEach(b=>b.onclick=()=>{split(0);mode(b.dataset.mode)})
- $('.separate').onclick=()=>{if(scene.mode!=='cut')mode('cut');split(1-goal)}
+ $('.separate').onclick=()=>{if(scene.mode!=='cut'&&items[slide].id!=='watch')mode('cut');split(1-goal)}
  $('.heroSpin').onclick=()=>{if(goal)split(0);else run=!run;renderIcon();draw()}
  $('.heroReset').onclick=()=>{scene.reset();mode(items[slide].alt||'cut');split(0)}
  $('#shuffleScene').onclick=()=>change(chooseIndex(items[slide].id))
