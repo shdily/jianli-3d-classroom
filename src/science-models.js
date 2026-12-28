@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {earthMask} from './earth-mask.js'
 import {gold,mint,ivory,peach} from './primitives.js'
 import {round,equal} from './courses.js'
 import {phases,daylight,bend} from './science.js'
@@ -106,9 +107,12 @@ function sphere(k,r,pos,sun,day,night,grid=false){
  const m=new T.ShaderMaterial({
   uniforms:{lightDir:{value:new T.Vector3(...sun)},day:{value:new T.Color(day)},night:{value:new T.Color(night)}},
   vertexShader:`varying vec3 localN,N,V;
-   void main(){vec4 mv=modelViewMatrix*vec4(position,1.);localN=normal;N=normalMatrix*normal;V=-mv.xyz;gl_Position=projectionMatrix*mv;}`,
+   varying vec2 surface;
+   void main(){surface=uv;vec4 mv=modelViewMatrix*vec4(position,1.);localN=normal;N=normalMatrix*normal;V=-mv.xyz;gl_Position=projectionMatrix*mv;}`,
   fragmentShader:terrainNoise+`
    varying vec3 localN,N,V;
+   varying vec2 surface;
+   uniform sampler2D continents;
    uniform vec3 day,night,lightDir;
    void main(){
     vec3 n=normalize(localN);
@@ -118,11 +122,15 @@ function sphere(k,r,pos,sun,day,night,grid=false){
     `+(grid?`
      vec3 uv=n*vec3(4.,7.5,4.);
      float flow=fbm(uv*.85);
-     float cloud=smoothstep(.48,.76,fbm(uv*2.+vec3(2.*flow,flow*2.5,flow)));
+     float cloud=smoothstep(.54,.78,fbm(uv*2.+vec3(2.*flow,flow*2.5,flow)));
      float glow=exp(-12.*abs(sun));
-     vec3 water=mix(vec3(.006,.057,.61),day,smoothstep(.38,.83,flow));
-     vec3 bright=mix(water,vec3(.79,.95,1.),cloud)*(.39+.61*max(sun,0.));
-     rgb=mix(night*(.63+cloud*1.58),bright,lit);
+     float land=texture2D(continents,surface+vec2(.5,0.)).r;
+     vec3 water=mix(vec3(.006,.054,.43),day,smoothstep(.32,.94,flow)*.48);
+     vec3 terrain=mix(vec3(.024,.27,.12),vec3(.57,.44,.19),smoothstep(.25,.75,flow));
+     vec3 ground=mix(water,terrain,land);
+     ground=mix(ground,vec3(.82,.94,1.),smoothstep(.9,.99,abs(n.y)));
+     vec3 bright=mix(ground,vec3(.86,.95,1.),cloud*.69)*(.39+.61*max(sun,0.));
+     rgb=mix(night*(.6+cloud+land*.34),bright,lit);
      rgb+=glow*vec3(.25,.084,.052)+pow(rim,2.1)*vec3(.07,.42,.91);
     `:`
      rgb=mix(night,day*(.45+.55*max(sun,0.)),lit)*lunar(n)+vec3(.07,.09,.14)*rim*rim;
@@ -131,6 +139,10 @@ function sphere(k,r,pos,sun,day,night,grid=false){
     #include <colorspace_fragment>
    }`
  })
+ if(grid){
+  m.map=earthMask(k.root)
+  m.uniforms.continents={value:m.map}
+ }
  const body=k.mesh(new T.SphereGeometry(r,64,48),m,pos)
  if(grid){
   const lines=k.basic('#73deff',.35)
