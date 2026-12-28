@@ -19,4 +19,6 @@ import {activities as matter} from './middle-matter.js'
 import {activities as logic} from './middle-logic.js'
 import {activities as botany} from './middle-botany.js'
 import {activities as senses} from './middle-senses.js'
-export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction,...matter,...logic,...botany,...senses]
+import {activities as substances} from './middle-substances.js'
+import {activities as balance} from './middle-balance.js'
+export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction,...matter,...logic,...botany,...senses,...substances,...balance]

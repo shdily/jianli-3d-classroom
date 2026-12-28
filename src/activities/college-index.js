@@ -19,4 +19,6 @@ import {activities as fieldsLab} from './college-fields-lab.js'
 import {activities as rotation} from './college-rotation.js'
 import {activities as astronomy} from './college-astronomy.js'
 import {activities as lattice} from './college-lattice.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines,...engineering,...methods,...signal,...design,...fieldsLab,...rotation,...astronomy,...lattice]
+import {activities as integrals} from './college-integrals.js'
+import {activities as observations} from './college-observations.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines,...engineering,...methods,...signal,...design,...fieldsLab,...rotation,...astronomy,...lattice,...integrals,...observations]

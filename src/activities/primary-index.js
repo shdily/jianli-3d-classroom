@@ -19,4 +19,6 @@ import {activities as sound} from './primary-sound.js'
 import {activities as tiles} from './primary-tiles.js'
 import {activities as machines} from './primary-machines.js'
 import {activities as rays} from './primary-rays.js'
-export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays]
+import {activities as share} from './primary-share.js'
+import {activities as weather} from './primary-weather.js'
+export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays,...share,...weather]
