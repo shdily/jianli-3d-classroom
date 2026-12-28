@@ -99,7 +99,35 @@ function replica(part,isolated){
   o.material=Array.isArray(o.material)?o.material.map(decorate):decorate(o.material)
   o.renderOrder=isolated?o.renderOrder:800
  })
- return {copy,dispose:()=>{copy.removeFromParent();for(const it of created)it.dispose()}}
+ // A selected housing can stay still while a shaft turns inside it.
+ // Keep the cloned tree for its highlight materials, but read the real
+ // local transforms after each animation and disassembly update.
+ const links=[]
+ function link(source,target){
+  for(let i=0;i<source.children.length;i++){
+   const a=source.children[i],b=target.children[i]
+   if(a.isSprite||a.userData.helper)continue
+   b.matrixAutoUpdate=false
+   links.push({a,b,version:a.instanceMatrix?.version})
+   link(a,b)
+  }
+ }
+ if(index<0)link(node,copy)
+ function sync(){
+  copy.matrix.copy(baseMatrix(part));copy.matrixWorldNeedsUpdate=true
+  for(const pair of links){
+   const {a,b}=pair
+   b.visible=a.visible
+   b.matrix.copy(a.matrix)
+   if(a.isInstancedMesh&&(pair.version!==a.instanceMatrix.version||a.count!==b.count)){
+    b.count=a.count
+    b.instanceMatrix.array.set(a.instanceMatrix.array)
+    dirty(b)
+    pair.version=a.instanceMatrix.version
+   }
+  }
+ }
+ return {copy,sync,dispose:()=>{copy.removeFromParent();for(const it of created)it.dispose()}}
 }
 export class Workbench{
  constructor(view){
@@ -159,9 +187,9 @@ export class Workbench{
   const p=this.selected
   this.path.visible=false
   if(!p)return
-  const {copy}=this.overlay
-  copy.matrix.copy(baseMatrix(p));copy.matrixWorldNeedsUpdate=true
+  // bounds updates the full subtree before the overlay reads its pose.
   this.box.copy(bounds(p))
+  this.overlay.sync()
   this.box.getCenter(this.center)
   if(!this.isolated&&this.anchor&&this.moves.has(p)){
    const pos=this.path.geometry.attributes.position
