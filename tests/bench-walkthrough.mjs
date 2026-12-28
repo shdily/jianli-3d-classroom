@@ -41,6 +41,8 @@ try{
    if(quiz){
     assert.deepEqual(await values(),guide.steps[i-1][1])
     assert.equal(await q('.walkResult output').count(),0)
+    assert(await q('.walkCompare').isHidden())
+    assert.equal(await q('.walkCompare button').count(),0)
     assert(await q('.walkNext').isDisabled())
     const guess=i===1?1-quiz[2]:quiz[2]
     await act('.walkAnswers button:nth-child('+(guess+1)+')')
@@ -52,8 +54,24 @@ try{
    assert.deepEqual(await values(),v,key+' '+i)
    assert.equal(await q('.walkResult output').textContent(),lab.solve(v).readings[meter].slice(0,2).join(' · '))
    assert.equal(await q('.walkResult p').textContent(),why)
+   if(i){
+    const previous=guide.steps[i-1][1],axis=v.findIndex((n,j)=>n!==previous[j])
+    const {name,options}=lab.slots[axis]
+    const [label]=lab.solve(v).readings[meter]
+    const before=new Map(lab.solve(previous).readings).get(label)??'上一步无此读数'
+    assert.deepEqual(await q('.walkCompare strong').allTextContents(),[options[previous[axis]],options[v[axis]]])
+    assert((await q('.walkCompare span').textContent()).includes(name))
+    await act('.walkCompare button:first-of-type')
+    assert.deepEqual(await values(),previous)
+    assert.equal(await q('.walkResult output').textContent(),label+' · '+before)
+    assert.equal(await q('.walkCompare button:first-of-type').getAttribute('aria-pressed'),'true')
+    await act('.walkCompare button:last-of-type')
+    assert.deepEqual(await values(),v)
+    assert.equal(await q('.walkResult output').textContent(),lab.solve(v).readings[meter].slice(0,2).join(' · '))
+    assert.equal(await q('.walkResult p').textContent(),why)
+   }else assert(await q('.walkCompare').isHidden())
    await fit(key+' '+i)
-   if(process.env.REVIEW_STUDIO&&i===1&&['p','m','plates','beatsbench','clockwork','pipes','sampling','fringe'].includes(key)){
+   if(process.env.REVIEW_STUDIO&&i===1&&(selected.length||['p','m','plates','beatsbench','clockwork','pipes','sampling','fringe'].includes(key))){
     mkdirSync('.cache',{recursive:true})
     await q('.benchWalk').screenshot({path:'.cache/walk-'+key+'-'+width+'.png'})
    }

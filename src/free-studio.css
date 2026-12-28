@@ -86,6 +86,12 @@
 .walkSteps button,.walkAnswers button,.walkNav button{padding:8px 4px;border-radius:8px;line-height:1.4;background:var(--tint)}
 .walkSteps button[aria-pressed=true],.walkNav .walkNext:enabled{color:white;background:var(--accent)}
 .walkPrompt{font-weight:630}
+.walkCompare:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 6px;margin:10px 0}
+.walkCompare span{grid-column:1/-1;font-size:13px;color:var(--sub)}
+.benchWalk .walkCompare button{display:block;font-size:13px;border-radius:9px;border:1px solid var(--surface);padding:5px 6px;line-height:1.45;color:var(--sub);overflow-wrap:anywhere}
+.walkCompare strong{display:block;font-size:15px;color:var(--ink)}
+.walkCompare button[aria-pressed=true]{border-color:var(--accent);background:var(--tint)}
+.walkCompare button[aria-pressed=true],.walkCompare button[aria-pressed=true] strong{color:var(--accent)}
 .walkAnswers:not(:empty){grid-template-columns:1fr 1fr;margin-top:10px}
 .walkAnswers button{border:1px solid var(--surface)}
 .walkAnswers button:disabled{opacity:1;color:var(--sub);background:#f6f8fc}
@@ -139,7 +145,11 @@
 #freeSeek{flex:1;min-width:0;height:24px;margin:0;--knob:var(--accent);--track:linear-gradient(to right,var(--accent) var(--fill),#b7c9e0 var(--fill))}
 #freeClock{min-width:60px;text-align:right}
 #freePlay{padding:8px 13px;background:var(--accent);color:white}
+.freeData{container-type:inline-size}
 .freeMeters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:18px 0}
+@container(min-width:720px){
+ .freeMeters:has(>:nth-child(5):last-child){grid-template-columns:repeat(5,minmax(0,1fr))}
+}
 .freeMeters>div{padding-left:14px;border-left:1px solid var(--line)}
 .freeMeters>div:first-child{padding-left:3px;border-left:0}
 .freeMeters span,.freeMeters strong{display:block}
@@ -211,8 +221,8 @@
 }
 @media(max-width:700px){
  .freeSlots{grid-template-columns:1fr}
- .freeMeters{grid-template-columns:1fr 1fr;padding:14px 0;row-gap:10px}
- .freeMeters>div:nth-child(3){padding-left:3px;border:0}
+ .freeMeters{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px 0;row-gap:10px}
+ .freeMeters>div:nth-child(odd){padding-left:3px;border:0}
  .freeIntro p,.freeData p{font-size:14px}
  .freeLevels{width:100%;gap:3px}
  .freeLevels a{flex:1;padding:6px 3px;font-size:14px}

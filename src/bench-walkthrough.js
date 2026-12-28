@@ -24,6 +24,7 @@ export function walkthrough(stage,lab,lesson,show,remember){
    <div class="walkSteps" role="group" aria-label="选择讲解步骤">${steps.map(([name],i)=>`<button data-walk="${i}">${i+1} ${esc(name)}</button>`).join('')}</div>
    <div class="walkPrompt" aria-live="polite"></div>
    <div class="walkAnswers"></div>
+   <div class="walkCompare" role="group" hidden></div>
    <div class="walkResult" aria-live="polite"></div>
    <div class="walkNav">
     <button class="walkPrev">${icon('ChevronLeft')}上一步</button>
@@ -33,6 +34,7 @@ export function walkthrough(stage,lab,lesson,show,remember){
   </div>`
  const q=s=>$(s,panel),tabs=$$('[data-walk]',panel)
  const choices=q('.walkAnswers'),result=q('.walkResult'),next=q('.walkNext')
+ const compare=q('.walkCompare')
  const intro=q('.walkIntro'),body=q('.walkBody'),start=q('.walkStart')
  let step=-1,changing=false,current,original
  function display(values,restore=false){
@@ -63,6 +65,27 @@ export function walkthrough(stage,lab,lesson,show,remember){
    }
   }
   result.innerHTML=`${feedback}<output>${esc(label)} · ${esc(reading)}</output><p>${esc(why)}</p>`
+  // Use this step's measurement on both setups. Consecutive steps may
+  // highlight different meters, even when the readings are unchanged.
+  if(step>0){
+   const before=steps[step-1][1]
+   const axis=values.findIndex((n,i)=>n!==before[i])
+   const {name,options}=lab.slots[axis]
+   const previous=lab.solve(before).readings.find(([key])=>key===label)
+   const setups=[before,values]
+   compare.setAttribute('aria-label','切换'+name+'并重放')
+   compare.innerHTML='<span>只改'+esc(name)+' · 点选重放</span>'+setups.map((v,i)=>
+    '<button aria-pressed="'+(i===1)+'">'+(i?'这一步':'上一步')+'<strong>'+esc(options[v[axis]])+'</strong></button>'
+   ).join('')
+   compare.hidden=false
+   const buttons=$$('button',compare)
+   buttons.forEach((button,i)=>button.onclick=()=>{
+    display(setups[i])
+    buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
+    $('output',result).textContent=label+' · '+(i?reading:previous?.[1]??'上一步无此读数')
+    $('p',result).textContent=i?why:'正在回看上一步。点「这一步」再看变化和原理。'
+   })
+  }
   next.disabled=false
   if(moveFocus)next.focus({preventScroll:true})
  }
@@ -77,6 +100,7 @@ export function walkthrough(stage,lab,lesson,show,remember){
   next.disabled=!!quiz
   q('.walkPrompt').textContent=prompt
   choices.replaceChildren();result.replaceChildren()
+  compare.hidden=true;compare.replaceChildren()
   if(quiz){
    display(steps[i-1][1])
    result.textContent='先选一个答案，再看装置怎样变化。'
