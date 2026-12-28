@@ -69,4 +69,50 @@ observe('h-thylakoid-granum',([part],formula,labels,expected,k)=>{
  assert.equal(stacks[1]+1,7)
  assert.equal(stacks[3],5)
 })
-console.log('7 项探究的条件、读数与模型证据核对通过')
+// A constant bond angle does not show which endpoints students see.
+function endpoints(k,labels){
+ const atoms=[]
+ k.root.traverse(o=>{
+  if(o.geometry?.type==='SphereGeometry'&&o.geometry.parameters.radius===.305)atoms.push(o.position.clone().normalize())
+ })
+ assert.equal(atoms.length,4)
+ const chosen=atoms.filter((p,i)=>labels.includes('H'+(i+1)))
+ assert.equal(chosen.length,2)
+ return {atoms,chosen}
+}
+observe('u-methane-mirror-planes',([pair],formula,labels,expected,k)=>{
+ const {atoms,chosen}=endpoints(k,labels)
+ const normal=chosen[0].clone().cross(chosen[1]).normalize()
+ const plane=pair===1?'y＝z':'x＝y'
+ assert(expected.includes(plane))
+ for(const v of chosen)assert.equal(v[plane[0]],v[plane[2]])
+ for(const v of atoms){
+  const reflected=v.clone().reflect(normal)
+  const target=atoms.find(other=>other.distanceTo(reflected)<1e-6)
+  assert(target)
+  assert.equal(target===v,chosen.includes(v))
+ }
+})
+observe('u-methane-axial-projection',([pair],formula,labels,expected,k)=>{
+ const {atoms,chosen}=endpoints(k,labels)
+ const projected=chosen[1].clone().sub(chosen[0]).projectOnPlane(atoms[0]).length()
+ assert(Math.abs(projected-(pair===1?Math.sqrt(8)/3:Math.sqrt(8/3)))<1e-6)
+ assert(expected.includes(projected.toFixed(3)))
+})
+observe('u-octa-face-colors',([site],formula,labels,expected,k)=>{
+ const vertices=[],counts=[0,0,0]
+ k.root.traverse(o=>{if(o.name.startsWith('ligand-'))vertices.push(o)})
+ assert.equal(vertices.length,6)
+ // Three mutually adjacent vertices identify exactly one triangular face.
+ for(const [i,a] of vertices.entries())for(const [j,b] of vertices.entries()){
+  if(i>=j)continue
+  for(const c of vertices.slice(j+1)){
+   if([[a,b],[b,c],[c,a]].every(([v,w])=>Math.abs(v.position.dot(w.position))<1e-6)){
+    counts[[a,b,c].filter(o=>o.name==='ligand-B').length]++
+   }
+  }
+ }
+ assert.deepEqual(counts,site===5?[0,8,0]:[2,4,2])
+ assert(expected.includes(counts.join('、')))
+})
+console.log('10 项探究的条件、读数与模型证据核对通过')

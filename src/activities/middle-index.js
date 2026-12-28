@@ -5,4 +5,6 @@ import {activities as nature} from './middle-nature.js'
 import {activities as math} from './middle-math.js'
 import {activities as physics} from './middle-physics.js'
 import {activities as discovery} from './middle-discovery.js'
-export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery]
+import {activities as reason} from './middle-reason.js'
+import {activities as world} from './middle-world.js'
+export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world]

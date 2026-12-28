@@ -4,4 +4,7 @@ import {activities as additional} from './college-extra.js'
 import {activities as math} from './college-math.js'
 import {activities as physics} from './college-physics.js'
 import {activities as discovery} from './college-discovery.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery]
+import {activities as analysis} from './college-analysis.js'
+import {activities as fields} from './college-fields.js'
+import {activities as structure} from './college-structure.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure]
