@@ -14,7 +14,15 @@ const cases=[
  ['clockwork',3,3],
  ['hydraulic',3,1],
  ['plates',1,1],
- ['selector',1,2]
+ ['selector',1,2],
+ ['fractionbar',1,1],
+ ['reflectionbench',2,1],
+ ['induction',2,2],
+ ['wheatstone',4,6],
+ ['cuboids',2,1],
+ ['mixing',4,2],
+ ['turntable',1,4],
+ ['beatsbench',1,2]
 ]
 async function testSlider(page,key,slot,turn){
  const {lab}=await loadBench(key)
@@ -25,9 +33,9 @@ async function testSlider(page,key,slot,turn){
  const [yaw,pitch]=benches[key].pose
  const {options,name}=lab.slots[slot]
  const start=values[slot],last=options.length-1
- // Some handles start at the far endpoint. Leave the second reading
- // different from the pinned one to check both captions.
- const target=start===last?last-1:last
+ // Both gestures must leave the pinned position. The Wheatstone bridge
+ // starts at zero, so drag to the far end and back to its balance point.
+ const [first,target]=start===0?[last,turn]:[0,start===last?last-1:last]
  const fixed=lab.solve(values)
  try{
   assert.equal(stops?.length,options.length,lab.title+' · '+name+'的每个选项都应有对应的拖动位置')
@@ -41,12 +49,15 @@ async function testSlider(page,key,slot,turn){
     values:[...document.querySelectorAll('[data-slot]')].map(e=>+e.value),
     readings:[...document.querySelectorAll('.freeMeters strong')].map(e=>e.textContent),
     headline:document.querySelector('.freeData b').textContent,
+    summary:document.querySelector('.freeData p').textContent,
     captions:[...document.querySelectorAll('.freeCaptions span')].map(e=>e.textContent),
     rows:[...document.querySelectorAll('#freeResults tbody tr')].map(tr=>[...tr.cells].map(c=>c.textContent))
    }))
    assert.deepEqual(state.values,v,lab.title+' · '+options[i])
    assert.deepEqual(state.readings,solution.readings.map(r=>r[1]))
    assert.equal(state.headline,solution.headline)
+   // The mixing explanation tracks pouring order even when the final readings agree.
+   assert.equal(state.summary,solution.headline+solution.detail)
    if(twin){
     if(i!==start){
      assert(state.captions[0].endsWith(name+' · '+options[start]))
@@ -89,11 +100,11 @@ async function testSlider(page,key,slot,turn){
       await check(to,twin)
      }
      await check(start,twin)
-     await move(start,0)
-     await move(0,target)
+     await move(start,first)
+     await move(first,target)
      if(process.env.REVIEW_STUDIO&&front)await q('.freeStage').screenshot({path:'.cache/'+prefix+width+'-'+twin+'.png'})
      await q('#freeUndo').click()
-     await check(0,twin)
+     await check(first,twin)
      await q('#freeUndo').click()
      await check(start,twin)
      assert(await q('#freeUndo').isDisabled())

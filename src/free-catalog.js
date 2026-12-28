@@ -119,6 +119,38 @@ export const benches={
  selector:{level:'u',title:'速度选择器',pose:[.1,.11],load:()=>Promise.all([
   import(/* webpackChunkName: "free-selector" */ './free/selector.js'),
   import(/* webpackChunkName: "free-selector" */ './free/selector-lessons.js')
+ ])},
+ fractionbar:{level:'p',title:'分数拼条',pose:[.08,.09],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-fractionbar" */ './free/fractionbar.js'),
+  import(/* webpackChunkName: "free-fractionbar" */ './free/fractionbar-lessons.js')
+ ])},
+ reflectionbench:{level:'m',title:'平面镜反射台',pose:[.1,.1],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-reflectionbench" */ './free/reflectionbench.js'),
+  import(/* webpackChunkName: "free-reflectionbench" */ './free/reflectionbench-lessons.js')
+ ])},
+ induction:{level:'h',title:'理想变压器',pose:[.14,.13],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-induction" */ './free/induction.js'),
+  import(/* webpackChunkName: "free-induction" */ './free/induction-lessons.js')
+ ])},
+ wheatstone:{level:'u',title:'惠斯通电桥',pose:[.09,.1],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-wheatstone" */ './free/wheatstone.js'),
+  import(/* webpackChunkName: "free-wheatstone" */ './free/wheatstone-lessons.js')
+ ])},
+ cuboids:{level:'p',title:'立方块仓库',pose:[.28,.2],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-cuboids" */ './free/cuboids.js'),
+  import(/* webpackChunkName: "free-cuboids" */ './free/cuboids-lessons.js')
+ ])},
+ mixing:{level:'m',title:'双液混温台',pose:[.13,.11],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-mixing" */ './free/mixing.js'),
+  import(/* webpackChunkName: "free-mixing" */ './free/mixing-lessons.js')
+ ])},
+ turntable:{level:'h',title:'圆周运动台',pose:[.16,.18],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-turntable" */ './free/turntable.js'),
+  import(/* webpackChunkName: "free-turntable" */ './free/turntable-lessons.js')
+ ])},
+ beatsbench:{level:'u',title:'双音拍频台',pose:[.09,.12],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-beatsbench" */ './free/beatsbench.js'),
+  import(/* webpackChunkName: "free-beatsbench" */ './free/beatsbench-lessons.js')
  ])}
 }
 export async function loadBench(key){

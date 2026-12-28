@@ -41,6 +41,7 @@ function mount(shelf,key,lab,investigations,audio){
     <div class="freeLevels" aria-label="切换实验室">${Object.entries(levels).map(([k,label])=>
      '<a href="#experiments/free/'+k+'" aria-current="'+(level===k?'page':'false')+'">'+label+'</a>').join('')}</div></div>
    <div class="freePicker">
+    <label class="benchSelect">换装置<select id="freeBench" aria-label="切换同学段装置">${choices.map(([k,b])=>'<option value="'+k+'"'+(key===k?' selected':'')+'>'+esc(b.title)+'</option>').join('')}</select></label>
     ${choices.length>1?'<div class="freeBenches">'+choices.map(([k,b])=>'<a href="#experiments/free/'+k+'" aria-current="'+(key===k?'page':'false')+'">'+esc(b.title)+'</a>').join('')+'</div>':''}
     <label>${icon('FlaskConical')}<select id="freeTask" aria-label="选择对照探究"><option value="">自由搭配 · 可选 ${investigations.length} 项探究</option>${investigations.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join('')}</select></label>
    </div>
@@ -88,6 +89,8 @@ function mount(shelf,key,lab,investigations,audio){
    </div>
   </section>`
  const q=s=>$(s,shelf),all=s=>$$(s,shelf)
+ q('#freeBench').onchange=e=>{location.hash='experiments/free/'+e.target.value}
+ const listening=lab.setupListening?.(q('.freeStage'),lab.tones,toast)
  const series=setupSeries(q('#freeSeries'),lab,compact,()=>values,apply)
  const canvas=q('canvas'),view=new Museum(canvas,true)
  const dual=dualView(view,q('.freeFrame'),lab)
@@ -280,6 +283,7 @@ function mount(shelf,key,lab,investigations,audio){
   model=view.k=nextModel
   view.scene.add(model.root)
   values=next.slice()
+  listening?.update(values)
   if(audio){
    for(const b of all('[data-pipe]')){
     const n=+b.dataset.pipe
@@ -441,6 +445,7 @@ function mount(shelf,key,lab,investigations,audio){
  q('.freeStudio').dataset.ready=key
  return ()=>{
   stopped=true;cancelAnimationFrame(raf)
+  listening?.close()
   resize.disconnect();visibility.disconnect()
   document.removeEventListener('visibilitychange',schedule)
   if(audio){

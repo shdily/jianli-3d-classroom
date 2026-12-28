@@ -31,7 +31,7 @@ try{
   return frame
  }
  const slug=k=>new URL('../dist/index.html#experiments/free/'+k,import.meta.url).href
- for(const [key,t,reading] of [['pour',500,'50%'],['swing',1234,'1.234 s'],['launch',400,'0.400 s'],['hoist',250,'0.250 s'],['geartrain',250,'25%'],['ramp',300,'0.300 s'],['michelson',250,'25%'],['clockwork',500,'50%'],['hydraulic',500,'0.500 s'],['plates',3500,'3.500 s'],['selector',250,'25%']]){
+ for(const [key,t,reading] of [['pour',500,'50%'],['swing',1234,'1.234 s'],['launch',400,'0.400 s'],['hoist',250,'0.250 s'],['geartrain',250,'25%'],['ramp',300,'0.300 s'],['michelson',250,'25%'],['clockwork',500,'50%'],['hydraulic',500,'0.500 s'],['plates',3500,'3.500 s'],['selector',250,'25%'],['fractionbar',500,'50%'],['reflectionbench',550,'55%'],['induction',3,'0.003 s'],['wheatstone',500,'50%'],['cuboids',500,'50%'],['mixing',500,'50%'],['turntable',500,'0.500 s'],['beatsbench',124,'0.124 s']]){
   await page.setViewportSize({width:key==='swing'||key==='pour'?320:1320,height:880})
   await page.goto(slug(key))
   await q('.freeStudio[data-ready="'+key+'"]').waitFor()

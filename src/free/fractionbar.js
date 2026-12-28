@@ -1,0 +1,228 @@
+import * as T from 'three'
+import {makeKit} from '../primitives.js'
+import {named,workshop} from '../instrument-parts.js'
+
+const denominators=[2,3,4,5,6],counts=[0,1,2,3,4,5,6],colors=['橙','蓝']
+const slots=[
+ ...colors.flatMap(color=>[
+  {name:color+'条分母',options:denominators.map(d=>'每块 1/'+d)},
+  {name:color+'条块数',options:counts.map(n=>n+' 块')}
+ ]),
+ {name:'摆法',options:['比长','拼合']}
+]
+const gcd=(a,b)=>b?gcd(b,a%b):a
+// Reduce only the results. Keep the original pieces visible in the two
+// input readings so that e.g. two quarters and one half stay distinct.
+const raw=(n,d)=>n?n+'/'+d:'0'
+function mixed(n,d){
+ const whole=Math.floor(n/d),r=n%d,f=gcd(r,d)
+ if(!r)return String(whole)
+ return (whole?whole+'又':'')+r/f+'/'+d/f
+}
+function measure([a,n,b,m,join]){
+ const p=denominators[a],q=denominators[b],cells=p*q/gcd(p,q)
+ const orange=n*(cells/p),blue=m*(cells/q)
+ const total=orange+blue,gap=Math.abs(orange-blue)
+ const range=Math.max(1,Math.ceil((join?total:Math.max(orange,blue))/cells))
+ return {p,q,n,m,join,cells,orange,blue,total,gap,range,duration:total?5:0}
+}
+function solve(values){
+ const {p,q,n,m,join,cells,orange,blue,total,gap}=measure(values)
+ const difference=mixed(gap,cells),sum=mixed(total,cells)
+ const readings=[['橙条',raw(n,p)],['蓝条',raw(m,q)],['相差',difference],['合计',sum]]
+ if(!total)return {readings,headline:'等你来取块',detail:'拖动橙色手柄，或点蓝色数字取块。选「比长」让左端对齐，选「拼合」把两条接起来。'}
+ const headline=join?total===cells?'刚好拼成 1 整条':'拼起来是 '+sum:
+  gap?(orange>blue?'橙条':'蓝条')+'多出 '+difference:'两条一样长'
+ const detail='把 1 整条分成 '+cells+' 个相等的小格。橙条占 '+orange+' 格，蓝条占 '+blue+' 格。'+
+  (join?'接起来共 '+total+' 格。'+(total>cells?'先数完整的条，再看剩下几格。':''):
+   gap?'左端对齐，两个右端相差 '+gap+' 格。':'左端对齐后，右端也落在同一条线上。')
+ return {readings,headline,detail}
+}
+
+export const lab={
+ title:'分数拼条',
+ intro:'点选每块的大小，拖动橙色手柄或点蓝色数字选块数。切到正面，等拼块放好。让两条从同一条零线出发比长，或把蓝条接到橙条右边。',
+ rule:'从尺上的 0 到 1 是一个整体。把它平均分成几份，分母就是几。取了几份，分子就是几。两种拼块大小不同时，按同一把尺数小格。拼合就把格数相加，比长就用多的格数减去少的。',
+ limit:'每组的两种拼块都用同样长的整体。换搭配时，尺会自动缩放到能装下结果。同屏比较要先找各自的 0 和 1。橙条、蓝条按取块数显示，取零块记作 0。相差和合计会约分，超过一整条时先写出整条数。',
+ source:['Illustrative Mathematics 四年级第 2 单元，分数条与超过 1 的分数','https://illustrativemathematics.org/wp-content/uploads/2023/10/Grade4-2-Unit-teacher-guide.pdf#page=31'],
+ slots,presets:[
+  {name:'超过一整条',values:[2,3,1,2,1]},
+  {name:'刚好拼成一条',values:[1,1,4,4,1]},
+  {name:'两种一半',values:[0,1,2,2,0]},
+  {name:'同样多块',values:[1,3,2,3,0]},
+  {name:'空台',values:[0,0,0,0,0]}
+ ],solve,create
+}
+
+const left=-3.8,span=7.1,deck=-2.097,top=1.183,bottom=-.207
+const knobX=n=>.58+.525*n,knobY=-.946
+function control(node,slot,value){
+ node.userData.slot=slot
+ if(value!==undefined)node.userData.value=value
+ return node
+}
+function ease(t,start,end){
+ const u=T.MathUtils.clamp((t-start)/(end-start),0,1)
+ return u*u*(3-2*u)
+}
+function makeFrame(parts,paint,values){
+ const {group,soft,box,cyl,mat,marine,steel,rubber,text,pack}=parts
+ const {navy,ink,gold}=paint,frame=group()
+ named(soft([8.764,.503,1.777],navy,[0,deck-.2515,0],frame,.068),'底座')
+ for(const x of [-3.9,3.9])for(const z of [-.592,.592])cyl('y',.143,.086,rubber,[x,deck-.546,z],frame)
+ named(soft([8.634,4.614,.286],marine,[0,deck+2.307,-.267],frame,.091),'背框')
+ named(soft([8.472,4.457,.124],ink,[0,.21,-.062],frame,.061),'磁板')
+ for(const x of [-4.079,4.079])for(const y of [-1.866,2.263]){
+  cyl('z',.068,.023,steel,[x,y,.0115],frame)
+  cyl('z',.032,.009,navy,[x,y,.0275],frame,.032,6)
+ }
+ for(const x of [-3.779,3.779])cyl('y',.073,.022,steel,[x,deck+.011,.553],frame,.073,6)
+ const tones=['#ffbf6d','#ffbf6d','#92ddff','#92ddff','#ffed97']
+ for(const [i,{name,options}] of slots.entries()){
+  const key=control(named(group([(i-2)*1.703,deck-.2515,.8885]),name),i)
+  soft([1.613,.391,.071],marine,[0,0,.0355],key,.03)
+  soft([1.549,.342,.022],ink,[0,0,.082],key,.011)
+  const label=i===4?options[values[i]]:colors[Math.floor(i/2)]+' '+(i%2?options[values[i]]:'1/'+denominators[values[i]])
+  text(label,1.32,.253,[0,0,.096],key,tones[i])
+ }
+ const teal=mat('#295473')
+ for(const [i,name] of slots[4].options.entries()){
+  const g=control(named(group([-3.324+1.22*i,2.017,0]),name),4,i)
+  const selected=i===values[4]
+  soft([1.117,.509,.142],selected?gold:teal,[0,0,.071],g,.054)
+  text(name,.896,.306,[0,0,.148],g,selected?'#112e49':'#e8f6ff')
+ }
+ pack(frame)
+}
+
+function makeControls(parts,paint,values){
+ const {group,box,cyl,soft,text,steel,marine,pack}=parts
+ const {face,ink,navy}=paint
+ const stops=counts.map(i=>new T.Vector3(knobX(i),knobY,.219))
+ for(const [index,color] of colors.entries()){
+  const slot=2*index,y=index?-1.654:-1.049
+  const row=named(group([0,y,0]),color+'条控制区')
+  soft([7.949,.547,.091],navy,[0,0,.0455],row,.043)
+  const key=control(named(group([-3.503,0,.091],row),color+'条选块'),slot)
+  soft([.763,.418,.054],face[index],[0,0,.027],key,.026)
+  text(color+'条',.637,.248,[0,0,.057],key,'#112e49')
+  for(const [i,d] of denominators.entries()){
+   const button=control(named(group([-2.73+.557*i,0,.091],row),color+'分母'+d),slot,i)
+   const selected=i===values[slot]
+   soft([.497,.397,.075],selected?face[index]:ink,[0,0,.0375],button,.031)
+   text('1/'+d,.383,.235,[0,0,.078],button,selected?'#102941':'#f0fcff')
+  }
+  box([.027,.352,.009],marine,[-.117,0,.0955],row)
+  const title=control(named(group([.151,0,.091],row),color+'块数键'),slot+1)
+  box([.315,.381,.026],navy,[0,0,.013],title)
+  text('块',.242,.213,[0,0,.03],title)
+  if(!index){
+   named(box([3.467,.063,.062],steel,[knobX(3),knobY-y,.122],row),'取块轨')
+   const knob=control(named(group(stops[values[1]].toArray()),'橙条手柄'),1)
+   knob.userData.slide=true
+   soft([.374,.221,.132],face[0],[0,0,0],knob,.042)
+   for(const dx of [-.059,0,.059])box([.022,.114,.009],ink,[dx,0,.0705],knob)
+  }
+  for(const i of counts){
+   const g=control(named(group([knobX(i),index?0:-.118,.091],row),color+'数量'+i),slot+1,i)
+   const selected=i===values[slot+1]
+   if(index)cyl('z',.202,.091,selected?face[1]:ink,[0,0,.0455],g,.193)
+   else soft([.386,.21,.04],selected?face[0]:ink,[0,0,.02],g,.018)
+   text(String(i),.316,index?.257:.22,[0,0,index?.096:.043],g,selected?'#102941':'#e7f9ff')
+  }
+  pack(row)
+ }
+ return stops
+}
+
+function makeRuler(parts,paint,data,cell){
+ const {group,box,soft,cyl,text,basic,pack}=parts
+ const {cells,orange,blue,range,join,total,gap}=data
+ const {navy,gold,ice}=paint
+ const topRow=group()
+ soft([2.369,.508,.059],navy,[-.221,2.017,.0295],topRow,.028)
+ text('1 整条 = '+cells+' 格',2.153,.268,[-.221,2.017,.064],topRow,'#fff4ba')
+ const equation=join?orange+' + '+blue+' = '+total:Math.max(orange,blue)+' − '+Math.min(orange,blue)+' = '+gap
+ soft([2.806,.508,.059],navy,[2.452,2.017,.0295],topRow,.028)
+ text(equation+' 格',2.582,.283,[2.452,2.017,.064],topRow)
+ const scale=named(group(),'共同单位尺')
+ const thin=basic('#21435e'),strong=basic('#efc050')
+ const y=.488
+ named(soft([span+.452,.486,.043],navy,[left+span/2,y,.0295],scale,.02),'尺身')
+ // One fine cell is the same physical length under either row. Keep
+ // the long integer marks visible even when the shared grid is dense.
+ const grid=group([0,0,0],scale)
+ for(let i=0;i<=range*cells;i++){
+  const whole=i%cells===0,x=left+i*cell
+  box([whole?.027:.009,2.163,.008],whole?strong:thin,[x,y,.004],grid)
+  named(box([whole?.041:.013,whole?.463:.381,.01],whole?gold:ice,[x,y,.056],scale),'尺格'+i)
+  if(whole){
+   named(cyl('z',.142,.021,gold,[x,y,.0715],scale),'整数'+i/cells)
+   text(String(i/cells),.229,.228,[x,y,.09],scale,'#092743')
+  }
+ }
+ pack(grid)
+ const result=control(named(group(),'结果标线'),4)
+ if(total){
+  const a=left+cell*(join?0:Math.min(orange,blue)),b=left+cell*(join?total:Math.max(orange,blue))
+  const height=join?1.611:.81
+  if(b>a)named(box([b-a,.025,.018],gold,[(a+b)/2,height,.021],result),'标线')
+  for(const x of new Set([a,b])){
+   named(cyl('z',.046,.018,gold,[x,height,.039],result),x===a?'左标':'右标')
+  }
+ }
+ return result
+}
+function create(values){
+ const data=measure(values),{p,q,n,m,join,cells,orange,range,duration}=data
+ const k=makeKit(),{root}=k,parts=workshop(k)
+ const {group,box,soft,mat,basic,text}=parts
+ const unit=span/range,cell=unit/cells
+ const paint={
+  navy:mat('#153957'),ink:mat('#0b253e'),gold:basic('#ffdc67'),ice:basic('#eafffc'),
+  body:[mat('#df6a19'),mat('#1e67bb')],face:[basic('#ffad45'),basic('#70caff')]
+ }
+ makeFrame(parts,paint,values)
+ const stops=makeControls(parts,paint,values),result=makeRuler(parts,paint,data,cell)
+ function strip(index,count,d,y){
+  if(!count)return null
+  const width=unit/d
+  const row=control(named(group([left,y,0]),colors[index]+'条'),2*index+1)
+  const pieces=[]
+  for(let j=0;j<count;j++){
+   const piece=named(group([width*(j+.5),0,0],row),colors[index]+'块'+(j+1))
+   named(soft([width,.608,.178],paint.body[index],[0,0,.089],piece,.037),'块体')
+   soft([width-.046,.542,.027],paint.face[index],[0,0,.1915],piece,.013)
+   const w=Math.min(.316,width-.075)
+   box([w,.022,.008],paint.ink,[0,0,.209],piece)
+   for(const [s,v] of [[1,1],[-1,d]])text(String(v),w,.227,[0,s*.122,.211],piece,'#092743')
+   pieces.push(piece)
+  }
+  return (x,position,z,t)=>{
+   row.position.set(x,position,.008+z)
+   for(const [j,piece] of pieces.entries()){
+    const drop=1-ease(t,.015*j,.125+.015*j)
+    piece.position.set(width*(j+.5)+.024*j*drop,0,.43*drop)
+   }
+  }
+ }
+ const a=strip(0,n,p,top),b=strip(1,m,q,bottom)
+ function update(seconds){
+  const t=duration?T.MathUtils.clamp(seconds/duration,0,1):0
+  result.visible=t===1
+  a?.(left+.438*(1-ease(t,.21,.5)),top,0,t)
+  if(b){
+   if(join){
+    // Lift clear of the raised ruler. Cross to the upper lane only
+    // after the two bars are separated along x, then close the joint.
+    const gap=.079*(1-ease(t,.874,1))
+    const dx=T.MathUtils.lerp(.671,orange*cell+gap,ease(t,.5,.704))
+    const y=T.MathUtils.lerp(bottom,top,ease(t,.71,.87))
+    const z=.233*(ease(t,.57,.704)-ease(t,.874,1))
+    b(left+dx,y,z,t)
+   }else b(left+.671*(1-ease(t,.5,1)),bottom,0,t)
+  }
+ }
+ update(0)
+ return {root,duration,update,stops}
+}

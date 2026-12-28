@@ -22,7 +22,10 @@ try{
   if(i||key!=='p'){
    await q('.freeLevels a[href$="/'+level+'"]').click()
    await q('.freeStudio[data-ready="'+level+'"]').waitFor()
-   if(level!==key)await q('.freeBenches a[href$="/'+key+'"]').click()
+   if(level!==key){
+    if(await q('#freeBench').isVisible())await q('#freeBench').selectOption(key)
+    else await q('.freeBenches a[href$="/'+key+'"]').click()
+   }
   }
   await q(ready).waitFor()
   const assertState=async values=>{
@@ -36,6 +39,8 @@ try{
   assert.equal(await q('#freePlay').getAttribute('aria-pressed'),'true')
   for(const width of [1360,320,768,390]){
    await page.setViewportSize({width,height:860})
+   assert.equal(await q('#freeBench').isVisible(),width<=950)
+   assert.equal(await q('#freeBench').inputValue(),key)
    await page.waitForFunction(()=>{const c=document.querySelector('.freeStage canvas');return c.width===c.clientWidth&&c.height===c.clientHeight&&c.width>210})
    const result=await page.evaluate(()=>({
     overflow:Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)-innerWidth,
@@ -66,7 +71,7 @@ try{
   await q('#freeClear').click()
   const empty=lab.empty||lab.slots.map(()=>0)
   await assertState(empty)
-  if(['p','float','hoist','shadow','geartrain','rheostat','ramp','michelson','clockwork','hydraulic','plates','selector'].includes(key)){
+  if(['p','float','hoist','shadow','geartrain','rheostat','ramp','michelson','clockwork','hydraulic','plates','selector','fractionbar','reflectionbench','induction','wheatstone','cuboids','mixing','turntable','beatsbench'].includes(key)){
    assert(await q('#freePlay').isDisabled())
    assert.equal(await q('#freePlay').textContent(),'静止')
   }

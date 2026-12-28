@@ -153,6 +153,13 @@
 .freePicker label{min-width:0;max-width:100%;color:var(--accent);flex-wrap:nowrap}
 .freePicker select{background:var(--tint);color:var(--accent);max-width:100%;min-width:0;border:1px solid var(--surface);padding:9px 12px;border-radius:10px;cursor:pointer;font-size:14px}
 .freeBenches{gap:16px}
+.freePicker .benchSelect{display:none}
+.beatHint{margin:7px 0;color:var(--sub);font-size:13px;line-height:1.6}
+.beatKeys button:disabled{opacity:.5;cursor:default}
+@media(max-width:950px){
+ .freeBenches{display:none}
+ .freePicker .benchSelect{display:flex;white-space:nowrap;font-size:14px}
+}
 .freeBenches a{border-bottom:2px solid transparent;padding:7px 0;color:var(--sub)}
 .freeBenches a[aria-current=page]{font-weight:600;border-color:currentColor;color:var(--accent)}
 #freeCompare{margin-top:16px;border-bottom:1px solid var(--line);padding-bottom:14px}

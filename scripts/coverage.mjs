@@ -9,7 +9,7 @@ import {activities} from '../src/activities.js'
 import {benches,loadBench} from '../src/free-catalog.js'
 import {exhibits} from '../src/showcase.js'
 import {cards} from './workshops.mjs'
-import {registered,text,url,verifyGuide,verifyIndex} from './quality.mjs'
+import {registered,text,sourceUrl,verifyGuide,verifyIndex} from './quality.mjs'
 
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const args=new Set(process.argv.slice(2))
@@ -76,7 +76,7 @@ for(const task of activities){
  assert.equal(stages[id[0]],stage,id+' · 编号学段与课程不一致')
  for(const field of ['title','observe','explain','expected','limit'])text(task[field],id+' '+field)
  assert(Array.isArray(source)&&source.length===2,id+' · 请提供资料篇名和链接')
- text(source[0],id);url(text(source[1],id))
+ text(source[0],id);sourceUrl(source[1],id)
  assert(Number.isInteger(step)&&step>=0&&step<4,id+' · 步骤越界')
  const formulas=[a,b].map((v,i)=>{
   const label=id+' · 条件 '+(i?'B':'A')
@@ -113,7 +113,7 @@ for(const [slug,{level}] of Object.entries(benches)){
   assert.equal(id[0],level,'探究学段与实验室不一致 '+id)
   for(const field of ['title','observe','explain','expected','limit'])text(item[field],id+' '+field)
   assert(Array.isArray(source)&&source.length===2,id+' 资料缺失')
-  text(source[0],id);url(text(source[1],id))
+  text(source[0],id);sourceUrl(source[1],id)
   for(const v of [a,b]){
    assert(v.length===lab.slots.length&&lab.slots.every(({options},i)=>Number.isInteger(v[i])&&v[i]>=0&&v[i]<options.length),id+' 无效器材配置')
    const {headline,detail,readings}=lab.solve(v)
