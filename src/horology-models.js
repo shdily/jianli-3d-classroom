@@ -2,7 +2,7 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export const parts={
- '表壳与表链':'外壳保护机芯，表耳和活动链节把表壳固定在腕上。拉开各层能看到承托轮系的主夹板。',
+ '表壳与表链':'表耳和活动链节把表壳固定在腕上。翻到背面，透过底盖和主夹板的镂空，比较持续转动的走时轮和来回摆动的摆轮。',
  '上链表冠':'转动表冠可经上链机构给发条储能。这里省略了柄轴内端的离合和换挡机构。',
  '表盘与刻度':'外圈每小格对应分针走过的一分钟。合上表壳后能看到完整珐琅盘，透视时保留刻度圈。',
  '分针与分轮':'长针装在中心分轮的管轴上。这个小齿轮是本课两级减速的输入轮。',
@@ -103,7 +103,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  function relief(g,points,z,h,m,bevel=.006,holes=[]){
   const shape=points instanceof T.Shape?points:new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)))
   shape.holes.push(...holes)
-  const geo=new T.ExtrudeGeometry(shape,{depth:h,steps:1,bevelEnabled:bevel>0,bevelSegments:1,bevelThickness:bevel,bevelSize:bevel,curveSegments:5})
+  const geo=new T.ExtrudeGeometry(shape,{depth:h,steps:1,bevelEnabled:bevel>0,bevelSegments:1,bevelThickness:bevel,bevelSize:bevel,curveSegments:points instanceof T.Shape?24:5})
   return k.mesh(geo,m,[0,0,z-h/2],g)
  }
  function wire(g,pts,r,m){
@@ -157,14 +157,35 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  const train=part('走时轮系'),bridge=part('悬臂夹板'),face=part('表盘与刻度'),dial=part('表盘与刻度')
  const movement=part('走时轮系'),hands=part('分针与分轮')
  // Recessed movement bed and coin-edged case. The lower cover is a separate exploded layer.
- disc(back,1.62,0,.125,gun,112)
+ rim(back,1.107,1.62,0,.125,gun,.022,112)
  rim(back,1.27,1.676,-.044,.134,steel,.036,128)
  rim(back,1.17,1.27,-.104,.032,rose,.009)
  rim(back,1.12,1.15,-.107,.018,chrome)
  rim(back,1.22,1.58,.068,.031,rose,.006,112)
- piece(back,'后盖','覆盖机芯背面，拆分时朝表背方向移动。',down)
+ rim(back,1.064,1.121,-.081,.037,gold,.009,112)
+ rim(back,1.491,1.504,-.114,.016,navy,.002,112)
+ marks(back,84,1.567,-.111,[.071,.032,.012],light,j=>j%14===0)
+ marks(back,6,1.567,-.111,[.094,.113,.021],gun,()=>false,0,.007)
+ marks(back,36,1.345,-.112,[.067,.083,.014],gun,j=>j%6!==3,0,.005)
+ const glass=k.mat('#91d8ff',.112,.24,.12)
+ disc(back,1.09,-.064,.029,glass,112)
+ piece(back,'后盖','覆盖机芯背面的透明窗嵌在金属边框内。定位边对准中壳后，透过背窗可以比较摆轮与走时轮系的运动。',down)
  const plate=piece(k.group([0,0,-.178],train),'主夹板','承托机芯，提供轴孔、夹板定位面及螺钉固定位置。',down)
- disc(plate,1.29,0,.052,navy,112)
+ const opening=new T.Shape()
+ opening.absarc(0,0,1.29,0,Tau)
+ const cutouts=[[-.69,.403,.349],[-.61,-.528,.375],[.096,.793,.267],[.665,.668,.217],[.024,-.872,.149]]
+ relief(plate,opening,0,.052,navy,0,cutouts.map(([x,y,r])=>hole(x,y,r)))
+ for(const [x,y,r] of cutouts){
+  const support=k.group([x,y,0],plate)
+  rim(support,r,r+.026,-.031,.014,rose,.003,60)
+  for(let j=0;j<3;j++){
+   const q=j*Tau/3+.19
+   rot(k.soft([r,.044,.045],steel,polar(r*.5,q,-.007),support,.01),q)
+  }
+  disc(support,.068,-.018,.069,steel,32)
+  disc(support,.048,-.056,.022,gold,32)
+  disc(support,.027,-.069,.011,jewel,24)
+ }
  marks(plate,100,1.18,.028,[.095,.016,.013],slate)
  const shell=piece(k.group(undefined,body),'中壳','承托表圈、底盖、表耳与表冠。',down)
  rim(shell,1.32,1.7,-.011,.462,steel,.091,144)
@@ -272,13 +293,13 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  gear(intermediate,b,radii[1],.057,teal,6)
  gear(pinion,12,radii[2],.057,copper,0,false,.046)
  gear(hour,36,radii[3],.057,gold,5,false,.056)
- disc(minute,.046,.214,.438,gun,36)
+ disc(minute,.046,.223,.456,gun,36)
  disc(intermediate,.042,.06,.194,steel,36)
  rim(intermediate,.065,.092,.036,.019,chrome,.005,44)
  rim(pinion,.042,.076,.035,.026,chrome,.008,44)
  disc(pinion,.041,.05,.021,cobalt,36)
  rim(hour,.052,.081,.145,.254,steel,.004,44)
- const minuteHand=part('分针与分轮',[0,0,.507],hands)
+ const minuteHand=part('分针与分轮',[0,0,.525],hands)
  const hourHand=part('时轮与时针',[0,0,.443],hands)
  function needle(node,len,w,material){
   const outline=[[0,-.251],[-.047,-.2],[-.048,.199],[-w,len*.65],[0,len],[w,len*.65],[.048,.199],[.047,-.2]]
@@ -437,15 +458,17 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
    root.position.set(stage1?-1.35:-.41,.34,-.133)
    return
   }
-  // Fan out the three main layers laterally as well as axially so all are legible from the front.
+  // Lift the plates and hands clear of their pivots before fanning them
+  // out. The inverse path also aligns the pivots before reassembly.
+  const lift=T.MathUtils.smoothstep(s,0,.48),fan=T.MathUtils.smoothstep(s,.48,1)
   const scale=1-.23*s
   root.scale.setScalar(scale)
   root.position.set(.33*s,0,0)
-  body.position.set(-1.92*s,0,-.64*s)
-  back.position.set(-2.74*s,0,-.285-1.05*s)
-  train.position.set(-.694*s,0,-.214*s)
-  bridge.position.set(-.46*s,.48*s,.083*s)
-  movement.position.set(.237*s,0,.571*s+(flow?.37:0))
+  body.position.set(-1.92*fan,0,-.81*lift)
+  back.position.set(-2.74*fan,0,-.285-1.13*lift)
+  train.position.set(-.694*fan,0,-.214*lift)
+  bridge.position.set(-.46*fan,.48*fan,.285*lift)
+  movement.position.set(.237*fan,0,.571*lift+(flow?.37:0))
   paths.position.copy(movement.position)
   const A=polar(distance,phi),gap=flow?.46+s*.134:0
   minute.position.set(-gap,2.02*gap,.043)
@@ -462,9 +485,9 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
    movement.position.z+=.947*s
    paths.position.copy(movement.position);paths.scale.copy(movement.scale)
   }else movement.scale.setScalar(1)
-  face.position.set(2.135*s,0,1.4*s)
-  dial.position.set(1.777*s,0,1.207*s)
-  hands.position.set(2.762*s,0,1.872*s)
+  face.position.set(2.135*fan,0,1.34*lift)
+  dial.position.set(1.777*fan,0,1.066*lift)
+  hands.position.set(2.762*fan,0,1.872*lift)
  }
  function advanceAt(seconds){
   const {angles}=watchDrive(a,b,seconds)

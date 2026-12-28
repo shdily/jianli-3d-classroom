@@ -136,6 +136,20 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   band(coldShell,m,x,r,w,.009,a,d)
  }
  bolts(coldShell,-1.51,1.717,Math.ceil(54*d/TAU),steel,a,d)
+ // Removable nacelle panels, with two recessed latches and trim following
+ // the radius of the tapered casing. Keep all segments in the visible arc.
+ const panels=Math.max(1,Math.round(12*d/TAU))
+ for(let i=0;i<panels;i++){
+  const start=a+d*(i+.062)/panels,width=.876*d/panels
+  shell(coldShell,i%3===0?silver:pearl,[[-1.339,1.719],[-.893,1.661],[-.893,1.639],[-1.339,1.697]],start,width,steel)
+  for(const edge of [.131,.869]){
+   const t=start+width*edge
+   const latch=k.soft([.128,.022,.052],dark,at(-1.226,1.706,t),coldShell,.009)
+   latch.rotation.x=t
+   const tab=k.box([.068,.009,.019],i%3===0?copper:titanium,at(-1.226,1.719,t),coldShell)
+   tab.rotation.x=t
+  }
+ }
  row(coldShell,-.23,1.571,new T.BoxGeometry(.21,.014,.035),steel,Math.ceil(42*d/TAU),a,d)
  for(const t of [a,a+d])if(angle>0){
   tube([at(-1.99,1.62,t),at(-1.33,1.61,t),at(-.68,1.539,t),at(.732,1.378,t)],.016,teal,coldShell)
@@ -154,8 +168,9 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   spiral.push(at(-2.772+.25*t*t,r,t*TAU*1.37))
  }
  tube(spiral,.019,pearl,low)
- lathe(intake,steel,[[-1.94,1.516],[-1.61,1.51],[-1.6,1.473]],a,d)
- piece(row(intake,-1.683,0,airfoil(.86,1.494,.273,-1,.068),steel,Math.ceil(31*d/TAU),a,d),'风扇出口导向叶片',[0,1,0],'固定在机匣内，调整风扇后方气流的方向。观察它与前方风扇转动状态的差别。')
+ const guideMount=group(undefined,intake)
+ lathe(guideMount,steel,[[-1.917,1.493],[-1.61,1.489],[-1.6,1.473]],a,d)
+ piece(row(guideMount,-1.683,0,airfoil(.894,1.482,.273,-1,.068),steel,Math.ceil(31*d/TAU),a,d),'风扇出口导向叶片',[0,1,0],'固定的导叶接收风扇后方带旋转分量的气流。比较导叶和风扇的方向，留意动静叶之间的轴向间距。')
  // The inner lip splits the bypass flow from the high-pressure core.
  shell(hotShell,blue,[[-1.71,.859],[-1.64,.903],[-1.46,.911],[-.84,.882],[-.13,.894],[.19,.92],[.46,.923],[.49,.833],[-1.34,.753],[-1.63,.782]],a,d,copper)
  for(let j=0;j<8;j++)band(hotShell,j%3?dark:silver,-1.53+j*.246,.904,.04,.014,a,d)
@@ -163,10 +178,13 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  const lp=piece(cyl(center,-2.14,2.26,.139,teal), '低压轴',[-1,0,0],'内侧较长的轴把低压涡轮连接到风扇和低压压气机。两根同心轴能以不同转速旋转。')
  const hp=piece(lathe(center,copper,[[-.92,.15],[-.92,.196],[1.46,.196],[1.46,.15],[-.92,.15]]),'高压空心轴',[1,0,0],'高压轴套在低压轴外，把高压涡轮连接到高压压气机，中间留出径向间隙。')
  lp.userData.concept='双转子涡轮';hp.userData.concept='双转子涡轮'
+ const disc=(owner,x,r,halfWidth,bore,material)=>lathe(owner,material,[
+  [x-halfWidth,bore],[x-halfWidth,r],[x+halfWidth,r],[x+halfWidth,bore],[x-halfWidth,bore]
+ ])
  for(let i=0;i<8;i++){
-  const x=-1.433+i*.228,inner=.374+i*.014,outer=.758-i*.009
+  const x=-1.433+i*.228,inner=.374+i*.014,outer=.738-i*.009
   const rotor=i<2?lowComp:high
-  cyl(rotor,x-.067,x+.066,inner+.031,i<2?deep:steel)
+  disc(rotor,x,inner+.031,.066,i<2?.142:.198,i<2?deep:steel)
   const stage=(i<2?'低压':'高压')+'压气机第 '+(i<2?i+1:i-1)+' 级'
   piece(row(rotor,x,0,airfoil(inner,outer,.14,1,.036),i%3===1?deep:titanium,23+i*2),stage+'动叶',[0,1,0],'动叶随转子旋转，对气流做功。相邻静叶不随转子旋转。级数和翼型为示意。')
   band(rotor,i<2?teal:copper,x,inner+.013,.039,.02)
@@ -191,9 +209,9 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  }
  shell(hotShell,steel,[[1.067,.877],[1.332,.923],[1.977,.956],[2.432,.914],[2.432,.82],[1.251,.757]],a,d,copper)
  for(let i=0;i<5;i++){
-  const x=1.226+i*.246,outer=.755+i*.018,inner=.413-i*.014
+  const x=1.226+i*.246,outer=.726+i*.014,inner=.413-i*.014
   const rotor=i<1?highTurbine:lowTurbine
-  cyl(rotor,x-.133,x+.133,inner+.04,steel)
+  disc(rotor,x,inner+.04,.092,.198,steel)
   const stage=i===0?'高压涡轮':'低压涡轮第 '+i+' 级'
   piece(row(rotor,x,0,airfoil(inner,outer,.157,-1,.035),i===0?copper:i%2?steel:silver,34-i*2),stage+'动叶',[0,1,0],'高温气流在涡轮动叶上做功，驱动同一根轴上的对应转子。')
   piece(row(turbine,x-.115,0,airfoil(inner+.044,outer,.109,1,.018),titanium,Math.ceil(31*d/TAU),a,d),stage+'导向叶片',[0,1,0],'在动叶前引导并加速燃气。这一排叶片与机匣固定，不随轴旋转。')
@@ -225,13 +243,16 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   path([[.38,.567],[1.111,.591],[1.84,.614],[2.66,.595],[3.602,.552]].map(([x,r])=>at(x,r,t)),7,'#ff7123',.375,.03)
  }
  let animatedFlow=!preview&&angle>0&&step!==1,spread=0
- const setFlow=enabled=>{flow.visible=animatedFlow=enabled&&spread===0}
+ const setFlow=enabled=>{animatedFlow=enabled;flow.visible=enabled&&spread===0}
  const split=value=>{
   spread=value
   intake.position.x=-.71*value;front.position.x=-.44*value
   coldShell.position.x=-.31*value;compressor.position.x=-.128*value
   burn.position.x=.145*value;turbine.position.x=.461*value;duct.position.x=1.043*value
-  hotShell.position.y=value*.692
+  // The outlet stator remains aft of the fan as the intake translates.
+  // Open the casing around the spool, keeping the annulus concentric.
+  guideMount.position.x=.582*value
+  hotShell.scale.set(1,1+.21*value,1+.21*value)
   center.scale.setScalar(1-.157*value)
   flow.visible=spread===0&&animatedFlow
  }
@@ -267,7 +288,7 @@ export const propulsionModels={turbofan:buildEngine}
 export const parts={
  进气唇口:'圆滑的进气口把来流引向风扇，外缘围住内部叶片。',
  风扇:'大直径风扇使空气加速。通过风扇后，一部分空气进入核心机，其余进入外涵道。',
- 外涵道:'风扇后方、核心机外部的环形路径。外涵气流绕过燃烧室。',
+ 外涵道:'沿进气方向看，风扇后的环形间隙把一部分空气引向核心机外侧。它绕过燃烧室直接向后排出，外涵流量与核心流量之比就是涵道比。',
  轴流压气机:'转子对空气做功，静子调整气流方向并减速增压，多级配合提高总压。',
  环形燃烧室:'压缩空气与燃料混合燃烧，燃气温度升高，流向后方涡轮。',
  双转子涡轮:'高、低压涡轮分别向两套转子提供轴功，转子的角速度可以不同。',

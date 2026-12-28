@@ -12,7 +12,7 @@ const origin=[0,0,0],up=new T.Vector3(0,1,0)
 const xOf=i=>(i-1.5)*1.019
 export const parts={
  缸盖和凸轮轴:'凸轮轴控制气门的开闭。曲轴每转两圈，凸轮轴转一圈，配合四个冲程。',
- 气缸体:'缸体为活塞提供直线运动的导向，并支撑曲轴。剖去近侧材料可以看见缸内运动。',
+ 气缸体:'缸套约束活塞沿轴线往复，缸体把作用力传给主轴承座。转到背面，沿纵向筋和斜筋看气缸间如何相互支撑。',
  活塞与活塞环:'活塞接收气体压力，环带帮助密封。缸内两个止点之间的距离就是行程。',
  连杆:'小头接活塞销，大头接曲柄销。连杆长度不变，把活塞往复运动与曲轴转动联系起来。',
  曲轴:'曲柄销偏离旋转轴线，以此形成力臂。两端气缸的活塞同向，中间两个与它们反向。',
@@ -21,7 +21,7 @@ export const parts={
  排气歧管:'金属支管汇集排出的气体。剖面模式暂时移除近侧汇管，便于观察活塞。',
  飞轮:'飞轮与曲轴同转，通过储存和释放转动动能，减小各冲程引起的转速波动。',
  发电机:'附件从曲轴获得机械能。这里仅显示外形和传动轮，不模拟发电电路。',
- 油底壳:'容纳回流的润滑油，构成发动机底部的封闭空间。'
+ 油底壳:'从底部看，壳体下凹处收集回流的润滑油，平行凸筋提高薄壁刚度并增加散热面积。外围法兰和垫片共同形成密封边界。'
 }
 function finish(k){
  const metal=(color,metalness=.64,roughness=.26)=>{
@@ -122,7 +122,11 @@ function powertrain(c,base){
   }
   const tag=(kind)=>String(i+1)+' 号缸'+kind
   const piston=piece(group('活塞与活塞环',base,[x,0,0]),tag('活塞体'),[0,1,0],parts.活塞与活塞环)
-  for(const [y,r,len,m] of [[-.01,.393,.297,steel],[.116,.396,.049,chrome],[.185,.371,.098,gun],[.247,.399,.038,white],[.269,.366,.008,dark],[.275,.291,.009,alloy]]){
+  // A hollow skirt allows the connecting rod to swing about the wrist
+  // pin. The crown remains closed above the small end.
+  c.annulus(piston,[0,-.01,0],.316,.393,.297,steel)
+  c.annulus(piston,[0,.116,0],.316,.396,.049,chrome)
+  for(const [y,r,len,m] of [[.185,.371,.098,gun],[.247,.399,.038,white],[.269,.366,.008,dark],[.275,.291,.009,alloy]]){
    cyl(piston,[0,y,0],r,len,m)
   }
   for(let [n,y] of [.154,.186,.217].entries()){
@@ -163,7 +167,7 @@ function powertrain(c,base){
    screw(rod,[0,.092,.196*side],.043,[0,1,0],tag('连杆盖'),gun,false,'连接连杆体与大头盖，预紧使两者夹紧。这里用简化的轴瓦和盖板表示配合位置。')
   }
   for(const s of [-1,1])rim(rod,[s*.178,0,0],.179,.008,chrome)
-  piece(k.soft([.221,.044,.339],alloy,[0,-.126,0],rod,.012),tag('连杆盖示意件'),[0,-1,0],'连杆大头分合面的下侧。此处用单独的盖板示意，实际曲柄销周围的轮廓随发动机设计而异。')
+  piece(k.soft([.221,.044,.248],alloy,[0,-.178,0],rod,.012),tag('连杆盖示意件'),[0,-1,0],'连杆大头分合面的下侧。此处用单独的盖板示意，实际曲柄销周围的轮廓随发动机设计而异。')
   const gas=k.group([x,.71,0],base)
   const mix=new T.MeshBasicMaterial({color:0x4b97ff,transparent:true,opacity:.33,side:T.DoubleSide,depthWrite:false})
   cyl(gas,[0,-.5,0],.394,1,mix)
@@ -192,10 +196,29 @@ function casting(c,base){
  const lid=piece(group('气缸体',base),'缸体观察面',[0,0,1],'为观察活塞而单独显示的近侧剖示面，实际缸体通常没有这样的开口。')
  const pan=piece(group('油底壳',base),'油底壳',[0,-1,0],parts.油底壳)
  // The front casting is removable, the rear half contains the four bores.
- k.soft([4.404,1.649,.433],gun,[0,-.104,-.565],body,.098)
- k.soft([4.448,.749,.394],dark,[0,-1.202,-.658],body,.113)
+ // Keep the fixed casting outside the cylinder liner, then step it back
+ // around the swept volume of the big ends and crank counterweights.
+ k.soft([4.404,1.133,.318],gun,[0,.154,-.605],body,.074)
+ k.soft([4.448,1.367,.168],dark,[0,-1.096,-.805],body,.063)
+ for(const y of [-1.625,-.495])k.soft([4.371,.079,.079],gun,[0,y,-.89],body,.021)
+ for(const y of [-.309,.511])k.soft([4.292,.048,.063],steel,[0,y,-.767],body,.018)
+ for(let i=0;i<5;i++){
+  const x=(i-2)*1.019
+  k.soft([.122,1.118,.081],gun,[x,-1.066,-.89],body,.024)
+  k.soft([.082,.889,.064],alloy,[x,.111,-.769],body,.015)
+  for(const y of [-1.542,-.574]){
+   cyl(body,[x,y,-.925],.092,.048,steel,'z',20)
+   cyl(body,[x,y,-.954],.058,.021,gun,'z',6)
+  }
+ }
  for(let i=0;i<4;i++){
   const x=xOf(i)
+  for(const s of [-1,1]){
+   k.soft([.079,1.028,.075],gun,[x+s*.213,-1.054,-.89],body,.022).rotation.z=-s*.403
+   k.soft([.036,.537,.046],steel,[x+s*.265,.193,-.779],body,.008).rotation.z=-s*.491
+  }
+  rim(body,[x,-.157,-.841],.139,.018,steel,'z')
+  cyl(body,[x,-.157,-.867],.071,.031,gun,'z',6)
   const shell=new T.CylinderGeometry(.434,.434,1.282,54,1,true,PI/2,PI)
   k.mesh(shell,dark,[x,.088,0],body)
   piece(k.mesh(new T.CylinderGeometry(.42,.42,1.26,54,1,true,PI/2,PI),tint,[x,.088,0],body),String(i+1)+' 号缸套剖面',[0,1,0],'活塞环沿缸套内表面往复滑动，观察环与缸壁的相对位置。这里只保留后半圆。')
@@ -207,7 +230,7 @@ function casting(c,base){
   k.soft([.92,1.281,.162],gun,[x,.028,.674],lid,.053)
   k.soft([.789,.974,.051],dark,[x,.061,.757],lid,.073)
   for(let n=0;n<6;n++)k.soft([.781,.035,.061],steel,[x,.421-n*.15,.792],lid,.01)
-  k.soft([.875,.688,.157],graphite,[x,-1.09,.674],lid,.063)
+  k.soft([.875,1.1,.138],graphite,[x,-1.184,.79],lid,.063)
   cyl(body,[x,-.157,-.782],.144,.131,dark,'z')
   cyl(body,[x,-.157,-.853],.119,.02,bronze,'z')
  }
@@ -232,10 +255,19 @@ function casting(c,base){
  k.soft([4.412,.072,1.566],black,[0,-1.698,0],pan,.024)
  k.soft([4.205,.306,1.285],graphite,[0,-1.854,-.023],pan,.119)
  k.soft([2.737,.166,1.105],dark,[.542,-2.017,0],pan,.069)
- for(let n=0;n<13;n++)k.soft([.054,.181,1.22],gun,[-.782+n*.219,-2.002,-.022],pan,.021)
+ for(let n=0;n<13;n++){
+  const x=-.782+n*.219
+  k.soft([.054,.218,1.22],gun,[x,-2.028,-.022],pan,.021)
+  k.soft([.026,.011,.984],steel,[x,-2.139,-.022],pan,.005)
+ }
+ for(const z of [-.437,.367])k.soft([.983,.069,.092],gun,[-1.458,-2.008,z],pan,.022)
+ cyl(pan,[-1.466,-2.017,-.022],.32,.048,gun)
+ rim(pan,[-1.466,-2.048,-.022],.278,.023,steel,'y')
+ cyl(pan,[-1.466,-2.048,-.022],.206,.022,graphite,'y',16)
+ for(const z of [-.095,0,.095])k.soft([.236,.031,.032],alloy,[-1.466,-2.06,z-.022],pan,.008)
  screw(pan,[1.731,-1.94,.602],.063,[0,0,1],'放油孔密封',brass,true,'放油孔由带密封件的螺塞封闭。几何形状示意，垫片材料和拧紧要求因机型而异。')
- k.soft([4.275,.13,.737],steel,[0,-.609,.442],lid,.048)
- k.soft([4.34,.092,.197],black,[0,-.523,.663],lid,.031)
+ k.soft([4.275,.13,.145],steel,[0,-.609,.748],lid,.048)
+ k.soft([4.34,.092,.152],black,[0,-.523,.75],lid,.031)
  return {body,lid,pan}
 }
 
@@ -269,8 +301,8 @@ function twinCam(c,base){
   cyl(cam,origin,.078,4.636,chrome,'x')
   for(let j=0;j<5;j++){
    const x=(j-2)*1.019
-   k.soft([.128,.408,.279],steel,[x,1.236,z],assembly,.033)
-   k.soft([.142,.074,.321],dark,[x,1.401,z],assembly,.027)
+   k.soft([.128,.306,.279],steel,[x,1.163,z],assembly,.033)
+   k.soft([.142,.074,.321],dark,[x,1.306,z],assembly,.027)
    const support=c.annulus(assembly,[x,1.449,z],.081,.125,.141,alloy)
    support.rotation.z=PI/2
    piece(support,'凸轮轴支承示意环',[0,1,0],'支承凸轮轴的轴颈，使轴能在规定位置转动。实际轴承盖和润滑供油结构从略。')
@@ -492,7 +524,7 @@ export function buildMotor(k,[rpm,cylinder],step,preview=false){
  setMode(mode)
  const split=value=>{
   head.lid.position.y=value*1.399;head.assembly.position.y=value*.806
-  h.pan.position.y=-value*.68
+  h.pan.position.y=-.199-value*.68
   if(mode==='cut')power.acc.visible=value>.04
   h.lid.position.z=value*1.098;h.body.position.z=-value*.878
   power.rear.position.x=2.418+value*1.202
@@ -519,7 +551,7 @@ export function buildMotor(k,[rpm,cylinder],step,preview=false){
  }
  k.tick(t=>driveAt(phase+PI*(step+Math.min(t,1-1e-9))))
  const advanceAt=seconds=>driveAt(1.04+seconds*1.80)
- advanceAt(0)
+ split(0);advanceAt(0)
  return {center:base,advanceAt,split,setMode,driveAt,drive,head,power,h}
 }
 export const motorModels={piston:buildMotor}

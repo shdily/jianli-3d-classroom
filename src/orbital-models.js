@@ -61,7 +61,7 @@ function section(ri,ro,depth,arc,bevel=.013){
  a.absarc(0,0,ro,-arc/2,arc/2,false)
  a.absarc(0,0,ri,arc/2,-arc/2,true)
  a.closePath()
- const g=new T.ExtrudeGeometry(a,{depth:depth-2*bevel,curveSegments:4,bevelEnabled:bevel>0,bevelThickness:bevel,bevelSize:bevel,bevelSegments:1})
+ const g=new T.ExtrudeGeometry(a,{depth:depth-2*bevel,curveSegments:arc>PI?48:4,bevelEnabled:bevel>0,bevelThickness:bevel,bevelSize:bevel,bevelSegments:1})
  return g.translate(0,0,-depth/2+bevel)
 }
 function ring(k,parent,finish,r,w,z){
@@ -112,6 +112,13 @@ function housingRing(k,host,m,geos,small=false){
    if(i%4!==0)B.box(pos(u,R+.014,.237),[.082,.012,.009],j===-3?'red':Math.abs(j)===2?'gray':'tile',viewQ)
   }
   const t=a+angle/2
+  // On the aft side each pressure module has an external service strip.
+  B.box(pos(a,R,-.232),[.215,small?.436:.285,.026],'tile',rot,true)
+  B.box(pos(a,R,-.251),[.157,small?.354:.235,.018],'dark',rot)
+  for(let j=-2;j<=2;j++){
+   const q=a+j*(small?.036:.022)
+   B.box(pos(q,R,-.265),[.12,.019,.011],j===0?'amber':'titanium',qAngles(0,0,q))
+  }
   B.box(pos(t,R,.174),[.307,.025,.085],'carbon',qAngles(0,0,t))
   B.box(pos(t,R,.224),[.117,.036,.03],i%3===1?'amber':'titanium',qAngles(0,0,t))
   if(i%4===0){
@@ -124,25 +131,32 @@ function housingRing(k,host,m,geos,small=false){
   if(i%4!==0)continue
   // A pressure transfer tube and a diamond lattice connect the shell to its hub.
   const trans=(r,v=0,z=0)=>[r*cos(a)-v*sin(a),r*sin(a)+v*cos(a),z]
-  B.pipe(trans(.238,0,-.042),trans(1.546,0,-.042),.068,'tile')
+  const seat=small?.504:.455
+  B.pipe(trans(seat,0,-.042),trans(1.546,0,-.042),.068,'tile')
   for(const v of [-1,1]){
-   for(const z of [-.104,.086])B.pipe(trans(.254,v*.099,z),trans(1.518,v*.135,z),.018,'titanium')
-   for(let j=0;j<8;j++){
-    const u=.335+j*.149
+   for(const z of [-.104,.086])B.pipe(trans(seat,v*.099,z),trans(1.518,v*.135,z),.018,'titanium')
+   for(let j=1;j<8;j++){
+    const u=.351+j*.149
     B.pipe(trans(u,v*(.097+.004*j),j%2?-.1:.087),trans(u+.149,v*(.101+.004*j),j%2?.087:-.1),.01,'gray')
    }
    B.pipe(trans(1.047,v*.134,.022),trans(1.545,v*.336,.096),.017,'white')
   }
-  for(const r of [.39,.584,1.19,1.47]){
+  for(const r of [.584,1.19,1.47]){
    B.box(trans(r,0,0),[.116,.298,.207],r===.584?'lapis':'tile',rot,true)
    B.box(trans(r,0,.114),[.051,.234,.029],r>1?'amber':'dark',rot)
   }
-  B.pipe(trans(.33,0,.064),trans(1.49,0,.064),.012,'teal')
+  B.pipe(trans(seat,0,.064),trans(1.49,0,.064),.012,'teal')
   B.box(trans(.856,0,.065),[.276,.146,.055],'white',rot)
   B.box(trans(.856,0,.096),[.204,.083,.014],'dark',rot)
   for(let n=0;n<5;n++)B.box(trans(.774+n*.041,0,.107),[.019,.055,.014],n<4?'cyan':'signal',rot)
  }
- for(const [z,r,h,color] of [[-.167,.446,.131,'dark'],[.004,.371,.351,'white'],[.127,.392,.04,'lapis'],[.198,.393,.1,'titanium'],[.251,.365,.047,'amber']])B.cylinder(0,0,z,r,h,color)
+ // Use bored collars rather than rotating a solid cylinder through the
+ // stationary pressure stack. The second ring is drawn at a smaller scale.
+ const bore=small?.471:.431
+ for(const [z,width,h,color] of [[-.163,.105,.12,'dark'],[.004,.073,.351,'white'],[.127,.084,.04,'lapis'],[.198,.068,.1,'titanium'],[.251,.059,.047,'amber']]){
+  const collar=k.mesh(section(bore,bore+width,h,TAU-.0001,0),m[color],[0,0,z],host)
+  collar.name='回转套环'
+ }
  B.put()
 }
 
@@ -187,6 +201,16 @@ function solarWings(k,host,m,geos){
     }
     k.box([.014,.93,.012],m.tile,[0,0,.021],g)
     k.box([.625,.009,.012],m.gray,[0,0,.022],g)
+    // The backsheet has a junction box, short reinforcing rails and a
+    // service lead. The photovoltaic face remains unobstructed.
+    k.box([.094,.922,.018],m.titanium,[0,0,-.029],g)
+    for(const hand of [-1,1]){
+     k.box([.026,.931,.018],m.gray,[hand*.238,0,-.027],g)
+     k.box([.639,.029,.021],m.tile,[0,hand*.276,-.033],g)
+    }
+    k.box([.184,.143,.049],m.carbon,[0,-sign*.313,-.044],g)
+    k.box([.109,.056,.012],m.amber,[0,-sign*.313,-.075],g)
+    k.rod([0,-sign*.381,-.049],[0,-sign*.481,-.016],.016,m.bronze,g)
     B.pipe([x,0,0],[x,sign*.234,.13*sign],.032,'foil')
    }
    B.box([x,0,.034],[.091,.228,.152],'white',null,true)
@@ -223,15 +247,16 @@ function pressureStack(k,host,m,geos){
   screw(host,pos(a,.211,1.9495),.013,[0,0,1],'中央舱端环')
  }
  for(const s of [-1,1]){
-  for(let z of [-.79,1.288]){
-   const q=qAngles(0,PI/2,0),r=z>0?.138:.193
+  // Keep the fixed radial docking ports in the gaps between swept spokes.
+  for(let z of [-.266,1.434]){
+   const q=qAngles(0,PI/2,0),r=z>0?.138:.131
    B.cylinder(.424*s,0,z,r,.448,'white',q)
    B.cylinder(.548*s,0,z,r+.012,.087,'dark',q)
    B.cylinder(.615*s,0,z,r+.007,.021,'amber',q)
    B.cylinder(.696*s,0,z,r*.9,.149,'gray',q)
    B.cylinder(.786*s,0,z,r*.78,.052,'visor',q)
    B.cylinder(.813*s,0,z,r*.58,.009,'cyan',q)
-   B.box([s*.54,0,z+.138],[.128,.089,.038],'lapis')
+   B.box([s*.54,0,z+.134],[.128,.089,.038],'lapis')
   }
  }
  for(const s of [-1,1]){
@@ -288,7 +313,7 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
   return piece(group,title,z<0?[0,0,-1]:[0,0,1],parts[title])
  }
  const hull=add('旋转居住环',.168),buffer=add('辅助舱环',-.687)
- const hub=add('中央轴舱',0),panels=add('太阳翼',-1.426),shuttle=add('接驳飞船',1.991)
+ const hub=add('中央轴舱',0),panels=add('太阳翼',-1.426),shuttle=add('接驳飞船',2.046)
  housingRing(k,hull,m,geos)
  housingRing(k,buffer,m,geos,true)
  pressureStack(k,hub,m,geos)
@@ -327,10 +352,10 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
  let spread=0,mode='cut'
  function split(value){
   spread=value
-  hull.position.z=.168+value*.827
-  buffer.position.z=-.687-value*.56
+  hull.position.z=.168+value*.411
+  buffer.position.z=-.687-value*.404
   panels.position.z=-1.426-value*1.26
-  shuttle.position.z=1.991+value*1.208
+  shuttle.position.z=2.046+value*1.208
   base.scale.setScalar(1-.142*value)
  }
  function setMode(name){
@@ -342,7 +367,7 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
  function advanceAt(t){
   hull.rotation.z=t*ambient+.048
   buffer.rotation.z=-t*.116+.29
-  if(preview)shuttle.position.z=1.991+spread*1.208+(mode==='shell'?.39*(1+.941*sin(t*.66)):0)
+  if(preview)shuttle.position.z=2.046+spread*1.208+(mode==='shell'?.39*(1+.941*sin(t*.66)):0)
  }
  k.tick(t=>advanceAt(16*(step+t)))
  return {center:base,low:hull,high:buffer,split,advanceAt,setMode,components:[hull,buffer,hub,panels,shuttle],actual}
@@ -354,7 +379,7 @@ export const parts={
  旋转居住环:'居住区随外环转动，地板对人的支持力指向转轴。相同转速下，离轴越远，需要的向心加速度越大。',
  辅助舱环:'内侧舱环反向旋转。它与居住环有独立的转速，演示计算只针对外环。',
  中央轴舱:'连接旋转舱环与轴向的对接口。越靠近转轴，为维持同一角速度所需的向心加速度越小。',
- 太阳翼:'由多块光伏面板组成，向舱内设备供电。桁架与中央轴舱相连。',
+ 太阳翼:'正面蓝色光伏阵列把部分入射光能转化为电能。背面加强筋支承板面，导线从接线盒引向桁架。对照旋转舱环，留意太阳翼与中央轴舱保持相对静止。',
  接驳飞船:'飞船沿不随外环转动的轴向靠近对接口。这里只示意相对位置，不模拟对接控制。',
 
 }
