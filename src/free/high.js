@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {makeKit} from '../primitives.js'
+import {workshop} from '../instrument-parts.js'
 
 const parts=['空','点光源','平行光源','凸透镜 +10 cm','凸透镜 +15 cm','凹透镜 −10 cm','光屏']
 const slots=Array.from({length:7},(_,i)=>({name:i*10+' cm',options:parts}))
@@ -81,12 +82,15 @@ function solve(v){
 const X=x=>(x-30)*.114, Y=.48, R=.34
 function create(v){
  const k=makeKit(), {root,group,mat,basic,box,soft,cyl,ball,rod,mesh,ring}=k
+ const {pack}=workshop(k)
+ const smallDrum=new T.CylinderGeometry(1,1,1,24)
  const ink=mat('#14283d',1,.38,.34),navy=mat('#285069',1,.36,.3)
  const steel=mat('#b7d2df',1,.65,.24),brass=mat('#f5b858',1,.5,.25)
  const ceramic=mat('#f3eedf',1,.08,.44), mint=mat('#2bbdb8'), violet=mat('#a482ea')
  const amber=basic('#ffab35'),warm=basic('#fff2b4'),ticks=basic('#d0e6ec')
  function barrel(r,w,m,x,y,z,parent,dir='x'){
-  const o=cyl(r,r,w,m,[x,y,z],parent)
+  const o=r<.2?mesh(smallDrum,m,[x,y,z],parent):cyl(r,r,w,m,[x,y,z],parent)
+  if(r<.2)o.scale.set(r,w,r)
   if(dir==='x')o.rotation.z=-Math.PI/2
   if(dir==='z')o.rotation.x=Math.PI/2
   return o
@@ -117,12 +121,16 @@ function create(v){
  soft([7.94,.08,1.28],navy,[0,-1.58,0],root,.02)
  for(const s of [-1,1]){
   for(const z of [-.36,.36]){
-   barrel(.18,.12,ink,s*3.51,-1.68,z,root,'y')
-   barrel(.173,.035,brass,s*3.51,-1.64,z,root,'y')
+   barrel(.18,.085,ink,s*3.51,-1.6975,z,root,'y')
+   barrel(.173,.035,brass,s*3.51,-1.6375,z,root,'y')
   }
-  barrel(.048,7.64,steel,0,-1.131,s*.25,root)
+  barrel(.048,7.46,steel,0,-1.131,s*.25,root).name='导轨'+s
   soft([.18,.21,.81],navy,[s*3.82,-1.095,0])
   barrel(.054,.02,brass,s*3.82,-.98,0,root,'y')
+  for(const z of [-.25,.25]){
+   barrel(.068,.019,steel,s*3.9195,-1.131,z,root)
+   barrel(.035,.009,ink,s*3.9335,-1.131,z,root)
+  }
  }
  for(let i=0;i<=60;i++){
   const len=i%10===0?.129:i%5===0?.09:.052
@@ -152,19 +160,26 @@ function create(v){
   const pane=mesh(new T.LatheGeometry(profile,64),glass,[0,0,0],head)
   pane.rotation.z=-Math.PI/2
   pane.name='lens-'+f
-  for(const s of [-1,1])barrel(.065,.065,brass,0,0,s*.739,head,'z')
+  for(const s of [-1,1])barrel(.065,.065,brass,0,0,s*(radius+.103+.0325),head,'z')
  }
  function lamp(head,parallel){
   const r=lampRadius(parallel?2:1),depth=lampDepth*.114
   // The emitting face is the station plane. The lamp housing extends left.
-  barrel(r,depth-.008,navy,-(depth+.008)/2,0,0,head).name='lamp-housing'
-  barrel(r+.025,.062,brass,-.042,0,0,head)
-  for(let j=0;j<5;j++)barrel(r+.018,.027,ink,-.157-.048*j,0,0,head)
-  barrel(r-.04,.008,ink,-.004,0,0,head)
-  barrel(parallel?1.5*R:.086,.008,amber,0,0,0,head)
-  if(parallel)for(let j=1;j<=3;j++)rim(.15*j,.009,warm,.005,head)
+  let edge=-depth
+  for(let j=4;j>=0;j--){
+   const x=-.157-.048*j
+   const body=barrel(r,x-.0135-edge,navy,(edge+x-.0135)/2,0,0,head)
+   if(j===4)body.name='lamp-housing'
+   barrel(r+.018,.027,ink,x,0,0,head)
+   edge=x+.0135
+  }
+  barrel(r,-.073-edge,navy,(edge-.073)/2,0,0,head)
+  barrel(r+.025,.065,brass,-.0405,0,0,head)
+  barrel(r-.04,.004,ink,-.006,0,0,head)
+  barrel(parallel?1.5*R:.086,.004,amber,-.002,0,0,head).name='发光面'
+  if(parallel)for(let j=1;j<=3;j++)rim(.15*j,.009,warm,.009,head)
   else{
-   rim(.112,.018,steel,0,head)
+   rim(.112,.018,steel,.014,head)
    ball(.064,warm,[0,0,0],head)
   }
  }
@@ -175,10 +190,9 @@ function create(v){
    rim(r+.043,.015,brass,s*.058,head)
    for(let j=0;j<24;j++){
     const a=Math.PI*j/12
-    rod([s*.01,.78*Math.cos(a),.78*Math.sin(a)],
-     [s*.01,.84*Math.cos(a),.84*Math.sin(a)],j%6?.006:.012,navy,head)
+    box([.003,.06,j%6?.012:.024],navy,[s*.0095,.81*Math.cos(a),.81*Math.sin(a)],head).rotation.x=a
    }
-   for(const rr of [.34,.68])rim(rr,.004,steel,s*.01,head)
+   for(const rr of [.34,.68])rim(rr,.004,steel,s*.012,head)
   }
   barrel(r,.016,ceramic,0,0,0,head).name='screen'
  }
@@ -186,12 +200,16 @@ function create(v){
   const p=v[i],g=group([X(i*10),0,0])
   g.userData.slot=i
   g.name='station-'+i
-  soft([.55,.105,.77],p?navy:ink,[0,-1.03,0],g,.026)
+  soft([.55,.105,.77],p?navy:ink,[0,-1.0305,0],g,.026).name='导轨滑座'
   const postX=isSource(p)?-.105:0
-  barrel(.147,.063,p?brass:steel,postX,-.946,0,g,'y')
+  barrel(.147,.063,p?brass:steel,postX,-.9465,0,g,'y')
+  for(const z of [-.293,.293]){
+   barrel(.044,.014,steel,.175,-.971,z,g,'y')
+   box([.052,.004,.012],ink,[.175,-.962,z],g)
+  }
   if(!p){
    barrel(.107,.014,ink,0,-.908,0,g,'y')
-   for(const w of [true,false])box(w?[.127,.007,.02]:[.02,.007,.127],ticks,[0,-.898,0],g)
+   for(const w of [true,false])box(w?[.127,.007,.02]:[.02,.007,.127],ticks,[0,-.8975,0],g)
    return g
   }
   const head=group([0,Y,0],g)
@@ -200,17 +218,21 @@ function create(v){
   else if(focal[p]){lens(head,focal[p]);bottom=aperture*R+.103}
   else{screen(head);bottom=screenRadius*R+.083}
   const top=Y-bottom
-  rod([postX,-.91,0],[postX,top,0],.053,steel,g)
+  rod([postX,-.725,0],[postX,top-.073,0],.053,steel,g).name='升降杆'
   barrel(.095,.19,navy,postX,-.82,0,g,'y')
-  barrel(.073,.073,brass,postX,top-.03,0,g,'y')
-  barrel(.065,.14,brass,postX,-.818,.101,g,'z')
-  barrel(.077,.051,ink,postX,-.818,.189,g,'z')
+  // The saddle fits between the cooling fins instead of entering the lamp.
+  const neck=isSource(p)?.059:.092
+  box([neck,.073,.142],brass,[postX,top-.0365,0],g).name='镜架鞍座'
+  barrel(.065,.068,brass,postX,-.818,.129,g,'z')
+  barrel(.077,.051,ink,postX,-.818,.1885,g,'z')
+  barrel(.04,.014,steel,postX,-.818,-.102,g,'z')
   return g
  })
 
  const paths=beams(v)
  const glow=basic('#ffb02e',.13),core=basic('#f38119'),highlight=basic('#fff4c6')
  const pulses=[]
+ const dotShape=new T.SphereGeometry(.031,12,8)
  function light(b){
   const rays=group()
   rays.name='rays-'+b.start
@@ -242,10 +264,11 @@ function create(v){
    const length=line.at(-1).x-line[0].x
    const count=Math.ceil(length/1.75)
    for(let j=0;j<count;j++){
-    const dot=ball(.031,highlight,[0,0,0],rays)
+    const dot=mesh(dotShape,highlight,[0,0,0],rays)
     dot.name='pulse'
     pulses.push(t=>{
-     const x=line[0].x+(t*1.48+length*j/count)%length
+     const travel=length-.16
+     const x=line[0].x+.1+(t*1.48+travel*j/count)%travel
      const next=line.findIndex((p,i)=>i>0&&p.x>=x)
      const a=line[next-1],c=line[next]
      dot.position.lerpVectors(a,c,(x-a.x)/(c.x-a.x))
@@ -256,10 +279,10 @@ function create(v){
    const screen=stations[b.x/10]
    const size=Math.min(screenRadius,b.radius)*R
    for(const s of [-1,1]){
-    barrel(Math.max(.035,size),.008,b.sharp?core:basic('#ff9d25',.62),s*.018,Y,0,screen).name='spot'
+    barrel(Math.max(.035,size),.008,b.sharp?core:basic('#ff9d25',.62),s*.02,Y,0,screen).name='spot'
     if(b.sharp){
-     barrel(.018,.009,warm,s*.023,Y,0,screen)
-     rim(.092,.008,amber,s*.02,screen).position.y=Y
+     barrel(.018,.009,warm,s*.0285,Y,0,screen)
+     rim(.092,.008,amber,s*.016,screen).position.y=Y
     }
    }
   }
@@ -273,6 +296,8 @@ function create(v){
   }
  }
  paths.forEach(light)
+ for(const station of stations)pack(station)
+ pack(root)
  const update=t=>pulses.forEach(move=>move(t))
  update(0)
  return {root,update,duration:pulses.length?Infinity:0}

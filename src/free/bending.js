@@ -84,8 +84,12 @@ function base(p,colors,index){
   const h=oy-deck
   soft([.512,.099,.535],marine,[x,deck+.0495,-.465],stand,.042)
   soft([.267,h-.099,.223],steel,[x,(deck+oy+.099)/2,-.49],stand,.031)
-  box([.139,h-.17,.021],navy,[x,(deck+oy+.099)/2,-.612],stand)
+  const heel=deck+.1345,cap=oy-.294
+  box([.139,cap-heel,.021],navy,[x,(heel+cap)/2,-.612],stand)
   cyl('z',.187,.058,marine,[x,oy,-.3495],stand)
+  // The rear fastening plate bridges the square post and the round boss.
+  box([.214,.294,.018],marine,[x,oy-.147,-.6105],stand)
+  for(const dy of [-.066,-.228])bolt([x,oy+dy,-.6255],stand,.041).rotation.y=Math.PI
  }
  pack(stand)
 
@@ -241,20 +245,38 @@ function protractor(p,colors,d){
 }
 
 function laser(p,colors,d,dial){
- const {group,box,soft,cyl,marine,chrome,steel}=p
+ const {group,shape,mesh,soft,cyl,marine,chrome,steel}=p
  const {navy,amber,light}=colors
  band(p,dial,'光源弧轨',1.348,1.546,84*rad,92*rad,.014,colors.dark)
  const source=control(named(group([0,0,0],dial),'准直光源'),3)
  source.rotation.z=d.i*rad
- soft([.176,.16,.036],marine,[0,1.444,.032],source,.017)
- box([.088,.064,.02],steel,[0,1.449,.06],source)
- cyl('y',.11,.172,navy,[0,1.458,beamZ],source)
+ named(soft([.176,.16,.036],marine,[0,1.444,.032],source,.017),'弧轨滑靴')
+ // The cradle follows eight facets of the 48-sided tube exactly. Flat
+ // blocks would touch the housing along just one line.
+ const profile=[new T.Vector2(-.055,.05)]
+ for(let j=-4;j<=4;j++){
+  const a=tau*j/48
+  profile.push(new T.Vector2(.11*Math.sin(a),beamZ-.11*Math.cos(a)))
+ }
+ profile.push(new T.Vector2(.055,.05))
+ const cradle=named(shape(new T.Shape(profile),.064,steel,[0,1.449,0],source,0),'光源弧托')
+ cradle.rotation.x=Math.PI/2
+ cradle.userData.assembly={name:cradle.name,note:'弧托贴合灯筒的下半面。滑靴沿弧轨换档时，出光口始终朝向界面中心。'}
+ named(cyl('y',.11,.172,navy,[0,1.458,beamZ],source),'光源筒')
  cyl('y',.113,.032,chrome,[0,1.56,beamZ],source,.106)
  cyl('y',.095,.02,amber,[0,1.586,beamZ],source,.089)
  cyl('y',.099,.047,steel,[0,1.3485,beamZ],source)
  cyl('y',.071,.039,navy,[0,1.3055,beamZ],source,.091)
  named(cyl('y',.064,.016,light[d.light],[0,tip+.008,beamZ],source),'出光口')
- for(const y of [1.418,1.46,1.502])box([.119,.017,.009],light[d.light],[0,y,beamZ+.1145],source)
+ const strip=[]
+ for(let j=-4;j<=4;j++){
+  const a=tau*j/48
+  strip.push(new T.Vector2(.11*Math.sin(a),.11*Math.cos(a)))
+  strip.unshift(new T.Vector2(.119*Math.sin(a),.119*Math.cos(a)))
+ }
+ const rib=new T.ExtrudeGeometry(new T.Shape(strip),{depth:.017,bevelEnabled:false})
+ rib.translate(0,0,-.0085)
+ for(const y of [1.418,1.46,1.502])mesh(rib,light[d.light],[0,y,beamZ],source).rotation.x=Math.PI/2
 }
 
 function rays(p,colors,d,dial){
@@ -292,13 +314,21 @@ function rays(p,colors,d,dial){
   shape(arrow,.011,main,[length*(retrace?.365:.664),0,.05],line,0).rotation.z=reverse?Math.PI:0
   const pulse=named(ball(.068,white,[0,0,0],line),name+'光点')
   const front=named(mesh(aura,glint,[0,0,.034],line),name+'波头')
-  const trail=named(group([0,0,0],line),name+'光迹')
+  // Separate the two display layers along the viewing axis on an exact
+  // retrace. The directions still coincide in the plane of the dial.
+  const trail=named(group([0,0,retrace?.004:0],line),name+'光迹')
   mesh(strip,glow,[0,0,.019],trail).renderOrder=1
   mesh(new T.PlaneGeometry(1,.039),core,[0,0,.026],trail).renderOrder=2
   front.renderOrder=3
   return (enabled,t)=>{
    pulse.visible=front.visible=enabled
    pulse.position.x=front.position.x=length*(reverse?1-t:t)
+   if(reverse||retrace){
+    // Stop the glow at the emitting face, including a returning pulse.
+    const clearance=length-pulse.position.x
+    pulse.scale.x=Math.min(1,clearance/.068)
+    front.scale.x=Math.min(1,clearance/.19)
+   }
    const span=length*t
    // Keep the incident segment illuminated while the outgoing fronts
    // travel. A returning pulse at normal incidence reuses this segment.

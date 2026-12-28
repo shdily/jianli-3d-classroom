@@ -147,7 +147,13 @@ function create(values){
    bolt([x,rim+.061,z],tank,.061,'y')
   }
  }
- for(const s of sides)box([5.9,.051,.159],ocean,[0,floor+.0615,s*1.296],tank)
+ for(const s of sides){
+  box([5.9,.051,.159],ocean,[0,floor+.0615,s*1.296],tank)
+  // The perimeter ties both ends of the slats to the bearing rails.
+  // Leave the centre slots open, with no lip above the landing plane.
+  box([5.9,.073,.08],ocean,[0,grate-.0365,s*(D/2-.055)],tank)
+  box([.119,.073,D-.03],ocean,[s*3.0095,grate-.0365,0],tank)
+ }
  for(let i=-9;i<=9;i++)box([.17,.073,D-.19],pale,[i*.316,grate-.0365,0],tank)
  // Half-centimetre divisions above the grate. The moving pointer is
  // connected to the free surface, not the block's centre.
@@ -170,6 +176,12 @@ function create(values){
  // readouts in the surrounding studio report equilibrium only.
  const gauge=group([3.283,0,1.278],frameGroup)
  soft([1.027,3.46,.476],navy,[0,.28,0],gauge,.094)
+ // A flanged foot and rear service panel stay behind the force scales.
+ soft([1.102,.123,.611],ocean,[0,floor+.0975,0],gauge,.028)
+ box([.836,3.027,.035],ocean,[0,.317,-.2555],gauge)
+ box([.704,2.881,.019],navy,[0,.317,-.2825],gauge)
+ for(const x of [-.381,.381])for(const y of [-1.148,1.782])
+  bolt([x,y,-.279],gauge,.026).rotation.y=Math.PI
  soft([.931,3.33,.048],ocean,[0,.28,.232],gauge,.024)
  soft([.883,3.264,.036],rubber,[0,.28,.273],gauge,.018)
  const unit=.162,zero=-.82
@@ -257,9 +269,10 @@ function create(values){
    const x=s*(width/2-.197)
    box([.248,H,B],navy,[x,H/2,0],hull)
    soft([.073,H,B],skin,[s*(width/2-.0365),H/2,0],hull,.025)
-   for(let i=1;i<=9;i++){
-    box([i%2?.09:.211,.019,.003],white,[x,i/10,B/2+.003],body)
-   }
+   // Read the same draft from either pane. The moving white line is
+   // in front of both engraved scales, including at exact divisions.
+   for(let i=1;i<=9;i++)for(const face of sides)
+    box([i%2?.09:.211,.019,.003],white,[x,i/10,face*(B/2+.003)],body)
    box([segment,.028,.003],whiteLine,[s*(width-segment)/2,0,B/2+.008],waterline)
    box([.003,.028,B+.016],whiteLine,[s*(width/2+.002),0,0],waterline)
   }
@@ -275,6 +288,7 @@ function create(values){
    cyl('z',.12,.012,i<count?gold:ocean,[x,y,.028],dials)
    if(i<count)cyl('z',.076,.01,'#ffcf69',[x,y,.039],dials)
   }
+  pack(body)
  }
  function update(t){
   const {y,f,surface:h}=frame(t)

@@ -104,7 +104,7 @@ function create(values){
  const {frame,duration}=motion(state)
  const k=makeKit(),{root}=k
  root.scale.setScalar(.926)
- const {group,box,soft,mat,basic,cyl,mesh,bolt,pack,text,ring,ball,steel,rubber,marine}=workshop(k)
+ const {group,box,soft,mat,basic,cyl,mesh,bolt,pack,text,ring,steel,rubber,marine}=workshop(k)
  const both=[-1,1],navy=mat('#173557',1,.32,.32),teal=mat('#0d8190'),ink=basic('#11324d')
  const glass=mat('#9ad7ed',.068,.21,.16),edge=mat('#67cad3',.58,.24,.19)
  const amber=basic('#ffb52f'),aqua=basic('#00cbff'),cream=basic('#f6ffff')
@@ -168,7 +168,16 @@ function create(values){
  for(const s of both){
   box([length,.17,.035],edge,[length/2,.085,s*(gap+.0175)],spout)
   soft([length,.046,.054],teal,[length/2,.147,s*(gap+.0175)],spout,.014)
+  // Carry the channel from the deck. The forward brace passes over
+  // the catcher's rim, even with the lowest spillway.
+  const u=1.04-spout.position.x,z=s*.18,foot=floor-lip
+  cyl('y',.078,.11,teal,[u,foot+.055,z],spout,.061,18)
+  cyl('y',.044,-foot-.222,steel,[u,(foot-.002)/2,z],spout,.044,16)
+  k.rod([u,-.406,z],[u-.585,-.094,z],.029,steel,spout)
+  k.rod([u,-.406,z],[u+.737,-.094,z],.029,steel,spout)
+  box([1.447,.047,.089],navy,[u+.076,-.0885,z],spout)
  }
+ pack(spout)
  // A vertical metric rule and a volumetric scale share a single zero.
  // Tick centres are tied to exact volumes, including the spillway mark.
  function ruler(name,index,x,y,z,sign,max,division,major,unit,w,tag){
@@ -217,10 +226,20 @@ function create(values){
   const dial=named(group([0,0,.27],drum),'卷线指针')
   box([.026,.103,.01],finish,[0,.055,.005],dial)
   ring('z',.109,.011,finish,[0,0,.01],dial)
+  // A common axis drives the marker at the front and the return end
+  // of the drum at the back. The housing itself stays still.
+  cyl('z',.153,.031,steel,[0,0,-.203],drum,.153,28)
+  cyl('z',.114,.018,navy,[0,0,-.4975],dial,.114,28)
+  box([.027,.097,.006],finish,[0,.055,-.5095],dial)
+  cyl('z',.043,.018,steel,[0,0,-.2455],drum,.043,6)
   if(!p.layers.length)return null
   const body=part(side+'样块',[main+x,0,0],i+2)
   const cord=named(cyl('y',.011,1,ink,[main+x,0,0],root,.011,10),side+'吊线')
   mark(cord,i+2)
+  const eye=new T.LatheGeometry([[.012,-.026],[.044,-.026],[.063,0],[.012,0],[.012,-.026]]
+   .map(([x,y])=>new T.Vector2(x,y)),20)
+  mesh(eye,steel,[0,-.119,0],drum)
+  pack(drum)
   let y=0
   for(const [w,h] of p.layers){
    const slab=named(box([w*cm,h*cm,4*cm],finish,[0,(y+h/2)*cm,0],body),'实体')
@@ -290,7 +309,7 @@ function create(values){
 
  // A 1 mL tracer leaves when the centre of its portion crosses the lip.
  // Give the collector the same transit delay, including for two bursts.
- const drops=[],blue=basic('#018cf8')
+ const drops=[],blue=basic('#018cf8'),bead=new T.SphereGeometry(.046,12,8)
  for(let i=0;i<spill;i++){
   let lo=0,hi=duration
   for(let k=0;k<19;k++){
@@ -298,7 +317,7 @@ function create(values){
    if(frame(t).out<i+.5)lo=t
    else hi=t
   }
-  const dot=named(ball(.046,blue,[0,0,0]),'水滴')
+  const dot=named(mesh(bead,blue,[0,0,0]),'水滴')
   drops.push({dot,start:hi,z:((i%3)-1)*.094})
  }
  function update(t){

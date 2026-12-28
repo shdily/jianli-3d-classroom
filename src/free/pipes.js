@@ -84,14 +84,18 @@ function create(values){
    c.fillRect(x-r,0,2*r,h)
   }
  },[0,deck+.002,0],rack,-tau/4)
- soft([6.64,.36,.30],navy,[0,1.02,-.64],rack,.045)
+ soft([6.64,.36,.25],navy,[0,1.02,-.665],rack,.045)
  for(const sign of side){
   soft([6.60,.025,.012],trim,[0,1.02+sign*.118,-.796],rack,.005)
   const x=sign*3.48
   soft([.32,3.165,.33],teal,[x,deck+.155+3.165/2,-.64],rack,.065)
   soft([.53,.155,.55],navy,[x,deck+.0775,-.64],rack,.04)
   soft([.39,.085,.39],trim,[x,1.4025,-.64],rack,.033)
-  bolt([x,1.02,-.475],rack,.082)
+  bolt([x,1.02,-.469],rack,.082)
+  const joint=group([x,1.02,-.805],rack)
+  joint.rotation.y=Math.PI
+  cyl('z',.099,.021,trim,[0,0,.0105],joint,.099,24)
+  cyl('z',.061,.023,ink,[0,0,.0325],joint,.061,6)
   for(const z of [-.62,.62])cyl('y',.154,.055,rubber,[x,deck-.4475,z],rack)
   for(const z of [.54,.78])bolt([x,deck,z],rack,.043,'y')
  }
@@ -103,14 +107,29 @@ function create(values){
   // At equilibrium the rows are 2.5 cm apart. The closed end is the
   // immobile surface of the stop, so no sphere is placed through it.
   const n=cm/2.5
+  // Each row uses the same triplet of markers and its own displacement.
+  const bead=new T.SphereGeometry(.043,16,12)
+  const triplet=group(origin,air)
+  for(const x of [-.145,0,.145])mesh(bead,aqua,[x,0,0],triplet)
+  pack(triplet)
+  const rowGeometry=triplet.children[0].geometry
+  air.remove(triplet)
   for(let j=0;j<=n-closed;j++){
    const u=j/n,node=!closed&&j===n/2
    const row=named(group([0,-L*u,.05],air),'air-'+j)
-   for(const x of [-.145,0,.145])k.ball(.043,node?fixed:aqua,[x,0,0],row)
-   pack(row)
+   mesh(rowGeometry,node?fixed:aqua,origin,row)
    markers.push({row,y:-L*u,amplitude:node?0:.14*Math.cos(Math.PI*u/(closed?2:1))})
   }
  }
+ // The saddle used to touch the beam along just one vertical line. The
+ // socket follows the same nine meridians as the rear of the half-shell.
+ const outline=new T.Shape()
+ outline.moveTo(-.49*Math.sin(tau/16),-.54)
+ for(let j=-4;j<=4;j++)outline.lineTo(.49*Math.sin(j*tau/64),-.49*Math.cos(j*tau/64))
+ outline.lineTo(.49*Math.sin(tau/16),-.54)
+ outline.closePath()
+ const socket=new T.ExtrudeGeometry(outline,{depth:.226,bevelEnabled:false})
+ socket.rotateX(Math.PI/2)
  for(const [i,color] of enamel.entries()){
   const x=(i-2)*1.28,cm=lengths[values[i]],L=cm*scale
   const active=pipe===i+1,paint=mat(color,1,.28,.27)
@@ -118,12 +137,19 @@ function create(values){
   slot.userData.slot=i
   // The rear saddle supports the pipe without crossing its interior.
   shell([[outer,-.92],[.49,-.92],[.49,-.64],[outer,-.64],[outer,-.92]],navy,slot,true)
+  named(mesh(socket,teal,[0,-.667,0],slot),'管托接座'+i)
+  cyl('z',.092,.022,trim,[0,-.78,-.801],slot,.092,24)
+  cyl('z',.054,.027,ink,[0,-.78,-.8255],slot,.054,6)
   for(const s of side)soft([.082,.28,.022],trim,[s*.449,-.78,.011],slot,.01)
-  const tag=group([0,deck-mouth-.23,.97],slot)
+  // Explicitly retain the existing length selector on the badge. The
+  // assembly origin is at the mouth and therefore selects the air supply.
+  const tag=named(group([0,deck-mouth-.23,.97],slot),'管长铭牌'+i)
+  tag.userData.slot=i
   soft([1.17,.32,.049],active?trim:ink,[0,0,.0245],tag,.024)
-  cyl('z',.133,.02,paint,[-.40,0,.059],tag)
+  cyl('z',.133,.02,paint,[-.40,0,.059],tag,.133,28)
   text(String(i+1),.20,.268,[-.40,0,.071],tag,i===1?'#502800':'#fff')
   text(cm?cm+' cm':'＋',.71,.25,[.15,0,.051],tag,active?'#24314b':'#f7fcff')
+  pack(tag)
   if(!cm){
    cyl('z',.099,.148,navy,[0,-.78,-.334],slot)
    cyl('z',.294,.044,active?trim:cream,[0,-.78,-.238],slot)

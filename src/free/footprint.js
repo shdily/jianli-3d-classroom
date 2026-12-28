@@ -104,7 +104,7 @@ function frame(k,p,v,d){
  }
  const track=control(named(group([0,-2.145,1.34]),'砝码滑轨'),3)
  const X=i=>-3.524+i*.805
- box([5.34,.075,.053],steel,[-1.109,0,.0265],track)
+ box([5.34,.075,.054],steel,[-1.109,0,.027],track)
  const stops=loads.map((m,i)=>{
   const mark=control(named(group([X(i),-.193,0],track),'质量档'+i),3,i)
   soft([.699,.196,.038],i===v[3]?marine:dark,[0,0,.019],mark,.014)
@@ -137,7 +137,7 @@ function footprints({width:w,depth:d,contact}){
 }
 
 function loadCell(k,p,v,d,patches){
- const {group,soft,box,cyl,ring,text,shape,bolt,pack,marine,steel,chrome,brass,gold}=k
+ const {group,soft,box,cyl,mesh,text,shape,bolt,pack,marine,steel,chrome,brass,gold}=k
  const {navy,dark,blue,ice,cyan,amber,orange,ivory}=p
  const back=named(group(),'测力架')
  soft([4.407,4.139,.19],navy,[-1.905,.3695,-1.212],back,.073)
@@ -146,7 +146,7 @@ function loadCell(k,p,v,d,patches){
   box([3.032,.009,.008],j%5?blue:marine,[mid,deck+j*cm,-1.082],back)
  }
  for(let j=-10;j<=10;j++){
-  box([.009,2.92,.008],j%5?blue:marine,[mid+j*cm,deck+10*cm,-1.073],back)
+  box([.009,2.92,.008],j%5?blue:marine,[mid+j*cm,deck+10*cm,-1.074],back)
  }
  for(const x of [-3.871,.081])for(const y of [2.297,-1.511])bolt([x,y,-1.111],back,.055)
  // The height scale reads from the plate, including the feet if fitted.
@@ -163,6 +163,8 @@ function loadCell(k,p,v,d,patches){
  text('压力',.478,.226,[0,2.061,.082],force,'#ffcf63')
  text('N',.374,.208,[0,1.804,.082],force)
  const baseline=-1.263,step=.057
+ // The reading cursor rides on a narrow guide outside the graduations.
+ box([.029,3.052,.014],steel,[.25,baseline+25*step,.08],force)
  for(let j=0;j<=50;j++){
   const major=j%10===0
   box([major?.128:j%5?.049:.087,major?.023:.013,.01],major?ice:blue,
@@ -174,6 +176,7 @@ function loadCell(k,p,v,d,patches){
  if(!d.duration)return ()=>{}
  const triangle=new T.Shape([new T.Vector2(0,0),new T.Vector2(.157,.085),new T.Vector2(.157,-.085)])
  const pointer=named(shape(triangle,.025,amber,[.131,baseline,.105],force,0),'压力指针')
+ box([.045,.071,.0055],marine,[.119,0,-.01525],pointer)
  const w=cm*d.width,h=cm*d.height,t=cm*d.depth
  const foot=d.contact?footH:0
  const load=named(group([mid,deck,tableZ]),'压载组件')
@@ -195,9 +198,13 @@ function loadCell(k,p,v,d,patches){
   box([.008,h*.87,.052],brass,[s*(w/2+.004),0,t*.32],body)
   box([.008,h*.87,.052],brass,[s*(w/2+.004),0,-t*.32],body)
  }
+ // The rear face carries the same dimension reference. Keep the top
+ // and bottom planes untouched so the footprint still measures exactly.
+ soft([bw,.235,.025],navy,[0,0,-t-.0125],badge,.012)
+ text('底 '+d.width+'×'+d.depth+' cm',bw-.055,.184,[0,0,-t-.029],badge,'#ecf8fa',0,Math.PI)
  const top=deck+foot+h+v[3]*.102
  const overhead=top<1.055
- const sign=control(named(group(overhead?[mid,1.986,-1.084]:[0,h*.295,t/2],overhead?undefined:body),'总重力显示'),5)
+ const sign=control(named(group(overhead?[mid,1.986,-1.086]:[0,h*.295,t/2],overhead?undefined:body),'总重力显示'),5)
  const size=overhead?2.242:Math.min(w-.11,1.383)
  soft([size,overhead?.523:.297,.03],navy,[0,0,.015],sign,.015)
  text('总重力 '+fmt(d.force)+' N',size-.084,overhead?.305:.196,[0,0,.034],sign,'#ffe099')
@@ -208,10 +215,18 @@ function loadCell(k,p,v,d,patches){
  shape(arrow,.012,overhead?amber:ivory,[0,0,0],down,0)
  pack(body)
  const massSet=control(named(group([0,foot+h,0],load),'附加砝码'),3)
- for(let j=0;j<v[3];j++){
-  const disk=named(cyl('y',.337,.091,gold,[0,j*.102+.0455,0],massSet),'砝码'+j)
-  cyl('y',.308,.011,brass,[0,.051,0],disk)
-  ring('y',.337,.006,chrome,[0,-.018,0],disk)
+ if(v[3]){
+  // One rolled-edge section per denomination. The raised band follows
+  // the outer wall, and each next mass seats on the inset top boss.
+  const turned=section=>new T.LatheGeometry(section.map(q=>new T.Vector2(...q)),48)
+  const diskGeometry=turned([[0,-.0455],[.318,-.0455],[.337,-.032],[.337,.033],[.324,.0455],[0,.0455]])
+  const boss=new T.CylinderGeometry(.308,.308,.011,48)
+  const band=turned([[.337,-.024],[.343,-.02],[.343,-.016],[.337,-.012],[.337,-.024]])
+  for(let j=0;j<v[3];j++){
+   const disk=named(mesh(diskGeometry,gold,[0,j*.102+.0455,0],massSet),'砝码'+j)
+   mesh(boss,brass,[0,.051,0],disk)
+   mesh(band,chrome,[0,0,0],disk)
+  }
  }
  if(v[3])text(fmt(d.load)+' kg',.518,.148,[0,v[3]*.102+.004,0],massSet,'#582b0a',-Math.PI/2)
  pack(massSet)
@@ -230,10 +245,15 @@ function loadCell(k,p,v,d,patches){
 }
 
 function indicator(k,p,v,d){
- const {group,box,soft,cyl,ring,shape,text,bolt,pack,steel,chrome,white,marine}=k
+ const {group,box,soft,cyl,mesh,shape,text,bolt,pack,steel,chrome,white,marine}=k
  const {dark,navy,cyan,amber,red,blue,ink}=p
  const column=named(group([gaugeX,0,plateZ]),'仪表箱')
  named(soft([3.658,4.139,.648],navy,[0,.3695,-.324],column,.081),'表箱外壳')
+ cyl('z',1.025,.064,marine,[0,gaugeY,-.68],column,1.059)
+ cyl('z',.91,.017,navy,[0,gaugeY,-.7205],column)
+ box([2.932,1.186,.026],marine,[0,-.761,-.661],column)
+ for(const s of [-1,1])for(const t of [-1,1])
+  cyl('z',.044,.015,steel,[s*1.332,-.761+t*.455,-.6815],column,.044,6)
  for(const s of [-1,1])for(const t of [-1,1]){
   bolt([s*1.664,t<0?-1.51:2.254,.006],column,.053)
  }
@@ -243,7 +263,8 @@ function indicator(k,p,v,d){
  const polar=(r,a,z)=>[r*Math.cos(a),r*Math.sin(a),z]
  cyl('z',1.116,.101,dark,[0,0,.0505],meter)
  cyl('z',1.056,.061,white,[0,0,.1315],meter)
- ring('z',1.08,.025,chrome,[0,0,.136],meter)
+ const bezel=[[1.06,.101],[1.111,.101],[1.111,.143],[1.095,.165],[1.074,.17],[1.06,.158],[1.06,.101]]
+ mesh(new T.LatheGeometry(bezel.map(q=>new T.Vector2(...q)),64),chrome,[0,0,0],meter).rotation.x=Math.PI/2
  for(let j=0;j<=25;j++){
   const n=range*j/25,a=radians(n),major=j%5===0
   const tick=box([major?.133:.067,major?.026:.015,.009],n>d.limit?red:ink,
@@ -253,11 +274,12 @@ function indicator(k,p,v,d){
  }
  const mark=named(box([.149,.052,.013],red,polar(.949,radians(d.limit),.181),meter),'限值红标')
  mark.rotation.z=radians(d.limit)
- const pointer=named(group([0,0,.195],meter),'压强表针')
+ const pointer=named(group([0,0,.197],meter),'压强表针')
  const hand=new T.Shape([new T.Vector2(-.135,-.049),new T.Vector2(-.135,.049),new T.Vector2(.867,0)])
  shape(hand,.016,p.orange,[0,0,0],pointer,0)
- cyl('z',.11,.036,navy,[0,0,.221],meter)
- cyl('z',.058,.018,steel,[0,0,.248],meter)
+ cyl('z',.044,.027,steel,[0,0,.1755],meter)
+ cyl('z',.11,.036,navy,[0,0,.223],meter)
+ cyl('z',.058,.018,steel,[0,0,.25],meter)
  soft([.892,.277,.016],dark,[0,-.468,.17],meter,.007)
  text('kPa',.592,.214,[0,-.768,.173],meter,'#19374e')
  const digital=named(group([0,-.468,.182],meter),'压强终值')
@@ -302,12 +324,12 @@ function planView(k,p,d,patches){
   for(let j=0;j<=count;j++){
    const edge=j===0||j===count,offset=(j-count/2)*pitch
    const tick=box([across*pitch,edge?.018:.008,.006],edge?ice:blue,
-    horizontal?[0,offset,0]:[offset,0,0],outline)
+    horizontal?[0,offset,0]:[offset,0,.006],outline)
    if(!horizontal)tick.rotation.z=Math.PI/2
   }
  }
  pack(outline)
- const sweep=named(box([.023,D*pitch+.057,.009],amber,[0,0,.053],area),'接触扫描线')
+ const sweep=named(box([.023,D*pitch+.057,.009],amber,[0,0,.058],area),'接触扫描线')
  const summary=named(group([0,-.797,.018],area),'接触面积终值')
  text(d.duration?'接触面积  '+d.area+' cm²':'接触面',2.524,.199,[0,0,0],summary,'#7effed')
  return q=>{

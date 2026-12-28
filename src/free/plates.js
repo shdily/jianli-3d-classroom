@@ -75,6 +75,13 @@ function frame(parts){
   soft([1.126,.137,1.737],rubber,[i*3.13,-2.5315,-.38],body,.053)
   const x=i<0?left:right,w=i<0?1.74:2.14
   named(soft([w,4.52,.28-back],navy,[x,0,(.28+back)/2],body,.072),i<0?'电源箱':'测量箱')
+  // Backing plates spread the bearing load into the two side enclosures.
+  const mount=cx+i*(wall+.204)
+  box([.326,.912,.018],marine,[mount,cy,back-.205],body)
+  for(const s of [-1,1]){
+   cyl('z',.065,.013,steel,[mount,cy+s*.336,back-.2205],body,.065,18)
+   cyl('z',.032,.005,rubber,[mount,cy+s*.336,back-.2295],body,.032,6)
+  }
   soft([w-.066,4.448,.047],marine,[x,0,.3035],body,.023)
   soft([w-.14,4.37,.033],ink,[x,0,.3435],body,.016)
   box([w-.291,.019,.008],marine,[x,i<0?-1.261:-1.288,panel+.004],body)
@@ -91,6 +98,10 @@ function controls(parts,values){
  soft([3.965,.718,.347-back],marine,[0,0,(.347+back)/2],drive,.06)
  soft([3.886,.642,.034],ink,[0,0,.364],drive,.017)
  box([3.355,.071,.061],steel,[0,-.125,.4115],drive)
+ for(const s of [-1,1]){
+  box([.064,.146,.094],marine,[s*1.7095,-.125,.428],drive)
+  cyl('z',.021,.011,chrome,[s*1.7095,-.125,.4805],drive,.021,6)
+ }
  const stops=gaps.map((d,i)=>{
   const x=.935*(i-1.5),key=control(group([x,.151,.381],drive),'间距档'+d,1,i)
   soft([.815,.257,.022],i===values[1]?marine:ink,[0,0,.011],key,.011)
@@ -99,9 +110,10 @@ function controls(parts,values){
  })
  const slider=control(group(stops[values[1]]),'板间距滑块',1)
  slider.userData.slide=true
+ for(const s of [-1,1])box([.298,.048,.055],marine,[0,s*.063,-.1235],slider)
  named(soft([.427,.279,.192],yellow,[0,0,0],slider,.044),'握把')
  for(const x of [-.09,0,.09])box([.032,.145,.015],ink,[x,0,.1035],slider)
- pack(drive)
+ pack(slider);pack(drive)
  for(const index of [0,3]){
   const area=index===0
   const bank=control(group([area?right:left,-1.909,panel]),slots[index].name,index)
@@ -140,11 +152,13 @@ function controls(parts,values){
   // angle the entire bottom edge over the contact is clear of the stud.
   named(box([.187,.154,.161],brass,[.498,y-.077,.0805],power),side+'触点')
   box([.174,.058,.026],tone,[.498,y-.1,.174],power)
-  const blade=named(group([-.508,y+.059,.098],power),side+'闸刀')
+  const blade=control(group([-.508,y+.059,.098],power),side+'闸刀',4,1-values[4])
   named(soft([1.21,.118,.063],gold,[.515,0,.0315],blade,.021),side+'刀片')
   cyl('z',.089,.056,chrome,[0,0,.091],blade)
+  cyl('z',.039,.011,ink,[0,0,.1245],blade,.039,6)
   soft([.271,.189,.153],tone,[.749,0,.1395],blade,.049)
   for(const x of [-.054,.054])box([.021,.096,.013],ice,[.749+x,0,.2225],blade)
+  pack(blade)
   knives.push(blade)
  }
  const states=['接通','断开','待装板'].map((s,i)=>{
@@ -251,6 +265,10 @@ function symbols(parent,side){
 function capacitor(parts){
  const {group,box,mesh,cyl,basic,mat,marine,chrome,steel,red,blue}=parts
  const middle=group([cx,cy,0])
+ const tube=new T.LatheGeometry([[.079,0],[.094,0],[.101,.08],[.101,.86],[.108,.86],[.108,1],[.079,1],[.079,0]]
+  .map(p=>new T.Vector2(...p)),32)
+ const guide=new T.LatheGeometry([[.08,0],[.122,0],[.122,.026],[.111,.04],[.08,.04],[.08,0]]
+  .map(p=>new T.Vector2(...p)),32)
  const plates=[-1,1].map(side=>{
   const name=side<0?'左':'右',cap=side<0?red:blue
   const carrier=control(group([0,0,0],middle),name+'极板架',0)
@@ -260,9 +278,17 @@ function capacitor(parts){
   const rim=box([.269,1,.018],steel,[side*thickness/2,0,front+.009],carrier)
   const stripe=box([.243,1,.009],paint,[side*thickness/2,0,front+.0225],carrier)
   const stamp=symbols(carrier,side)
-  named(cyl('x',.127,.089,cap,[side*(thickness+.0445),0,axis],carrier),name+'板接头')
+  named(cyl('x',.127,.089,cap,[side*(thickness+.0445),0,axis],carrier,.127,32),name+'板接头')
+  // Folded stiffeners bear on the outside of the plate. Their length and
+  // separation track both dimensions of the changing overlap.
+  const ribs=[-1,1].map(s=>box([.033,.078,1],steel,[side*(thickness+.0165),s,0],carrier))
   const arm=control(cyl('x',.078,1,chrome,[0,0,axis],middle),name+'伸缩杆',1)
-  named(cyl('x',.138,.141,marine,[side*(wall-.0705),0,axis],middle),name+'轴座')
+  named(cyl('x',.138,.141,marine,[side*(wall-.0705),0,axis],middle,.138,32),name+'轴座')
+  // Concentric sleeves leave a clear sliding section even at maximum gap.
+  const barrel=mesh(tube,steel,[0,-side*.5,0],arm)
+  barrel.rotation.z=side<0?Math.PI:0
+  barrel.scale.y=.58
+  mesh(guide,cap,[side*(wall-.141),0,axis],middle).rotation.z=side*Math.PI/2
   return (width,h,depth,density)=>{
    carrier.position.x=side*width/2
    const inner=width/2+thickness+.089,outer=wall-.141
@@ -272,6 +298,11 @@ function capacitor(parts){
    plate.scale.set(1,h,depth)
    rim.scale.y=h-.006
    stripe.scale.y=h-.022
+   for(const [i,rib] of ribs.entries()){
+    rib.position.y=(2*i-1)*(h/2-.067)
+    rib.position.z=front-depth/2
+    rib.scale.z=depth-.068
+   }
    paint.color.copy(neutral).lerp(charged,Math.min(1,Math.cbrt(density)*.76))
    stamp(h,depth,density)
   }

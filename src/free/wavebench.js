@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit} from '../primitives.js'
 import {named,workshop} from '../instrument-parts.js'
 
@@ -118,7 +119,8 @@ function scale(p,c,w){
   }
   for(let j=-4;j<=4;j++){
    const y=cy+j*2.5*dy
-   const line=box([5.064,j?.009:.021,.005],j?c.fine:c.baseline,[-.98,y,j?.078:.084],frame)
+   const h=j?.0105:.0165
+   const line=box([5.064,j?.009:.021,h],j?c.fine:c.baseline,[-.98,y,.07+h/2],frame)
    if(!j)named(line,upper?'绳平衡线':'记录平衡线')
    if(j%2===0)label(j?String(2.5*j):'平衡',-3.738,y,.405,j?.166:.184,j?'#bed9ed':'#9bdaff')
   }
@@ -142,12 +144,14 @@ function keypad(p,c,values){
   const pitch=1.862/count
   text(label,1.373,.233,[0,0,.006],row,'#d4f5fc')
   if(slot)for(const side of [-1,1])box([.246,.014,.008],c.grid,[side*.814,0,.004],row)
+  const socket=new RoundedBoxGeometry(pitch-.023,.354,.044,1,.021)
+  const cap=new RoundedBoxGeometry(pitch-.062,.307,.07,1,.032)
   for(const [i,value] of options.entries()){
    const x=((i%count)-(count-1)/2)*pitch
    const key=control(named(group([x,-.338-.39*Math.floor(i/count),0],row),slots[slot].name+'键'+i),slot,i)
    const on=i===values[slot]
-   soft([pitch-.023,.354,.044],c.ink,[0,0,.022],key,.021)
-   soft([pitch-.062,.307,.07],on?color:p.marine,[0,0,.079],key,.032)
+   p.mesh(socket,c.ink,[0,0,.022],key)
+   p.mesh(cap,on?color:p.marine,[0,0,.079],key)
    text(String(value),pitch-.095,.219,[0,0,.118],key,on?'#091f38':'#efffff')
   }
  }
@@ -226,26 +230,35 @@ function termination(p,c,end){
  const unit=control(named(group([right,axis,0]),'边界组件'),0)
  const joint=named(group([0,0,.15],unit),'右端标记')
  if(end===1){
-  soft([.202,.614,.097],steel,[.185,0,.119],unit,.038)
-  for(const side of [-1,1])bolt([.185,side*.196,.174],unit,.045)
-  box([.176,.107,.084],c.navy,[.106,0,.002],joint)
+  soft([.202,.614,.0975],steel,[.185,0,.11875],unit,.038)
+  for(const side of [-1,1])bolt([.185,side*.196,.1735],unit,.045)
+  // Seat the fixed jaw on the front face of the plate, with a visible
+  // retaining stud. The cord still ends exactly at the 10 m mark.
+  box([.168,.085,.041],c.navy,[.126,0,.038],joint)
+  cyl('z',.032,.014,chrome,[.169,0,.0655],joint,.029,6)
   cyl('z',.066,.06,c.coral,[0,0,.008],joint)
+  cyl('z',.029,.012,steel,[0,0,.044],joint,.023,20)
  }else if(end===2){
   // The ring travels freely on the polished guide, allowing a nonzero y
   // at the right edge. Both collars clear the largest possible 2A crest.
   cyl('y',.029,1.664,chrome,[.187,0,.16],unit)
   for(const side of [-1,1]){
-   soft([.18,.095,.145],steel,[.187,side*.8795,.143],unit,.028)
+   soft([.18,.095,.1455],steel,[.187,side*.8795,.14275],unit,.028)
    bolt([.187,side*.8795,.2215],unit,.034)
+   sleeve('y',.031,.063,.016,p.rubber,[.187,side*.824,.16],unit)
   }
   named(sleeve('y',.032,.073,.124,p.gold,[.187,0,.01],joint),'滑环')
-  cyl('x',.035,.117,chrome,[.0585,0,0],joint)
+  for(const side of [-1,1])sleeve('y',.032,.057,.014,steel,[.187,side*.069,.01],joint)
+  cyl('x',.024,.08,chrome,[.079,0,.01],joint)
   cyl('z',.053,.069,c.mint,[0,0,0],joint)
+  cyl('z',.023,.012,steel,[0,0,.0405],joint,.019,16)
  }else{
   // Two open chevrons show a continuation rather than a reflecting wall.
+  cyl('x',.026,.034,c.mint,[.017,0,0],joint,.026,8)
   for(const x of [.079,.204])for(const side of [-1,1])
    box([.105,.035,.026],c.mint,[x,side*.037,0],joint).rotation.z=-side*.775
  }
+ pack(joint)
  pack(unit)
  return y=>{joint.position.y=.072*y}
 }
@@ -279,6 +292,11 @@ function create(values){
  keypad(p,c,values)
  const stops=rail(p,c,values[4]),root=k.root
  if(!w.end)return {root,duration,stops,update(){}}
+ // No pulse reaches x = 0 in the observation window. Seat the open
+ // first section of the tube at the panel without covering the scale.
+ const entry=group([left,axis,0],root)
+ p.cyl('z',.017,.047,p.steel,[-.022,0,.0935],entry,.017,16)
+ p.cyl('x',.036,.041,p.marine,[-.0205,0,.15],entry,.036,20)
  const moveEnd=termination(p,c,w.end)
  const guide=control(named(group([X(w.x),axis,.103]),'测点定位线'),4)
  for(let j=-7;j<=7;j++)box([.019,.055,.01],c.amber,[0,j*.101,0],guide)

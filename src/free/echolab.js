@@ -76,7 +76,10 @@ function makeConsole(p,paint,values){
    cyl('y',.169,.078,rubber,[sign*3.59,deck-1.043,z],base,.18)
   }
   for(const y of [-1.507,-2.067])bolt([sign*3.89,y,front+.006],base,.052)
-  for(let i=-5;i<=5;i++)soft([.014,.525,.062],ink,[sign*4.027,-1.79,i*.157-.12],base,.007)
+  // Recess the grille between the two side rails. The eleven vent slots
+  // share one box mesh instead of eleven fully rounded housings.
+  for(let i=-5;i<=5;i++)box([.014,.525,.062],ink,[sign*4.027,-1.79,i*.157-.12],base)
+  for(const s of [-1,1])box([.024,.032,1.718],rim,[sign*4.032,-1.79+s*.2785,-.12],base)
   const rear=group([sign*3.72,-1.79,-1.34],base)
   rear.rotation.y=Math.PI
   for(const y of [-.27,.27])bolt([0,y,.006],rear,.062)
@@ -120,6 +123,19 @@ function makeConsole(p,paint,values){
  return stops
 }
 
+// A concave saddle contacts the actual tessellated barrel instead of
+// supporting a round object at a single tangent point. X is the beam axis.
+function saddle(p,parent,x,width,bottom,radius,segments,steps){
+ const curve=new T.Shape()
+ const angle=2*Math.PI/segments,edge=radius*Math.sin(steps*angle)
+ curve.moveTo(-edge,bottom)
+ for(let j=-steps;j<=steps;j++)curve.lineTo(radius*Math.sin(j*angle),-radius*Math.cos(j*angle))
+ curve.lineTo(edge,bottom)
+ curve.closePath()
+ const seat=named(p.shape(curve,width,p.steel,[x,0,0],parent,0),'弧形托座')
+ seat.rotation.y=Math.PI/2
+}
+
 function makeTrack(p,paint,data){
  const {group,soft,box,cyl,ring,sleeve,bolt,chrome,steel,black,text,pack}=p
  const {navy,rim,ink,ice,grid,cyan,amber,pink,red}=paint
@@ -153,6 +169,9 @@ function makeTrack(p,paint,data){
 
  const head=control(named(group([origin,axis,.13]),'收发探头'),0)
  named(soft([.475,.06,.473],black,[-.182,-.51,0],head,.029),'探头底脚')
+ saddle(p,head,-.26,.044,-.48,.47,48,3)
+ saddle(p,head,-.152,.04,-.48,.47,48,3)
+ for(const s of [-1,1])cyl('y',.028,.019,chrome,[-.061,-.4705,s*.169],head,.028,6)
  cyl('x',.47,.293,navy,[-.2705,0,0],head)
  cyl('x',.441,.108,steel,[-.471,0,0],head,.47)
  cyl('x',.314,.046,rim,[-.548,0,0],head,.35)
@@ -180,14 +199,16 @@ function makeTrack(p,paint,data){
  for(const [i,distance] of data.targets.entries()){
   const color=i?pink:amber
   const target=control(named(group([X(distance),axis,.13]),i?'远靶':'近靶'),i?4:1)
-  named(soft([.16,.072,.632],black,[.057,-.504,0],target,.025),'滑靴')
+  named(soft([.16,.053,.632],black,[.057,-.5135,0],target,.012),'滑靴')
+  saddle(p,target,.054,.056,-.487,.468,96,8)
+  for(const sign of [-1,1])cyl('y',.024,.016,chrome,[.054,-.479,.269*sign],target,.024,6)
   box([.109,.048,.472],steel,[.0545,-.516,.552],target)
   box([.031,.079,.019],color,[0,-.501,.7975],target)
   sleeve('x',.41,.46,.108,steel,[.054,0,0],target)
   sleeve('x',.382,.41,.031,black,[.0155,0,0],target)
   sleeve('x',.46,.468,.058,color,[.054,0,0],target)
   // The translucent diaphragm represents partial transmission.
-  cyl('x',.381,.012,i?rim:paint.membrane,[.006,0,0],target)
+  cyl('x',.382,.012,i?rim:paint.membrane,[.006,0,0],target,.382,96)
   for(const r of [.162,.298])ring('x',r,.007,color,[-.007,0,0],target)
   target.userData.distance=distance/100
   pack(target)
@@ -266,6 +287,12 @@ function makeScope(p,paint,data){
    bolt([0,0,0],rear,.067)
   }
   for(let j=-5;j<=5;j++)box([.068,.58,.01],ink,[s*2.49+.138*j,.38,-.591],frame)
+  // Upper post clamps transfer the display load to the two back legs.
+  box([.52,.227,.023],rim,[s*3.371,-.811,-.5975],frame)
+  for(const dx of [-.155,.155]){
+   cyl('z',.047,.013,steel,[s*3.371+dx,-.811,-.6155],frame,.047,18)
+   cyl('z',.028,.007,ink,[s*3.371+dx,-.811,-.6255],frame,.028,6)
+  }
  }
  soft([5.99,1.754,.039],ink,[-.64,0,.0195],frame,.017)
  const d=screenWidth/span,zero=x=>left+x*d

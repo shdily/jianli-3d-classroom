@@ -147,7 +147,7 @@ function face(g,q){
 
 function create(values){
  const q=circuit(values)
- const {root,group,mesh,soft,box,mat,basic,cyl,rod}=makeKit()
+ const {root,group,mesh,soft,box,mat,basic,cyl}=makeKit()
  const ink=mat('#112f45'),steel=mat('#b8cdda',1,.68,.25),pearl=mat('#d8e7ec')
  const blue=mat('#116197'),aqua=mat('#08a99b'),brass=mat('#ecb55b',1,.6,.32)
  const dark=mat('#122433'),glow=basic(teal),lamp=basic(gold)
@@ -200,11 +200,18 @@ function create(values){
    dot.position.set(x,y,.028);sweep.position.x=x
   }
  }
+ const vents=[]
  for(const side of [-1,1]){
   soft([.48,.85,.54],steel,[side*2.99,-1.035,-.94],root,.07)
   for(const y of [-.33,1.91])front(side*3.44,y,-1.432,.064,.024,steel,root)
-  for(let i=0;i<10;i++)soft([.09,1.16,.02],dark,[side*(1.03+.209*i),.76,-1.43],root,.01)
+  for(let i=0;i<10;i++){
+   const x=side*(1.03+.209*i)
+   // Fold each louvre out from the rear face, leaving a side opening.
+   vents.push(new T.Shape([[-.045,0],[-.022,0],[.009,.037],[.059,.037],[.059,.055],[0,.055]]
+    .map(([dx,d])=>new T.Vector2(x+side*dx,d))))
+  }
  }
+ mesh(new T.ExtrudeGeometry(vents,{depth:1.16,bevelEnabled:false}).rotateX(-Math.PI/2),dark,[0,.18,-1.42])
  for(const index of [4,5]){
   const dial=control(index===4?'时基旋钮':'游标旋钮',index,[2.96,index===4?1.48:.52,-.38])
   panelText(dial,[0,.486,.003],.96,.137,index===4?'每格时间':'游标位置',index===4?teal:gold)
@@ -215,7 +222,10 @@ function create(values){
   for(let i=0;i<=max;i++){
    const a=(i/max-.5)*Math.PI*1.4,x=Math.sin(a),y=Math.cos(a)
    front(.386*x,.386*y,.013,.025,.026,i===values[index]?aqua:ink,dial)
-   if(i===values[index])rod([0,0,.264],[.217*x,.217*y,.264],.021,index===4?glow:lamp,dial)
+   if(i===values[index]){
+    const pointer=box([.042,.217,.015],index===4?glow:lamp,[.1085*x,.1085*y,.2495],dial)
+    pointer.rotation.z=-a
+   }
   }
  }
  // Low board. Component terminals end on the copper pads. The coaxial
@@ -238,7 +248,12 @@ function create(values){
  track(-2.99,.915,-2.99,1.11);track(-3.014,1.134,1.244,1.134);track(1.22,Z,1.22,1.11)
  const xx=[-2.99,-1,.91,2.83]
  for(const [i,x] of xx.entries()){
-  const tag=control('铭牌'+i,i,[x,-1.659,1.49])
+  // The upper PCB and the lower tray have different front edges. Seat
+  // both spacers on flat areas, clear of the rounded seam between them.
+  const tag=control('铭牌'+i,i,[x,-1.659,1.525])
+  box([1.55,.078,.025],ink,[0,.079,-.0425],tag)
+  box([1.55,.072,.015],ink,[0,-.151,-.0375],tag)
+  box([1.702,.378,.029],dark,[0,0,-.0155],tag)
   const label=['IN  ','R  ','C  ','OUT  '][i]+slots[i].options[values[i]]
   panelText(tag,[0,0,0],1.65,.302,label,i===0?gold:i===3?teal:'#e6effd')
  }
@@ -249,7 +264,7 @@ function create(values){
  front(.261,0,.59,.192,.11,blue,gen)
  front(.261,0,.659,.152,.028,steel,gen)
  const a=values[0]*Math.PI/3
- rod([.261,0,.69],[.261+.135*Math.sin(a),.135*Math.cos(a),.69],.015,ink,gen)
+ box([.03,.135,.012],ink,[.261+.0675*Math.sin(a),.0675*Math.cos(a),.679],gen).rotation.z=-a
  for(let i=0;i<3;i++)front(-.334+i*.111,.061,.547,.034,.024,values[0]?lamp:blue,gen)
  box([.35,.079,.016],values[0]?glow:dark,[-.22,-.091,.543],gen)
  const res=control('串联电阻',1,[-1,-1.46,Z]),cap=control('输出电容',2,[.91,-1.46,Z])

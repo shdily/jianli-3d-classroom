@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit,texture} from '../primitives.js'
 import {named,rad,tau,workshop} from '../instrument-parts.js'
 
@@ -150,7 +151,7 @@ function consolePanel(p,paint,values){
  soft([3.371,1.583,.051],steel,[0,0,.0255],display,.024)
  soft([3.297,1.511,.042],ink,[0,0,.072],display,.02)
  box([3.109,.013,.008],navy,[0,0,.097],display)
- box([.014,1.361,.008],navy,[0,0,.105],display)
+ box([.014,1.361,.016],navy,[0,0,.101],display)
  for(const [i,label] of ['时间 / h','真近点角 / °','矢径 / km','速率 / km/s'].entries()){
   text(label,1.398,.198,[i%2?.814:-.814,i<2?.552:-.19,.10],display,'#a4c4da')
  }
@@ -174,11 +175,13 @@ function consolePanel(p,paint,values){
   soft([.635,.414,.043],ink,[0,0,.0215],row,.021)
   text(label,.578,.225,[0,0,.049],row,'#a8dfef')
   const pitch=2.703/list.length
+  const seat=new RoundedBoxGeometry(pitch-.026,.414,.089,1,.04)
+  const cap=new RoundedBoxGeometry(pitch-.056,.362,.051,1,.024)
   for(const [j,s] of list.entries()){
    const on=j===values[slot],color=slot===4?amber:teal
    const key=control(named(group([.357+pitch*(j+.5),0,0],row),slots[slot].name+'键'+j),slot,j)
-   soft([pitch-.026,.414,.089],on?color:p.marine,[0,0,.0445],key,.04)
-   soft([pitch-.056,.362,.051],on?color:ink,[0,0,.1145],key,.024)
+   p.mesh(seat,on?color:p.marine,[0,0,.0445],key)
+   p.mesh(cap,on?color:ink,[0,0,.1145],key)
    text(s,pitch-.075,slot===3?.193:.212,[0,0,.145],key,on?'#0f3046':'#e7f6ff')
   }
  }
@@ -209,6 +212,7 @@ function dial(p,paint){
  named(cyl('z',2.18,.156,navy,[0,0,-.17],plate,2.18,128),'表底')
  sleeve('z',2.063,2.18,.115,steel,[0,0,-.0345],plate)
  sleeve('z',2.082,2.16,.023,navy,[0,0,.0345],plate)
+ p.ring('z',2.073,.007,chrome,[0,0,.028],plate,128)
  for(let i=0;i<12;i++){
   const angle=tau*(i+.5)/12
   cyl('z',.023,.012,chrome,[2.12*Math.cos(angle),2.12*Math.sin(angle),.052],plate,.023,12)
@@ -218,11 +222,11 @@ function dial(p,paint){
  for(let i=-8;i<=8;i++){
   const v=i*cell,w=2*Math.sqrt(1.992**2-v*v),h=i?.009:.015
   box([w,h,.003],i?blue:light,[0,v,.0015],plate)
-  box([h,w,.003],i?blue:light,[v,0,.0045],plate)
+  box([h,w,.006],i?blue:light,[v,0,.003],plate)
  }
  for(let i=0;i<120;i++){
   const a=tau*i/120,h=i%5?.035:.075,r=2.049-h/2
-  box([h,i%5?.011:.021,.005],i%5?light:ice,[r*Math.cos(a),r*Math.sin(a),.0085],plate).rotation.z=a
+  box([h,i%5?.011:.021,.011],i%5?light:ice,[r*Math.cos(a),r*Math.sin(a),.0055],plate).rotation.z=a
  }
  pack(plate)
  return plate
@@ -317,11 +321,21 @@ function track(p,paint,data,body,plate){
  const satellite=control(named(group([0,0,.113],plate),'卫星标记'),3)
  cyl('z',.059,.053,gold,[0,0,0],satellite)
  cyl('z',.049,.017,amber,[0,0,.035],satellite)
+ // The velocity pointer pivots on the centre of the marker. Its stalk
+ // ends at the bottom of the arrow without changing the vector length.
+ cyl('z',.025,.024,steel,[0,0,.0555],satellite,.018,20)
+ cyl('z',.045,.008,steel,[0,0,-.0305],satellite,.049,24)
  for(const s of [-1,1]){
-  box([.03,.012,.014],steel,[s*.074,0,0],satellite)
+  // The hinge is supported by a short yoke on the bus. Keep the
+  // panel backs clear of the raised orbit even at periapsis.
+  box([.032,.018,.014],steel,[s*.073,0,0],satellite)
+  cyl('y',.012,.046,gold,[s*.077,0,0],satellite,.012,12)
   soft([.079,.065,.022],p.marine,[s*.1285,0,0],satellite,.008)
-  for(const j of [-1,0,1])box([.015,.054,.004],ice,[s*.1285+.022*j,0,.013],satellite)
+  for(const j of [-1,0,1])box([.015,.048,.004],ice,[s*.1285+.022*j,0,.013],satellite)
+  for(const side of [-1,1])box([.072,.005,.006],steel,[s*.1285,side*.027,.012],satellite)
+  box([.071,.009,.005],steel,[s*.1285,0,-.0135],satellite)
  }
+ p.pack(satellite)
  const velocity=named(group([0,0,.073],satellite),'速度矢量')
  const shaft=named(box([1,.031,.011],teal,[0,0,0],velocity),'速度箭杆')
  const head=new T.Shape([[0,0],[-.099,.068],[-.099,-.068]].map(pt=>new T.Vector2(...pt)))

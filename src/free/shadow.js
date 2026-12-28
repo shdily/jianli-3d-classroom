@@ -122,7 +122,7 @@ function create(values){
  soft([7.78,.5,3.88],navy,[0,-1.83,0],base,.125)
  soft([7.64,.076,3.74],jade,[0,-1.542,0],base,.037)
  for(const side of sides){
-  soft([6.96,.064,.16],steel,[0,-1.472,side*.94],base,.025)
+  named(soft([6.96,.064,.16],steel,[0,-1.472,side*.94],base,.025),'底座钢轨')
   for(const x of [-3.53,3.53]){
    cyl('y',.197,.116,rubber,[x,-2.138,side*1.55],base)
    bolt(x,-1.504,side*1.63,base)
@@ -147,7 +147,14 @@ function create(values){
 
  function carriage(x,i,color){
   const part=actor(slots[i].name+'滑座',i,x)
-  soft([.52,.156,2.272],navy,[0,-1.362,0],part,.052)
+  named(soft([.52,.156,2.272],navy,[0,-1.362,0],part,.052),'滑座横梁')
+  // Opposed guide lips straddle each rail. Keep the shoe clear of the deck.
+  const jaws=named(group([0,-1.464,0],part),'滑座导向爪')
+  jaws.userData.assembly={name:jaws.name,note:'导向爪分列两条钢轨两侧，使滑座沿底尺方向移动。'}
+  for(const side of sides)for(const dz of [-.108,.108]){
+   box([.358,.048,.044],steel,[0,0,side*.94+dz],jaws)
+  }
+  pack(jaws)
   soft([.426,.049,1.538],color,[0,-1.2595,0],part,.023)
   for(const z of [-.948,.948])bolt(0,-1.284,z,part)
   box([.048,.079,.017],lemon,[0,-1.362,1.1445],part)
@@ -182,14 +189,22 @@ function create(values){
   const slide=actor('透明夹片',3,xCard)
   // An opaque mask on a clear upright slide. The frame only carries the
   // slide at the base, below the lowest useful ray, so it casts no false bar.
-  const glass=box([.024,2.682,.982],mat('#99d6eb',.115,.12,.25),[.012,.242,0],slide)
+  const glass=named(box([.024,2.682,.982],mat('#99d6eb',.115,.12,.25),[.012,.242,0],slide),'透明片')
   glass.raycast=()=>{} // The mask can be picked through the glass from either side.
   for(const z of [-.48,.48])box([.008,2.65,.009],basic('#5589b4',.34),[-.004,.24,z],slide)
   soft([.072,.086,1.057],mint,[.012,1.626,0],slide,.028)
   soft([.125,.136,1.146],navy,[.012,-1.167,0],slide,.032)
   for(const side of sides){
    const handle=actor('调节钮'+side,3,xCard+.012,y)
-   cyl('z',.086,.11,gold,[0,0,side*.546],handle)
+   const clip=named(group([0,0,0],handle),'夹片边卡')
+   clip.userData.assembly={name:clip.name,note:'边卡夹在透明片的边缘，两侧调节钮对齐遮光轮廓的中心高度。'}
+   box([.102,.158,.036],marine,[0,0,side*.509],clip)
+   // The recess on the lamp side clears the narrow raised edge stripe.
+   box([.024,.158,.069],marine,[.024,0,side*.4565],clip)
+   box([.016,.158,.069],marine,[-.028,0,side*.4565],clip)
+   box([.008,.158,.048],marine,[-.016,0,side*.446],clip)
+   pack(clip)
+   cyl('z',.073,.074,gold,[0,0,side*.564],handle,.073,24)
    cyl('z',.058,.036,navy,[0,0,side*.619],handle)
   }
   const mask=actor('遮光轮廓',1,xCard,y)
@@ -217,15 +232,19 @@ function create(values){
   // the carriage cap, allowing the same support at every station.
   const foot=carriage(x,4,jade)
   box([.242,.041,1.408],navy,[0,-1.2145,0],foot)
+  const divisions=named(group([0,0,0],cloth),'幕边双面刻度')
+  divisions.userData.assembly={name:divisions.name,note:'正反两面共用幕心基准，每一格表示 2 cm。沿幕边数格可以量取幕内的影高。'}
   for(const side of sides){
    const z=side*(w/2+.061)
    soft([.145,h+.034,.122],jade,[0,-.017,z],cloth,.025)
-   for(let j=-7;j<=7;j++){
-    const edge=box([.009,.016,j%4?.05:.096],j%4?white:lemon,[-.077,j*2*unit,z],cloth)
-    edge.position.z-=side*.006
+   for(const face of sides){
+    for(let j=-7;j<=7;j++){
+     box([.009,.016,j%4?.046:.07],j%4?white:lemon,[face*.077,j*2*unit,z],divisions)
+    }
+    for(const end of sides)cyl('x',.028,.015,chrome,[face*.08,end*(h/2-.071),z],cloth,.028,16)
    }
-   for(const end of sides)cyl('x',.028,.015,chrome,[-.08,end*(h/2-.071),z],cloth)
   }
+  pack(divisions)
   box([.146,.034,w],marine,[0,-h/2-.017,0],cloth)
   soft([.159,.106,w+.288],navy,[0,h/2+.053,0],cloth,.045)
   soft([.031,.043,w*.67],gold,[-.095,h/2+.05,0],cloth,.015)

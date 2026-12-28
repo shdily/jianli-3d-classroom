@@ -232,6 +232,16 @@ function reservoir(p,colors,side,temp){
  const seat=named(shape(frame,.136,shell,[0,bottom-.068,0],unitGroup,0),id+'环形底座')
  seat.rotation.x=-Math.PI/2
  if(side<0)seat.rotation.z=Math.PI
+ // Twin webs under each projecting bottle seat bear on the cabinet.
+ // Keep the full width of the valve and sight lamp accessible.
+ const brace=new T.Shape([[.57,0],[1.036,0],[1.036,-.47],[.98,-.47],[.57,-.063]]
+  .map(([x,y])=>new T.Vector2(side*x,y)))
+ for(const z of [-.23,.23]){
+  shape(brace,.074,marine,[0,bottom-.136,z],unitGroup,0)
+  box([.058,.47,.125],shell,[side*1.065,bottom-.371,z],unitGroup)
+  for(const y of [.16,.464])bolt([side*1.001,y,z+Math.sign(z)*.043],unitGroup,.026)
+   .rotation.y=z<0?Math.PI:0
+ }
  for(const x of [-.768,.768])for(const z of [-.748,.748])bolt([x,bottom+.006,z],unitGroup,.045,'y')
  for(const sign of [-1,1])box([1.564,.04,.013],marine,[0,bottom-.068,sign*.8855],unitGroup)
  named(sleeve('y',r+.002,r+.041,1.654,glass,[0,bottom+.827,0],unitGroup),id+'玻璃壁')
@@ -259,13 +269,17 @@ function reservoir(p,colors,side,temp){
  for(const h of [.545,1.47]){
   const rear=group([0,bottom+h,-r-.049],unitGroup)
   rear.rotation.y=Math.PI
+  // The rear tags sit on two stand-offs rather than the tangent line.
+  for(const x of [-.158,.158])box([.052,.143,.025],marine,[x,0,-.0205],rear)
   box([.391,.316,.016],shell,[0,0,0],rear)
   text(h<1?id:'mL',.312,.231,[0,0,.012],rear)
  }
  named(sleeve('y',bore,.396,.118,steel,[0,.485,0],unitGroup),id+'阀座')
  named(sleeve('y',bore,.304,.162,chrome,[0,.345,0],unitGroup),id+'出水嘴')
  ring('y',.304,.02,marine,[0,outlet+.022,0],unitGroup)
- const valve=named(mesh(new T.CircleGeometry(bore-.002,80),steel,[0,bottom,0],unitGroup),id+'阀片')
+ const disk=steel.clone()
+ disk.side=T.DoubleSide
+ const valve=named(mesh(new T.CircleGeometry(bore-.002,80),disk,[0,bottom,0],unitGroup),id+'阀片')
  valve.rotation.x=-Math.PI/2
  const led=named(cyl('z',.049,.021,basic('#4dffbf'),[0,.485,.4065],unitGroup),'阀灯'+id)
  const jet=named(cyl('y',1,1,mat(color,.87,.06,.19),[0,0,0],unitGroup,1,32),id+'水柱')
@@ -286,6 +300,8 @@ function reservoir(p,colors,side,temp){
   const radius=jet.visible?Math.sqrt(flight*unit/(Math.PI*span)):0
   jet.scale.set(radius,Math.max(0,span),radius)
   jet.position.y=bottom-path*(lead+tail)/2
+  // Suppress the downstream cap once the jet touches the free surface.
+  jet.geometry.setDrawRange(0,lead===1?jet.geometry.groups[2].start:Infinity)
   pulse.visible=jet.visible&&lead===1&&surfaceY>floor+.005
   const phase=(time*2.1)%1
   pulse.position.y=surfaceY+.004
@@ -319,7 +335,13 @@ function receiver(p,colors){
    box([length,.02,.009],shell,[sign*(W/2-length/2),level(50*i),D/2+wall+.0045],cup)
   }
  }
- const water=named(box([W-.002,1,D-.002],mat('#1e9adb',.8,.08,.19),[0,0,0],cup),'混合水')
+ // Keep only the four side walls. The sensing plate is already flush
+ // with the floor and the separate surface below closes the top.
+ const skin=new T.BoxGeometry(W-.002,1,D-.002)
+ const sides=skin.groups.filter(g=>skin.attributes.normal.getY(skin.index.getX(g.start))===0)
+ skin.setIndex(sides.flatMap(g=>Array.from(skin.index.array.slice(g.start,g.start+g.count))))
+ skin.clearGroups()
+ const water=named(mesh(skin,mat('#1e9adb',.8,.08,.19),[0,0,0],cup),'混合水')
  const surface=named(mesh(new T.PlaneGeometry(W-.002,D-.002),basic('#1e9adb'),[0,0,0],cup),'杯中液面')
  surface.rotation.x=-Math.PI/2
  pack(cup)

@@ -100,11 +100,13 @@ function cabinet(k,p){
   soft([.22,4.9,1.9],rubber,[0,0,0],side,.094)
   soft([.022,4.4,1.42],p.shell,[sign*.121,0,0],side,.01)
   for(let j=-8;j<=8;j++)box([.018,.073,1.12],p.vent,[sign*.141,j*.216,0],side)
+  pack(side)
   for(const z of [-.8,.45]){
    const foot=named(group([sign*3.34,-2.44,z],chassis),'机脚')
    soft([.788,.052,.388],steel,[0,-.026,0],foot,.025)
    soft([.763,.146,.367],rubber,[0,-.125,0],foot,.043)
    for(let j=-2;j<=2;j++)box([.098,.012,.253],p.vent,[j*.129,-.204,0],foot)
+   pack(foot)
   }
   for(let j=0;j<10;j++)box([.066,.012,1.15],p.vent,[sign*(2.16+j*.155),2.446,-.175],chassis)
   soft([.392,.054,.466],p.dark,[sign*1.36,.027,0],handle,.024)
@@ -113,6 +115,7 @@ function cabinet(k,p){
  }
  soft([2.372,.167,.302],rubber,[0,.3415,0],handle,.059)
  for(let j=-5;j<=5;j++)box([.04,.009,.154],p.dark,[j*.18,.4295,0],handle)
+ pack(handle)
  // Ports, socket liners and pins sit on concentric, non-overlapping shells.
  const back=named(group([0,0,-1.05],chassis),'后面板')
  back.rotation.y=Math.PI
@@ -197,12 +200,22 @@ function slider(k,p,index){
   soft([.574,.266,.022],index===i?p.signal[1]:p.shell,[0,0,.011],mark,.01)
   text(String(f),.51,.219,[0,0,.026],mark,index===i?'#12293c':ivory)
  }
- const handle=control(named(group([at(index),.077,.212],rail),'调频手柄'),1)
+ // The recessed thumb pad was hidden by the display in plan view. Keep
+ // the carriage on the rail and bring the grip out past both dial banks.
+ const grip=.61
+ const handle=control(named(group([at(index),.077,grip],rail),'调频手柄'),1)
  handle.userData.slide=true
- soft([.409,.308,.158],p.signal[1],[0,0,0],handle,.048)
- for(const x of [-.097,0,.097])box([.027,.176,.012],p.dark,[x,0,.085],handle)
+ named(soft([.344,.184,.064],k.silver,[0,0,.165-grip],handle,.026),'调频滑座')
+ k.cyl('z',.082,.276,steel,[0,0,.335-grip],handle,.063,24)
+ k.cyl('z',.099,.042,p.dark,[0,0,.494-grip],handle,.106,24)
+ soft([.409,.292,.19],p.signal[1],[0,.033,0],handle,.048)
+ for(const x of [-.097,0,.097]){
+  box([.027,.176,.012],p.dark,[x,.033,.101],handle)
+  box([.024,.009,.08],p.dark,[x,.1835,0],handle)
+ }
+ pack(handle)
  rail.updateWorldMatrix(true,false)
- const stops=frequencies.map((_,i)=>new T.Vector3(at(i),.077,.212).applyMatrix4(rail.matrixWorld))
+ const stops=frequencies.map((_,i)=>new T.Vector3(at(i),.077,grip).applyMatrix4(rail.matrixWorld))
  pack(rail)
  return stops
 }

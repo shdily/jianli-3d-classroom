@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {makeKit,texture} from '../primitives.js'
+import {workshop} from '../instrument-parts.js'
 
 const parts=['空','导线','小灯泡 10 Ω','小灯泡 20 Ω','电阻 10 Ω','电阻 20 Ω']
 const ohms=[Infinity,0,10,20,10,20]
@@ -84,14 +85,17 @@ const rail=3.46,postZ=.24
 const sockets=[[-2.18,1.33,.81],[0,1.33,.81],[2.18,1.33,.81],[0,-.01,1.1],[0,-1.33,1.1]]
 
 function create(values){
- const k=makeKit(),{root,group,soft,rod,cyl,ball,mat,mesh}=k
+ const k=makeKit(),{root,group,soft,rod,cyl,mat,mesh}=k,{pack}=workshop(k)
  const {voltage,current,amps,trip,watts}=circuit(values)
  const panel=group([0,0,-.33])
  panel.rotation.set(-.22,.17,0,'YXZ')
  const brass=mat('#ebb464',1,.64,.24),steel=mat('#c5d7da',1,.58,.25)
- const light=k.basic('#ffed87'),animations=[]
+ const light=k.basic('#ffed87'),animations=[],discs=new Map()
+ let marker,thread
  function disc(parent,x,y,z,r,h,m){
-  const o=cyl(r,r,h,m,[x,y,z],parent)
+  const key=r+'/'+h
+  if(!discs.has(key))discs.set(key,new T.CylinderGeometry(r,r,h,r<.1?18:32))
+  const o=mesh(discs.get(key),m,[x,y,z],parent)
   o.rotation.x=Math.PI/2
   return o
  }
@@ -109,13 +113,17 @@ function create(values){
  }
  function screw(parent,x,y,z,r){
   disc(parent,x,y,z,r,.042,steel)
-  k.box([1.33*r,.021,.007],ink,[x,y,z+.022],parent).rotation.z=.6
+  k.box([1.33*r,.021,.007],ink,[x,y,z+.0245],parent).rotation.z=.6
  }
 
  soft([7.69,4.31,.23],ink,[0,0,-.17],panel,.11)
  soft([7.58,4.2,.055],'#4c8890',[0,0,-.0275],panel,.026)
  soft([7.46,4.08,.022],'#144754',[0,0,.011],panel,.011)
- for(const x of [-3.58,3.58])for(const y of [-1.85,1.85])screw(panel,x,y,.045,.079)
+ for(const x of [-3.58,3.58])for(const y of [-1.85,1.85]){
+  screw(panel,x,y,.043,.079)
+  disc(panel,x,y,-.31,.144,.05,'#172c38')
+  disc(panel,x,y,-.345,.069,.02,steel)
+ }
 
  // Each cable and its current markers use precisely the same path. Corners
  // are rounded only on the exterior rails, away from the removable modules.
@@ -138,7 +146,8 @@ function create(values){
   if(!flow)return
   const count=Math.ceil(length/.69)
   for(let i=0;i<count;i++){
-   const dot=ball(.068,light,undefined,panel)
+   marker??=new T.SphereGeometry(.068,14,10)
+   const dot=mesh(marker,light,undefined,panel)
    dot.name='电流方向'
    dot.userData.current=flow
    animations.push(t=>route.getPoint((offset+i/count+t*flow*3.6/length)%1,dot.position))
@@ -159,7 +168,7 @@ function create(values){
  cable([pin(4,-1),xy(-rail,low),xy(-rail,mid)],blue,amps[4])
  cable([xy(-rail,mid),xy(-rail,top),pin(0,-1)],blue,current)
  for(const sign of [-1,1]){
-  disc(panel,sign*rail,mid,.145,.125,.24,brass).name='分支接点'
+  disc(panel,sign*rail,mid,.1415,.125,.239,brass).name='分支接点'
   screw(panel,sign*rail,mid,.282,.098)
  }
  for(const i of [3,4]){
@@ -173,9 +182,10 @@ function create(values){
   // Alternate the cells. Insulating end pieces keep the contact tabs apart,
   // with the series links housed inside the battery holder.
   for(const sign of [-1,1]){
-   soft([.057,.68,.166],ink,[sign*.641,.045,.225],g,.017)
-   k.box([.146,.034,.018],sign>0?red:ink,[sign*.823,.314,.15],g)
-   if(sign>0)k.box([.034,.146,.018],red,[.823,.314,.15],g)
+   const h=radius-.056
+   soft([.054,.68,h],ink,[sign*.644,.045,.141+h/2],g,.013)
+   k.box([.146,.034,.018],sign>0?red:ink,[sign*.823,.35,.15],g)
+   if(sign>0)for(const s of [-1,1])k.box([.034,.056,.018],red,[.823,.35+s*.045,.15],g)
   }
   for(let i=0;i<cells;i++){
    const y=(2*i+1-cells)*(radius+.014)+.045,z=.141+radius
@@ -187,8 +197,24 @@ function create(values){
    cell(.21,.241,radius,cream)
    cell(-.617,-.596,radius*.93,steel)
    cell(.575,.617,radius*.48,steel)
-   for(const sign of [-1,1])soft([.049,1.6*radius,.17],brass,[sign*.642,y,z+.006],g,.013)
+   // Separate brass tabs rest on the two insulating rails. Only alternate
+   // neighbouring terminals are joined by a series strap.
+   for(const sign of [-1,1])soft([.054,1.6*radius,.119],brass,[sign*.644,y,z+.0035],g,.013)
+   if(i+1<cells)k.box([.035,.4*radius+.028,.034],brass,[direction*.644,y+radius+.014,z+.021],g)
   }
+  for(const s of [-1,1]){
+   const y=s<0&&cells>1?-.186:cells===3&&s>0?.244:.186
+   const side=s>0&&cells===2?-1:s
+   const height=radius+.024
+   k.box([.032,.036,height],brass,[side*.687,y,.141+height/2],g)
+   // With two cells both free ends are on the left. The insulated return
+   // crosses inside the holder, emerging at the positive terminal.
+   if(side!==s)k.box([.032,.036,.054],brass,[s*.687,y,.168],g)
+   k.box([.107,.036,.025],brass,[s*.7565,y,.168],g)
+   const run=Math.abs(y)-.018-.133
+   k.box([.037,run,.025],brass,[s*.81,Math.sign(y)*(.133+run/2),.168],g)
+  }
+  pack(g)
  }
  function knife(g,closed){
   for(const s of [-1,1]){
@@ -221,8 +247,18 @@ function create(values){
   disc(g,0,-.013,.214,.284,.146,ink)
   const socket=group([0,-.06,.313],g)
   socket.rotation.x=1.12
-  cyl(.191,.211,.281,brass,[0,.142,0],socket)
-  for(const h of [.095,.148,.201,.254])cyl(.207,.207,.025,steel,[0,h,0],socket)
+  cyl(.191,.211,.055,ink,[0,.029,0],socket)
+  cyl(.182,.191,.2245,brass,[0,.16875,0],socket)
+  // One helical thread follows the taper, clear of the bulb envelope.
+  if(!thread){
+   const helix=new T.Curve()
+   helix.getPoint=(t,p=new T.Vector3())=>{
+    const a=8*Math.PI*t,y=.075+.19*t,r=.202-.009*(y-.0565)/.2245
+    return p.set(r*Math.cos(a),y,r*Math.sin(a))
+   }
+   thread=new T.TubeGeometry(helix,112,.011,8)
+  }
+  mesh(thread,steel,undefined,socket)
   const glass=mat(power?'#ffc456':'#b3dbec',.21+level*.49,.08,.15)
   glass.emissive.set('#ffac35')
   glass.emissiveIntensity=level**1.5*1.8
@@ -246,11 +282,11 @@ function create(values){
   g.name=slots[i].name
   g.userData.slot=i
   const width=d*2+.415
-  soft([width,1.17,.089],part?'#89acb0':'#527481',[0,-.058,.067],g,.042)
+  soft([width,1.17,.067],part?'#89acb0':'#527481',[0,-.058,.0555],g,.033)
   soft([width-.045,1.125,.052],part?cream:'#275364',[0,-.058,.115],g,.025)
   for(const s of [-1,1]){
-   disc(g,d*s,0,.208,.133,.134,brass).name='接线柱'
-   disc(g,d*s,0,.29,.112,.056,i>=3||i===0?s>0?red:blue:ink)
+   disc(g,d*s,0,.214,.133,.146,brass).name='接线柱'
+   disc(g,d*s,0,.302,.112,.03,i>=3||i===0?s>0?red:blue:ink)
    screw(g,d*s,0,.338,.078)
   }
   const value=i===0?volt(voltage):slots[i].options[part]
@@ -266,6 +302,7 @@ function create(values){
   }else if(lamp(part))bulb(g,watts[i-2],d)
   else resistor(g,part,d)
  })
+ pack(panel)
  function update(t){animations.forEach(fn=>fn(t))}
  update(0)
  return {root,update,duration:animations.length?Infinity:0}

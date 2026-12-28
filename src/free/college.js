@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {makeKit,texture} from '../primitives.js'
+import {workshop} from '../instrument-parts.js'
 
 const masses=[.5,.75,1,1.25],ends=[0,8,16,24],coupling=[0,2,6,12]
 const loads=masses.map((m,i)=>i?'共 '+m+' kg':'空车 0.5 kg')
@@ -73,9 +74,49 @@ function solve(values){
  return result('两个振型同时参与','两条曲线都叠加了两个固有频率。切换到低频或高频振型，保持配重和弹簧不变，观察单一频率的运动。')
 }
 
+// Keep the six-turn wire circular as the distance between the carts
+// changes. A quarter-turn eases the pitch down to zero at either seat.
+function coilWire(kit,link,material,r){
+ const R=.142,n=12,steps=144,geometry=new T.BufferGeometry()
+ const attr=()=>new T.BufferAttribute(new Float32Array((steps+1)*n*3),3).setUsage(T.DynamicDrawUsage)
+ const position=attr(),normal=attr(),index=[]
+ const arc=Array.from({length:n},(_,i)=>[Math.cos(tau*i/n),Math.sin(tau*i/n)])
+ const path=Array.from({length:steps+1},(_,i)=>{
+  const u=i/24,t=Math.min(u,6-u),h=(t<.25?2*t*t:t-.125)/5.75
+  return [Math.cos(tau*u),Math.sin(tau*u),u<3?h:1-h,Math.min(1,4*t)/(5.75*tau*R)]
+ })
+ for(let i=0;i<steps;i++)for(let j=0;j<n;j++){
+  const a=i*n+j,b=i*n+(j+1)%n
+  index.push(a,a+n,b,b,a+n,b+n)
+ }
+ for(let j=1;j<n-1;j++){
+  const end=steps*n
+  index.push(0,j,j+1,end,end+j+1,end+j)
+ }
+ geometry.setIndex(index);geometry.setAttribute('position',position);geometry.setAttribute('normal',normal)
+ geometry.boundingSphere=new T.Sphere(new T.Vector3(.675,0,0),Math.hypot(.675,R+r))
+ kit.mesh(geometry,material,[0,0,0],link)
+ return length=>{
+  const h=length-2*r,s=link.scale.x
+  let j=0
+  for(const [c,d,f,p] of path){
+   const t=h*p,u=1/Math.hypot(1,t)
+   for(const [a,b] of arc){
+    const x=b*u,y=c*a+d*t*x,z=d*a-c*t*x
+    position.setXYZ(j,(r+h*f+r*x)/s,R*c+r*y,R*d+r*z)
+    // The original control group carries the extension scale.
+    normal.setXYZ(j++,s*x,y,z)
+   }
+  }
+  position.needsUpdate=normal.needsUpdate=true
+  geometry.boundingBox=null
+ }
+}
+
 function create(values){
  const motion=modes(values)
  const kit=makeKit(),{root,group,soft,box,cyl,rod,mat,basic,mesh}=kit
+ const {pack}=workshop(kit)
  const enamel=mat('#e3e9df',1,.14,.34),ink=mat('#1a3447',1,.35,.32)
  const steel=mat('#a8c5d6',1,.59,.27),brass=mat('#efad53',1,.52,.26)
  const colors=['#0e96a3','#ef6836'],lights=['#5ef7ec','#ffb364']
@@ -93,22 +134,23 @@ function create(values){
   for(const z of [-.97,.97])cyl(.19,.21,.13,ink,[sign*3.35,-1.45,z])
   const frame=part(sign<0?2:4,'端簧座',[sign*3.59,-.89,track])
   soft([.49,.12,1.35],ink,[0,.06,0],frame)
-  soft([.26,.79,.91],steel,[0,.5,0],frame,.08)
+  soft([.26,.655,.91],steel,[0,.4475,0],frame,.045)
   soft([.28,.15,.95],ink,[0,.85,0],frame)
   rod([-sign*.13,.45,0],[-sign*.16,.45,0],.19,brass,frame)
   for(const z of [-.28,.28])cyl(.048,.048,.036,brass,[0,.943,z],frame)
-  box([6.86,.09,.15],ink,[0,-.845,track+sign*.32])
-  box([6.86,.055,.11],steel,[0,-.773,track+sign*.32])
+  pack(frame)
+  box([6.69,.09,.15],ink,[0,-.845,track+sign*.32])
+  box([6.69,.055,.11],steel,[0,-.7725,track+sign*.32]).name='滑轨面'
  }
- const middle=part(3,'中簧座',[0,-.883,track])
+ const middle=part(3,'中簧座',[0,-.89,track])
  soft([.64,.08,.37],ink,[0,.04,0],middle)
  for(const x of [-.16,.16])cyl(.06,.06,.025,brass,[x,.092,0],middle)
 
  const carts=colors.map((color,i)=>{
   const car=part(i,i?'右车':'左车',[0,axle,track])
   for(const sign of [-1,1]){
-   soft([.75,.082,.24],ink,[0,-.264,sign*.32],car,.025)
-   rod([sign*.43,0,0],[sign*hub,0,0],.184,steel,car)
+   soft([.75,.082,.24],ink,[0,-.264,sign*.32],car,.025).name='滑靴'
+   rod([sign*.435,0,0],[sign*hub,0,0],.184,steel,car)
   }
   soft([.87,.46,1.04],color,[0,.007,0],car,.07)
   soft([.81,.06,.91],ink,[0,.267,0],car,.025)
@@ -121,38 +163,46 @@ function create(values){
   soft([.59,.14,.03],ink,[0,.01,.527],car,.015)
   for(let j=0;j<=values[i];j++)box([.065,.083,.01],basic(lights[i]),[(j-values[i]/2)*.118,.01,.547],car)
   // 指针对准下方固定刻度。
-  cyl(.063,0,.14,color,[0,-.295,.585],car)
-  rod([0,-.16,.44],[0,-.22,.585],.035,color,car)
+  cyl(.063,0,.14,color,[0,-.295,.73],car).name='位移指针'
+  rod([0,-.155,.51],[0,-.189,.73],.035,color,car)
+  rod([0,-.189,.73],[0,-.225,.73],.035,steel,car)
+  pack(car)
   return car
  })
  for(const sign of [-1,1]){
   const ruler=group([sign*rest,-.857,1.13])
-  soft([2.12,.06,.39],ink,[0,0,0],ruler,.025)
+  soft([2.12,.06,.39],ink,[0,-.003,0],ruler,.025).name='位移尺'
   for(let j=-12;j<=12;j++){
    const length=j===0?.33:j%3===0?.23:.12
-   box([j===0?.036:.014,.008,length],j===0?brass:enamel,[j*scale/100,.034,-.165+length/2],ruler)
+   box([j===0?.036:.014,.008,length],j===0?brass:enamel,[j*scale/100,.031,-.165+length/2],ruler)
   }
+  pack(ruler)
  }
 
  const links=[motion.k,motion.g,motion.h].map((k,i)=>{
   if(!k)return null
   const link=part(i+2,'弹簧'+i,[0,axle,track])
-  const points=[],turns=6,steps=turns*16
-  for(let j=0;j<=steps;j++){
-   const angle=tau*turns*j/steps
-   points.push([1.35*j/steps,.142*Math.cos(angle),.142*Math.sin(angle)])
-  }
-  kit.tube(points,.022+.005*values[i+2],i===1?brass:steel,link)
+  // Even a fully compressed centre link (> .53) retains clearance
+  // between the shallow first turn and its nearest neighbour.
+  const stretch=coilWire(kit,link,i===1?brass:steel,.022+.004*values[i+2])
   return (from,to)=>{
    link.position.x=from
    link.scale.x=(to-from)/1.35
+   stretch(to-from)
   }
  })
 
  const display=part(5,'位移记录屏',[0,.9,-1.04])
- for(const x of [-2.45,2.45])soft([.27,1,.22],ink,[x,-1.29,0],display)
- soft([6.22,2.11,.29],ink,[0,0,0],display,.13)
- soft([6.02,1.92,.092],steel,[0,0,.15],display,.045)
+ for(const x of [-2.45,2.45]){
+  soft([.27,.665,.22],ink,[x,-1.3875,0],display,.042).name='屏架立柱'
+  soft([.576,.07,.464],steel,[x,-1.755,0],display,.026).name='屏架脚座'
+  for(const d of [-1,1])cyl(.038,.038,.025,brass,[x+.206*d,-1.7075,0],display)
+ }
+ soft([6.22,2.11,.29],ink,[0,0,0],display,.13).name='记录屏后壳'
+ soft([6.02,1.92,.051],steel,[0,0,.1705],display,.024)
+ for(const x of [-2.94,2.94])for(const y of [-.886,.886])rod([x,y,-.145],[x,y,-.169],.054,steel,display)
+ for(let j=-5;j<=5;j++)box([1.411,.036,.024],steel,[0,j*.129,-.157],display)
+ pack(display)
  const face=basic('#0b2235')
  if(typeof document!=='undefined'){
   face.map=texture(1200,360,(ctx,w,h)=>{

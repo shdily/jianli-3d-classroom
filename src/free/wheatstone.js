@@ -100,12 +100,18 @@ function controls(p,paint,values){
   }
   pack(g)
  }
- const g=control(named(group([1.51,-1.959,back]),'调零滑轨'),4)
- soft([5.36,.805,.3],navy,[0,0,.15],g,.055)
+ const lift=.28,gripZ=.66
+ const track=control(named(group([1.51,-1.959,back]),'调零滑轨'),4)
+ soft([5.36,.805,.3+lift],navy,[0,0,(.3+lift)/2],track,.055)
+ const g=group([0,0,lift],track)
  soft([5.268,.72,.087],ink,[0,0,.3435],g,.04)
  text('Rₓ',.768,.255,[-2.05,.146,.392],g,'#ffce70')
  text(slots[4].options[values[4]],.986,.285,[-2.05,-.136,.392],g)
- named(box([3.858,.088,.072],steel,[.553,.123,.423],g),'轨道')
+ named(box([4,.088,.072],steel,[.553,.123,.423],g),'轨道')
+ for(const s of [-1,1]){
+  box([.076,.19,.099],marine,[.553+s*2.038,.123,.4365],g)
+  cyl('z',.024,.01,steel,[.553+s*2.038,.123,.491],g,.024,6)
+ }
  const stops=variable.map((r,i)=>{
   const x=.553+.361*(i-5),tick=control(named(group([x,-.042,.387],g),'阻值刻线'+i),4,i)
   const h=i%2?.073:.118
@@ -114,13 +120,16 @@ function controls(p,paint,values){
    const label=text(String(r),.433,.209,[x,-.237,.396],g)
    if(label)control(label,4,i)
   }
-  return new T.Vector3(x,.123,.568).add(g.position)
+  return new T.Vector3(x+track.position.x,.123+track.position.y,gripZ)
  })
  const handle=control(named(group(stops[values[4]]),'调零手柄'),4)
  handle.userData.slide=true
+ const neck=gripZ-.157-(back+lift+.459)
+ box([.17,.088,neck],marine,[0,0,-.157-neck/2],handle)
+ box([.186,.184,.048],steel,[0,0,-.133],handle)
  soft([.29,.349,.218],orange,[0,0,0],handle,.052)
  for(const x of [-.067,0,.067])box([.021,.173,.013],white,[x,0,.1155],handle)
- pack(g)
+ pack(handle);pack(track)
  return stops
 }
 
@@ -132,18 +141,27 @@ function bridge(p,paint,values,data){
  soft([8.546,4.901,.058],steel,[0,0,back-.071],deck,.028)
  named(soft([8.475,4.83,.042],ink,[0,0,back-.021],deck,.021),'接线板')
  for(const x of [-3.616,3.616])soft([.845,.135,1.395],p.rubber,[x,-2.551,-.156],deck,.047)
+ // The instrument back is centred on the spindle. Retaining heads match
+ // the four corners of the front scale instead of the case midpoint.
+ cyl('z',.727,.067,marine,[center,axis-.424,back-.4855],deck)
+ cyl('z',.628,.024,navy,[center,axis-.424,back-.531],deck)
+ for(const s of [-1,1])for(const t of [-1,1]){
+  const x=center+1.425*s,y=axis+1.183*t
+  cyl('z',.081,.021,steel,[x,y,back-.4625],deck,.081,18)
+  cyl('z',.042,.012,p.rubber,[x,y,back-.479],deck,.042,6)
+ }
  pack(deck)
  const wires=group(),edge=.109,node=.159
  // Lugs have flat faces. Each conductor stops at a lug or a socket,
  // including the branches that terminate at a T rather than a corner.
  function lead(name,x1,x2,y,m){
-  return named(cyl('x',.046,x2-x1,m,[(x1+x2)/2,y,z],wires),name)
+  return named(cyl('x',.046,x2-x1,m,[(x1+x2)/2,y,z],wires,.046,18),name)
  }
  function post(name,x,y,w,slot){
   const g=named(group([x,y,z],wires),name)
   if(slot!==undefined)control(g,slot)
   const depth=z-back-.091
-  cyl('z',w*.85,depth,navy,[0,0,-.091-depth/2],g)
+  cyl('z',w*.85,depth,navy,[0,0,-.091-depth/2],g,w*.85,24)
   named(box([w*2,w*2,.182],brass,[0,0,0],g),'接线块')
   if(w===node){
    cyl('z',.17,.044,gold,[0,0,.113],g)
@@ -162,6 +180,7 @@ function bridge(p,paint,values,data){
    cyl('z',.079,z-back-.084,navy,[0,0,(back-z-.084)/2],stand)
    named(box([2*w,2*w,.168],brass,[0,0,0],stand),'接线块')
    named(cyl('z',.091,.029,steel,[0,0,.0985],stand),'触点')
+   if(i)box([.083,.016,.056],gold,[0,-Math.sign(angle)*.079,.141],stand)
   }
   const arm=control(named(group([x1,y,z+.148]),name),slot,closed?0:undefined)
   const d=x2-x1
@@ -179,6 +198,7 @@ function bridge(p,paint,values,data){
   post(prefix+'左',A,y,edge)
   post(prefix+'右',B,y,edge)
   const socket=control(named(group([supply,axis+side*1.48,z],wires),prefix+'极'),0)
+  cyl('z',.087,.0945,marine,[0,0,-.38275],socket,.087,24)
   named(box([.224,.203,.36],m,[0,0,-.1555],socket),'插座')
   cyl('z',.1,.088,m,[0,0,.0685],socket)
   box([.136,.027,.009],paint.white,[0,0,.117],socket)
@@ -209,7 +229,7 @@ function bridge(p,paint,values,data){
  for(let i=1;i<=4;i++){
   const side=i%2?1:-1,dir=i<=2?1:-1,R=[data.R1,data.R2,data.R3,data.Rx][i-1]
   const g=control(named(group([dir>0?A:B,axis+side*span/2,z]),slots[i].name),i)
-  const shaft=(lo,hi,r,m,r2=r)=>cyl('y',r,hi-lo,m,[0,(lo+hi)/2,0],g,r2)
+  const shaft=(lo,hi,r,m,r2=r)=>cyl('y',r,hi-lo,m,[0,(lo+hi)/2,0],g,r2,r<.05?16:32)
   const below=span/2-(side>0?node:edge),above=span/2-(side>0?edge:node)
   named(shaft(-below,-.48,.042,steel),'下引脚')
   named(shaft(.48,above,.042,steel),'上引脚')
@@ -269,6 +289,10 @@ function galvanometer(p,paint,data){
  text('A → B',.825,.195,[.951,-.367,.341],meter,'#1e6178')
  named(cyl('z',.178,.028,steel,[0,pivot,.346],meter),'轴座')
  named(cyl('z',.052,.107,chrome,[0,pivot,.4135],meter),'心轴')
+ // The shoulders retain the pointer axially while leaving it free to turn.
+ const collar=new T.LatheGeometry([[.052,0],[.076,0],[.076,.027],[.07,.032],[.052,.032],[.052,0]]
+  .map(p=>new T.Vector2(...p)),24)
+ for(const s of [-1,1])p.mesh(collar,steel,[0,pivot,s<0?.467:.36],meter).rotation.x=s*Math.PI/2
  named(cyl('z',.142,.039,navy,[0,pivot,.4865],meter),'轴帽')
  cyl('z',.085,.028,gold,[0,pivot,.52],meter)
  box([.103,.017,.005],ink,[0,pivot,.5365],meter).rotation.z=.7
@@ -280,6 +304,7 @@ function galvanometer(p,paint,data){
  bore.absarc(0,0,.055,0,2*Math.PI)
  profile.holes.push(bore)
  named(shape(profile,.031,red,[0,0,0],pointer,0),'指针本体')
+ cyl('z',.043,.012,gold,[0,-.176,-.0215],pointer,.043,24)
  soft([2.593,.492,.078],marine,[0,-.939,.371],meter,.035)
  soft([2.525,.424,.044],ink,[0,-.939,.432],meter,.021)
  const status=!data.U?'断电':!data.closed?'断开':data.balanced?'平衡':'示值'

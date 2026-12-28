@@ -101,10 +101,10 @@ const scale=.05,left=-3,right=3,axis=.55,back=-.36,depth=.098
 function consolePanel(p,values,control){
  const {box,soft,cyl,text,pack,steel,marine,ink,mat,basic}=p
  const orange=mat('#ff8b22'),ice=basic('#f7fcff')
- const panel=(slot,x,width)=>{
+ const panel=(slot,x,width,lift=0)=>{
   const g=control(slot,slots[slot].name,[x,-1.815,back])
-  soft([width,1.05,.313],marine,[0,0,.1565],g,.068)
-  soft([width-.084,.966,.065],ink,[0,0,.3455],g,.032)
+  soft([width,1.05,.313+lift],marine,[0,0,(.313+lift)/2],g,.068)
+  soft([width-.084,.966,.065],ink,[0,0,.3455+lift],g,.032)
   return g
  }
  for(const slot of [2,3]){
@@ -122,20 +122,29 @@ function consolePanel(p,values,control){
    if(index===j)cyl('z',.028,.015,ice,[0,.206,.0075],key)
   }
  }
- const speed=panel(1,0,3.87)
- text('v   '+slots[1].options[values[1]],1.74,.307,[0,.236,.382],speed,'#ffce78')
- for(const sign of [-1,1])text(sign<0?'20':'100',.521,.229,[sign*1.639,.236,.382],speed)
- box([3.62,.113,.079],steel,[0,-.21,.4175],speed)
+ // Raise the speed console and grip clear of the two electrodes when
+ // looking down the bench. A shoe behind the knob straddles the track.
+ const lift=.195,gripZ=.54,trackZ=back+lift+.457,speed=panel(1,0,3.87,lift)
+ const front=p.group([0,0,lift],speed)
+ text('v   '+slots[1].options[values[1]],1.74,.307,[0,.236,.382],front,'#ffce78')
+ for(const sign of [-1,1]){
+  text(sign<0?'20':'100',.521,.229,[sign*1.639,.236,.382],front)
+  box([.069,.199,.112],steel,[sign*1.8445,-.21,.434],front)
+ }
+ box([3.62,.113,.079],steel,[0,-.21,.4175],front)
  const stops=speeds.map((v,i)=>{
   const x=.41*(i-4)
-  box([.025,.085,.009],ice,[x,-.046,.3825],speed)
-  return new T.Vector3(x,-2.025,back+.457+.111)
+  box([.025,.085,.009],ice,[x,-.046,.3825],front)
+  return new T.Vector3(x,-2.025,gripZ)
  })
  const grip=control(1,'速率手柄',stops[values[1]])
  grip.userData.slide=true
+ const stem=gripZ-.111-trackZ
+ box([.199,.194,stem],marine,[0,0,-.111-stem/2],grip)
+ for(const s of [-1,1])box([.199,.036,.065],marine,[0,s*.079,trackZ-gripZ-.0325],grip)
  soft([.306,.395,.222],orange,[0,0,0],grip,.048)
  for(const x of [-.068,0,.068])box([.022,.219,.014],ice,[x,0,.118],grip)
- pack(speed)
+ pack(grip);pack(speed)
  return stops
 }
 
@@ -149,6 +158,15 @@ function chamber(p,beam,control){
  soft([8.53,4.84,.058],marine,[0,0,back-.079],base,.028)
  named(soft([8.42,4.73,.05],ink,[0,0,back-.025],base,.024),'观测板')
  for(const x of [-3.52,3.52])soft([.792,.148,1.263],rubber,[x,-2.539,-.172],base,.052)
+ // The retaining strips land directly opposite the electrode fasteners.
+ for(const s of [-1,1]){
+  const y=axis+s*1.64
+  box([5.992,.205,.026],marine,[0,y,back-.485],base)
+  for(const x of [-2.886,2.886]){
+   cyl('z',.078,.018,steel,[x,y,back-.507],base,.078,18)
+   cyl('z',.041,.012,navy,[x,y,back-.522],base,.041,6)
+  }
+ }
  const grid=basic('#193955'),line=basic('#698ba2')
  for(let i=1;i<12;i++)box([.011,3,.004],grid,[X(i*10),axis,back+.002],base)
  for(const j of [-2,-1,1,2])box([6,.011,.004],grid,[0,Y(j*10),back+.006],base)
@@ -193,7 +211,7 @@ function chamber(p,beam,control){
 }
 
 function source(p,beam,control){
- const {box,soft,cyl,sleeve,face,text,pack,mat,basic,white,marine,steel,gold,ink}=p
+ const {box,soft,cyl,mesh,face,text,pack,mat,basic,white,marine,steel,gold,ink}=p
  const x=-3.616,blue=mat('#193952'),hot=basic(beam.q>0?amber:mint)
  const g=control(0,slots[0].name,[x,axis,depth])
  soft([.715,.603,.15],marine,[-.182,0,-.383],g,.038)
@@ -208,8 +226,14 @@ function source(p,beam,control){
  let edge=.1245
  for(const [r,w,m] of [[.309,.087,blue],[.287,.049,steel],[.309,.065,blue],
   [.287,.049,steel],[.264,.072,gold],[.207,.093,marine],[.176,.0765,gold]]){
-  sleeve('x',.136,r,w,m,[edge+w/2,0,0],g)
+  const section=[[.136,0],[r,0],[r,w],[.136,w],[.136,0]].map(pt=>new T.Vector2(...pt))
+  mesh(new T.LatheGeometry(section,40),m,[edge,0,0],g).rotation.z=-Math.PI/2
   edge+=w
+ }
+ // Rear standoffs carry the two steel collars, leaving the launch bore open.
+ for(const dx of [.236,.35]){
+  box([.042,.173,.147],marine,[dx,0,-.3605],g)
+  box([.074,.216,.024],blue,[dx,0,-.446],g)
  }
  pack(g)
  const controls=control(0,'电荷选择',[x,1.735,back])
@@ -273,9 +297,13 @@ function windowScale(p,beam,control){
   soft([.176,L,.055],marine,[.088,y,.6405],gate,.023)
   box([.124,.053,.014],stripe,[.088,sign*(lip+.046),.675],gate)
   for(let i=0;i<3;i++)box([.112,.022,.013],light,[.088,y+(i-1)*.066,.6745],gate)
+  for(const dy of [-.354,.354])box([.025,.108,.31],steel,[.1885,y+dy,.192],gate)
  }
+ // A moving shoe supports the indicator just outside the beam aperture.
+ box([.052,3.24,.025],steel,[-.412,0,.5045],frame)
  const flag=new T.Shape([[0,0],[.161,.085],[.161,-.085]].map(pt=>new T.Vector2(...pt)))
  const pointer=named(shape(flag,.048,basic(beam.q>0?amber:mint),[.204,0,.583],gate,0),'偏移指针')
+ box([.049,.04,.042],marine,[.07,0,-.045],pointer)
  pointer.visible=!!beam.q
  pack(frame);pack(gate)
  return pointer

@@ -173,27 +173,52 @@ function create(values){
  soft([7.36,4.24,1.9],shell,[0,.045,-.31],root,.15).name='采样仪机身'
  soft([7.24,4.12,.12],ivory,[0,.045,.7],root,.054)
  soft([7.03,2.86,.08],dark,[0,.575,.8],root,.038)
- soft([7.03,1.04,.08],graphite,[0,-1.45,.8],root,.038)
+ // Keep the topmost scale dots and the six legends on the flat face.
+ soft([7.03,1.096,.08],graphite,[0,-1.431,.8],root,.038)
+ // A slotted cover stands over a dark baffle. Both halves share the
+ // same cut-outs; the rear pair leaves the code lamps unobstructed.
+ function grille(height,width){
+  const plate=new T.Shape([[-1.34,-height/2],[1.34,-height/2],[1.34,height/2],[-1.34,height/2]]
+   .map(p=>new T.Vector2(...p)))
+  const w=width/2,h=height/2-.087
+  for(let i=0;i<12;i++){
+   const x=.222*(i-5.5)
+   plate.holes.push(new T.Path([[-w,-h+.028],[-w,h-.028],[0,h],[w,h-.028],[w,-h+.028],[0,-h]]
+    .map(([dx,y])=>new T.Vector2(x+dx,y))))
+  }
+  return new T.ExtrudeGeometry(plate,{depth:.039,bevelEnabled:false})
+ }
+ const lid=grille(1.334,.098).rotateX(-Math.PI/2)
+ const rear=grille(1.834,.104).rotateY(Math.PI)
  for(const s of [-1,1]){
   soft([.235,4.12,1.91],rubber,[s*3.7975,.045,-.26],root,.1)
   soft([.025,3.55,.37],graphite,[s*3.9275,.045,-.24],root,.012)
-  for(const z of [-.93,.28])soft([.75,.22,.51],rubber,[s*2.88,-2.185,z],root,.061)
+  for(const z of [-.84,.22])soft([.75,.22,.51],rubber,[s*2.88,-2.185,z],root,.061)
   for(const y of [-1.71,1.8]){
    front(s*3.25,y,-1.275,.079,.03,steel)
    box([.099,.019,.006],dark,[s*3.25,y,-1.293])
   }
-  for(let i=0;i<12;i++){
-   soft([.098,.021,1.16],dark,[s*(.69+.222*i),2.1755,-.33],root,.01)
-   soft([.104,1.66,.02],rubber,[s*(.69+.222*i),.61,-1.27],root,.009)
-  }
+  const x=s*1.911
+  box([2.68,.006,1.334],dark,[x,2.168,-.33])
+  mesh(lid,graphite,[x,2.171,-.33])
+  box([2.68,1.834,.006],rubber,[x,.61,-1.263])
+  mesh(rear,graphite,[x,.61,-1.266])
  }
+ const grip=new T.CylinderGeometry(.281,.281,.172,72)
+ const pos=grip.attributes.position
+ for(let i=0;i<pos.count;i++){
+  const phase=Math.round(72*Math.atan2(pos.getX(i),pos.getZ(i))/turn)
+  if(phase%3===0)pos.setXYZ(i,.947*pos.getX(i),pos.getY(i),.947*pos.getZ(i))
+ }
+ grip.computeVertexNormals()
+ grip.rotateX(Math.PI/2)
  for(let i=0;i<6;i++){
   const knob=group([(i-2.5)*1.145,-1.338,.84])
   knob.userData.slot=i;knob.name=slots[i].name+'旋钮'
   const ink=basic(accents[i]),count=slots[i].options.length
   front(0,0,.031,.351,.062,rubber,knob)
   front(0,0,.078,.307,.032,ink,knob)
-  front(0,0,.18,.281,.172,steel,knob)
+  mesh(grip,steel,[0,0,.18],knob)
   front(0,0,.285,.245,.038,dark,knob)
   for(let k=0;k<count;k++){
    const a=(k/(count-1)-.5)*Math.PI*1.38
@@ -216,8 +241,14 @@ function create(values){
  display('波形',screen,[0,0,0],w,h,plot.w,plot.h,g=>traces(g,q))
  const refresh=display('逐点读数',screen,[0,-1.36,0],w,.341,1400,72,g=>strip(g,q?.points[0]))
  // Rear ADC LEDs display the unsigned bin index, least significant bit below.
+ const lens=new T.LatheGeometry([[0,0],[.071,0],[.071,.017],[.058,.024],
+  [.058,.055],[.043,.072],[.023,.081],[0,.084]].map(p=>new T.Vector2(...p)),24)
+ lens.rotateX(-Math.PI/2)
  const lights=Array.from({length:8},(_,i)=>{
-  const led=front(0,1.766-i*.38,-1.279,.06,.038,off)
+  const y=1.766-i*.38
+  const led=mesh(lens,off,[0,y,-1.26])
+  const w=i%4===3?.238:.116
+  box([w,.024,.016],ivory,[.127+w/2,y,-1.268])
   led.name='量化码位'+(7-i)
   return led
  })

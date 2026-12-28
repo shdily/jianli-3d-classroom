@@ -39,7 +39,7 @@ function solve(values){
 
 function create(values){
  const k=makeKit(),{root}=k
- const {group,soft,mat,cyl,shape,text,bolt,gold,rubber,pack}=workshop(k)
+ const {group,box,soft,mat,cyl,shape,text,bolt,gold,rubber,pack,mesh}=workshop(k)
  const navy=mat('#173957'),jade=mat('#058980'),maple=mat('#efad63'),cream=mat('#fff0cb')
  const yellow=mat('#ffb515'),blue=mat('#3886ed'),red=mat('#ed5135')
  const beam=named(group(),'seesaw'),base=named(group(),'stand')
@@ -57,11 +57,26 @@ function create(values){
   cyl('z',r,.79,rubber,[s*x,y,0],base).name='stop-'+s
   for(const end of sides){
    cyl('z',.126,.023,maple,[s*x,y,end*.4065],base)
-   bolt([s*x,y,end*.418],base,.059)
+   bolt([s*x,y,end*.424],base,.059).rotation.y=end<0?Math.PI:0
   }
  }
 
- // The two cheeks of the bearing lie outside the travel of the board.
+ // Two stationary flanged bushings and two rotating shaft ends. Each
+ // needle has its own pierced hub and clears both the scale and flange.
+ const sleeve=new T.LatheGeometry([[.096,-.14],[.14,-.14],[.14,-.1],
+  [.128,-.1],[.128,.1],[.26,.1],[.26,.121],[.247,.134],[.096,.134],
+  [.096,-.14]].map(v=>new T.Vector2(...v)),40)
+ const pivot=new T.Path()
+ pivot.absarc(0,0,.16,0,2*Math.PI,true)
+ const pointer=new T.Shape(),hubHole=new T.Path()
+ const cut=Math.asin(.028/.183)
+ pointer.absarc(0,0,.183,cut-Math.PI/2,1.5*Math.PI-cut)
+ pointer.lineTo(-.065,-.99)
+ pointer.lineTo(0,-1.15)
+ pointer.lineTo(.065,-.99)
+ pointer.closePath()
+ hubHole.absarc(0,0,.092,0,Math.PI*2,true)
+ pointer.holes.push(hubHole)
  for(const s of sides){
   const face=group([0,0,s*.70],base)
   if(s<0)face.rotation.y=Math.PI
@@ -72,32 +87,28 @@ function create(values){
   cheek.quadraticCurveTo(.23,.30,.288,.08)
   cheek.lineTo(.76,deck+.17)
   cheek.closePath()
+  cheek.holes.push(pivot)
   shape(cheek,.14,jade,[0,0,0],face,.03)
   soft([1.68,.14,.37],navy,[0,deck+.07,0],face,.055)
-  cyl('z',.14,.04,gold,[0,0,-.12],face)
-  cyl('z',.26,.048,navy,[0,0,.124],face)
-  cyl('z',.198,.046,gold,[0,0,.171],face)
-  bolt([0,0,.194],face,.108)
-  for(const x of [-.565,.565])bolt([x,-1.41,.101],face,.061)
+  mesh(sleeve,navy,[0,0,0],face).rotation.x=Math.PI/2
+  const shaft=group([0,0,.56*s],beam)
+  if(s<0)shaft.rotation.y=Math.PI
+  cyl('z',.09,.312,gold,[0,0,.156],shaft)
+  cyl('z',.198,.046,gold,[0,0,.335],shaft,.179)
+  bolt([0,0,.364],shaft,.108)
+  for(const x of [-.565,.565])bolt([x,-1.41,.106],face,.061)
   // Fixed scale with a longer middle mark. Its needle turns with the beam.
   for(let j=-3;j<=3;j++){
    const a=j*angle/3
-   soft([j?.036:.055,j?.121:.18,.023],cream,[1.23*Math.sin(a),-1.23*Math.cos(a),.112],face,.01).rotation.z=a
+   box([j?.036:.055,j?.121:.18,.023],cream,[1.23*Math.sin(a),-1.23*Math.cos(a),.1115],face).rotation.z=a
   }
-  const pointer=new T.Shape()
-  pointer.moveTo(-.028,-.24)
-  pointer.lineTo(.028,-.24)
-  pointer.lineTo(.065,-.99)
-  pointer.lineTo(0,-1.15)
-  pointer.lineTo(-.065,-.99)
-  pointer.closePath()
-  shape(pointer,.019,red,[0,0,s*.835],beam,.008).name='needle-'+s
+  shape(pointer,.028,red,[0,0,s*.858],beam,0).name='needle-'+s
  }
  soft([7.36,2*halfHeight,1.12],navy,[0,0,0],beam,.07).name='board'
  for(const s of sides){
   soft([.092,.37,1.07],maple,[3.726*s,0,0],beam,.046)
   for(const x of [-.52,.52,-1.56,1.56,-2.60,2.60]){
-   soft([.028,.18,.014],cream,[x,.056,.567*s],beam,.007)
+   box([.028,.166,.014],cream,[x,.046,.567*s],beam)
   }
  }
 

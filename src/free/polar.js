@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {makeKit,texture} from '../primitives.js'
+import {workshop} from '../instrument-parts.js'
 
 const axes=[0,15,22.5,30,45,60,67.5,75,90,105,112.5,120,135,150,157.5,165]
 const kinds=['空座','偏振片','1/4 波片','1/2 波片']
@@ -91,10 +92,13 @@ function monitor(k,path,moves,ink,steel){
  panel.name='电场屏'
  for(const x of [-2.98,2.98]){
   soft([.61,.1,.49],ink,[x,-1.425,-1.03],root,.044)
-  soft([.21,2.17,.22],steel,[x,-.29,-1.03],root)
+  soft([.21,2.16,.22],steel,[x,-.295,-1.03],root).name='仪表支柱'
+  box([.143,.198,.027],ink,[x,.686,-1.1535],root)
+  box([.167,.19,.022],ink,[x,.88,-1.156],root)
  }
- soft([7.56,1.61,.23],ink,[0,0,0],panel,.1)
- soft([7.43,1.5,.06],steel,[0,0,.134],panel,.028)
+ soft([7.56,1.61,.23],ink,[0,0,0],panel,.1).name='表壳'
+ soft([7.43,1.5,.049],steel,[0,0,.1395],panel,.024)
+ for(const y of [-.493,.493])box([5.48,.063,.027],steel,[0,y,-.1285],panel)
  const teal='#5af3d6',gold=basic('#ffcd56'),field=basic('#ffeeb0')
  const w=1.83,r=.416
  for(const [i,{e,I,type,angle}] of path.entries()){
@@ -160,7 +164,8 @@ function monitor(k,path,moves,ink,steel){
 
 function create(values){
  const path=trace(values),moves=[]
- const k=makeKit(),{root,group,soft,box,mat,basic,cyl,mesh,ball,ring,rod}=k
+ const k=makeKit(),{root,group,soft,box,mat,basic,cyl,mesh,ring,rod}=k
+ const {pack}=workshop(k)
  // 给默认斜视角下离镜头最近的右前脚留出画面边距。
  root.position.y=.04
  const ink=mat('#172e43',1,.31,.33),blue=mat('#285672',1,.38,.29)
@@ -189,16 +194,22 @@ function create(values){
   axis.rotation.x=angle
   axis.name='光轴标线'
   for(const sign of [-1,1]){
-   rim(.668,.014,steel,sign*.093,parent)
-   rim(.563,.016,accent,sign*.093,parent)
-   rod([.012,sign*.115,0],[.012,sign*.538,0],.011,accent,axis)
-   rod([-.012,sign*.115,0],[-.012,sign*.538,0],.011,accent,axis)
+   rim(.668,.014,steel,sign*.106,parent)
+   rim(.563,.016,accent,sign*.108,parent)
+   rod([.011,sign*.115,0],[.011,sign*.54,0],.011,accent,axis)
+   rod([-.011,sign*.115,0],[-.011,sign*.54,0],.011,accent,axis)
    for(let i=0;i<24;i++){
     const a=i*Math.PI/12,r=i%3?.617:.59
-    const point=d=>[sign*.096,d*Math.cos(a),d*Math.sin(a)]
-    rod(point(r),point(.645),i%3?.006:.011,i%3?steel:pearl,parent)
+    const mid=(r+.645)/2
+    box([.006,.645-r,i%3?.012:.022],i%3?steel:pearl,[sign*.095,mid*Math.cos(a),mid*Math.sin(a)],parent).rotation.x=a
+   }
+   // Opposed index tabs stay on the rotating axis, clear of the beam.
+   for(const side of [-1,1]){
+    box([.011,.065,.025],accent,[side*.112,sign*.6165,0],axis)
+    box([.0145,.008,.025],accent,[side*.09925,sign*.584,0],axis)
    }
   }
+  pack(axis)
  }
  function dial(parent,slot,kind,angle){
   // The dial backs onto the front of the base and bracket at z = 0.45.
@@ -225,8 +236,8 @@ function create(values){
   for(const sign of [-1,1])cyl(.055,.055,.022,brass,[sign*.39,-1.1265,.263],mount)
   cyl(.126,.126,.071,steel,[0,-.9725,0],mount)
   if(kind){
-   rod([0,-.937,0],[0,-.769,0],.063,steel,mount)
-   cyl(.112,.112,.061,brass,[0,-.7385,0],mount)
+   rod([0,-.937,0],[0,-.769,0],.063,steel,mount).name='镜杆'
+   cyl(.112,.112,.061,brass,[0,-.7385,0],mount).name='压座'
    filter(mount,kind,angle)
   }else{
    cyl(.106,.106,.012,ink,[0,-.931,0],mount)
@@ -244,14 +255,17 @@ function create(values){
    })
    mesh(new T.PlaneGeometry(1.24,.19),face,[0,-1.678,1.002],mount)
   }
+  pack(mount)
  }
 
  soft([7.8,.276,2.76],ink,[0,-1.743,0],root,.08)
- soft([7.88,.13,2.84],pearl,[0,-1.54,0],root,.06)
+ soft([7.88,.13,2.84],pearl,[0,-1.54,0],root,.06).name='台板'
  for(const sign of [-1,1]){
   for(const z of [-.87,.87])cyl(.205,.216,.119,ink,[sign*3.32,-1.9405,z])
-  box([7.48,.05,.085],blue,[0,-1.45,Z+sign*.26])
-  barrel(.061,7.54,steel,[0,-1.4385,Z+sign*.26],root)
+  // Rails sit above the deck and below all five sleds without burying
+  // their lower halves or changing the calibrated optical axis height.
+  box([7.48,.0255,.085],blue,[0,-1.46225,Z+sign*.26]).name='轨托'+sign
+  barrel(.036,7.54,steel,[0,-1.4135,Z+sign*.26],root).name='轨杆'+sign
  }
  for(const i of [1,2,3])station(i)
 
@@ -264,27 +278,36 @@ function create(values){
  for(const g of [lamp,sensor]){
   soft([.85,.175,.91],ink,[0,-1.225,0],g)
   cyl(.176,.176,.16,brass,[0,-1.0575,0],g)
-  rod([0,-.9775,0],[0,-.38,0],.087,steel,g)
-  cyl(.134,.134,.073,ink,[0,-.452,0],g)
+  const bottom=g===lamp?-.434:-.458
+  rod([0,-.9775,0],[0,bottom-.073,0],.087,steel,g)
+  cyl(.134,.134,.073,ink,[0,bottom-.0365,0],g).name='固定鞍座'
  }
- barrel(.434,.634,pearl,[-.093,0,0],lamp)
- for(let i=0;i<4;i++)barrel(.457,.038,blue,[-.38+.069*i,0,0],lamp)
+ let edge=-.41
+ for(let i=0;i<4;i++){
+  const center=-.38+.069*i
+  barrel(.434,center-.019-edge,pearl,[(edge+center-.019)/2,0,0],lamp)
+  barrel(.457,.038,blue,[center,0,0],lamp)
+  edge=center+.019
+ }
+ barrel(.434,.224-edge,pearl,[(.224+edge)/2,0,0],lamp).name='准直筒'
  barrel(.382,.146,ink,[.297,0,0],lamp)
  // Separate the black mask from the emitter without moving the beam origin.
  barrel(.34,.076,brass,[.408,0,0],lamp)
  barrel(.29,.004,ink,[.448,0,0],lamp).name='光源遮光面'
- rim(.159,.019,orange,.468,lamp)
+ rim(.159,.019,orange,.469,lamp)
  barrel(.085,.004,orange,[.452,0,0],lamp).name='出光面'
- soft([.286,.155,.037],ink,[.042,0,.433],lamp,.018)
- box([.181,.044,.008],mint,[.042,0,.457],lamp)
- soft([.708,.916,.871],blue,[.086,0,0],sensor,.108)
+ soft([.286,.155,.037],ink,[.042,0,.4525],lamp,.018)
+ box([.181,.044,.008],mint,[.042,0,.475],lamp)
+ soft([.708,.916,.871],blue,[.086,0,0],sensor,.108).name='探测机壳'
  barrel(.368,.14,ink,[-.338,0,0],sensor)
  barrel(.31,.04,steel,[-.428,0,0],sensor)
  barrel(.273,.006,ink,[-.451,0,0],sensor)
- soft([.428,.689,.032],ink,[.086,0,.451],sensor,.016)
+ soft([.428,.689,.032],ink,[.086,0,.4515],sensor,.016)
+ for(let j=-2;j<=2;j++)box([.384,.032,.014],ink,[.086,j*.084,-.4425],sensor)
  box([.17,.542,.007],blue,[.117,0,.471],sensor)
- if(path[3].I)box([.17,.542*path[3].I,.007],mint,[.117,.271*(path[3].I-1),.478],sensor)
+ if(path[3].I)box([.17,.542*path[3].I,.007],mint,[.117,.271*(path[3].I-1),.478],sensor).name='光强指示'
  for(let j=0;j<=8;j++)box([j%2?.044:.081,.014,.007],steel,[-.044,(j-4)*.06775,.471],sensor)
+ pack(lamp);pack(sensor)
  // 分段画光，透过率为零时不再创建后续光路。只在两端面之间移动光点。
  for(const [i,{I}] of path.entries()){
   if(!I)break
@@ -295,14 +318,16 @@ function create(values){
   rod(a,b,.016+.017*f,orange,rays)
   rod(a,b,.047+.04*f,basic('#ff7725',.23*f),rays)
   const spark=basic('#fff4a9')
+  const bead=new T.SphereGeometry(.031+.018*f,12,8)
   for(const start of [0,.74]){
-   const dot=ball(.031+.018*f,spark,[0,0,0],rays)
+   const dot=mesh(bead,spark,[0,0,0],rays)
    moves.push(t=>{
     dot.position.x=.053+(start+t*1.15)%(end-x-.106)
    })
   }
  }
  monitor(k,path,moves,ink,steel)
+ pack(root)
  function update(t){for(const move of moves)move(t)}
  update(0)
  return {root,update}

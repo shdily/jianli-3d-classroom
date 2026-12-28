@@ -68,7 +68,7 @@ const clock=t=>-.61+5.5*t,mid=(origin+reference)/2
 function create(values){
  const {h,v,delay,target,step,time,range,duration}=measure(values)
  const k=makeKit(),{root}=k
- const {group,mesh,box,soft,cyl,ball,bolt,ring,text,pack,mat,basic,chrome,rubber,gold}=workshop(k)
+ const {group,mesh,box,soft,cyl,ball,bolt,text,pack,mat,basic,chrome,rubber,gold}=workshop(k)
  const tag=(node,i)=>{node.userData.slot=i;return node}
  const body=mat('#102947',1,.38,.29),trim=mat('#217f90',1,.52,.21),panel=mat('#071f35',1,.06,.74)
  const grid=basic('#214055'),major=basic('#42657a'),ice=basic('#e5f7ff')
@@ -80,9 +80,16 @@ function create(values){
  soft([8.64,.44,.69],body,[0,2.44,-.215],frame,.057)
  for(const side of [-1,1]){
   bolt([side*4.12,2.44,.136],frame,.059)
-  for(const z of [-.44,.44])cyl('y',.158,.088,rubber,[side*3.88,deck-.834,z],frame)
+  for(const z of [-.44,.44])cyl('y',.158,.088,rubber,[side*3.88,deck-.834,z],frame,.158,24)
   for(const y of [-1.09,1.71])bolt([side*4.11,y,-.226],frame,.038)
+  // Rear uprights meet both the catch platform and the upper clock casing.
+  box([.123,3.95,.048],body,[side*4.04,.245,-.56],frame)
+  for(const y of [-1.52,2.01]){
+   cyl('z',.042,.012,chrome,[side*4.04,y,-.59],frame,.042,16)
+   cyl('z',.024,.004,panel,[side*4.04,y,-.598],frame,.024,6)
+  }
  }
+ for(const y of [-1.52,2.01])box([7.957,.085,.042],body,[0,y,-.557],frame)
  // Scales on the sighting plate and the front lip of the catch platform.
  for(let i=0;i<=30;i++){
   const x=X(i/10),strong=i%5===0
@@ -106,10 +113,10 @@ function create(values){
  text('h / m',.787,.225,[-3.5,2.44,.139],frame)
  text('慢放 ×10',1.195,.225,[-2.07,2.44,.139],frame,'#76efdb')
  text('t / s',.603,.217,[-1.121,2.44,.139],frame)
- box([4.52,.016,.009],major,[clock(.4),2.351,.135],frame)
+ named(box([4.52,.015,.022],major,[clock(.4),2.351,.141],frame),'时标轨')
  for(let i=0;i<=8;i++){
   const x=clock(i/10)
-  named(box([.018,.061,.007],ice,[x,2.389,.143],frame),'秒尺'+i)
+  named(box([.018,.061,.007],ice,[x,2.389,.1335],frame),'秒尺'+i)
   text(String(i/10),.418,.177,[x,2.513,.144],frame)
  }
  pack(frame)
@@ -129,16 +136,19 @@ function create(values){
   ink.polygonOffset=true
   ink.polygonOffsetFactor=ink.polygonOffsetUnits=-1
   named(mesh(new T.PlaneGeometry(2*unit*halfBand,.80),ink,[0,0,.18],band),'目标带').rotation.x=-Math.PI/2
-  box([2*unit*halfBand,.006,.03],pink,[0,.003,-.20],band)
-  box([2*unit*halfBand,.006,.07],pink,[0,.003,.54],band)
-  box([.022,.006,.12],ice,[0,.003,-.12],band)
+  for(const [w,l,z,color] of [[.4,.03,-.20,pink],[.4,.07,.54,pink],[.022,.12,-.12,ice]]){
+   const mark=color.clone()
+   mark.polygonOffset=true
+   mark.polygonOffsetFactor=mark.polygonOffsetUnits=-2
+   mesh(new T.PlaneGeometry(w,l),mark,[0,0,z],band).rotation.x=-Math.PI/2
+  }
   box([.4,.034,.007],pink,[0,-.037,.654],band)
  }
  const idle={root,duration,update(){}}
  if(!h)return idle
  const lift=tag(group([mid,0,0]),0)
  named(soft([.334,3.95,.116],body,[0,.245,-.174],lift,.028),'升降槽')
- for(const s of [-1,1])cyl('y',.032,3.95,chrome,[s*.102,.245,-.084],lift)
+ for(const s of [-1,1])cyl('y',.032,3.95,chrome,[s*.102,.245,-.084],lift,.032,20)
  const head=tag(group([mid,Y(h),0]),1)
  named(soft([.463,.344,.261],trim,[0,0,.0785],head,.046),'滑座')
  cyl('z',.12,.02,rubber,[0,0,.219],head)
@@ -147,16 +157,19 @@ function create(values){
  if(!duration)return idle
 
  // At release, each pole face is exactly tangent to its ball. The green
- // retainer retracts sideways as soon as its release clock starts.
+ // retainer retracts sideways as soon as its release clock starts. Both
+ // plungers keep their full length inside the stepped guide bores.
+ const bearing=new T.LatheGeometry([[.073,-.079],[.103,-.079],[.103,.067],
+  [.092,.079],[.073,.079],[.073,-.079]].map(p=>new T.Vector2(...p)),32).rotateZ(-Math.PI/2)
+ const collar=new T.TorusGeometry(.112,.009,8,32).rotateY(Math.PI/2)
  const arm=(side,index)=>{
   const assembly=tag(group([side*.2315,0,0],head),index)
-  cyl('x',.103,.158,chrome,[side*.079,0,0],assembly)
-  ring('x',.112,.009,gold,[side*.111,0,0],assembly)
-  const pole=named(cyl('x',.071,1,side>0?orange:teal,[0,0,0],assembly),side>0?'推头':'吸头')
-  return length=>{
-   pole.scale.y=length
-   pole.position.x=side*(.158+length/2)
-  }
+  const guide=named(mesh(bearing,chrome,[side*.079,0,0],assembly),side>0?'推头导套':'吸头导套')
+  guide.rotation.y=side>0?0:Math.PI
+  mesh(collar,gold,[side*.111,0,0],assembly)
+  const stroke=.1535
+  const pole=named(cyl('x',.071,stroke,side>0?orange:teal,[0,0,0],assembly,.071,32),side>0?'推头':'吸头')
+  return length=>{pole.position.x=side*(.158+length-stroke/2)}
  }
  const extend=arm(1,1),hold=delay===null?null:arm(-1,2)
  const length=(origin-reference)/2-radius-.2315-.158
@@ -181,8 +194,8 @@ function create(values){
  if(step)for(let i=0;i*step<=time+1e-9;i++){
   const p=arc.getPoint(Math.min(1,i*step/time))
   const dot=named(group([p.x,p.y,-.154],guide),'频闪点'+i)
-  cyl('z',.065,.008,body,[0,0,0],dot)
-  cyl('z',.045,.008,ice,[0,0,.008],dot)
+  cyl('z',.065,.008,body,[0,0,0],dot,.065,24)
+  cyl('z',.045,.008,ice,[0,0,.008],dot,.045,24)
   marks.push(dot)
  }
  const drop=other?tag(named(box([.022,1,.012],teal,[reference,0,-.179]),'竖落轨迹'),2):null
@@ -195,7 +208,8 @@ function create(values){
  const right=level&&dashStrip(mid+.17,32)
  if(level)dashStrip(reference,3).scale.x=mid-.17-reference
  const indicator=tag(named(group([0,deck,0]),'落点指针'),1)
- box([.044,.009,.33],orange,[0,.0045,.325],indicator)
+ box([.044,.009,.5095],orange,[0,.0045,.41475],indicator)
+ box([.043,.0245,.009],orange,[0,-.01225,.665],indicator)
  box([.043,.121,.009],orange,[0,-.085,.665],indicator)
  function update(t){
   const now=T.MathUtils.clamp(t,0,duration)/slow,flight=Math.min(time,now)

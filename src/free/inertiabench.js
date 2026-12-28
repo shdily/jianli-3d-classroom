@@ -146,16 +146,30 @@ function controls(p,values){
 
 // Pins sit below the bed. Both supports stay vertical as the ramp tilts.
 function supports(p,q,span){
- const {group,box,soft,cyl,bolt,steel,chrome,navy,trim,warm,ink,pack}=p
+ const {group,mesh,soft,cyl,bolt,steel,chrome,navy,trim,warm,ink,pack}=p
  const stand=named(group(),'倾角支架')
  const sin=Math.sin(q.theta),cos=Math.cos(q.theta)
+ // A flat land meets the clamped part. Both fork eyes and both fixed
+ // bearings share one through-pin but only the fork turns with the rail.
+ function lug(radius,half,land,width){
+  const section=new T.Shape(),hole=new T.Path()
+  const a=Math.acos(half/radius)
+  section.moveTo(-half,land)
+  section.absarc(0,0,radius,Math.PI-a,tau+a,false)
+  section.lineTo(half,land)
+  section.closePath()
+  hole.absarc(0,0,.061,0,tau,true)
+  section.holes.push(hole)
+  return new T.ExtrudeGeometry(section,{depth:width,bevelEnabled:false,curveSegments:18}).translate(0,0,-width/2)
+ }
+ const fixed=lug(.106,.08,.106,.144),eye=lug(.09,.055,.114,.075)
  for(const side of [-1,1]){
   const x=centreX+side*span*cos/2-.354*sin
   const y=finishY+(side<0?span*sin:0)-.354*cos
   const mount=group([x,deck,courseZ],stand),height=y-deck
   soft([.644,.064,1.228],trim,[0,.032,0],mount,.027)
   for(const z of [-.467,.467])for(const dx of [-.228,.228])bolt([dx,.07,z],mount,.042,'y')
-  const free=height-.155
+  const free=height-.17
   for(const z of [-.365,.365]){
    if(free>.23){
     const sleeve=free*.486
@@ -163,17 +177,15 @@ function supports(p,q,span){
     cyl('y',.139,.052,steel,[0,.09+sleeve,z],mount)
     cyl('y',.079,free-sleeve-.052,chrome,[0,.09+(free+sleeve)/2,z],mount)
    }else cyl('y',.098,free,steel,[0,.064+free/2,z],mount)
-   cyl('z',.106,.144,trim,[0,height,z],mount)
+   named(mesh(fixed,trim,[0,height,z],mount),'支架轴承').rotation.z=Math.PI
   }
-  cyl('z',.09,.535,steel,[0,height,0],mount)
+  named(cyl('z',.058,.874,steel,[0,height,0],mount,.058,32),'支架通轴')
   for(const z of [-.45,.45]){
-   cyl('z',.073,.026,warm,[0,height,z],mount)
+   named(cyl('z',.073,.026,warm,[0,height,z],mount,.073,24),'通轴挡帽')
    cyl('z',.04,.016,ink,[0,height,z+Math.sign(z)*.021],mount,.04,6)
   }
   for(const z of [-.199,.199]){
-   const eye=group([0,height,z],mount)
-   eye.rotation.z=-q.theta
-   box([.13,.073,.075],steel,[0,.0785,0],eye)
+   named(mesh(eye,steel,[0,height,z],mount),'滚道铰耳').rotation.z=-q.theta
   }
  }
  pack(stand)
@@ -188,7 +200,8 @@ function incline(p,q,unit){
  named(box([width,.056,1.1],trim,[0,-.028,0],rail),'接触面')
  soft([width,.184,1.128],navy,[0,-.148,0],rail,.027)
  for(const side of [-1,1]){
-  box([width-.041,.016,.014],steel,[0,-.223,side*.564],rail)
+  const guide=box([width-.041,.014,.03],steel,[0,-.247,side*.506],rail)
+  if(side>0)named(guide,'测距导轨')
   box([width-.022,.006,.039],chrome,[0,.003,side*.496],rail)
   for(const end of [-1,1]){
    const x=end*(half+.214)
@@ -225,6 +238,8 @@ function roller(p,q,unit,rail){
  body.scale.setScalar(radius)
  const arrow=new T.Shape([[-.074,.088],[0,0],[.074,.088]].map(([x,y])=>new T.Vector2(x,y)))
  named(shape(arrow,.011,warm,[0,.002,.598],runner,0),'接触点指针')
+ named(box([.058,.012,.093],chrome,[0,-.26,.5375],runner),'测距滑靴')
+ named(box([.014,.33,.0085],steel,[0,-.095,.58825],runner),'测距指针臂')
  if(q.shape<=2){
   const hoop=q.shape===2,depth=hoop?.79:1.08
   const drum=hoop?sleeve('z',.808,1,depth,mint,[0,0,0],body)
@@ -243,9 +258,16 @@ function roller(p,q,unit,rail){
     cyl('z',.244,.031,steel,[0,0,.0435],side)
     cyl('z',.153,.007,ink,[0,0,.0625],side)
     cyl('z',.083,.006,light,[0,0,.069],side)
-    box([.118,.463,.013],warm,[0,.508,.0685],side)
+    // Paint the two exposed stretches of the radius on the recessed face.
+    for(const [lo,hi] of [[.271,.522],[.584,.75]]){
+     box([.118,hi-lo,.013],warm,[0,(hi+lo)/2,.0345],side)
+    }
    }
-   const index=mesh(new T.RingGeometry(hoop?.823:.766,.988,22,1,1.32,.5),warm,[0,0,.037],side)
+   const mark=new T.Shape()
+   mark.absarc(0,0,hoop?.943:.979,1.32,1.82,false)
+   mark.absarc(0,0,hoop?.863:.866,1.82,1.32,true)
+   mark.closePath()
+   const index=shape(mark,.01,warm,[0,0,.005],side,0)
    if(sign===1)named(index,'转动标记')
    for(let j=1;j<12;j++){
     const a=j*tau/12
@@ -320,7 +342,7 @@ function instrument(p,q){
  const gauge=select(named(group([dialX,.428,-.743]),'转角表'),1)
  cyl('z',.661,.054,steel,[0,0,.027],gauge,.683,84)
  cyl('z',.647,.046,navy,[0,0,.077],gauge,.626,84)
- cyl('z',.590,.01,ink,[0,0,.105],gauge,.59,84)
+ named(cyl('z',.590,.01,ink,[0,0,.105],gauge,.59,84),'转角表盘')
  for(let j=0;j<36;j++){
   const a=j*tau/36,major=j%3===0
   const tick=box([major?.031:.018,major?.102:.055,.012],j===0?warm:major?light:steel,
@@ -328,10 +350,11 @@ function instrument(p,q){
   tick.rotation.z=-a
  }
  const needle=named(group([0,0,.14],gauge),'转角指针')
+ named(cyl('z',.054,.02,steel,[0,0,.12],gauge,.019,28),'转角轴座')
  box([.045,.507,.02],warm,[0,.177,0],needle)
- cyl('z',.122,.039,chrome,[0,0,.031],needle)
- cyl('z',.081,.014,navy,[0,0,.0575],needle)
- cyl('z',.044,.011,warm,[0,0,.07],needle)
+ cyl('z',.122,.039,chrome,[0,0,.0295],needle)
+ cyl('z',.081,.014,navy,[0,0,.056],needle)
+ cyl('z',.044,.011,warm,[0,0,.0685],needle)
  soft([1.202,.403,.035],ink,[0,-.965,.0175],gauge,.016)
  const limit=select(named(group([dialX,-1.14,-.743]),'纯滚条件'),angleSlot)
  soft([1.202,.682,.047],navy,[0,0,.0235],limit,.023)

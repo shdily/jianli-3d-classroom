@@ -166,6 +166,7 @@ function cylinder(p,paint,values,initial){
  for(const s of [-1,1]){
   const x=s*1.31
   soft([.218,.252,.365],navy,[x,-.154,0],tank,.034)
+  for(const z of [-.12,.12])bolt([x,-.022,z],tank,.022,'y')
   cyl('y',.084,.102,chrome,[x,.023,0],tank)
   cyl('y',.051,3.668,steel,[x,1.908,0],tank)
   soft([.427,.095,.184],navy,[s*1.191,3.7895,0],tank,.019)
@@ -213,7 +214,11 @@ function cylinder(p,paint,values,initial){
  p.shape(arrow,.03,amber,[0,0,0],pointer,0)
  named(box([.032,3.414,.034],steel,[-.327,1.624,.034],rule),'指针轨道')
  for(const y of [-.043,3.284])box([.07,.086,.031],steel,[-.276,y,.034],rule)
- box([.074,.103,.032],steel,[-.089,0,-.031],pointer)
+ named(box([.074,.103,.032],steel,[-.089,0,-.031],pointer),'标尺滑座')
+ // The guide jaws straddle the rail and clear both fixed end stops.
+ for(const s of [-1,1]){
+  named(box([.012,.072,.034],chrome,[-.089+s*.023,0,-.064],pointer),s<0?'标尺滑靴左':'标尺滑靴右')
+ }
  const gas=initial?particles(p,tank,initial):null
  return (q,t)=>{
   const h=litre*(q?.V??volumes[values[2]])
@@ -294,7 +299,7 @@ function manometer(p,paint,parent,pMax,initial){
  gauge.userData.fullScale=pMax
  cyl('z',.819,.094,navy,[0,0,.047],gauge,.857,96)
  sleeve('z',.764,.857,.093,steel,[0,0,.1405],gauge,.836)
- cyl('z',.762,.026,ink,[0,0,.107],gauge,.762,96)
+ named(cyl('z',.762,.026,ink,[0,0,.107],gauge,.762,96),'压强表盘')
  ring('z',.769,.013,chrome,[0,0,.187],gauge)
  const angle=f=>(225-270*f)*rad
  for(let i=0;i<=40;i++){
@@ -305,10 +310,16 @@ function manometer(p,paint,parent,pMax,initial){
  }
  text('kPa',.431,.18,[0,-.555,.125],gauge,'#a7e8ff')
  pack(gauge)
+ named(cyl('z',.072,.018,steel,[0,0,.129],gauge,.067,32),'表针轴座')
+ named(cyl('z',.013,.0145,chrome,[0,0,.14525],gauge,.013,20),'表针轴')
  const needle=named(group([0,0,.146],gauge),'压强指针')
  const outline=[[.65,0],[0,.033],[-.163,.044],[-.163,-.044],[0,-.033]]
- shape(new T.Shape(outline.map(([x,y])=>new T.Vector2(x,y))),.012,amber,[0,0,0],needle,0)
- cyl('z',.078,.029,chrome,[0,0,.167],gauge)
+ const hand=new T.Shape(outline.map(([x,y])=>new T.Vector2(x,y)))
+ const hole=new T.Path()
+ hole.absarc(0,0,.017,0,tau,true)
+ hand.holes.push(hole)
+ shape(hand,.012,amber,[0,0,0],needle,0)
+ named(cyl('z',.078,.029,chrome,[0,0,.167],gauge,.078,32),'表针帽')
  cyl('z',.042,.016,navy,[0,0,.1895],gauge)
  needle.visible=!!initial
  return q=>{needle.rotation.z=angle((q?.p??0)/pMax)}

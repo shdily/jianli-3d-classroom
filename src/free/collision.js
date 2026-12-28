@@ -73,8 +73,11 @@ function create(values){
  const yellow=basic('#ffc544'),ivory=basic('#ebf8ff')
  const paint=[mat('#0678e5',1,.25,.24),mat('#f56324',1,.23,.27)]
  const colors=['#1156b0','#c1450a']
+ const solids=new Map()
  const disk=(r,w,m,pos,parent,axis='z')=>{
-  const o=cyl(r,r,w,m,pos,parent)
+  const key=r+','+w
+  if(!solids.has(key))solids.set(key,new T.CylinderGeometry(r,r,w,r<.08?16:r<radius?32:48))
+  const o=mesh(solids.get(key),m,pos,parent)
   if(axis==='x')o.rotation.z=Math.PI/2
   if(axis==='z')o.rotation.x=Math.PI/2
   return o
@@ -100,9 +103,9 @@ function create(values){
  soft([7.92,.51,1.42],ink,[0,-1.105,0],root,.072)
  soft([7.87,.10,1.36],navy,[0,-1.41,0],root,.03)
  for(const s of [-1,1]){
-  soft([7.8,.11,.17],steel,[0,-.795,.5*s],root,.027)
+  soft([7.54,.11,.17],steel,[0,-.795,.5*s],root,.027).name='轮轨'+s
   soft([7.8,.085,.03],navy,[0,-1.28,.71*s],root,.009)
-  soft([.16,.19,1.36],navy,[3.85*s,-.755,0],root,.036)
+  soft([.16,.19,1.36],navy,[3.85*s,-.755,0],root,.036).name='端挡'+s
   for(const z of [-.48,.48]){
    disk(.066,.018,brass,[3.85*s,-.65,z],root,'y')
    disk(.142,.16,steel,[3.38*s,-1.54,z],root,'y')
@@ -110,17 +113,22 @@ function create(values){
    disk(.218,.078,rubber,[3.38*s,-1.713,z],root,'y')
   }
  }
+ const ticks=new T.InstancedMesh(new T.BoxGeometry(),basic('#ffffff'),101)
+ ticks.name='轨道刻度'
+ root.add(ticks)
  for(let j=-50;j<=50;j++){
   const x=j*scale/50, len=j%10===0?.148:j%5===0?.096:.058
-  box([.015,len,.012],j%10===0?yellow:ivory,[x,-.90-len/2,.714])
+  ticks.setMatrixAt(j+50,new T.Matrix4().makeScale(.015,len,.012).setPosition(x,-.90-len/2,.716))
+  ticks.setColorAt(j+50,(j%10===0?yellow:ivory).color)
   if(j%10===0)label(String(100+2*j),.38,.174,[x,-1.14,.717],'#ecf6ff')
  }
  label('cm',.24,.155,[3.74,-1.14,.717],'#ecf6ff')
  // Leave the whole numeral band visible when the pointer crosses a label.
+ box([7.28,.068,.048],steel,[0,-1.422,.704],root).name='质心导轨'
  const pointer=group([0,-1.408,.76])
  pointer.name='center-of-mass'
  cyl(0,.115,.163,yellow,[0,.069,0],pointer).scale.z=.25
- soft([.63,.276,.064],brass,[0,-.15,0],pointer,.024)
+ soft([.63,.276,.064],brass,[0,-.1505,0],pointer,.024).name='质心滑座'
  label('质心',.47,.223,[0,-.155,.035],'#132c4a',pointer)
 
  function bumper(i,parent){
@@ -132,17 +140,19 @@ function create(values){
   barrel(.152,.61,.657,navy)
   if(!type){
    barrel(.052,.657,.89,steel)
-   const helix=Array.from({length:97},(_,j)=>{
-    const a=j*Math.PI/12
-    return [.657+.233*j/96,.117*Math.cos(a),.117*Math.sin(a)]
+   const helix=Array.from({length:73},(_,j)=>{
+    const a=j*Math.PI/9
+    return [.678+.191*j/72,.117*Math.cos(a),.117*Math.sin(a)]
    })
-   k.tube(helix,.021,brass,g)
+   k.tube(helix,.021,brass,g).name='碰头弹簧'
    barrel(.18,.89,.929,ink)
    barrel(.16,.929,nose,silver)
   }else if(type===1){
-   barrel(.14,.657,.92,ink)
+   barrel(.14,.657,.91,ink)
    const pad=mat('#976ce7',1,.05,.43)
-   for(let j=0;j<4;j++)barrel(.17,.667+j*.062,.713+j*.062,pad)
+   const rib=new T.LatheGeometry([[.14,-.023],[.163,-.023],[.17,-.016],[.17,.016],
+    [.163,.023],[.14,.023],[.14,-.023]].map(p=>new T.Vector2(...p)),32).rotateZ(Math.PI/2)
+   for(let j=0;j<4;j++)mesh(rib,pad,[.69+j*.062,0,0],g).name='缓冲环肋'
    barrel(.18,.91,nose,pad)
   }else{
    barrel(.085,.657,.815,steel)
@@ -167,25 +177,32 @@ function create(values){
   label(speed(velocity),1.51,.343,[0,.34,0],colors[i],g)
   return g
  }
+ // Each axle runs through two bored seats under the lower frame.
+ const support=new T.Shape().moveTo(-.071,0).absarc(0,0,.071,Math.PI,2*Math.PI,false)
+  .lineTo(.071,.067).lineTo(-.071,.067).closePath()
+ support.holes.push(new T.Path().absarc(0,0,.043,0,2*Math.PI,true))
+ const bearing=new T.ExtrudeGeometry(support,{depth:.102,curveSegments:12,bevelEnabled:false})
+ bearing.translate(0,0,-.051)
  function cart(i){
   const g=group(), wheels=[],side=paint[i]
   g.name='cart-'+i
   g.userData.slot=i
-  soft([1.21,.15,.74],navy,[0,-.429,0],g,.043)
+  soft([1.21,.101,.74],navy,[0,-.4075,0],g,.03).name='车底架'
   soft([1.22,.36,.836],side,[0,-.177,0],g,.064)
   soft([1.17,.056,.788],steel,[0,.031,0],g,.021)
   soft([.88,.035,.63],navy,[0,.0765,0],g,.015)
   label(motion.mass[i]+' kg',.83,.258,[0,-.164,.421],'#ffffff',g)
   for(const x of [-.378,.378]){
-   disk(.041,.882,steel,[x,-.525,0],g)
+   disk(.041,.867,steel,[x,-.525,0],g).name='轮轴'
    for(const s of [-1,1]){
+    mesh(bearing,navy,[x,-.525,.288*s],g).name='轮轴座'
     const wheel=group([x,-.525,.5*s],g)
     wheel.name='wheel'
     wheels.push(wheel)
-    disk(radius,.133,rubber,[0,0,0],wheel)
-    disk(.158,.027,steel,[0,0,.076*s],wheel)
-    disk(.108,.026,navy,[0,0,.10*s],wheel)
-    disk(.052,.03,brass,[0,0,.12*s],wheel)
+    disk(radius,.133,rubber,[0,0,0],wheel).name='滚轮外圈'
+    disk(.158,.027,steel,[0,0,.08*s],wheel)
+    disk(.108,.026,navy,[0,0,.1065*s],wheel)
+    disk(.052,.03,brass,[0,0,.1345*s],wheel)
     rod([0,.07,.116*s],[0,.136,.116*s],.016,ivory,wheel)
    }
   }

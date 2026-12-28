@@ -114,6 +114,15 @@ function makeBase(parts,values,paint){
  }
  const track=control(group([0,-1.82,front]),'角频率档位',4)
  named(box([6.562,.079,.063],steel,[-.825,0,.0315],track),'调频轨')
+ box([6.434,.066,.036],chrome,[-.825,0,.081],track)
+ // The stop blocks span the rail and bolt down on either side of it.
+ for(const side of [-1,1]){
+  const x=-.825+side*3.249
+  box([.064,.169,.038],navy,[x,0,.082],track)
+  for(const dy of [-.062,.062])box([.064,.045,.063],navy,[x,dy,.0315],track)
+  cyl('z',.022,.012,chrome,[x,0,.107],track,.022,6)
+ }
+ pack(track)
  const stops=rates.map((omega,j)=>{
   const x=-.825+(j-4)*.736,selected=j===values[4]
   const key=control(group([x,-.367,0],track),'调频键'+j,4,j)
@@ -124,8 +133,12 @@ function makeBase(parts,values,paint){
  })
  const knob=control(group(stops[values[4]]),'slider-rlcbench-omega',4)
  knob.userData.slide=true
- named(soft([.478,.277,.258],gold,[0,0,0],knob,.048),'调频握把')
+ named(soft([.478,.277,.222],gold,[0,0,.018],knob,.048),'调频握把')
+ // The guide lips ride either side of the steel bar. Attach them to the
+ // slider rather than the track so dragging carries the whole carriage.
+ for(const s of [-1,1])box([.347,.036,.036],navy,[0,s*.054,-.111],knob)
  for(const x of [-.107,0,.107])box([.035,.164,.014],navy,[x,0,.136],knob)
+ pack(knob)
  const dial=control(group([3.356,-1.989,front]),slots[4].name,4)
  soft([1.43,.646,.081],marine,[0,0,.0405],dial,.04)
  soft([1.341,.567,.029],ink,[0,0,.0955],dial,.014)
@@ -178,10 +191,10 @@ function circuit(parts,values,paint){
   const horizontal=j<2
   for(const s of [-1,1]){
    const contact=named(group(horizontal?[s*postX,0,0]:[0,s*postY,0],unit),'端子'+j+'-'+s)
-   cyl('z',.164,-.167-baseZ,marine,[0,0,(baseZ-.167)/2],contact)
+   cyl('z',.164,-.167-baseZ,marine,[0,0,(baseZ-.167)/2],contact,.164,32)
    named(box([2*stud,2*stud,.293],brass,[0,0,-.0205],contact),'铜座')
-   cyl('z',.128,.042,steel,[0,0,.147],contact)
-   cyl('z',.089,.034,navy,[0,0,.185],contact)
+   cyl('z',.128,.042,steel,[0,0,.147],contact,.096,32)
+   cyl('z',.089,.034,navy,[0,0,.185],contact,.089,32)
    cyl('z',.041,.012,chrome,[0,0,.208],contact,.041,6)
   }
   const label=slots[j].options[values[j]]
@@ -319,14 +332,21 @@ function phasors(parts,m,paint,parent){
   box([.012,.597,.007],paint.trim,[0,s*.35,.0405],dial)
  }
  cyl('z',.048,.103,steel,[0,0,.0885],dial)
- cyl('z',.037,.016,paint.gold,[0,0,.148],dial)
+ cyl('z',.078,.016,paint.gold,[0,0,.148],dial,.078,48)
  // Distinct z planes and different tip radii keep *both* arrows visible
  // at resonance, when the two angles are exactly equal.
  const hands=[['电压',.685,.043,.068,paint.orange],['电流',.464,.024,.113,paint.teal]]
   .map(([name,r,b,z,tone])=>{
    const node=named(group([0,0,z],dial),name+'相量')
-   const cut=r-.143
-   const arrow=new T.Shape([[.051,-b],[cut,-b],[cut,-.086],[r,0],[cut,.086],[cut,b],[.051,b]].map(p=>new T.Vector2(...p)))
+   // A bored hub surrounds the spindle at every rotation. Its inner
+   // polygon clears the .048 shaft even halfway between two facets.
+   const cut=r-.143,hub=.079,a=Math.asin(b/hub),neck=hub*Math.cos(a)
+   const arrow=new T.Shape()
+   arrow.moveTo(neck,-b)
+   arrow.lineTo(cut,-b).lineTo(cut,-.086).lineTo(r,0).lineTo(cut,.086).lineTo(cut,b).lineTo(neck,b)
+   arrow.absarc(0,0,hub,a,tau-a,false)
+   arrow.holes.push(new T.Path(Array.from({length:64},(_,i)=>
+    new T.Vector2(.0483*Math.cos(tau*i/64),.0483*Math.sin(tau*i/64)))))
    named(shape(arrow,.014,tone,[0,0,0],node,0),name+'指针')
    node.visible=!!m.duration
    return node

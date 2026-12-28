@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {named,range,workshop} from '../instrument-parts.js'
 
@@ -250,6 +251,17 @@ function glaze(){
  return map
 }
 
+// Square post with a plinth and a small step below the lantern. Keep
+// the full width at each rail shoulder, including on a concave corner.
+function postSection(profile,center){
+ const points=profile.map(([y,width])=>new T.Vector2(width*Math.SQRT1_2,y-center))
+ const turned=new T.LatheGeometry(points,4,Math.PI/4)
+ const geometry=turned.toNonIndexed()
+ geometry.computeVertexNormals()
+ turned.dispose()
+ return geometry
+}
+
 function makeGarden(p,paint,data){
  const {group,soft,box,mat,basic,cyl,mesh,text}=p
  const {width,depth,mode,outside,inside,tiles}=data
@@ -301,7 +313,7 @@ function makeGarden(p,paint,data){
   const x=i%width,z=Math.floor(i/width)
   return control(named(group([X(x+.5),0,Z(z+.5)],yard),'格位'+i),0)
  })
- repeat('格位',beds,o=>soft([pitch*.962,soil,pitch*.962],bed,[0,soil/2,0],o,.015))
+ repeat('格位',beds,o=>mesh(new RoundedBoxGeometry(pitch*.962,soil,pitch*.962,1,.015),bed,[0,soil/2,0],o))
  repeat('空格点',beds,o=>cyl('y',pitch*.053,.003,seed,[0,soil+.0015,0],o,pitch*.053,16),
   pad=>!pad.userData.covered)
  for(let i=0;i<width;i++){
@@ -324,10 +336,24 @@ function makeGarden(p,paint,data){
   const glazeCoat=mat('#ffffff',1,.04,.43)
   glazeCoat.map=glaze()
   soft([pitch*.979,thick,pitch*.979],ceramic,[0,thick/2,0],o,.027*pitch)
-  mesh(new T.PlaneGeometry(.924*pitch,.924*pitch),glazeCoat,[0,thick+.004,0],o).rotation.x=-Math.PI/2
+  // Give the raised glaze a real edge. Its underside rests on the clay
+  // and its top seats the post feet at the original finished elevation.
+  mesh(new T.BoxGeometry(.924*pitch,.004,.924*pitch).translate(0,-.002,0),glazeCoat,[0,thick+.004,0],o)
  })
 
  const pillars=[],rails=[]
+ let shaft,cap,pickets
+ if(mode&&outside.length){
+  shaft=postSection([[0,0],[0,.103],[.022,.103],[.028,.096],[.035,.103],
+   [.068,.103],[.075,.083],[.104,.083],[.111,.103],[.222,.103],[.222,0]],.111)
+  cap=postSection([[.222,0],[.222,.103],[.236,.103],[.25,.083],[.257,.042],[.257,0]],.2395)
+  // Join both horizontal rails with vertical pickets in the same batch.
+  // The lower rail ends at .0655 and the upper rail starts at .1125.
+  const shapes=[new T.BoxGeometry(.897,.087,.058)]
+  for(const x of [-.316,0,.316])shapes.push(new T.BoxGeometry(.041,.047,.039).translate(x,-.067,0))
+  pickets=mergeGeometries(shapes)
+  for(const part of shapes)part.dispose()
+ }
  // Each post belongs to the outgoing edge of a closed loop. The free
  // span is one tile minus two half-posts, including at re-entrant corners.
  function border(edges,inner){
@@ -347,12 +373,11 @@ function makeGarden(p,paint,data){
    rails.push(span)
   }
   repeat(label+'柱',pillars.slice(start),o=>{
-   // One smooth bevel segment suffices for the tiny 0.009-pitch rims.
-   mesh(new RoundedBoxGeometry(.103,.222,.103,1,.009),tint,[0,.111,0],o)
-   mesh(new RoundedBoxGeometry(.103,.035,.103,1,.009),lamp,[0,.2395,0],o)
+   mesh(shaft,tint,[0,.111,0],o)
+   mesh(cap,lamp,[0,.2395,0],o)
   })
   repeat(label+'栏',rails.slice(start),o=>{
-   box([.897,.087,.058],tint,[0,.156,0],o)
+   mesh(pickets,tint,[0,.156,0],o)
    box([.897,.017,.058],lamp,[0,.208,0],o)
    box([.897,.029,.047],tint,[0,.051,0],o)
   })

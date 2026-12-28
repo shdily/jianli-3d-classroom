@@ -168,11 +168,13 @@ function makeScales(k,paints,table,state){
   }
  }
  const zone=control(named(group(undefined,fixed),'靶带'),4)
- named(band(3.442,screenR,target-half,target+half,aqua,-.14,zone),'靶面')
+ // The adjustable band rides on the blue land, clear of the radial ticks.
+ const shoe=named(rim(3.442,screenR,target-half,target+half,aqua,-.163,.023,zone),'靶面')
+ shoe.userData.assembly={name:shoe.name,note:'靶面沿固定方位尺移动。两条浅色边线限定命中范围，深色中线标出靶心。'}
  for(const side of [-1,1]){
-  mark(side<0?'靶左边':'靶右边',3.518,target+side*half,-.125,.032,.201,.026,paper,zone)
+  mark(side<0?'靶左边':'靶右边',3.518,target+side*half,-.127,.032,.201,.026,paper,zone)
  }
- mark('靶心线',3.518,target,-.122,.045,.178,.027,dark,zone)
+ mark('靶心线',3.518,target,-.1265,.045,.178,.027,dark,zone)
  named(group(polar(screenR,target),zone),'靶心')
  pack(fixed)
 
@@ -218,8 +220,26 @@ function makeScales(k,paints,table,state){
   band(.785,.846,-incidence,0,amber,.03,rotor)
   band(.91,.971,0,incidence,aqua,.03,rotor)
  }
+ // A single yoke joins the central bearing to both ends of the protractor.
+ // Its broad centre carries the mirror while narrow tips clear the ticks.
+ const yoke=new T.Shape([[-1.652,-.062],[-.334,-.096],[-.205,-.306],[.205,-.306],
+  [.334,-.096],[1.652,-.062],[1.652,.062],[.334,.096],[.205,.306],[-.205,.306],
+  [-.334,.096],[-1.652,.062]].map(p=>new T.Vector2(...p)))
+ const brace=named(shape(yoke,.046,marine,[0,0,-.116],rotor,0),'角尺联动架')
+ brace.userData.assembly={name:brace.name,note:'联动架把镜托和内圈角尺固定在同一根轴上，转镜时法线和内尺一起转动。'}
+ named(cyl('z',.263,.079,steel,[0,0,back+.0395],rotor),'前轴承')
+ const cap=named(group([0,0,back-.37],rotor),'后轴盖')
+ cap.userData.assembly={name:cap.name,note:'背面的轴盖与镜轴同心。金色刻线和正面的镜面方向平行。'}
+ cyl('z',.315,.046,marine,[0,0,-.023],cap,.315,40)
+ cyl('z',.253,.046,steel,[0,0,-.069],cap,.253,40)
+ box([.373,.031,.009],gold,[0,0,-.0965],cap)
+ for(const side of [-1,1]){
+  bolt([0,side*.155,-.098],cap,.037).rotation.y=Math.PI
+  cyl('z',.025,.012,chrome,[side*1.614,.021,-.087],rotor,.025,16)
+ }
+ pack(cap)
  const mirror=named(group(undefined,rotor),'平面镜')
- named(cyl('z',.292,.288,marine,[0,0,back+.144],mirror),'镜轴座')
+ named(cyl('z',.292,.163,marine,[0,0,-.0115],mirror),'镜轴座')
  named(soft([3.032,.17,.314],marine,[0,-.159,.227],mirror,.033),'镜托')
  named(box([2.992,.074,.355],chrome,[0,-.037,.2475],mirror),'镜面')
  box([2.949,.031,.007],basic('#a4edff'),[0,-.019,.4285],mirror)

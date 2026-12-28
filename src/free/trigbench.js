@@ -114,7 +114,9 @@ function controls(k,p,values,state){
  for(const s of [-1,1]){
   const x=s*4.046
   named(cyl('y',.073,3.5015,steel,[x,.30875,-1.849],frame),s<0?'左立柱':'右立柱')
-  for(const y of [-1.213,1.948])k.sleeve('y',.073,.112,.138,marine,[x,y,-1.849],frame)
+  // Both retaining collars clear the corners of the upright screen.
+  k.sleeve('y',.073,.112,.108,marine,[x,-1.388,-1.849],frame)
+  k.sleeve('y',.073,.112,.138,marine,[x,1.98,-1.849],frame)
   bolt([s*3.999,2.321,-1.7105],frame,.042)
  }
  const labels=[A?'A = '+A:'选振幅','ω = '+omega,'φ = '+angle(phi),'[0, '+angle(end)+']',modes[mode]]
@@ -133,7 +135,11 @@ function controls(k,p,values,state){
   const profile=new T.Shape([[1.21,-1.568],[1.32,-1.568],[1.505,-1.664],[1.7,-1.859],[1.64,-1.919],[1.21,-1.687]]
    .map(v=>new T.Vector2(...v)))
   k.shape(profile,.166,steel,[s*2.968,0,0],frame,0).rotation.y=-pi/2
-  for(const t of [-1,1])cyl('y',.132,.127,marine,[s*3.758,-1.6315,t*1.187],frame)
+  // The inclined control panel used to hang below all four feet.
+  for(const t of [-1,1]){
+   cyl('y',.132,.386,marine,[s*3.758,-1.761,t*1.187],frame,.132,24)
+   cyl('y',.15,.084,k.rubber,[s*3.758,-1.996,t*1.187],frame,.138,24)
+  }
  }
  pack(frame)
  // The slider uses equally spaced detents. A proportional rail would
@@ -179,15 +185,15 @@ function grid(k,p,state,cosine){
  const count=close(end,tau)?8:6,sub=close(end,tau)?3:2
  for(let i=0;i<=count*sub;i++){
   const x=x0+span*i/(count*sub),major=i%sub===0
-  named(box([i?.011:.021,2.548,.004],i?major?p.main:p.grid:p.white,[x,0,-.012],panel),
+  named(box([i?.011:.021,2.548,.007],i?major?p.main:p.grid:p.white,[x,0,-.0135],panel),
    (cosine?'余弦':'正弦')+'竖线'+i)
-  box([major?.023:.016,major?.125:.066,.006],p.white,[x,0,-.001],panel)
+  box([major?.023:.016,major?.125:.066,.007],p.white,[x,0,-.0015],panel)
   if(major)text(angle(i*end/(count*sub)),.593,.185,[x,-1.452,-.008],panel)
  }
  for(let j=-6;j<=6;j++){
   const y=j*unit/2
-  box([span+.198,j?.011:.02,.004],j?j%2?p.grid:p.main:p.white,[x0+span/2+.047,y,-.007],panel)
-  named(box([j%2?.063:.115,.018,.006],p.white,[x0,y,.005],panel),(cosine?'余弦刻':'正弦刻')+j/2)
+  box([span+.198,j?.011:.02,.012],j?j%2?p.grid:p.main:p.white,[x0+span/2+.047,y,-.011],panel)
+  named(box([j%2?.063:.115,.018,.013],p.white,[x0,y,.0015],panel),(cosine?'余弦刻':'正弦刻')+j/2)
   if(!(j%2))text(String(j/2),.233,.179,[x0-.234,y,-.007],panel)
  }
  text('x',.207,.207,[3.821,state.m===0&&mode!==0?-.215:0,-.008],panel)
@@ -228,14 +234,23 @@ function makeMotion(k,p,state,root){
   const path=new Trace(sample),count=576,sides=8
   const geometry=new T.TubeGeometry(path,count,radius,sides,false)
   const tube=named(mesh(geometry,material),name)
+  let guide
   if(ghost){
    const faint=material.clone()
    faint.transparent=true
    faint.opacity=.21
    faint.depthWrite=false
-   named(mesh(geometry.clone(),faint),name+'底稿')
+   // Share the buffer, but draw only the unfinished part as a guide.
+   guide=new T.BufferGeometry()
+   for(const [key,attribute] of Object.entries(geometry.attributes))guide.setAttribute(key,attribute)
+   guide.setIndex(geometry.index)
+   named(mesh(guide,faint),name+'底稿')
   }
-  traces.push(u=>geometry.setDrawRange(0,Math.floor(count*u)*sides*6))
+  traces.push(u=>{
+   const offset=Math.floor(count*u)*sides*6
+   geometry.setDrawRange(0,offset)
+   guide?.setDrawRange(offset,geometry.index.count-offset)
+  })
   return tube
  }
  const helix=mat('#ad7dff',mode===1||mode===2?.25:1,.23,.24)
@@ -250,10 +265,15 @@ function makeMotion(k,p,state,root){
  soft([.159,1.816,.181],marine,[-.269,-.818,0],wheel,.037)
  cyl('x',.112,.127,steel,[-.126,0,0],wheel)
  cyl('x',.123,.125,marine,[0,0,0],wheel)
- named(ring('x',r,.025,p.purple,[0,0,0],wheel,128),'圆周')
+ // The scale is fixed behind the moving radius. It is fastened to
+ // the post at six o'clock, not suspended in the pointer's swept plane.
+ k.sleeve('x',r-.009,r+.151,.026,p.navy,[-.153,0,0],wheel)
+ box([.0235,.103,.132],steel,[-.17775,-r-.071,0],wheel)
+ named(ring('x',r,.025,p.purple,[-.115,0,0],wheel,128),'圆周')
+ cyl('x',.081,.016,steel,[.0705,0,0],wheel,.081,24)
  for(let i=0;i<24;i++){
   const a=tau*i/24,h=i%6?.055:.119
-  const tick=box([.038,.021,h],i%6?p.main:p.purple,[0,(r+.026+h/2)*Math.sin(a),-(r+.026+h/2)*Math.cos(a)],wheel)
+  const tick=box([.038,.021,h],i%6?p.main:p.purple,[-.121,(r+.026+h/2)*Math.sin(a),-(r+.026+h/2)*Math.cos(a)],wheel)
   tick.rotation.x=a
  }
  pack(wheel)
@@ -301,7 +321,8 @@ function makeMotion(k,p,state,root){
   const u=T.MathUtils.clamp(time/duration,0,1)
   const a=point.position.copy(space(u)),b=rotating.position.copy(a).setX(rotorX)
   sPoint.position.copy(sine(u));cPoint.position.copy(cosine(u))
-  joinRod(arm,[0,0,0],[0,a.y-axisY,a.z])
+  const dy=(a.y-axisY)/r,dz=a.z/r
+  joinRod(arm,[0,.12*dy,.12*dz],[0,(r-.07)*dy,(r-.07)*dz])
   joinRod(fromWheel,b.toArray(),a.toArray())
   joinRod(spindle,[a.x,axisY,0],a.toArray())
   joinRod(toSine,a.toArray(),sPoint.position.toArray())

@@ -97,6 +97,17 @@ function makeOrbit(p,paint,data,parent,scope=false){
   cyl('y',.065,.008,ice,[0,.020,0],puck)
  }else{
   // The clearance under the air puck leaves the printed track and LEDs flat.
+  // The line runs through two guide eyes. A pair of rotating races
+  // straddles the central eye without occupying the path of the line.
+  const bush=(inner,outer,h,n)=>new T.LatheGeometry([
+   [inner,-h],[outer-.003,-h],[outer,-h+.003],[outer,h-.003],[outer-.003,h],[inner,h],[inner,-h]
+  ].map(([r,y])=>new T.Vector2(r,y)),n)
+  const carrier=control(named(group([0,0,0],arm),'转动绳座'),1)
+  const race=bush(.116,.149,.012,40)
+  for(const side of [-1,1])mesh(race,steel,[0,.044*side,0],carrier)
+  const sleeve=bush(.023,.032,.036,24).rotateZ(-Math.PI/2)
+  named(mesh(sleeve,chrome,[.155,0,0],carrier),'轴端绳眼')
+  named(mesh(sleeve,chrome,[-.206,0,0],puck),'滑块绳眼')
   named(cyl('y',.143,.027,chrome,[0,-.1285,0],puck),'滑块气垫')
   cyl('y',.17,.035,ink,[0,-.0975,0],puck)
   named(cyl('y',.17,.16,orange,[0,0,0],puck),'橙色滑块')
@@ -105,10 +116,11 @@ function makeOrbit(p,paint,data,parent,scope=false){
   cyl('y',.087,.011,ink,[0,.1435,0],puck)
   cyl('y',.055,.006,ice,[0,.152,0],puck)
   for(let j=0;j<12;j++)cyl('y',.011,.005,steel,polar(.112,tau*j/12,.1405),puck,.01,10)
+  pack(puck)
  }
  if(!v)return ()=>{}
  function vector(name,slot,direction,length,color){
-  const arrow=control(named(group([0,scope?.068:.246,0],puck),tag(name)),slot)
+  const arrow=control(named(group([0,scope?.116:.246,0],puck),tag(name)),slot)
   arrow.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(...direction))
   const start=.057,head=.145,shaft=length-head-start
   cyl('y',.028,shaft,color,[0,start+shaft/2,0],arrow,.028,16)
@@ -153,7 +165,7 @@ function makeBase(p,paint,values){
  for(const side of [-1,1]){
   for(let i=0;i<13;i++){
    const z=-.95+.156*i
-   soft([.016,.24,.071],ink,[4.033*side,top-.275,z],stand,.008)
+   box([.016,.24,.071],ink,[4.033*side,top-.275,z],stand)
   }
   for(const z of [-2.2,2.2]){
    const mount=group([side*4.031,top-.275,z],stand)
@@ -171,10 +183,10 @@ function makeBase(p,paint,values){
  const X=r=>-3.12+9.6*(r-.3)
  named(box([5.29,.074,.052],steel,[-.72,0,.026],drive),'半径轨')
  for(const [i,r] of radii.entries()){
-  const detent=control(named(group([X(r),-.207,0],drive),'档位'+i),1,i)
+  const detent=control(named(group([X(r),-.228,0],drive),'档位'+i),1,i)
   soft([.742,.199,.018],i===values[1]?marine:ink,[0,0,.009],detent,.009)
   text(r+'',.387,.189,[0,0,.021],detent,i===values[1]?'#ffe488':'#b7d3e3')
-  box([.028,.065,.012],i===values[1]?amber:grid,[0,.132,.006],detent)
+  box([.028,.081,.012],i===values[1]?amber:grid,[0,.14,.006],detent)
  }
  const handle=control(named(group([X(radii[values[1]]),0,.128],drive),'半径手柄'),1)
  handle.userData.slide=true
@@ -184,7 +196,7 @@ function makeBase(p,paint,values){
  soft([1.63,.381,.042],marine,[0,0,.021],tag,.018)
  soft([1.56,.33,.015],ink,[0,0,.0495],tag,.007)
  text('半径  '+slots[1].options[values[1]],1.45,.282,[0,0,.061],tag,'#ffdc80')
- for(const x of [-3.673,3.863])cyl('z',.044,.008,ice,[x,-.084,.004],drive)
+ for(const x of [-3.673,3.863])cyl('z',.044,.008,ice,[x,-.084,.004],drive,.044,16)
  drive.updateWorldMatrix(true,false)
  return radii.map(r=>new T.Vector3(X(r),0,.128).applyMatrix4(drive.matrixWorld))
 }
@@ -306,7 +318,11 @@ function makePanel(p,paint,values,data){
  }
  named(soft([2.96,3.658,.348],navy,[0,0,-.268],body,.069),'控制箱背板')
  soft([2.9,3.59,.094],trim,[0,0,-.047],body,.042)
- for(let i=-5;i<=5;i++)box([.074,.497,.012],ink,[i*.156,-.405,-.448],body)
+ for(let i=-5;i<=5;i++){
+  const x=i*.156
+  box([.074,.497,.012],ink,[x,-.405,-.448],body)
+  box([.026,.497,.023],trim,[x-.05,-.405,-.4535],body)
+ }
  text('匀速圆周运动',1.66,.26,[0,.369,-.445],body,'#adc9d9',0,Math.PI)
  const read=degreeMeter(p,paint,panel)
  for(const [slot,x,color,label,value] of [

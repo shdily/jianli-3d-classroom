@@ -80,6 +80,13 @@ function makeRoad(k,p,state,values){
  for(const [j,y] of railY.entries()){
   named(cyl('x',.044,7.723,steel,[0,y,railZ],frame),'导轨'+j)
  }
+ // A narrow front guide carries the reading cursor, leaving the
+ // measuring tyre and the unfolded strip unobstructed.
+ named(box([8.212,.016,.012],steel,[0,deck-.075,.873],frame),'指针导轨')
+ for(const s of sides){
+  box([.064,.119,.029],marine,[s*4.138,deck-.1245,.8685],frame)
+  cyl('z',.022,.011,chrome,[s*4.138,deck-.15,.8885],frame,.022,8)
+ }
  // A movable window on the same increasing number line. Leave enough
  // room at both ends for the largest wheel after two complete turns.
  const center=start+60*sign
@@ -176,6 +183,11 @@ function dashboard(k,p,state,values){
  const {diameter,step,start}=state
  const panel=named(group([0,1.501,-.272]),'仪表架')
  named(soft([8.481,2.144,.632],navy,[0,0,-.316],panel,.093),'表壳')
+ // Back cover of the enlarged wheel and the meter's service hatch.
+ cyl('z',.879,.048,marine,[-3.084,0,-.656],panel,.911)
+ box([5.666,1.347,.032],marine,[.983,0,-.648],panel)
+ for(const s of sides)for(const t of sides)
+  cyl('z',.047,.016,chrome,[.983+s*2.667,t*.525,-.672],panel,.047,6)
  for(const s of sides)for(const t of sides)bolt([s*4.088,t*.906,.006],panel,.049)
  const zoom=control(named(group([-3.084,0,0],panel),'放大窗'),0)
  cyl('z',1.015,.071,chrome,[0,0,.0355],zoom,1.008,96)
@@ -224,7 +236,7 @@ function dashboard(k,p,state,values){
 // Both rotors use the same unit wheel, including the index stroke on
 // the rubber. Only the lower tyre contacts the deck and sets the scale.
 function makeWheel(k,p,parent,radius,large){
- const {group,box,cyl,ring,sleeve,mesh,pack,marine,mint,steel,chrome,rubber}=k
+ const {group,cyl,ring,sleeve,mesh,shape,pack,marine,mint,steel,chrome,rubber}=k
  const wheel=control(named(group([0,0,0],parent),large?'放大轮':'滚轮'),0)
  wheel.scale.setScalar(radius)
  const tag=large?'放大':'车轮'
@@ -232,23 +244,31 @@ function makeWheel(k,p,parent,radius,large){
  for(const side of sides){
   const shoulder=sleeve('z',.765,1,.057,rubber,[0,0,side*.2185],wheel,.976)
   if(side<0)shoulder.rotation.y=Math.PI
-  ring('z',.927,.012,p.gray,[0,0,side*.259],wheel,96)
-  ring('z',.728,.019,chrome,[0,0,side*.235],wheel,96)
+  if(side<0)ring('z',.927,.012,p.gray,[0,0,-.259],wheel,72)
+  else mesh(new T.TorusGeometry(.927,.012,8,72,tau-.18),p.gray,[0,0,.259],wheel).rotation.z=-Math.PI/2+.09
+  // A flat, bevelled fastening land supports the heads on either face.
+  const annulus=[[.698,.216],[.758,.216],[.758,.239],[.751,.247],[.705,.247],[.698,.239],[.698,.216]]
+  mesh(new T.LatheGeometry(annulus.map(v=>new T.Vector2(...v)),48),chrome,[0,0,0],wheel).rotation.x=side*Math.PI/2
  }
  sleeve('z',.688,.765,.432,marine,[0,0,0],wheel)
  sleeve('z',.118,.249,.552,steel,[0,0,0],wheel)
  sleeve('z',.128,.21,.027,marine,[0,0,.2895],wheel)
+ // Trim spokes against the actual 96-sided bore and rim polygons.
+ const spokes=[]
  for(let j=0;j<8;j++){
   const a=j*tau/8
-  const hair=box([.121,.441,.277],j?mint:p.orange,[.468*Math.sin(a),-.468*Math.cos(a),0],wheel)
-  hair.rotation.z=a
-  cyl('z',.026,.024,chrome,[.725*Math.sin(a),-.725*Math.cos(a),.266],wheel,.026,8)
+  const edge=(r,i)=>new T.Vector2(r*Math.sin(a+i*tau/96),-r*Math.cos(a+i*tau/96))
+  spokes.push(new T.Shape([...Array.from({length:9},(_,i)=>edge(.249,i-4)),
+   ...Array.from({length:5},(_,i)=>edge(.688,2-i))]))
+  for(const side of sides)cyl('z',.021,.024,steel,[.728*Math.sin(a),-.728*Math.cos(a),side*.259],wheel,.021,8)
  }
- // The orange dot is inset. The adjacent painted tip reaches the
- // circumference, and returns to the point of contact every full turn.
- const dash=new T.RingGeometry(.789,1,8,1,-Math.PI/2-.045,.09)
- mesh(dash,p.orange,[0,0,.273],wheel)
- named(cyl('z',.092,.055,p.orange,[0,-.858,.301],wheel),large?'放大橙点':'轮上橙点')
+ shape(spokes[0],.277,p.orange,[0,0,0],wheel,0)
+ shape(spokes.slice(1),.277,mint,[0,0,0],wheel,0)
+ // Carry the index over the sloped shoulder, inside the rolling radius.
+ const dash=new T.Shape([[.247,-.95],[.247,-.976],[.19,-.999],[.201,-.999],
+  [.262,-.977],[.262,-.95]].map(v=>new T.Vector2(...v)))
+ shape(dash,.066,p.orange,[0,0,0],wheel,0).rotation.y=-Math.PI/2
+ named(cyl('z',.092,.0815,p.orange,[0,-.858,.28775],wheel),large?'放大橙点':'轮上橙点')
  cyl('z',.039,.014,p.ice,[0,-.858,.3355],wheel)
  named(group([0,-1,0],wheel),tag+'胎面点')
  pack(wheel)
@@ -274,10 +294,15 @@ function mechanism(k,p,state,panel){
   named(cyl('z',.111*radius,edge-back,steel,[0,0,(edge+back)/2],hub),label+'轴')
   cyl('z',.142*radius,.037*radius,chrome,[0,0,edge+.0185*radius],hub)
   cyl('z',.071*radius,.019*radius,p.navy,[0,0,edge+.0465*radius],hub,.071*radius,6)
+  const rear=-.282*radius
+  const collar=[[.116,back],[.205,back],[.205,back+.025],[.173,back+.033],
+   [.173,rear],[.116,rear],[.116,back]]
+  const profile=collar.map(([x,y])=>new T.Vector2(x*radius,y))
+  k.mesh(new T.LatheGeometry(profile,40),marine,[0,0,0],hub).rotation.x=Math.PI/2
  }
- const rear=hubZ-.298*r
- cyl('z',.187*r,rear+.393,marine,[0,deck+r,(rear-.393)/2],carriage)
  const needle=named(group([0,deck-.345,.91],carriage),'读尺针')
+ box([.14,.089,.009],marine,[0,.2455,-.0265],needle)
+ box([.14,.042,.022],steel,[0,.253,-.011],needle)
  const outline=new T.Shape([[0,0],[-.083,.145],[-.083,.232],[.083,.232],[.083,.145]].map(v=>new T.Vector2(...v)))
  shape(outline,.044,p.ice,[0,0,0],needle,0)
  cyl('z',.036,.017,p.navy,[0,.167,.0305],needle)

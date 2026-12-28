@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit} from '../primitives.js'
 import {named,range,workshop} from '../instrument-parts.js'
 
@@ -98,6 +99,14 @@ function makeDock(parts,paint,values){
    cyl('y',.132,.074,rubber,[0,-.07,0],foot)
   }
  }
+ // Bridge the two rounded bases below their common edge. Leave the
+ // rubber feet, rather than the fasteners, as the lowest points.
+ for(const side of [-1,1]){
+  const joint=named(group([.67,floor-.49,side*.267],base),'台底连接件'+side)
+  box([1.112,.048,.175],steel,[0,-.024,0],joint)
+  for(const s of [-1,1])cyl('y',.052,.023,navy,[s*.414,-.0595,0],joint,.052,6)
+  pack(joint)
+ }
  for(const [j,slot] of [0,1,4].entries())key(slot,dockX+1.58*(j-1),2.01,1.507)
  key(2,1.586,.83,1.634)
  key(3,3.3,.83,1.634)
@@ -133,27 +142,35 @@ function facePrint(){
 }
 
 function makeStack(parts,paint,plan){
- const {group,box,soft,mat,basic}=parts
+ const {group,mesh,mat,basic}=parts
  const {cols,rows,levels,cells,mode}=plan
  const pitch=Math.min(1.03,4.41/cols,3.63/rows,3.55/Math.max(levels,1))
  const position=([x,z,y])=>[dockX+(x-(cols-1)/2)*pitch,bed+(y+.5)*pitch,(z-(rows-1)/2)*pitch]
  const print=cells.length?facePrint():null,coats=[]
  const tile=mat('#426884',1,.22,.41),mark=basic('#86b6cb')
  const bays=control(named(group(),'方格底板'),0)
+ // Each locating cross is a single surface with no seams or overlapping
+ // centres. Hide it for the moving block as well as the landed block.
+ const d=pitch*.1675,r=.014
+ const outline=new T.Shape([[-r,-d],[r,-d],[r,-r],[d,-r],[d,r],[r,r],[r,d],[-r,d],
+  [-r,r],[-d,r],[-d,-r],[-r,-r]].map(a=>new T.Vector2(...a)))
+ const cross=new T.ExtrudeGeometry(outline,{depth:.002,bevelEnabled:false}).rotateX(-Math.PI/2)
+ const pad=new RoundedBoxGeometry(pitch*.96,.024,pitch*.96,1,.011)
  const grid=Array.from({length:cols*rows},(_,i)=>{
   const x=i%cols,z=Math.floor(i/cols),p=position([x,z,0])
   const bay=control(named(group([p[0],bed,p[2]],bays),'货位'+(i+1)),1,z)
-  soft([pitch*.96,.024,pitch*.96],tile,[0,.012,0],bay,.011)
+  mesh(pad,tile,[0,.012,0],bay)
   const gap=mode===4&&x===Math.floor(cols/2)&&z===Math.floor(rows/2)
   const guide=group([0,.024,0],bay)
   const color=gap?paint.gold:mark
   guide.rotation.y=gap?Math.PI/4:0
-  const span=pitch*.335
-  box([span,.002,.028],color,[0,.001,0],guide)
-  for(const side of [-1,1])box([.028,.002,(span-.028)/2],color,[0,.001,side*(span+.028)/4],guide)
+  mesh(cross,color,[0,0,0],guide)
   return guide
  })
  const stack=named(group([0,.024,0]),'入库队列')
+ // Keep a shared solid and the same printed faces. Narrow packed bays
+ // need fewer subdivisions across the small rounded edges.
+ const cube=cells.length?new RoundedBoxGeometry(pitch,pitch,pitch,pitch<.8?1:2,.067*pitch):null
  const blocks=cells.map((cell,i)=>{
   const [x,z,y]=cell
   if(!coats[y]){
@@ -162,7 +179,7 @@ function makeStack(parts,paint,plan){
    m.emissive.set(hues[y]);m.emissiveIntensity=.105
   }
   const p=position(cell)
-  const node=control(named(soft([pitch,pitch,pitch],coats[y],p,stack,.067*pitch),'方块'+(i+1)),3)
+  const node=control(named(mesh(cube,coats[y],p,stack),'方块'+(i+1)),3)
   node.userData.cell=cell
   return {node,base:p[1],guide:y===0?grid[z*cols+x]:null}
  })
@@ -225,10 +242,26 @@ function makePanel(parts,paint,values,plan){
  named(soft([3.165,.102,1.173],marine,[0,floor+.051,0],panel,.04),'面板支座')
  named(soft([3.204,3.837,.37],navy,[0,.5305,-.263],panel,.069),'面板背壳')
  named(soft([3.109,3.744,.096],marine,[0,.53,-.03],panel,.044),'面板前框')
+ // Reinforcing rails, a louvred rear panel and two feet seated on the
+ // existing plinth. None of these change the front control hit targets.
+ const back=named(group([0,0,-.448],panel),'面板后支承')
+ for(const side of [-1,1]){
+  const x=side*1.308
+  box([.109,3.582,.05],marine,[x,.403,-.025],back)
+  box([.284,.127,.073],steel,[x,-1.3245,-.0865],back)
+  for(const y of [-1.058,1.994])cyl('z',.037,.016,chrome,[x,y,-.058],back,.037,6)
+ }
+ box([1.593,.928,.029],ink,[0,1.38,-.0145],back)
+ for(let j=-3;j<=3;j++)box([1.394,.036,.027],marine,[0,1.38+.112*j,-.0425],back)
+ pack(back)
  const display=makeMeter(parts,paint,panel,plan)
  const rail=control(named(group([0,.597,.018],panel),'层数调节'),2)
  soft([2.943,.901,.056],navy,[0,-.077,.028],rail,.026)
  named(box([2.691,.084,.072],steel,[0,0,.092],rail),'层数导轨')
+ for(const s of [-1,1]){
+  box([.089,.084,.072],steel,[s*1.39,0,.092],rail)
+  named(box([.067,.181,.025],chrome,[s*1.401,0,.1405],rail),'轨端挡块'+s)
+ }
  const x=i=>(i-2.5)*.47
  for(const [i,option] of slots[2].options.entries()){
   const tick=control(named(group([x(i),-.34,.056],rail),'层数档'+i),2,i)

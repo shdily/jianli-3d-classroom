@@ -129,7 +129,7 @@ function create(values){
  soft([7.22,.04,3.82],marine,[0,-1.71,0],base,.018)
  for(const side of both)for(const end of both){
   cyl('y',.204,.1,rubber,[side*3.19,-2.255,end*1.63],base)
-  bolt([side*3.43,-1.684,end*1.68],base,.055,'y')
+  bolt([side*3.49,-1.684,end*1.68],base,.055,'y')
  }
  pack(base)
  const labels=lamps.map(l=>l.power+'%').concat(lamps.map(l=>position([l.u,l.v])),['无片','窄片','中片','宽片'][values[6]],position(probe))
@@ -148,14 +148,16 @@ function create(values){
   soft([.22,3.85,.21],aqua,[x,-.105,0],frame,.043)
   soft([.21,.06,.2],gold,[x,1.85,0],frame,.022)
   soft([.54,.06,.64],black,[x,-2.06,0],frame,.029)
-  for(let n=-5;n<=5;n++)box([n?.073:.14,.015,.006],n?steel:cream,[x,n*.3,.108],frame)
-  for(const y of [-1.88,1.735])bolt([x,y,.111],frame,.048)
+  for(const face of both){
+   for(let n=-5;n<=5;n++)box([n?.073:.13,.015,.006],n?steel:cream,[x,n*.3,face*.108],frame)
+   for(const y of [-1.88,1.735])bolt([x,y,face*.111],frame,.048).rotation.y=face<0?Math.PI:0
+  }
  }
  soft([6,.12,.15],navy,[0,1.76,0],frame,.025)
  soft([6,.185,.15],navy,[0,-1.7925,0],frame,.034)
- for(let n=-9;n<=9;n++){
-  box([.018,n%2?.066:.105,.006],n%2?steel:cream,[n*.3,-1.778,.078],frame)
-  if(n%2===0)box([.019,.063,.006],cream,[n*.3,1.758,.078],frame)
+ for(const face of both)for(let n=-9;n<=9;n++){
+  box([.018,n%2?.066:.105,.006],n%2?steel:cream,[n*.3,-1.778,face*.078],frame)
+  if(n%2===0)box([.019,.063,.006],cream,[n*.3,1.758,face*.078],frame)
  }
  const marker=part('取样圈',[probe[0]*cm,probe[1]*cm,0],7,frame)
  const probeArea=new T.Sphere(new T.Vector3(),.123)
@@ -179,6 +181,10 @@ function create(values){
   }
  }
 
+ // The fins use the same radial divisions as the barrel. All twelve
+ // share the same annulus, including the contact face against the barrel.
+ const finProfile=[[.26,-.009],[.283,-.009],[.283,.009],[.26,.009],[.26,-.009]]
+ const fin=new T.LatheGeometry(finProfile.map(p=>new T.Vector2(...p)),48)
  const paths=[]
  for(const [i,l] of lamps.entries()){
   const start=point(l.x,l.y,D),aim=point(l.u,l.v),axis=start.clone().sub(aim).normalize()
@@ -189,9 +195,25 @@ function create(values){
   cyl('y',.428,.046,steel,[0,-1.573,0],mount)
   const pivot=.235,py=start.y-pivot*Math.sin(tilt),pz=pivot*Math.cos(tilt)
   const barrelR=.26,armX=.361,armWidth=.085,pinLength=armX-armWidth/2-barrelR
-  soft([.807,.084,.167],navy,[0,-1.508,pz],mount,.032)
+  soft([.867,.084,.225],navy,[0,-1.508,pz],mount,.023)
+  // The complete rounded head encloses the moving axle on both sides.
+  // The base stays level as each lamp is aimed at a different height.
+  const ear=new T.Shape()
+  ear.moveTo(-.09,-1.466-py)
+  ear.lineTo(.09,-1.466-py)
+  ear.lineTo(.09,0)
+  ear.absarc(0,0,.09,0,Math.PI,false)
+  ear.closePath()
+  const bore=new T.Path()
+  bore.absarc(0,0,.053,0,2*Math.PI,true)
+  ear.holes.push(bore)
+  const fork=new T.ExtrudeGeometry(ear,{depth:armWidth,bevelEnabled:false,curveSegments:14})
+  fork.translate(0,0,-armWidth/2)
   for(const s of both){
-   soft([armWidth,py+1.466,.157],marine,[s*armX,(py-1.466)/2,pz],mount,.035)
+   const bearing=named(mesh(fork,marine,[s*armX,py,pz],mount),'灯架轴孔')
+   bearing.rotation.y=Math.PI/2
+   bearing.userData.assembly={name:bearing.name,note:'两边支臂的轴孔共用一条轴线，托住灯头并允许它改变俯仰角。'}
+   named(cyl('x',.05,armWidth,chrome,[s*armX,py,pz],mount,.05,24),'灯架穿轴')
    // The pin seats against the barrel, between the colour band and cooling fins.
    named(cyl('x',.05,pinLength,chrome,[s*(barrelR+pinLength/2),py,pz],mount),'灯头转轴')
    cyl('x',.083,.056,gold,[s*.4315,py,pz],mount)
@@ -208,7 +230,7 @@ function create(values){
   const bulb=l.power?basic(new T.Color(accents[i]).multiplyScalar(l.power/100)):rubber
   cyl('z',.202,.026,bulb,[0,0,.013],lamp)
   named(sleeve('z',barrelR,.289,.047,led[i],[0,0,.158],lamp),'彩环')
-  for(let n=0;n<4;n++)sleeve('z',.26,.283,.018,steel,[0,0,.328+.041*n],lamp)
+  for(let n=0;n<4;n++)mesh(fin,steel,[0,0,.328+.041*n],lamp).rotation.x=Math.PI/2
   cyl('z',.26,.065,black,[0,0,.5145],lamp,.213)
   cyl('z',.178,.016,bulb,[0,0,.555],lamp)
   text(['R','G','B'][i],.198,.225,[0,0,.566],lamp,l.power?'#111e36':accents[i])

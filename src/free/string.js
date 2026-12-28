@@ -126,7 +126,7 @@ function create(values){
   return named(mesh(new T.PlaneGeometry(w,h),material,pos,parent),name)
  }
  function screw(x,y,z,g){
-  cyl('z',.056,.022,chrome,[x,y,z+.011],g)
+  cyl('z',.056,.022,chrome,[x,y,z+.011],g,.056,20)
   cyl('z',.028,.006,rubber,[x,y,z+.025],g,.028,6)
  }
  // The rails sit in front of the graticule. The reading edge of each
@@ -136,12 +136,16 @@ function create(values){
  soft([7.63,1.14,.065],silver,[0,-1.59,1.1825],base,.029)
  soft([7.49,1.044,.052],dark,[0,-1.59,1.241],base,.023)
  named(soft([7.76,.4,.72],dark,[0,-.75,0],base,.038),'导轨')
+ // The feet can slide along the bed but not across it. Leave a gap to
+ // the printed scale at the front and to the graticule at the rear.
+ for(const z of [-.226,.316])box([7.592,.025,.023],silver,[0,-.5375,z],base)
  soft([7.84,3.25,.53],enamel,[0,.675,-.655],base,.1)
  soft([7.66,2.788,.094],silver,[0,.852,-.343],base,.044)
  named(soft([7.52,2.68,.064],dark,[0,.83,-.264],base,.028),'背板')
  for(const s of sides){
   for(const t of sides){
-   cyl('y',.242,.135,rubber,[s*3.4,-2.2975,t*.789],base)
+   cyl('y',.252,.033,silver,[s*3.4,-2.2465,t*.789],base,.234,32)
+   cyl('y',.242,.102,rubber,[s*3.4,-2.314,t*.789],base,.242,32)
    screw(s*3.67,.83+t*1.19,-.232,base)
    screw(s*3.638,-1.59+t*.413,1.267,base)
   }
@@ -151,19 +155,42 @@ function create(values){
   for(let j=0;j<12;j++)box([.084,.35,.014],rubber,[s*(.34+j*.276),-1.59,-1.157],base)
   // Machined rear ribs and captive fasteners remain visible in orbit.
   soft([.29,2.94,.086],trim,[s*3.447,.694,-.963],base,.037)
-  for(const y of [-.61,2.003])cyl('z',.061,.03,chrome,[s*3.447,y,-1.021],base)
+  for(const y of [-.61,2.003]){
+   cyl('z',.061,.03,chrome,[s*3.447,y,-1.021],base,.061,20)
+   cyl('z',.032,.005,rubber,[s*3.447,y,-1.0385],base,.032,6)
+  }
+  // The two ribs support the rear of the dial enclosure as well.
+  box([.136,.174,.015],trim,[s*3.447,-.863,-.9275],base)
+  const rear=group([s*3.461,0,-1.15],base)
+  rear.rotation.y=Math.PI
+  for(const y of [-1.929,-1.251])screw(0,y,0,rear)
  }
  pack(base)
  for(const s of sides){
   const jaw=select(named(group([s*length/2,axis,0]),s<0?'左弦枕':'张紧器'),s<0?0:2)
   const at=(x,y=0,z=0)=>[s*x,y,z]
   soft([.584,.122,.515],trim,at(.342,-.979,.045),jaw,.037)
+  for(const x of [.121,.563]){
+   cyl('y',.037,.018,chrome,at(x,-.909,.191),jaw,.037,16)
+   cyl('y',.021,.009,rubber,at(x,-.8955,.191),jaw,.021,6)
+  }
+  // Bring the zero and full-length index marks from the jaw planes out
+  // to the ruler without projecting any metal into the vibrating span.
+  box([.119,.021,.0165],silver,at(.073,-.98,.31075),jaw)
+  box([.025,.028,.033],s<0?aqua:warm,at(.0125,-.98,.3355),jaw)
   soft([.363,.698,.378],silver,at(.342,-.569),jaw,.044)
   soft([.248,.61,.038],enamel,at(.342,-.55,.208),jaw,.016)
   for(const y of [-.742,-.346])screw(s*.342,y,.227,jaw)
   soft([.423,.44,.45],dark,at(.342,0),jaw,.05)
-  cyl('x',.14,.083,brass,at(.089),jaw)
-  cyl('x',.091,.0475,chrome,at(.02375),jaw)
+  // The string terminates in the bore, flush with the inner reading
+  // face. The collet steps up to a brass shoulder at the spindle block.
+  cyl('x',.14,.083,brass,at(.089),jaw,.14,32)
+  const profile=[[.029,0],[.082,0],[.091,.011],[.091,.0475],[.029,.0475],[.029,0]]
+  const collet=named(mesh(new T.LatheGeometry(profile.map(v=>new T.Vector2(...v)),32),
+   chrome,at(0),jaw),'夹弦套')
+  collet.rotation.z=-s*Math.PI/2
+  if(q)cyl('x',.028,.0475,gold,at(.02375),jaw,.028,16)
+  box([.033,.012,.004],rubber,at(.029,0,.093),jaw)
   cyl('x',.121,.091,chrome,at(.599),jaw)
   cyl('x',.177,.11,gold,at(.6995),jaw)
   cyl('x',.133,.027,black,at(.768),jaw)
@@ -174,16 +201,20 @@ function create(values){
   cyl('z',.155,.041,chrome,at(.342,0,.2455),jaw)
   cyl('z',.119,.019,enamel,at(.342,0,.2755),jaw)
   const theta=s<0?0:(values[2]/(forces.length-1)-.5)*Math.PI*1.35
+  if(s>0)for(let j=0;j<forces.length;j++){
+   const a=(j/(forces.length-1)-.5)*Math.PI*1.35
+   box([.012,.022,.006],j===values[2]?warm:black,at(.342+.137*Math.sin(a),.137*Math.cos(a),.269),jaw).rotation.z=-a
+  }
   box([.032,.09,.008],s<0?aqua:warm,at(.342+.053*s*Math.sin(theta),.053*Math.cos(theta),.289),jaw).rotation.z=-theta
   pack(jaw)
  }
  for(const [i,{name,options}] of slots.entries()){
   const knob=select(named(group([(i-3)*1.018,-1.455,1.267]),name+'旋钮'),i)
   const highlight=basic(hues[i])
-  cyl('z',.31,.054,rubber,[0,0,.027],knob)
-  cyl('z',.278,.028,highlight,[0,0,.068],knob)
-  cyl('z',.254,.17,chrome,[0,0,.167],knob,.23)
-  cyl('z',.204,.026,dark,[0,0,.265],knob)
+  cyl('z',.31,.054,rubber,[0,0,.027],knob,.31,36)
+  cyl('z',.278,.028,highlight,[0,0,.068],knob,.278,36)
+  cyl('z',.254,.17,chrome,[0,0,.167],knob,.23,36)
+  cyl('z',.204,.026,dark,[0,0,.265],knob,.204,36)
   for(const j of options.keys()){
    const a=(j/(options.length-1)-.5)*Math.PI*1.37,x=Math.sin(a),y=Math.cos(a)
    const active=values[i]===j

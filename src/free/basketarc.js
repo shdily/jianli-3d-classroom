@@ -151,12 +151,21 @@ function base(p,c,values){
 // The darker plotting board is behind both sliding carriages. Its grid
 // coincides with the trajectory and hoop in the orthographic front view.
 function board(p,c,data){
- const {group,box,soft,bolt,text,pack,steel}=p
+ const {group,box,soft,bolt,text,pack,steel,cyl}=p
  const frame=named(group([0,deck,-.808]),'轨迹测量板')
  named(soft([8.14,4.415,.178],c.trim,[0,2.1895,0],frame,.065),'测量板边框')
  soft([8.035,4.295,.046],c.navy,[0,2.202,.112],frame,.019)
  named(box([7.759,4.155,.012],c.plot,[.041,2.165,.141],frame),'米格面板')
  for(const side of [-1,1])for(const y of [.161,4.245])bolt([side*3.947,y,.135],frame,.043)
+ // The rear stiffeners terminate beside the timing module.
+ box([7.79,.086,.041],c.navy,[0,.34,-.1095],frame)
+ box([5.824,.086,.041],c.navy,[-.983,3.52,-.1095],frame)
+ for(const x of [-3.63,1.866])box([.105,3.094,.041],c.navy,[x,1.93,-.1095],frame)
+ soft([1.352,.793,.066],c.navy,[2.705,3.52,-.122],frame,.027)
+ for(const side of [-1,1])for(const y of [3.246,3.794]){
+  cyl('z',.043,.01,steel,[2.705+side*.554,y,-.16],frame,.043,16)
+  cyl('z',.021,.003,c.ink,[2.705+side*.554,y,-.1665],frame,.021,6)
+ }
  for(let i=0;i<10;i++){
   box([.007,4.05,.004],c.grid,[X(i),2.165,.149],frame)
  }
@@ -252,6 +261,10 @@ function launcher(p,c,{h,angle}){
  cyl('x',.135,.046,steel,[-.552,0,0],tube)
  cyl('x',.133,.047,c.navy,[-.5985,0,0],tube,.135)
  cyl('x',.101,.026,c.orange,[-.635,0,0],tube)
+ // The barrel covers the active scale division when seen head-on. Extend
+ // its tail to carry a narrow index pointing at the outer graduation.
+ const pointer=new T.Shape().moveTo(-.648,-.043).lineTo(-.707,0).lineTo(-.648,.043).closePath()
+ named(shape(pointer,.053,c.amber,[0,0,plane],barrel,0),'仰角指针')
  for(const x of [-.476,-.415,-.354])ring('x',.117,.012,chrome,[x,0,0],tube,32)
  named(cyl('x',.137,.026,gold,[-.111,0,0],tube),'出手托口')
  soft([.149,.054,.022],c.amber,[-.22,0,.117],tube,.01)
@@ -264,6 +277,14 @@ function launcher(p,c,{h,angle}){
 function basket(p,c,{d,H},rod){
  const {group,box,soft,cyl,bolt,mesh,chrome,marine,red,mat,pack}=p
  const x=X(d),y=Y(H),z=plane-.134
+ const track=control(named(group([X(4)+.478,deck-.018,-.426]),'篮架滑轨'),3)
+ const reach=2*unit+.25
+ for(const s of [-1,1]){
+  box([2*reach,.058,.022],chrome,[0,.029,s*.195],track)
+  box([.068,.097,.412],marine,[s*(reach+.034),.0485,0],track)
+  bolt([s*(reach+.034),.097,0],track,.021,'y')
+ }
+ pack(track)
  lift(p,c,x+.478,y,'篮架升降柱',4)
  const bracket=control(named(group([x,y,z]),'移动篮架'),3)
  soft([.046,.864,.635],mat('#afe3ff',.43,.17,.21),[.327,.243,-.3095],bracket,.018)
@@ -275,7 +296,7 @@ function basket(p,c,{d,H},rod){
  for(const y of [-.038,.038])bolt([.25,y,.011],bracket,.017)
  const rim=control(named(group([0,0,0],bracket),'篮圈'),4)
  const hoop=(r,tube,material,drop,parent)=>{
-  const arc=mesh(new T.TorusGeometry(r,tube,10,48,Math.PI),material,[0,-drop,0],parent)
+  const arc=mesh(new T.TorusGeometry(r,tube,tube>.01?10:6,tube>.01?48:24,Math.PI),material,[0,-drop,0],parent)
   arc.rotation.x=-Math.PI/2
   return arc
  }
@@ -330,7 +351,7 @@ function flight(p,c,{u,w,h,time,peakTime,peak,cross,hit}){
  const height=t=>h+t*(w-g*t/2),r=unit*radius
  const skin=mat('#ffffff',1,.015,.52)
  skin.map=ballSkin()
- const ball=control(named(mesh(new T.SphereGeometry(r,64,40),skin,[origin,Y(h),plane]),'篮球'),0)
+ const ball=control(named(mesh(new T.SphereGeometry(r,40,24),skin,[origin,Y(h),plane]),'篮球'),0)
  const shadowMat=basic('#4b261a',.38)
  shadowMat.polygonOffset=true
  shadowMat.polygonOffsetFactor=shadowMat.polygonOffsetUnits=-1

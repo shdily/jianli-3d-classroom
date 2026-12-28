@@ -89,9 +89,14 @@ function monitor(k,t,color,moves,navy,steel){
  for(const side of [-1,1]){
   soft([.57,.087,.56],navy,[side*3.12,-1.605,-1.035],root,.038)
   soft([.16,1.8165,.17],steel,[side*3.12,-.65325,-1.035],root,.034)
+  // Clamp the rear of the analyser to the posts below the panel seam.
+  box([.133,.19,.0325],steel,[side*3.12,.16,-1.13625],root)
+  box([.214,.559,.045],navy,[side*3.12,.3445,-1.175],root)
+  for(const y of [.16,.528])box([.092,.053,.012],steel,[side*3.12,y,-1.2035],root)
  }
  soft([7.65,2.04,.235],navy,[0,0,0],panel,.095)
  soft([7.49,1.91,.052],steel,[0,0,.1435],panel,.024)
+ for(const y of [-.63,.63])box([5.65,.071,.039],steel,[0,y,-.137],panel)
  const face=basic('#0b2139')
  if(typeof document!=='undefined'){
   face.color.set('#ffffff')
@@ -166,12 +171,18 @@ function create(values){
  const navy=mat('#152d46',1,.35,.33),blue=mat('#04639f',1,.36,.26)
  const steel=mat('#c1d6e9',1,.61,.26),ivory=mat('#eff5ed',1,.14,.31),brass=mat('#eba44c',1,.52,.28)
  const color=colors[values[0]],signal=basic(color),gold=basic('#ffc451')
+ const peg=new T.CylinderGeometry(1,1,1,16)
+ function cap(parent,x,y,z,r,h,m){
+  const o=mesh(peg,m,[x,y,z],parent)
+  o.scale.set(r,h,r)
+  return o
+ }
  const Y=-.52,Z=.375,X=-1.79,detector=X+1.645*(t.L||3)
  const station=(name,slot,x)=>{
   const g=group([x,Y,Z])
   g.name=name;g.userData.slot=slot
-  soft([.815,.184,.88],blue,[0,-.878,0],g,.032)
-  for(const side of [-1,1])cyl(.053,.053,.027,brass,[side*.29,-.7725,.28],g)
+  soft([.815,.184,.88],blue,[0,-.878,0],g,.032).name='滑座'
+  for(const side of [-1,1])for(const z of [-.28,.28])cap(g,side*.29,-.7725,z,.053,.027,brass)
   cyl(.114,.132,.103,navy,[0,-.7345,0],g)
   return g
  }
@@ -192,13 +203,17 @@ function create(values){
  for(const s of [-1,1]){
   for(const z of [-1.01,1.01])cyl(.179,.197,.133,navy,[s*3.33,-2.006,z])
   box([7.47,.044,.135],blue,[0,-1.6265,Z+s*.295])
-  rod([-3.74,-1.54725,Z+s*.295],[3.74,-1.54725,Z+s*.295],.05725,steel)
+  rod([-3.74,-1.54725,Z+s*.295],[3.74,-1.54725,Z+s*.295],.05725,steel).name='滑轨'+s
+  for(const sign of [-1,1]){
+   box([.112,.211,.173],navy,[sign*3.796,-1.543,Z+s*.295]).name='挡块'+sign+'／'+s
+   cap(root,sign*3.796,-1.4295,Z+s*.295,.04,.016,brass)
+  }
  }
  const dial=(id,x,option,position)=>{
   const g=group([x,-1.824,1.41])
   g.userData.slot=id;g.name=lab.slots[id].name
   for(const [r,z,d,m] of [[.107,.021,.042,steel],[.087,.054,.024,blue]]){
-   cyl(r,r,d,m,[0,0,z],g).rotation.x=Math.PI/2
+   cap(g,0,0,z,r,d,m).rotation.x=Math.PI/2
   }
   const index=group([0,0,.069],g)
   index.rotation.z=2.22-4.44*position
@@ -256,7 +271,9 @@ function create(values){
    soft([.171,1.245,.147],steel,[0,0,side*.4515],plate,.031)
    for(const y of [-.495,.495])cyl(.042,.042,.015,brass,[0,y,side*.5325],plate).rotation.x=Math.PI/2
   }
-  for(const y of centers)box([.057,t.a*scale,.008],t.mask>=3&&y>0?gold:signal,[0,y,.529],plate)
+  for(const y of centers)for(const side of [-1,1]){
+   box([.057,t.a*scale,.008],t.mask>=3&&y>0?gold:signal,[0,y,side*.529],plate).name='缝位标记'
+  }
  }
  const screen=station('接收屏',4,detector+.08)
  mount(screen,t.L?-.65:null)
@@ -284,6 +301,14 @@ function create(values){
   const probe=group([0,.57*t.y/plane,edge],screen)
   probe.name='探针';probe.userData.slot=5
   soft([.211,.067,.073],gold,[0,0,.0365],probe,.021)
+  // End stops stay clear even when the cursor is at ±24 mm. A sight
+  // on the opposite edge marks the same height from behind the bench.
+  for(const sign of [-1,1]){
+   box([.176,.035,.073],steel,[0,.626*sign,.7165],screen).name='限位片'
+   box([.176,.035,.073],steel,[0,.626*sign,-.7165],screen).name='限位片'
+  }
+  box([.153,.041,.049],gold,[0,0,-2*edge-.0245],probe).name='背侧游标'
+  cap(probe,0,0,.083,.026,.02,brass).rotation.x=Math.PI/2
   for(const side of [-1,1]){
    const strip=mesh(new T.PlaneGeometry(1.219,1.14),face,[side*faceX,0,0],screen)
    strip.name=side<0?'入射面':'背面'
@@ -304,8 +329,9 @@ function create(values){
   function ray(x0,y0,x1,y1,r,outgoing=false){
    const a=new T.Vector3(x0,Y+y0,Z),b=new T.Vector3(x1,Y+y1,Z)
    rod(a,b,.012*r,signal).name=outgoing?'出射线':'入射线'
+   const bead=new T.SphereGeometry(.036*r,12,8)
    for(const offset of [0,.5]){
-    const dot=ball(.036*r,pulse,a)
+    const dot=mesh(bead,pulse,a)
     dot.name='光路位置'
     moves.push(time=>{
      const u=.055+.89*((offset+time*1.414/(x1-x0))%1)
@@ -331,5 +357,5 @@ function create(values){
  monitor(k,t,color,moves,navy,steel)
  function update(time){for(const f of moves)f(time)}
  update(0)
- return {root,update}
+ return {root,update,duration:moves.length?Infinity:0}
 }

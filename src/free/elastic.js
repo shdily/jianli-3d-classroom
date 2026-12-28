@@ -140,7 +140,15 @@ function create(values){
   named(soft([1.824,ceiling-deck,.35],body,[0,0,-.135],panel,.075),s<0?'分簧表壳':'储能表壳')
   soft([1.755,3.68,.064],trim,[0,0,.072],panel,.03)
   soft([1.677,3.601,.038],screen,[0,0,.123],panel,.018)
-  for(const a of sides)for(const b of sides)bolt([a*.743,b*1.695,.148],panel,.035)
+  const back=group([0,0,-.31],panel)
+  back.rotation.y=Math.PI
+  soft([1.662,3.641,.049],trim,[0,0,.0245],back,.022)
+  soft([1.532,3.516,.04],body,[0,0,.069],back,.018)
+  for(let j=0;j<6;j++)box([1.035,.052,.016],screen,[0,.661+j*.143,.097],back)
+  for(const a of sides)for(const b of sides){
+   bolt([a*.743,b*1.695,.148],panel,.035)
+   bolt([a*.658,b*1.629,.095],back,.038)
+  }
  }
  pack(frame)
  // The chosen springs remain in their slots even before a linkage is selected.
@@ -194,6 +202,7 @@ function create(values){
   if(major)text(String(i),.246,.165,[.127,y,.006],ruler)
  }
  pack(ruler)
+ const carrier=tag(named(group(),'移动横板'),0)
  const coils=springs.map(({k},i)=>{
   const x=parallel?(i?offset:-offset):0
   const holder=tag(group([x,ceiling-seat,0]),i+1)
@@ -201,13 +210,30 @@ function create(values){
    named(cyl('y',.252,seat,chrome,[0,seat/2,0],holder),'甲乙'[i]+'上座')
    ring('y',.262,.01,i?teal:copper,[0,seat/2,0],holder)
   }
-  const {geometry,setLength}=wind(.024+.0025*k/25)
+  const radius=.024+.0025*k/25
+  const {geometry,setLength}=wind(radius)
   named(mesh(geometry,i?teal:copper,[0,0,0],holder),'甲乙'[i]+'线圈')
-  return {holder,setLength}
+  return {holder,setLength,radius,x}
  })
  const link=series?tag(named(cyl('y',.252,joint,chrome,[0,0,0]),'串联接片'),0):null
  if(link)ring('y',.263,.011,trim,[0,0,0],link)
- const carrier=tag(named(group(),'移动横板'),0)
+ // Retain each flattened terminal turn against its own seat. The two
+ // saddles at the series joint both follow the moving second holder.
+ for(const [i,{holder,radius:r,x}] of coils.entries()){
+  const inner=r+.006,outer=r+.016
+  const saddle=new T.Shape()
+  saddle.moveTo(outer,0)
+  saddle.absarc(0,r,outer,0,Math.PI,false)
+  saddle.lineTo(-outer,0);saddle.lineTo(-inner,0)
+  saddle.absarc(0,r,inner,Math.PI,0,true)
+  saddle.lineTo(inner,0);saddle.closePath()
+  const onLink=series&&i===0
+  const upper=tag(shape(saddle,.023,chrome,[.191,0,.025],holder,0),i+1)
+  upper.rotation.x=Math.PI
+  named(upper,'甲乙'[i]+'上压片')
+  const lower=tag(shape(saddle,.023,chrome,[x+.191,onLink?joint:bar/2,-.025],onLink?coils[1].holder:carrier,0),i+1)
+  named(lower,'甲乙'[i]+'下压片')
+ }
  const half=parallel?.792:.319
  named(soft([half*2,bar,.535],trim,[0,0,0],carrier,.023),'下座')
  for(const s of sides)bolt([s*(half-.089),0,.2735],carrier,.036)

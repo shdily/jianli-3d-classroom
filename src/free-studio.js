@@ -3,6 +3,7 @@ import {Museum,bindOrbit} from './museum.js'
 import {dispose} from './primitives.js'
 import {preferredLevel} from './levels.js'
 import {dualView} from './free-dual.js'
+import {benchFrame} from './free-framing.js'
 import {setupSeries} from './free-series.js'
 import {walkthrough} from './bench-walkthrough.js'
 import {OrthographicCamera} from 'three'
@@ -99,7 +100,7 @@ function mount(shelf,key,lab,investigations,audio,guide){
  const canvas=q('canvas'),view=new Museum(canvas,true)
  const dual=dualView(view,q('.freeFrame'),lab)
  const seek=q('#freeSeek'),clock=q('#freeClock')
- view.config={width:9.3,height:5.7,pose,airborne:true}
+ view.config=benchFrame(key,pose)
  view.reset()
  let model,elapsed=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,raf=0,last=0
  let active=true,stopped=false,reference=null
@@ -241,9 +242,16 @@ function mount(shelf,key,lab,investigations,audio,guide){
   const [width,height]=dual.panelSize
   const stops=model.stops.map(v=>v.clone().applyMatrix4(model.root.matrixWorld).project(view.camera))
   const original=values,initial=original[slot],start=stops[initial]
-  const positions=stops.map(p=>[(p.x-start.x)*width/2,(start.y-p.y)*height/2])
-  // An edge-on rail is better rotated into view than used as a slider.
-  if(positions.every(([x,y])=>Math.hypot(x,y)<14))return
+  let positions=stops.map(p=>[(p.x-start.x)*width/2,(start.y-p.y)*height/2])
+  // From above, vertical rails can collapse to a few pixels. Keep the
+  // handle grabbed and use the front scale's order, one step per 12 px.
+  if(positions.every(([x,y])=>Math.hypot(x,y)<14)){
+   const firstStop=model.stops[0]
+   if(!model.stops.every(p=>p.x===firstStop.x&&p.z===firstStop.z))return
+   const direction=Math.sign(firstStop.y-model.stops.at(-1).y)
+   if(!direction)return
+   positions=model.stops.map((_,i)=>[0,direction*(i-initial)*12])
+  }
   let first=true
   return (dx,dy)=>{
    if(stopped||(!first&&undo.at(-1)!==original))return

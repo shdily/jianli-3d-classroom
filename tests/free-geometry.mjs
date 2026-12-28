@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {benches,loadBench} from '../src/free-catalog.js'
 import {Museum} from '../src/museum.js'
+import {benchFrame} from '../src/free-framing.js'
 import {dispose} from '../src/primitives.js'
 
 const keys=process.argv.length>2?[...new Set(process.argv.slice(2))]:Object.keys(benches)
@@ -13,10 +14,10 @@ for(const key of keys)assert(Object.hasOwn(benches,key),'未知装置 '+key)
 const context=new Proxy({},{get:()=>()=>({addColorStop(){}})})
 globalThis.document={createElement:()=>({getContext:()=>context})}
 
-function camera(yaw,pitch,front=false){
+function camera(key,yaw,pitch,front=false){
  const camera=front?new T.OrthographicCamera(-1,1,1,-1,.04,98):new T.PerspectiveCamera(30,930/570,.04,98)
  Museum.prototype.aim.call({camera,yaw,pitch,dimensions:[930,570],lab:true,scale:1,distance:16,
-  focus:new T.Vector3(),config:{width:9.3,height:5.7}})
+  focus:new T.Vector3(),config:benchFrame(key,benches[key].pose)})
  return camera
 }
 function layouts(lab){
@@ -178,7 +179,7 @@ function controls(model,lab,values,views,drag,warn){
 
 async function inspect(key){
  const {lab}=await loadBench(key),cases=layouts(lab)
- const views={初始:camera(...benches[key].pose),正面:camera(0,0,true),俯视:camera(0,1.56)}
+ const views={初始:camera(key,...benches[key].pose),正面:camera(key,0,0,true),俯视:camera(key,0,lab.setupTour?Math.PI/2:1.56,!!lab.setupTour)}
  const drag=Object.fromEntries(Object.keys(views).map(k=>[k,{hits:0,probes:0}]))
  const projection=new T.Matrix4().multiplyMatrices(views.初始.projectionMatrix,views.初始.matrixWorldInverse)
  const warnings=new Map(),low=new T.Vector3(Infinity,Infinity,Infinity),high=new T.Vector3()

@@ -130,7 +130,7 @@ function makeRoof(k,p,paint,data){
  const supports=named(group(),'屋面支架')
  const rackY=2.385,postZ=-depth/2-.096
  for(const x of [left+.083,roofEnd-.083]){
-  const y=level+(roofEnd-x)*slope-.121
+  const y=level+(roofEnd-x)*slope-(.087+.053/2)/Math.cos(pitch)
   cyl('y',.073,rackY-deck,steel,[x,(deck+rackY)/2,postZ],supports)
   cyl('y',.138,.143,navy,[x,deck+.0715,postZ],supports)
   cyl('y',.091,.119,marine,[x,y,postZ],supports)
@@ -139,6 +139,13 @@ function makeRoof(k,p,paint,data){
   bolt([x,rackY+.066,postZ],supports,.05,'y')
   const a=[x,y-.536,postZ],b=[x,y,postZ+.518]
   k.rod(a,b,.037,steel,supports)
+  // Two hangers hook under the trough, leaving its central outlet clear.
+  if(x===roofEnd-.083)for(const side of [-1,1]){
+   const z=side*depth*.415
+   box([.052,y-.725,.083],steel,[x,(y+.725)/2,z],supports)
+   box([.39,.046,.083],steel,[x+.169,.725,z],supports)
+   box([.038,.104,.083],navy,[x+.363,.754,z],supports)
+  }
  }
  const railY=rackY-.069
  for(const d of [-1,1]){
@@ -232,7 +239,12 @@ function makeTank(k,p,paint,capacity,secondary=false){
  const neck=mesh(new T.CylinderGeometry(r,r,.176,96,1,true,Math.PI/2+gap,tau-2*gap),glass,[x,full+.088,0],tank)
  neck.renderOrder=3
  sleeve('y',r-.008,r+.046,.058,steel,[x,full+.205,0],tank)
- ring('y',r+.016,.018,navy,[x,full+.169,0],tank)
+ if(secondary)ring('y',r+.016,.018,navy,[x,full+.169,0],tank)
+ else{
+  const trim=new T.TorusGeometry(r+.016,.018,8,64,tau-2*gap)
+  trim.rotateZ(gap)
+  mesh(trim,navy,[x,full+.169,0],tank).rotation.x=Math.PI/2
+ }
  const gauge=control(named(group(),name+'刻度'),slot)
  const size=secondary?10:5,n=capacity/size
  const start=secondary?.229:.162
@@ -243,7 +255,9 @@ function makeTank(k,p,paint,capacity,secondary=false){
   named(box([width,i===n?.034:.022,.016],material,[x+start-width/2,y,r+.019],gauge),name+'刻度'+i)
   if(major)text(String(i*size),.303,.169,[x+start+.181,y,r+.032],gauge,'#102d45')
  }
- // Back the scale numbers with a light strip, leaving the centre open.
+ // A clear bridge carries the ticks to the number strip. Keep its front
+ // face just behind the tick faces so it does not mask the meniscus.
+ box([.284,height+.065,.009],glass,[x+start-.118,zero+height/2,r+.0065],gauge)
  box([.324,height+.193,.034],paint.ivory,[x+start+.181,zero+height/2,r+.011],gauge)
  const supportX=x+start+.181
  box([.132,.054,.084],navy,[supportX,zero-.093,r+.011],gauge)
@@ -275,19 +289,27 @@ function makePipe(k,p,paint,x0,y,x1,end,overflow=false){
  const xMid=x1-.135,z=0,slot=overflow?3:2
  const pipe=control(named(group(),overflow?'溢流管':'进水弯管'),slot)
  const flow=named(group(),overflow?'溢流水流':'入桶水流')
- const path=new T.CurvePath()
- const a=new T.Vector3(x0,y,z),b=new T.Vector3(xMid,y,z)
- const c=new T.Vector3(x1,y,z),d=new T.Vector3(x1,y-.135,z)
- const e=new T.Vector3(x1,end,z)
- path.add(new T.LineCurve3(a,b));path.add(new T.QuadraticBezierCurve3(b,c,d));path.add(new T.LineCurve3(d,e))
+ function route(h){
+  const path=new T.CurvePath()
+  const a=new T.Vector3(x0,h,z),b=new T.Vector3(xMid,h,z)
+  const c=new T.Vector3(x1,h,z),d=new T.Vector3(x1,y-.135,z)
+  const e=new T.Vector3(x1,end,z)
+  path.add(new T.LineCurve3(a,b));path.add(new T.QuadraticBezierCurve3(b,c,d));path.add(new T.LineCurve3(d,e))
+  return path
+ }
+ const path=route(y)
  const casing=mesh(new T.TubeGeometry(path,64,.083,16,false),paint.tube,[0,0,0],pipe)
  casing.renderOrder=4
- sleeve('x',.077,.104,.083,marine,[x0+.057,y,0],pipe)
- sleeve('x',.078,.09,.025,steel,[x0+.115,y,0],pipe)
- sleeve('y',.074,.104,.049,steel,[x1,end+.0245,0],pipe)
+ const socket=x0+(overflow?.145:.057)
+ sleeve('x',.083,.104,.083,marine,[socket,y,0],pipe)
+ sleeve('x',.083,.09,.025,steel,[socket+.054,y,0],pipe)
+ sleeve('y',.083,.104,.029,steel,[x1,end+.0145,0],pipe)
  sleeve('y',.071,.09,.019,marine,[x1,end-.0095,0],pipe)
  const jet=named(cyl('y',.039,1,paint.stream,[x1,end,0],flow,.043,16),overflow?'回收水柱':'入桶水柱')
- const thread=mesh(new T.TubeGeometry(path,64,.046,14,false),paint.stream,[0,0,0],flow)
+ // Run the stream along the bottom of the spillway. Its lowest point
+ // meets the full mark instead of levitating above the tank surface.
+ const wet=overflow?route(y-(.083-.046)):path
+ const thread=mesh(new T.TubeGeometry(wet,64,.046,16,false),paint.stream,[0,0,0],flow)
  thread.renderOrder=2
  const beads=Array.from({length:overflow?5:3},()=>k.ball(.026,paint.drop,[0,0,0],flow))
  const fall=k.ball(.041,paint.drop,[x1,end,0],flow)
@@ -297,7 +319,7 @@ function makePipe(k,p,paint,x0,y,x1,end,overflow=false){
   jet.position.y=(end+level)/2
   fall.position.y=end-.048-(end-level-.096)*((time*3.47)%1)
   for(const [i,bead] of beads.entries()){
-   path.getPoint((time*1.23+i/beads.length)%1,bead.position)
+   wet.getPoint((time*1.23+i/beads.length)%1,bead.position)
    bead.position.z=.038
   }
  }
@@ -360,7 +382,7 @@ function create(values){
  const rain=makeRoof(k,p,paint,data)
  const main=makeTank(k,p,paint,capacity),receiver=makeTank(k,p,paint,100,true)
  const enter=makePipe(k,p,paint,-.441,.878,mainX,.684)
- const spill=makePipe(k,p,paint,mainX+main.r-.039,zero+mainH+.087,receiverX,.304,true)
+ const spill=makePipe(k,p,paint,mainX+main.r-.039,zero+mainH+.083,receiverX,.304,true)
  const [mainDisplay,recoveryDisplay]=makeReadout(p,paint,capacity)
  function update(t){
   const progress=duration?T.MathUtils.clamp(t/duration,0,1):0

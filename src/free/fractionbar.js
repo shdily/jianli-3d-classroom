@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit} from '../primitives.js'
 import {named,workshop} from '../instrument-parts.js'
 
@@ -72,6 +73,21 @@ function makeFrame(parts,paint,values){
  for(const x of [-3.9,3.9])for(const z of [-.592,.592])cyl('y',.143,.086,rubber,[x,deck-.546,z],frame)
  named(soft([8.634,4.614,.286],marine,[0,deck+2.307,-.267],frame,.091),'背框')
  named(soft([8.472,4.457,.124],ink,[0,.21,-.062],frame,.061),'磁板')
+ // The thin magnetic panel is restrained by two rear stays. Their feet
+ // bear on the rear lip of the base rather than hanging off its edge.
+ const brace=new T.Shape([[0,0],[.302,0],[.302,.085],[.057,.782],[0,.782]].map(a=>new T.Vector2(...a)))
+ for(const side of [-1,1]){
+  const x=side*3.642
+  box([.424,.048,.404],steel,[x,deck+.024,-.612],frame)
+  const stay=parts.shape(brace,.118,marine,[x,deck+.048,-.41],frame,0)
+  stay.rotation.y=Math.PI/2
+  named(stay,'背撑'+side)
+  box([.118,3.396,.057],marine,[x,deck+2.528,-.4385],frame)
+  for(const s of [-1,1]){
+   cyl('y',.039,.024,navy,[x+.138*s,deck+.06,-.679],frame,.039,6)
+   cyl('z',.04,.017,steel,[x,.467+1.498*s,-.4755],frame,.04,6)
+  }
+ }
  for(const x of [-4.079,4.079])for(const y of [-1.866,2.263]){
   cyl('z',.068,.023,steel,[x,y,.0115],frame)
   cyl('z',.032,.009,navy,[x,y,.0275],frame,.032,6)
@@ -152,9 +168,24 @@ function makeRuler(parts,paint,data,cell){
  // One fine cell is the same physical length under either row. Keep
  // the long integer marks visible even when the shared grid is dense.
  const grid=group([0,0,0],scale)
+ // A continuous magnetic bed supports the landed blocks even between
+ // divisions. The two short end clips hold the raised ruler to the bed.
+ named(box([span+.452,2.163,.006],paint.ink,[left+span/2,y,.003],scale),'磁条衬板')
+ const lanes=[[bottom,'蓝条滑道'],[top,'橙条滑道']]
+ for(const [center,name] of lanes){
+  named(box([span+.452,.074,.002],thin,[left+span/2,center,.007],scale),name)
+ }
+ for(const x of [left-.181,left+span+.181]){
+  box([.059,.385,.002],parts.steel,[x,y,.007],scale)
+  for(const s of [-1,1])cyl('z',.026,.012,parts.steel,[x,y+s*.161,.057],grid,.026,6)
+ }
  for(let i=0;i<=range*cells;i++){
   const whole=i%cells===0,x=left+i*cell
-  box([whole?.027:.009,2.163,.008],whole?strong:thin,[x,y,.004],grid)
+  // The running strips are flush with the grid. Split the ink at the
+  // strips so a resting magnet touches even in the widest open cell.
+  for(const [lo,hi] of [[y-1.0815,bottom-.037],[bottom+.037,top-.037],[top+.037,y+1.0815]]){
+   box([whole?.027:.009,hi-lo,.002],whole?strong:thin,[x,(lo+hi)/2,.007],grid)
+  }
   named(box([whole?.041:.013,whole?.463:.381,.01],whole?gold:ice,[x,y,.056],scale),'尺格'+i)
   if(whole){
    named(cyl('z',.142,.021,gold,[x,y,.0715],scale),'整数'+i/cells)
@@ -166,8 +197,11 @@ function makeRuler(parts,paint,data,cell){
  if(total){
   const a=left+cell*(join?0:Math.min(orange,blue)),b=left+cell*(join?total:Math.max(orange,blue))
   const height=join?1.611:.81
+  const support=join?0:.008
   if(b>a)named(box([b-a,.025,.018],gold,[(a+b)/2,height,.021],result),'标线')
   for(const x of new Set([a,b])){
+   const end=b>a?.012:.03
+   named(cyl('z',.032,end-support,parts.steel,[x,height,(support+end)/2],result,.032,16),'标线支点')
    named(cyl('z',.046,.018,gold,[x,height,.039],result),x===a?'左标':'右标')
   }
  }
@@ -176,7 +210,7 @@ function makeRuler(parts,paint,data,cell){
 function create(values){
  const data=measure(values),{p,q,n,m,join,cells,orange,range,duration}=data
  const k=makeKit(),{root}=k,parts=workshop(k)
- const {group,box,soft,mat,basic,text}=parts
+ const {group,box,soft,mat,basic,face}=parts
  const unit=span/range,cell=unit/cells
  const paint={
   navy:mat('#153957'),ink:mat('#0b253e'),gold:basic('#ffdc67'),ice:basic('#eafffc'),
@@ -189,13 +223,24 @@ function create(values){
   const width=unit/d
   const row=control(named(group([left,y,0]),colors[index]+'条'),2*index+1)
   const pieces=[]
+  const surface=new RoundedBoxGeometry(width-.046,.542,.027,1,.013)
+  const w=Math.min(.316,width-.075)
+  let print
   for(let j=0;j<count;j++){
    const piece=named(group([width*(j+.5),0,0],row),colors[index]+'块'+(j+1))
-   named(soft([width,.608,.178],paint.body[index],[0,0,.089],piece,.037),'块体')
-   soft([width-.046,.542,.027],paint.face[index],[0,0,.1915],piece,.013)
-   const w=Math.min(.316,width-.075)
+   named(box([width-.057,.478,.012],paint.navy,[0,0,.006],piece),'磁性底片')
+   named(soft([width,.608,.166],paint.body[index],[0,0,.095],piece,.037),'块体')
+   parts.mesh(surface,paint.face[index],[0,0,.1915],piece)
    box([w,.022,.008],paint.ink,[0,0,.209],piece)
-   for(const [s,v] of [[1,1],[-1,d]])text(String(v),w,.227,[0,s*.122,.211],piece,'#092743')
+   // The two digits share a print across all pieces of this row. The
+   // dark fraction stroke remains a physical rib on each block.
+   if(print)piece.add(print.clone())
+   else print=face(w,.47,(ctx,W,H)=>{
+    ctx.font='700 '+Math.floor(H*.39)+'px -apple-system, BlinkMacSystemFont, Arial, sans-serif'
+    ctx.fillStyle='#092743';ctx.textAlign='center';ctx.textBaseline='middle'
+    ctx.fillText('1',W/2,H*.255,W*.98)
+    ctx.fillText(String(d),W/2,H*.775,W*.98)
+   },[0,0,.211],piece,0,0,0,420)
    pieces.push(piece)
   }
   return (x,position,z,t)=>{
