@@ -15,4 +15,5 @@ import {activities as kinematics} from './high-kinematics.js'
 import {activities as structure} from './high-structure.js'
 import {activities as chemistry} from './high-chemistry.js'
 import {activities as optics} from './high-optics.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics]
+import {activities as algorithms} from './high-algorithms.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms]

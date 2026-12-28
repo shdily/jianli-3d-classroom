@@ -15,4 +15,5 @@ import {activities as engineering} from './college-engineering.js'
 import {activities as methods} from './college-methods.js'
 import {activities as signal} from './college-signal.js'
 import {activities as design} from './college-design.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines,...engineering,...methods,...signal,...design]
+import {activities as fieldsLab} from './college-fields-lab.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines,...engineering,...methods,...signal,...design,...fieldsLab]

@@ -15,4 +15,5 @@ import {activities as patterns} from './primary-patterns.js'
 import {activities as outdoors} from './primary-outdoors.js'
 import {activities as estimates} from './primary-estimates.js'
 import {activities as living} from './primary-living.js'
-export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living]
+import {activities as sound} from './primary-sound.js'
+export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound]
