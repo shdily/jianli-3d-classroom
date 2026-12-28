@@ -77,7 +77,7 @@ function build(k,vs){
    box([0,H/2,0],[.145,H,bank],C.blue,leaf)
    for(let j=0;j<5;j++)box([0,.144+j*(H-.288)/4,0],[.206,.081,bank-.017],C.sky,leaf)
    for(const f of [-1,1]){
-    box([0,H/2,bank*.471*f],[.201,H,.047],C.snow,leaf)
+    box([0,H/2,(bank/2-.0235)*f],[.201,H,.047],C.snow,leaf)
     rod([.117*f,.11,-.4*bank],[.117*f,H-.118,.4*bank],.031,C.amber,leaf)
    }
    box([0,H+.015,0],[.213,.093,bank],open?C.aqua:C.amber,leaf)
