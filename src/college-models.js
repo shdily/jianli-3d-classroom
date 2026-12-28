@@ -2,6 +2,7 @@ import * as T from 'three'
 import {gold,mint,ivory,peach} from './primitives.js'
 import {round} from './courses.js'
 import {calculations as calc} from './college.js'
+import {measure,trace} from './lesson-trace.js'
 
 const {PI,sin,cos,sqrt,min,max}=Math,tau=PI*2
 const O=[0,0,0],up=new T.Vector3(0,1,0)
@@ -262,19 +263,22 @@ function derivative(k,[a,h],step){
  k.dragXY(hold,x=>({0:x}))
  k.dragXY(Q,x=>({1:x-a}))
  const run=segment(k,.014,ivory),rise=segment(k,.014,peach)
+ if(step===0)trace(k,t=>at(a+h*t,(a+h*t)**2,.249))
+ if(step===1)measure(k,[at(a,py,.249),at(a+h,py,.249),at(a+h,(a+h)**2,.249)])
  k.label('P('+a+', '+py+') · 拖动',P)
  k.label('y = x²',point(-1.72),ice)
  if(step<3)k.label('Q',O,ice,Q)
  else k.label('切线斜率 '+slope,at(a+(a>0?-.6:.6),py+(a>0?-.6:.6)*slope),amber)
- k.tick(t=>{
-  const dh=step===3?0:step===2?h*(1-.99*sweep(t)):h
-  const m=slope+dh
-  const end=sign=>{
+ const end=(m,sign)=>{
    const span=m*sign>0?(3.18-py)/(sign*m):m*sign<0?(-.49-py)/(sign*m):10
    const dx=sign*min(span,2.52-sign*a)
    return at(a+dx,py+m*dx,.012)
-  }
-  line(end(-1),end(1))
+ }
+ if(step===3)measure(k,[-1,1].map(side=>plus(end(slope,side),[0,0,.19])))
+ k.tick(t=>{
+  const dh=step===3?0:step===2?h*(1-.99*sweep(t)):h
+  const m=slope+dh
+  line(end(m,-1),end(m,1))
   const q=point(a+dh),right=at(a+dh,py)
   Q.visible=step!==3;Q.position.set(...q)
   if(step===1||step===2){run(P,right);rise(right,q)}else{run(O,O);rise(O,O)}
@@ -309,12 +313,14 @@ function disks(k,[L,n],step){
    const i=step===1?Math.ceil(n*.63):j+1,x=left+W*i/n,r=R*i/n
    const color=step===1?'#fb672f':new T.Color().setHSL(.74-.32*i/n,.98,.51)
    const disk=k.cyl(r,r,W/n,k.mat(color,step===1?.67:step===2?.33:.115,.1,.3),[x-W/(2*n),0,0])
+   disk.userData.assembly={name:'右端点截面圆盘',note:'用小区间右端点的函数值作半径，圆盘厚度为 '+L+'/'+n+'。各段体积相加得到上估计。'}
    disk.rotation.z=-PI/2
    choose(k,disk,1,cycle(n,4,30,2))
    rim(k,r,x,k.basic(step===1?amber:color,step===3?.64:.93),min(.018,W/n*.12))
    markers.push([[x,r,0],amber,12])
    if(step===1){
     k.rod([x,0,0],[x,r,0],.024,edge)
+    trace(k,t=>[x+.08,r*cos(tau*t),r*sin(tau*t)])
     k.label('截面半径 x/2',[x,r,0])
    }
   }
@@ -595,6 +601,7 @@ function field(k,[q,r],step){
  k.label(step<2?'r = '+r+' m':'E ≈ '+round(magnitude)+' N/C',P,amber)
  if(step===1){
   const other=[0,0,-R]
+  trace(k,t=>[R*cos(tau*t),R*sin(tau*t),0],{color:amber})
   k.rod(O,other,.018,gold);spark(k,other,amber,.063)
   k.label('距中心同为 '+r+' m',other,ice)
  }else k.label(sign>0?'径向向外':'径向向内',[0,sign>0?1.9:1.26,0],ivory)

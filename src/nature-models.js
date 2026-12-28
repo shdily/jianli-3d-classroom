@@ -2,6 +2,7 @@ import * as T from 'three'
 import {round} from './courses.js'
 import {planets,planetType,poles,organs,route,elements,imageDistance} from './nature.js'
 import {scienceFx} from './science-models.js'
+import {measure} from './lesson-trace.js'
 const {batch,specks,luminous,shell,sphere,beacon,terrainNoise}=scienceFx
 const {PI,cos,sin}=Math,tau=2*PI
 const mint='#60ffef',gold='#ffbd3d',blue='#2cbafa',white='#fff6dc',pink='#ff4d74',navy='#132957'
@@ -231,26 +232,38 @@ function heart(k,[i],step){
 function shells(k,[z],step){
  k.view([.14,-.22,.16,.02][step],[.26,.21,.14,.03][step],1)
  const atom=k.group([-.27,.25,0])
- k.ball(.343,luminous(k,'#ff4368',.38),[0,0,0],atom)
- k.ball(.38,shell('#ff9552',.16),[0,0,0],atom)
+ const nucleus=k.group([0,0,0],atom)
+ nucleus.userData.assembly={name:'原子核',note:'核电荷数为 '+z+'，中性原子的核外电子总数也为 '+z+'。'}
+ k.ball(.343,luminous(k,'#ff4368',.38),[0,0,0],nucleus)
+ k.ball(.38,shell('#ff9552',.16),[0,0,0],nucleus)
  k.label('+'+z,[0,0,.35],gold,atom)
  const dots=[]
  for(const [j,count] of [Math.min(2,z),Math.max(0,z-2)].entries()){
   if(!count)continue
   const r=j?1.61:.844,clr=j?mint:gold
   const ring=k.ring(r,.018,k.basic(clr,step===j+1?1:.73),[0,0,0],atom)
+  const layer={name:j?'第二电子层':'第一电子层',note:'本层有 '+count+' 个电子标记。逐个点亮只用于计数，圆圈表示层次，不代表电子轨道。'}
+  ring.userData.assembly=layer
   ring.rotation.x=0
   for(let n=0;n<count;n++){
    const a=tau*n/count+(j?PI/8:0)
    const pos=[r*cos(a),r*sin(a),0]
    const ball=k.ball(.104,luminous(k,clr,.47),pos,atom)
-   dots.push(ball.material)
+   ball.userData.assembly=layer
+   const countRing=k.ring(.171,.019,k.basic('#143d55'),[pos[0],pos[1],.128],atom)
+   countRing.rotation.x=0;countRing.userData.helper=true
+   dots.push({ball,countRing})
    k.glow(pos,clr,.418,atom)
   }
   k.label((j?'第二层 ':'第一层 ')+count+' 个',[j?-r:r,0,0],clr,atom)
  }
  // Counting pulses leave all markers fixed. They are not orbiting particles.
- k.tick(t=>dots.forEach((m,j)=>m.emissiveIntensity=.28+(j===Math.floor(t*(z+1))?.84:0)))
+ k.tick(t=>dots.forEach(({ball,countRing},j)=>{
+  const phase=t*z-j
+  countRing.visible=phase>=0&&phase<1
+  countRing.scale.setScalar(1+.42*sin(PI*phase))
+  ball.material.emissiveIntensity=.28+(countRing.visible?.84:0)
+ }))
  for(let n=1;n<=10;n++){
   const x=(n-5.5)*.59
   const key=k.soft([.524,.25,.42],n===z?luminous(k,'#ff8c12'):navy,[x,-1.826,0])
@@ -265,6 +278,7 @@ function salt(k,[d,type],step){
  const saltColor='#be6cff',chloride='#39ff91',center=type===1?saltColor:chloride,neighbor=type===1?chloride:saltColor
  const radius=type===1?.317:.555
  const core=k.ball(radius,luminous(k,center,.23))
+ core.userData.assembly={name:type===1?'中心钠离子':'中心氯离子',note:'只数到中心距离最近的异号离子，改变观察维数可以分开数每个方向。'}
  k.bind?.(core,1,3-type)
  k.ball(radius+.027,shell(center,.21))
  k.label('中心 '+(type===1?'Na⁺':'Cl⁻'),[0,.036,radius],center)
@@ -278,6 +292,8 @@ function salt(k,[d,type],step){
    const r=type===1?.555:.317
    const sphere=k.ball(r,luminous(k,neighbor,.16))
    sphere.position.set(...pos)
+   sphere.userData.assembly={name:['左右','上下','前后'][j]+'一对近邻',note:'这两个'+(type===1?'氯':'钠')+'离子关于中心对称。在三维中，三个方向共有六个最近邻。'}
+   measure(k,[radius+.146,1.47-r-.095].map(length=>axis.map(n=>n*dir*length)),{radius:.061})
    k.bind?.(sphere,1,3-type)
    markers.push(sphere.material)
    if(dir===1&&j===0)k.label(type===1?'Cl⁻':'Na⁺',pos,neighbor)

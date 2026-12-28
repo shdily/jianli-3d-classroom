@@ -316,8 +316,13 @@ function growth(k,[n],step){
   const top=-1.05+(i===2?w:size)
   k.label(['n','n²','n³'][i]+' = '+count,[x,top+.16,0],c)
   // A scanning line illustrates the extent of one row, plane or volume.
-  const scan=k.box([w,.021,.024],k.basic(c),[x,top+.034,0])
-  k.tick(t=>{scan.position.z=i===0?0:w*(t-.5);scan.visible=step===i||step===3})
+  const scan=k.box(i?[w,.04,.046]:[.046,.04,size],k.basic(c),[x,top+.034,0])
+  scan.userData.helper=true
+  blocks.userData.assembly={name:['一层循环','两层循环','三层循环'][i],note:'每层都循环 '+n+' 次，最内层语句共执行 '+count+' 次。'}
+  k.tick(t=>{
+   scan.position[i?'z':'x']=(i?0:x)+w*(t-.5)
+   scan.visible=step===i||step===3
+  })
   k.bind(blocks,0,n===10?2:n+1)
  }
 }

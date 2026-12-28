@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {proofsCalc as calc,choose,taylorAt} from './proofs.js'
+import {trace,measure} from './lesson-trace.js'
 const {PI,sin,cos,sqrt,round,min,max,abs,hypot}=Math
 const tau=2*PI,deg=PI/180,O=[0,0,0],up=new T.Vector3(0,1,0)
 const ink='#133558',slate='#498197',steel='#9bbdcf',snow='#f0fcff',pale='#cbeaf3',blue='#2375ec',sky='#33c9f6',teal='#0cb7ae',lime='#9de659',orange='#ff8a27',gold='#ffd353',coral='#f15055',purple='#835bea',rose='#de56a4'
@@ -116,6 +117,11 @@ function collapse(o,alpha){
  o.visible=alpha>.0001
  o.scale.setScalar(max(.001,alpha))
 }
+// Lift completely clear of the fixed piece before turning in the XY plane.
+// Once the outlines touch without overlapping, lower into the final plane.
+function lifted(t,height){
+ return {turn:ease(t,.16,.84),lift:height*(ease(t,0,.16)-ease(t,.84,1))}
+}
 function commonbase(k,[m,n],s){
  k.view(.14,.158,1.095)
  const {count,a,b,total,f}=calc.commonbase(m,n)
@@ -126,6 +132,7 @@ function commonbase(k,[m,n],s){
   const denom=[m,n,count][row]
   const c=[blue,orange,ink][row]
   const line=k.group([x,y,0])
+  line.userData.assembly={name:['第一条分数带','第二条分数带','公共刻度带'][row],note:'同样长的单位 1 等分为 '+denom+' 份，每格表示 1/'+denom+'。'}
   k.soft([w+.186,.883,.244],ink,[w/2,0,-.194],line,.07)
   k.soft([w+.08,.782,.118],slate,[w/2,0,-.038],line,.048)
   const body=k.group(O,line)
@@ -136,6 +143,7 @@ function commonbase(k,[m,n],s){
    if(row<2)k.bind(node,row,denom===[6,7][row]?[2,3][row]:denom+1)
   }
   if(row<2){
+   if(!s)measure(k,[[0,0,.492],[w/denom,0,.492]],{parent:line})
    const grip=handle(k,'fraction-'+row,x+w/denom,y,.307,xx=>({[row]:w/max(.05,xx-x)}),c)
    k.label('1/'+denom,[0,0,.05],c,grip)
    if(s>=1){
@@ -147,16 +155,20 @@ function commonbase(k,[m,n],s){
   }
  }
  const parts=named(k.group(),'unit-total',{count,a,b,total})
+ parts.userData.assembly={name:'合并后的分数条',note:'蓝色 '+a+' 格与橙色 '+b+' 格首尾相接，共占 '+total+'/'+count+'。'}
  for(let j=0;j<total;j++){
   const first=j<a,srcY=first?origin[0]:origin[1],dstX=x+(j+.5)*tile
   const node=k.soft([tile-.015,.625,depth],first?blue:orange,[dstX,origin[2],.31],parts,.022)
   node.visible=s>=2
   if(s===2)k.tick(u=>{
-   const t=ease(u,.04+.34*j/total,.57+.42*j/total)
-   node.position.set(mix(dstX-(first?0:a*tile),dstX,t),mix(srcY,origin[2],t),.31+.38*sin(PI*t))
+   // Align the orange row to the right of the blue one before moving down.
+   const {turn,lift}=lifted(u,.328)
+   const dx=first?0:a*tile*(1-ease(turn,0,.39))
+   node.position.set(dstX-dx,mix(srcY,origin[2],ease(turn,.39,1)),.31+lift)
   })
  }
  tickRail(k,x,-1.738,w,count,-.185)
+ if(s===3)measure(k,[[x,origin[2],.524],[x+total*tile,origin[2],.524]])
  k.label(s>=2?'合计 '+f:'每小格 1/'+count,[x+(s>=2?total:count*.7)*tile,origin[2],.35],teal)
 }
 function fracproduct(k,[x,y],s){
@@ -174,6 +186,9 @@ function fracproduct(k,[x,y],s){
   k.bind(cell,i<4?0:1,i<4?i+1:Math.min(3,j+1))
  }
  const a=left+x*pitch,b=bottom+y*pitch
+ if(!s)measure(k,[[left,1.995,.328],[a,1.995,.328]])
+ if(s===1)measure(k,[[-2.464,bottom,.328],[-2.464,b,.328]])
+ if(s===3)measure(k,[[left,bottom,.65],[a,bottom,.65],[a,b,.65],[left,b,.65],[left,bottom,.65]])
  k.rod([left,1.995,.086],[a,1.995,.086],.047,teal)
  k.rod([-2.464,bottom,.086],[-2.464,b,.086],.047,orange)
  const width=handle(k,'selected-columns',a,1.995,.142,xx=>({0:(xx-left)/pitch}),teal)
@@ -193,12 +208,14 @@ function scissors(k,[a,b,h],s,id){
  const vertices=[[x(0),y(0)],[x(b),y(0)],[x(off+a),y(h)]]
  if(!tri)vertices.push([x(off),y(h)])
  const base=named(plate(k,vertices,.20,blue),id+'-base',{vertices})
+ base.userData.assembly={name:tri?'原三角形':'原梯形',note:'垂直高度是 '+h+' cm。取一块与它全等的拼片，拼成的面积将加倍。'}
  const pivot=[x((b+a+off)*.5),0,0]
  const second=k.group(pivot)
  const copy=named(plate(k,vertices.map(([xx,yy])=>[xx-pivot[0],yy]),.20,orange,second),id+'-copy',{pivot})
+ copy.userData.assembly={name:'全等副本',note:'绕拼接边中点转 180° 后贴合。副本与原图等大，合并后的底长是 '+(a+b)+' cm。'}
  const settle=t=>{
-  second.rotation.z=-PI*t
-  second.position.z=.249*(1-ease(t,.88,1))+.30*sin(PI*t)
+  second.rotation.z=-PI*ease(t,0,.82)
+  second.position.z=.428*(1-ease(t,.82,1))+.104*sin(PI*t)
  }
  // Rigid rotation is about the midpoint of the joining side. The lift
  // keeps the congruent copy clear of the original during the turn.
@@ -229,6 +246,9 @@ function scissors(k,[a,b,h],s,id){
   for(const X of [x(0),x(a+b)])k.box([.04,.152,.044],ink,[X,lineY,.055])
   k.label('拼后 '+(a+b)*h+' cm²',[x((a+b)*.484),lineY,.12],blue)
  }
+ if(s===0||s===2)measure(k,[[x(off),y(0),.384],[x(off),y(h),.384]])
+ if(!tri&&s===0)for(const j of [0,1])measure(k,[[x(j*off),y(j*h),.384],[x(j?off+a:b),y(j*h),.384]],{color:orange})
+ if(s===3)measure(k,[...vertices,vertices[0]].map(([x,y])=>[x,y,.384]))
 }
 const doubletriangle=(k,[b,h],s)=>scissors(k,[0,b,h],s,'doubletriangle')
 const trapezoid=(k,values,s)=>scissors(k,values,s,'trapezoid')
@@ -261,6 +281,8 @@ function rimroll(k,[d,n],s){
  }
  for(let j=0;j<=n;j++)disc(k,.062,.048,orange,[start+j*L/n,y,.42])
  const stripe=beam(k,.029,teal)
+ if(!s)measure(k,[[0,r,.492],[0,-r,.492]],{parent:wheel})
+ if(s===2||s===3&&n===1)measure(k,[[start,y,.547],[start+L/n,y,.547]])
  k.tick(t=>{
   const turns=s===0?0:s===1?ease(t):s===2?1:1+ease(t)*(n-1)
   const theta=turns*tau
@@ -276,6 +298,8 @@ function polygonangles(k,[n],s){
  const center=-.5
  const h=k.group([center,.189,0])
  const m=n-2,anchor=pts[0]
+ if(!s)for(const v of pts.slice(2,-1))measure(k,[anchor,v].map(([x,y])=>[x,y,.42]),{parent:h,radius:.061})
+ if(s===3)measure(k,[...pts,anchor].map(([x,y])=>[x,y,.42]),{parent:h})
  const parts=[]
  for(let i=0;i<m;i++){
   const verts=[anchor,pts[i+1],pts[i+2]]
@@ -321,12 +345,13 @@ function squaregap(k,[a,b],s){
  k.label('b = '+b,[0,0,.076],coral,bCap)
  const shiftX=-b*unit/2,shiftY=-mix(lower,midY,.5)
  k.tick(u=>{
-  const t=s<2?0:s===2?ease(u):1
+  const {turn,lift}=lifted(u,.467)
+  const t=s<2?0:s===2?turn:1
   root.position.set(t*shiftX,t*shiftY,0)
   cut.visible=s===0
   if(s===0){cut.position.z=.52*ease(u);cut.material.transparent=true;cut.material.opacity=1-.65*ease(u)}
   strip.rotation.z=-t*PI/2
-  strip.position.set(mix(source.x,(a+b)*unit/2,t),mix(source.y,mix(lower,midY,.5),t),.41*sin(t*PI)+(s===1?.093*sin(u*PI):0))
+  strip.position.set(mix(source.x,(a+b)*unit/2,t),mix(source.y,mix(lower,midY,.5),t),s===2?lift:s===1?.093*sin(u*PI):0)
   aCap.position.x=left+t*shiftX;aCap.position.y=lower+t*shiftY
   bCap.position.x=mix(cornerX,a*unit/2,t)+t*shiftX
   bCap.position.y=mix(midY,lower,t)+t*shiftY
@@ -334,6 +359,7 @@ function squaregap(k,[a,b],s){
  if(s>=2){k.controls.delete(aCap);k.controls.delete(bCap);k.bind(base,0,a===7?4:a+1);k.bind(strip,1,b===3?1:b+1)}
  if(s>=3){
   const w=(a+b)*unit,h=(a-b)*unit
+  measure(k,[[-w/2,-h/2,.389],[w/2,-h/2,.389],[w/2,h/2,.389]])
   k.rod([-w*.5,-h*.5-.176,.031],[w*.5,-h*.5-.176,.031],.018,ink)
   k.label('长 '+(a+b)+' cm',[w*.32,-h*.5-.176,.031],teal)
   k.label('宽 '+(a-b)+' cm',[-w*.5,0,.153],blue)
@@ -354,7 +380,11 @@ function completequad(k,[a,b],s){
  k.bind(top,0,a===3?1:a+1);k.bind(right,0,a===3?1:a+1)
  gap.visible=s>=2
  if(s===2)k.tick(u=>{gap.position.z=.08+.95*(1-ease(u))})
- if(s===0){top.position.y+=.088;right.position.x+=.104}
+ if(s===0){
+  top.position.y+=.088;right.position.x+=.104
+  measure(k,[[left,top.position.y,.286],[left+dx,top.position.y,.286]])
+  measure(k,[[right.position.x,bottom,.286],[right.position.x,bottom+dx,.286]])
+ }
  if(s===1)k.tick(u=>{top.position.y=bottom+dx+w/2+.088*(1-ease(u));right.position.x=left+dx+w/2+.104*(1-ease(u))})
  k.label('x²',[0,0,.132],blue,square)
  k.label('ax',[0,0,.132],teal,top)
@@ -367,6 +397,7 @@ function completequad(k,[a,b],s){
   disc(k,.067,.06,purple,[value(-a),y0,.071])
   k.label('中心 −'+a,[value(-a),y0,.147],purple)
   for(const [root,color] of [[low,coral],[high,teal]]){
+   measure(k,[[value(-a),y0,.323],[value(root),y0,.323]],{color})
    k.rod([value(-a),y0,.048],[value(root),y0,.048],.034,color)
    const point=handle(k,root===low?'negative-root':'positive-root',value(root),y0,.13,xx=>{
     const candidate=(xx-x0)/factor
@@ -388,6 +419,7 @@ function pointdistance(k,[x,y],s){
  k.arrow([X(-3.4),Y(0),.006],[X(5.4),Y(0),.006],ink,.024)
  k.arrow([X(0),Y(-1.4),.006],[X(0),Y(3.4),.006],ink,.024)
  const A=[X(-2),Y(-1),.104],B=[X(x),Y(y),.104],C=[X(x),Y(-1),.104]
+ if(s!==1)measure(k,(s===0?[A,C,B]:s===2?[A,C,B,A]:[A,B]).map(([x,y])=>[x,y,.366]))
  if(s>=1)plate(k,[A,C,B],.032,sky,undefined,.049)
  const a=k.rod(A,C,.044,blue),b=k.rod(C,B,.044,teal)
  outline(k,[[C[0]-.18,C[1],.078],[C[0]-.18,C[1]+.18,.078],[C[0],C[1]+.18,.078]],ink,.015)
@@ -414,6 +446,7 @@ function binocube(k,[a,b],s){
   const dims=bits.map(bit=>(bit?b:a)*unit)
   const center=bits.map(bit=>(bit?a:-b)*unit/2)
   const block=named(k.group(center),'cuboid-'+code,{bits,dims,volume:dims.reduce((x,y)=>x*y,1)/unit**3})
+  block.userData.assembly={name:'拼块 '+(code+1)+' · '+['a³','a²b','ab²','b³'][i],note:'沿三个方向的边长依次是 '+bits.map(bit=>bit?b:a).join('、')+'。这块的体积为 '+Math.round(block.userData.volume)+'。'}
   const body=k.soft(dims,enamel(k,c,.11),O,block,.044)
   const edges=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(...dims)),new T.LineBasicMaterial({color:ink,transparent:true,opacity:.39}))
   block.add(edges)
@@ -437,7 +470,7 @@ function binocube(k,[a,b],s){
  else if(s===2){label(1,'3 块 a²b');label(2,'3 块 ab²')}
  else{label(0,'a³');label(1,'3a²b');label(2,'3ab²');label(3,'b³')}
  k.tick(u=>{
-  const t=s===0?.46*ease(u):s===1?.46+.54*ease(u):s===2?1:1-ease(u,.055,.96)
+  const t=s===0?.46*ease(u):s===1?.46+.54*ease(u):s===2?1-.26*sin(PI*u)**2:1-ease(u,.055,.96)
   for(const {block,body,center,bits,i} of nodes){
    const shift=.394*t
    block.position.fromArray(center.map((x,j)=>x+shift*(2*bits[j]-1)))
@@ -455,6 +488,8 @@ function geosum(k,[q,n],s){
  for(const row of [0,1]){
   const base=k.group([x0,row?-.279:.789,0])
   const length=w*(row?q*sum:sum)
+  if(!s&&!row||s===3&&!row)measure(k,[[0,0,.266],[length,0,.266]],{parent:base})
+  if(s===2)measure(k,[[row?0:w,0,.266],[row?length-w*residue:length,0,.266]],{parent:base})
   k.soft([length+.054,.733,.161],ink,[length/2,0,-.119],base,.021)
   let end=0
   const segments=[]
@@ -496,6 +531,7 @@ function trigsum(k,[a,b],s){
  const A=polar(r,u,.117),B=polar(r,u+PI*.5,.117),end=polar(r,u+v,.201)
  const pivot=[ux*r*cos(v),uy*r*cos(v),.201]
  const h=k.group([-.633,-.575,0])
+ if(s===0)for(const offset of [0,PI/2])trace(k,t=>polar(r,offset+u*t,.568),{parent:h})
  // Only the upper semicircle is needed for the allowed angles.
  arc(k,r,0,PI,slate,O,h,.022)
  for(let j=0;j<=36;j++){
@@ -525,6 +561,7 @@ function trigsum(k,[a,b],s){
   dash(k,end,[end[0],y2,.208],teal,h,12)
   k.arrow([0,y1,.214],[pivot[0],y1,.214],blue,.018,h)
   k.arrow([pivot[0],y2,.214],[end[0],y2,.214],teal,.018,h)
+  measure(k,[[0,y1,.364],[pivot[0],y1,.364],[pivot[0],y2,.364],[end[0],y2,.364]],{parent:h})
   cap(k,end[0],0,.204,coral,.085,h)
   k.label('横坐标 '+fmt(cos(u+v),4),[end[0],0,.291],coral,h)
  }
@@ -578,13 +615,15 @@ function pascalpath(k,[n,r],s){
   }
   list.push({i,o})
  }
- if(s===0){
+ if(s===0||s===3){
   const route=k.ball(.106,gold,pos(0,0,.287))
   k.tick(t=>{
-   const v=t*n,i=min(n-1,Math.floor(v)),a=min(i,r),b=min(i+1,r)
+   const column=i=>s===0?min(i,r):max(0,i-(n-r))
+   const v=t*n,i=min(n-1,Math.floor(v)),a=column(i),b=column(i+1)
    route.position.fromArray(pos(v,mix(a,b,v-i),.287))
   })
  }
+ if(s===1)for(const j of [r-1,r])measure(k,[pos(n-1,j,.298),pos(n,r,.298)],{radius:.054})
  if(s===2)k.tick(t=>list.forEach(({i,o})=>{const z=1+.125*max(0,1-abs(t*n-i));o.scale.setScalar(z)}))
  k.label('第 0 层',pos(0,0,.22),blue)
 }
@@ -595,6 +634,11 @@ function focalparabola(k,[p,x],s){
  const mid=(ymax-p)/2
  const pos=(x,y,z=0)=>[x*scale,(y-mid)*scale,z]
  const F=pos(0,p,.16),P=pos(x,y,.16),H=pos(x,-p,.16)
+ if(s<3){
+  const above=([x,y])=>[x,y,.44]
+  measure(k,[P,H].map(above),{color:teal})
+  if(s>0)measure(k,[P,F].map(above),{color:orange})
+ }
  const lines=[]
  for(let i=-4;i<=4;i++)lines.push([pos(i,-p,-.12),pos(i,ymax,-.12)])
  for(let i=-p;i<=ymax;i++)lines.push([pos(-xmax,i,-.12),pos(xmax,i,-.12)])
@@ -670,6 +714,9 @@ function arearate(k,[x,h],s){
  k.arrow(pos(-.15,0),pos(3.735,0),ink,.025)
  k.arrow(pos(0,-.22),pos(0,8.55),ink,.025)
  const A=pos(x,derivative,.147),B=pos(x+h,derivative+2*h,.147)
+ if(s===0)measure(k,[pos(0,0,.438),pos(x,0,.438),pos(x,derivative,.438),pos(0,1,.438),pos(0,0,.438)])
+ if(s===1)measure(k,[pos(x,0,.438),pos(x+h,0,.438),pos(x+h,derivative+2*h,.438),pos(x,derivative,.438),pos(x,0,.438)])
+ if(s===3)measure(k,[pos(x,0,.438),pos(x,derivative,.438)])
  const blueArea=named(plate(k,[pos(0,0),pos(x,0),A,pos(0,1)],.148,blue),'area-zero-x',{area})
  const topRight=pos(x+h,rate)
  const middle=pos(x+h*.5,rate)
@@ -696,9 +743,9 @@ function arearate(k,[x,h],s){
    const mover=k.group(pos(x+h*.5,rate,0))
    mover.attach(piece)
    k.tick(t=>{
-    const u=s===2?ease(t):1
-    mover.rotation.z=u*PI
-    mover.position.z=.27*sin(PI*u)
+    const {turn,lift}=lifted(t,.44)
+    mover.rotation.z=(s===2?turn:1)*PI
+    mover.position.z=s===2?lift:0
    })
   }
  }else k.label('ΔA = '+fmt(increment),pos(x+h/2,rate/2,.154),orange)
@@ -743,6 +790,8 @@ function cavsphere(k,[r,f],s){
    k.label(f===100?'截面积为零':'内半径 '+fmt(z)+' cm',[x+z*u,plane+.038,.03],orange)
   }
   k.rod([x,base,0],[x,base+a,0],.019,ink)
+  if(s===1&&!row)measure(k,[[x,base,.114],[x+rho*u,plane,.114],[x,plane,.114]])
+  if(s===2&&row)trace(k,t=>[x+a*cos(tau*t),plane+.106,a*sin(tau*t)])
   if(s===0||s===3){
    const cursor=k.ball(.076,gold,[x,plane,0])
    k.tick(t=>{const p=tau*t;cursor.position.set(x+(row?a:rho*u)*cos(p),plane+.056,(row?a:rho*u)*sin(p))})

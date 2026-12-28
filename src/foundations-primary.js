@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {cropShare,mixRatio} from './foundations.js'
+import {measure} from './lesson-trace.js'
 const {PI,sin,cos,min,max}=Math
 const ink='#183a47',slate='#325764',rim='#8fbec0',mint='#3bc7b0',aqua='#02aaaf',pine='#08737b'
 const orange='#f67334',papaya='#ffb435',ochre='#b7471d',cherry='#ed5655',lemon='#ffe568'
@@ -161,11 +162,11 @@ function share(k,[n,d],step){
  const animate=u=>{
   for(const [i,g] of crates.entries()){
    const move=step===0?i<d:step===1?i>=d&&i<q*d:step===2?i>=q*d:false
-   const phase=step===0?i/d:step===2?(i-q*d)/max(r,1):i/n
+   const phase=step===0?i/d:step===1?(i-d)/max((q-1)*d,1):step===2?(i-q*d)/max(r,1):i/n
    const t=ease((u-phase*.53)*2.427)
    g.position.y=.51+(move?.379*(1-t):0)
   }
-  for(const [i,o] of vehicles.entries())o.position.y=step===3?.095*sin(PI*clamp(3*u-i*2/q)):0
+  for(const [i,o] of vehicles.entries())o.position.y=step===3||step===1&&q===1?.095*sin(PI*clamp(3*u-i*2/q)):0
   drop.position.y=step===2?.096*sin(PI*u):0
  }
  k.tick(animate);animate(0)
@@ -361,6 +362,8 @@ function area(k,[a,h,d],step){
  puck(.164,.104,ink,[0,0,0],grip);puck(.118,.064,lemon,[0,0,.061],grip)
  for(const i of [-1,0,1])tile([.014,.084,.021],ink,[i*.04,0,.101],grip)
  const marker=named(bead(.079,lemon,[x(d),y(h),.224]),'cut-marker')
+ if(step===0)measure(k,[[x(0),y0,.412],[x(d),y0,.412],[x(d),y(h),.412]],{color:orange})
+ if(step===3)measure(k,[[x(d),y0,.412],[x(d+a),y0,.412],[x(d+a),y(h),.412],[x(d),y(h),.412],[x(d),y0,.412]])
  marker.visible=step===1
  k.label('底 '+a+' cm',[x(a*.56),y0-.253,.077],papaya,gauge).pin=[-37,37]
  k.label('高 '+h+' cm',[x(d)-.278,.142,.21],mint)

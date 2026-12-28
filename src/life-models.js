@@ -2,6 +2,7 @@ import * as T from 'three'
 import {scienceFx} from './science-models.js'
 import {rootParts,earParts,ionNames,isoNames,pressureAt,diversityIndex} from './life.js'
 import {round,equal} from './courses.js'
+import {measure,trace} from './lesson-trace.js'
 
 const {batch,specks,luminous,shell,beacon}=scienceFx
 const {PI,cos,sin,sqrt}=Math,tau=2*PI
@@ -74,6 +75,11 @@ function stomata(k,[d],s){
   const mat=shell('#19c04d',.72,1.22);mat.side=T.DoubleSide
   const guard=k.mesh(geo,mat)
   guard.name='guard'
+  guard.userData.assembly={name:(side===-1?'左':'右')+'侧保卫细胞',note:'两枚保卫细胞围成孔隙。改变开度只改变通道宽度，不能由开度直接读出蒸腾速率。'}
+  if(!d||s<2)trace(k,t=>{
+   const u=1.88*t-.94,w=(1-u*u)**.58
+   return [side*(gap+(s===0?.605-.0485*d:.03))*w,1.53*u,.574]
+  },{color:lime})
   k.dragXY?.(guard,x=>({0:clamp(Math.round((Math.abs(x)-.605)/.1295),0,4)}))
   for(let j=0;j<12;j++){
    const u=(j-5.5)/7,w=(1-u*u)**.58
@@ -221,6 +227,7 @@ function elbow(k,[deg],s){
  const elbow=k.group([0,Y,0]),forearm=k.group([0,0,0],elbow)
  forearm.rotation.z=a
  forearm.name='forearm'
+ forearm.userData.assembly={name:'前臂与腕部',note:'腕部绕肘关节画弧，肘到腕的距离不随屈肘角改变。'}
  const bone=k.mat('#f0c68b',1,.08,.37),tendon=k.mat('#ffd49f',1,.13,.42)
  k.rod([-2.58,0,0],[0,0,0],.161,bone,elbow)
  egg(k,[-2.56,0,0],[.239,.297,.233],bone,elbow)
@@ -229,6 +236,7 @@ function elbow(k,[deg],s){
   egg(k,[2.26,z*.54,z],[.145,.134,.109],bone,forearm)
  }
  const joint=k.ball(.246,ink,[0,0,0],elbow)
+ joint.userData.assembly={name:'肘关节',note:'模型把肘看作铰链的转轴。以伸直为 0°，转过的角度和两段骨之间的夹角相加为 180°。'}
  const wrist=k.ball(.191,luminous(k,mint),[2.38,0,0],forearm)
  wrist.name='wrist'
  const drag=(x,y)=>({0:clamp(Math.round(Math.atan2(Math.max(0,y-Y),x)*36/PI)*5,0,120)})
@@ -236,10 +244,12 @@ function elbow(k,[deg],s){
  function muscle(start,end,r,c,type){
   const u=from(start),v=from(end)
   const base=k.group(u.clone().lerp(v,.5),elbow)
+  base.userData.assembly={name:type===1?'肱二头肌':'肱三头肌',note:type===1?'屈肌收缩，经肌腱牵拉前臂。':'主动伸肘时，这组伸肌通过肌腱牵动前臂。'}
   base.quaternion.setFromUnitVectors(new T.Vector3(1,0,0),v.clone().sub(u).normalize())
   const body=egg(k,[0,0,0],[u.distanceTo(v)*.449,r,r*.74],luminous(k,c,.19,.13),base)
   for(let i=-2;i<=2;i++)k.tube(arc(12,t=>[(t-.5)*.86,i*.236*sin(t*PI),.689*sin(t*PI)*sqrt(1-(i*.24)**2)]),.014,k.basic('#ffddaf',.55),body)
   k.tick(t=>body.material.emissiveIntensity=(s===type?.16+.32*sin(tau*t)**2:.075))
+  if(s===type)measure(k,[end,start].map(([x,y])=>[x,y,.55]),{parent:elbow})
   k.rod(start,end,.054,tendon,elbow)
   return base
  }
@@ -257,6 +267,8 @@ function elbow(k,[deg],s){
   for(let i=0;i<7;i++)k.rod([.196+i*.151,0,.216],[.277+i*.151,0,.216],.013,gold,elbow)
  }
  if(s===3)k.tube(arc(51,t=>[.79*cos(a+(PI-a)*t),.79*sin(a+(PI-a)*t),.41]),.022,luminous(k,mint),elbow)
+ if(s===0)measure(k,[[-2.56,0,.57],[0,0,.57],[2.38*cos(a),2.38*sin(a),.57]],{parent:elbow})
+ if(s===3)trace(k,t=>[.79*cos(a+(PI-a)*t),.79*sin(a+(PI-a)*t),.55],{parent:elbow,color:mint})
  k.label('肱二头肌',[0,.24,0],coral,flexor)
  k.label('肱三头肌',[0,-.24,0],cyan,extensor)
  k.label('腕部 · 可拖动',[0,0,0],mint,wrist)
@@ -302,9 +314,10 @@ function solute(k,[s,w],step){
   shape.absarc(0,0,R,start,start+A,false)
   shape.absarc(0,0,.896,start+A,start,true)
   shape.closePath()
-  const piece=k.mesh(new T.ExtrudeGeometry(shape,{depth:.296,curveSegments:76,bevelSegments:2,bevelSize:.012,bevelThickness:.023}),luminous(k,c,.12,.29),[0,0,-.148],group)
+  const piece=k.mesh(new T.ExtrudeGeometry(shape,{depth:.296,curveSegments:76,bevelEnabled:false}),luminous(k,c,.12,.29),[0,0,-.148],group)
   piece.name=j?'solvent':'solute'
   piece.userData.massAngle=A
+  piece.userData.assembly={name:j?'水的质量扇环':'蔗糖的质量扇环',note:'圆心角占整圈的比例等于 '+m+'/'+(s+w)+'。扇环表示质量占比，不表示溶液分层。'}
   const phase=start+A/2
   k.tick(t=>{
    const pulse=.017+(step===2&&j===0?.084*sin(PI*t):0)
@@ -327,6 +340,10 @@ function solute(k,[s,w],step){
   k.label((j?'水 ':'蔗糖 ')+mass+' g',[baseX,baseY+qty*H+.108,0],c)
  }
  const percent=100*s/(s+w)
+ if(step!==2)trace(k,t=>{
+  const angle=PI/2+tau*(step===3?(s+t*w)/(s+w):t)
+  return [1.714*cos(angle),1.714*sin(angle),.305]
+ },{parent:group})
  k.label('蔗糖 '+(equal(percent)==='='?'':'≈ ')+round(percent)+'%',[x-1.24*sin(PI*s/(s+w)),1.24*cos(PI*s/(s+w)),.22],gold)
  k.label('共 '+(s+w)+' g',[x+.24,-1.21,.19],mint)
 }
@@ -537,7 +554,13 @@ function carbon(k,[i],s){
    const on=!layer&&u===0
    const bond=k.rod(points[u],points[v],on?.069:.048,on?core:metal,net)
    bond.name=on?'focus-bond':'bond'
-   if(on&&s>0)pulse(k,[points[u],points[u].clone().lerp(points[v],.5),points[v]],gold,.051)
+   if(on){
+    const d=diamond?.286:.218
+    // Read the bond between the two surfaces. Keep the marker outside both
+    // atoms instead of sending it through the centres of the opaque spheres.
+    const ends=[d+.099,length-d-.099].map(distance=>points[u].clone().lerp(points[v],distance/length).toArray())
+    measure(k,ends,{color:mint,radius:.079})
+   }
   }
   if(!layer){
    k.label('中心碳',[...points[0].toArray()],gold)

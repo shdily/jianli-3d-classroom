@@ -103,7 +103,8 @@ function split(k,[n],step){
  }
  k.tick(t=>stars.forEach((o,j)=>{
   const active=step===0||step===3||(step===1?o.userData.dir<0:o.userData.dir>0)
-  const wave=active?Math.exp(-((t*11-j-1)**2)*1.187):0
+  const slot=step===2?j-n:j,total=step===1?n:step===2?10-n:10
+  const wave=active?Math.exp(-((t*(total+1)-slot-1)**2)*1.187):0
   o.position.z=.063+wave*.229
   o.rotation.y=.413*wave*sin(tau*t*2)
   o.rotation.z=.15*wave
@@ -437,7 +438,7 @@ function chance(k,[n],step){
   const j=min(count-1,floor(count*t))
   for(let i=0;i<count;i++){
    samples[i].visible=i===j
-   lit[i].position.z=i===j?.084:0
+   lit[i].position.z=i===j?.084+.133*sin(PI*(count*t-j)):0
   }
  }
  turn(0);k.tick(turn)

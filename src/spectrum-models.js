@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {measure} from './lesson-trace.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {hyperPoint,spinState,beatState,arithmeticValue} from './spectrum.js'
 import {round} from './courses.js'
@@ -350,6 +351,10 @@ function hyperbola(k,[a,c],step){
   paths.push(beam(k,.028,tones[i]))
  }
  const difference=beam(k,.016,paint(k,gold))
+ if(step===1)for(const i of [0,1]){
+  const len=unit(i?c-a:c+a)
+  measure(k,[[railX,railY[i],.238],[railX+len,railY[i],.238]],{color:i?blue:coral})
+ }
  const stopper=[k.rod([0,-1.847,.1],[0,-1.251,.1],.013,cream),k.rod([0,-1.847,.1],[0,-1.251,.1],.013,cream)]
  const marker=named(jewel(k,O,.127,aqua),'point',{s,oy})
  k.bind(marker,0,next(a,1,3))
