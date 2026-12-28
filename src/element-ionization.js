@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {unit} from './workshop-units.js'
 import {elements,particles,firstIE,countWithin,nistASD,periodicity} from './element-data.js'
 import {palette as C,batch,bars,pads,dots,pickers,printBatch,panel,type,fasteners} from './element-tools.js'
 
@@ -93,7 +94,8 @@ function towers(k,[a,b,energy,selection],pick){
    if(n%5===0)ties.push([[x,level(n),0],[.142,.022,.142],C.ice])
   }
  }
- pads(k,'element switches',wells)
+ const keys=unit(k.group(),'元素键与阈值灯','每个键对应一根数据柱。灯亮表示该元素的第一电离能不高于标尺读数。')
+ pads(k,'element switches',wells,keys)
  batch(k,'first ionization energy',new T.CylinderGeometry(1,1,1,12),columns,k.root,k.mat('#ffffff',1,.18,.247))
  batch(k,'prismatic sleeves',new T.CylinderGeometry(1,1,1,12,1,true),sleeves,k.root,k.mat('#ffffff',.225,.016,.123))
  bars(k,'vertical electrode lines',filaments)
@@ -101,12 +103,12 @@ function towers(k,[a,b,energy,selection],pick){
  batch(k,'five eV bands',new T.CylinderGeometry(1,1,1,18),ties)
  batch(k,'comparison flags',new T.ConeGeometry(1,1,10),flags)
  batch(k,'threshold caps',new T.CylinderGeometry(1,1,1,24),dotsAt)
- bars(k,'threshold lamps',locks,undefined,k.basic('#ffffff'))
+ bars(k,'threshold lamps',locks,keys,k.basic('#ffffff'))
  printBatch(k,'element symbols',tags,10,136,170,(ctx,o)=>{
   const ink=o.contrast?C.ink:C.white
   type(ctx,o.symbol,68,62,83,ink,780,'center',129)
   type(ctx,String(o.z),68,133,48,o.contrast?C.ink:C.ice)
- })
+ },keys)
  if(!within.length)return ()=>{}
  // Moving light belongs to the meter, not a path followed by an electron.
  const pulses=dots(k,'detector pulses',within.map(o=>[[o.x,y0,.151],.039,C.white]),k.root,k.basic('#ffffff'))
@@ -115,7 +117,7 @@ function towers(k,[a,b,energy,selection],pick){
  return t=>{
   within.forEach(({x,h,i},j)=>{
    const u=(t*.39+i*.111)%1
-   dot.position.set(x,y0+.11+(h-.216)*u,.154)
+   dot.position.set(x,y0+.134+(h-.268)*u,.222)
    dot.scale.set(.027,.064*Math.sin(Math.PI*u),.03)
    dot.updateMatrix()
    pulses.setMatrixAt(j,dot.matrix)
@@ -171,15 +173,26 @@ function dataBar(k,[a,b,energy,selection],pick){
 
 function build(k,values){
  const pick=pickers(k)
+ unit(k.root,'标尺与底座','纵轴共用一个零点，单位是电子伏特。每隔五格的粗线便于横向比较柱高。')
  chassis(k,pick)
+ const displayStart=k.root.children.length
  dataBar(k,values,pick)
+ for(const node of k.root.children.slice(displayStart)){
+  unit(node,'对照读数窗','甲、乙分别列出基态最外层排布和第一电离能。中间给出标尺值和不高于该值的元素个数。')
+ }
+ const towerStart=k.root.children.length
  const tick=towers(k,values,pick)
+ for(const node of k.root.children.slice(towerStart)){
+  if(!node.userData.assembly)unit(node,'第一电离能柱','取走一个电子所需的最低能量越大，柱越高。比较 Be 与 B 时，关注 2s 与 2p 电子所处亚层的差异。')
+ }
  const gauge=cursor(k,values[2])
+ unit(gauge,'比较游标','橙色线是能量阈值的叠加参考线。调高标尺，达到条件的柱会亮起。')
  const markers=firstIE.map((energy,i)=>({p:[at(i),level(energy)+.349,.02],size:[.345,.238],symbol:elements[i].symbol}))
  const symbols=printBatch(k,'column top key',markers,10,155,108,(ctx,o)=>{
   type(ctx,o.symbol,77,56,92,C.ink,790,'center',150)
  })
  symbols.visible=false
+ unit(symbols,'第一电离能柱','柱顶符号标识对应的元素。')
  return {setView(index){symbols.visible=index===3},update(t){
   tick(t)
   gauge.children[0].material.opacity=.72+.26*Math.sin(3.06*t)**2

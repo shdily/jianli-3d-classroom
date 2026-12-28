@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {unit} from './workshop-units.js'
 import {particles,nistASD,periodicity} from './element-data.js'
 import {palette as C,tau,polar,batch,bars,pads,dots,disks,hoop,printBatch,panel,type,pickers,fasteners} from './element-tools.js'
 
@@ -14,6 +15,12 @@ function housing(k,parent,accent){
   o.rotation.x=Math.PI/2
  }
  disk(2.22,.22,-.199,plateMaterial)
+ const rear=k.group([0,0,-.31],parent)
+ rear.rotation.y=Math.PI
+ hoop(k,1.948,.026,C.navy,[0,0,.019],rear)
+ hoop(k,.542,.02,accent,[0,0,.015],rear)
+ fasteners(k,Array.from({length:8},(_,i)=>[...polar(1.81,tau*i/8,.014),.064]),rear)
+ bars(k,'rear radial fins',Array.from({length:24},(_,i)=>[polar(1.145,tau*i/24,.016),[.99,.055,.03],C.navy,i*tau/24]),rear)
  disk(2.176,.096,-.057,dark)
  disk(2.017,.041,.011,k.mat('#14324b',1,.09,.53))
  hoop(k,2.201,.044,C.navy,[0,0,-.147],parent)
@@ -34,7 +41,8 @@ function housing(k,parent,accent){
  bars(k,'spokes',struts,parent)
  pads(k,'retainers',ribs,parent)
  fasteners(k,bolts,parent)
- const needle=k.group([0,0,.079],parent)
+ // Clear the tops of the eight fasteners, including their raised slots.
+ const needle=k.group([0,0,.143],parent)
  needle.name='optical index'
  const lines=[]
  for(const sign of [0,Math.PI]){
@@ -82,21 +90,23 @@ function registers(k,p,spread,parent,pick){
  }
  bars(k,'register etching',guides,parent)
  disks(k,'standoffs',supports,parent)
- disks(k,'electron sockets',washers,parent)
- const bulbs=dots(k,'electron lamps',lamps,parent,k.mat('#ffffff',1,.2,.19))
+ const lights=unit(k.group([0,0,0],parent),'电子灯与灯座','一盏灯记一个电子。各环灯数相加给出电子总数。灯的位置不表示电子轨迹。')
+ disks(k,'electron sockets',washers,lights)
+ const bulbs=dots(k,'electron lamps',lamps,lights,k.mat('#ffffff',1,.2,.19))
  bulbs.userData.electrons=p.n
  pads(k,'level badges',labels.map(l=>[[0,l.p[1],l.p[2]-.047],[.544,.257,.073],l.n?C.navy:C.ink]),parent)
  printBatch(k,'level counts',labels,4,180,92,(ctx,{level,n,i})=>{
   type(ctx,level+' '+n,90,51,70,n?colors[i]:C.metal,740)
  },parent)
  const coreZ=.226+4*gap
- disks(k,'hub shaft',[[[0,0,coreZ/2],[.323,.323,coreZ],C.steel],[[0,0,coreZ],[.548,.548,.182],C.metal],[[0,0,coreZ+.102],[.524,.524,.107],C.ink]],parent)
- hoop(k,.492,.018,C.aqua,[0,0,coreZ+.163],parent)
+ const hub=unit(k.group([0,0,0],parent),'核电荷数窗','Z 是质子数。比较甲、乙时，即使电子数完全相同，Z 不同就属于不同元素。')
+ disks(k,'hub shaft',[[[0,0,coreZ/2],[.323,.323,coreZ],C.steel],[[0,0,coreZ],[.548,.548,.182],C.metal],[[0,0,coreZ+.102],[.524,.524,.107],C.ink]],hub)
+ hoop(k,.492,.018,C.aqua,[0,0,coreZ+.163],hub)
  panel(k,'nuclear charge',[0,0,coreZ+.162],[.757,.563],[438,324],ctx=>{
   ctx.fillStyle=C.ink;ctx.fillRect(0,0,438,324)
   type(ctx,p.notation,219,98,167,C.white,800,'center',415)
   type(ctx,'Z = '+p.z,219,245,83,C.aqua,705)
- },parent)
+ },hub)
  const control=pick('split registers',[0,0,coreZ+.153],[.819,.804,.11],2,spread>=50?0:100,parent)
  control.userData.symbol=p.notation
 }
@@ -105,6 +115,7 @@ function registers(k,p,spread,parent,pick){
 // parallel spins before any second arrows are drawn.
 function ledger(k,p,parent,index,pick){
  const tray=k.group([0,-2.762,-.035],parent)
+ unit(tray,'轨道与自旋图','每格表示一个轨道。配对的两支箭头指向相反方向，表示两个电子自旋投影相反。')
  tray.name='orbital ledger'
  k.soft([4.679,.978,.248],C.navy,[0,0,-.127],tray,.103)
  k.soft([4.562,.848,.118],C.marine,[0,0,-.041],tray,.057)
@@ -145,6 +156,7 @@ function ledger(k,p,parent,index,pick){
 
 function readout(k,p,index,selected,parent,pick,tone){
  const display=k.group([0,2.573,-.038],parent)
+ unit(display,'粒子选择与总计','切换原子和离子，核对上方显示的分层数和电子总数。质子数减去电子数得到净电荷数。')
  k.soft([4.56,.649,.194],C.navy,[0,0,-.063],display,.093)
  k.soft([3.497,.541,.116],C.ink,[0,0,.009],display,.06)
  panel(k,'particle ledger',[0,0,.078],[3.38,.475],[1080,152],ctx=>{
@@ -172,8 +184,10 @@ function build(k,[a,b,spread]){
   const g=k.group([index?2.487:-2.487,.174,0])
   g.name=index?'particle B':'particle A'
   g.userData={z:p.z,electrons:p.n,charge:p.charge}
-  motors.push(housing(k,g,tone))
-  registers(k,p,spread,g,pick)
+  const frame=unit(k.group([0,0,0],g),'仪表底座与指示环','两表分别保留甲、乙的基准。外圈扫光用于定位刻度，与电子运动无关。')
+  const layers=unit(k.group([0,0,0],g),'分层计数板','从内到外的 K、L、M、N 圆环按主量子数分层。展开只改变间距，各层的电子数不变。')
+  motors.push(housing(k,frame,tone))
+  registers(k,p,spread,layers,pick)
   ledger(k,p,g,index,pick)
   readout(k,p,index,selected,g,pick,tone)
  }

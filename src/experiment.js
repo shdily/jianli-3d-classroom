@@ -4,6 +4,7 @@ import {align,defaults,caption,cleanedRows,format,exportRows,same,sweep} from '.
 import {launchFeedback} from './feedback.js'
 import {plot} from './bench-chart.js'
 import {BenchView} from './bench-view.js'
+import {observation,comparisonValues} from './bench-study.js'
 
 const cards=__EXPERIMENTS__,catalog=__CATALOG__
 const feedbackList=cards.map(x=>({id:x.id,title:x.name,subject:x.field,stage:x.stage,grade:0}))
@@ -18,18 +19,20 @@ function show(title,html){
 }
 const reportBench=initial=>launchFeedback({
  catalog:[...feedbackList,...catalog],show,course:feedbackList.find(x=>x.id===exp?.id),initial:exp?initial:'request',
- context:exp?exp.name+' · '+exp.views[shot].name+' · '+parameterText(values):''})
+ context:exp?[exp.name,exp.views[shot].name,scene?.sheet&&(scene.sheet.selected?.name||'分件总览'),parameterText(values)].filter(Boolean).join(' · '):''})
 $('#benchFeedback').onclick=()=>reportBench('feedback')
 $('#correctContent').onclick=()=>reportBench('correction')
+$('#partCorrection').onclick=()=>reportBench('correction')
 let exp,card,scene,zoom,shot=0,values,rows=[],axis=0,outcome=0,mode='control',pending=false,gesture=false,revision=0
 let active=false,playing=!reduced.matches,clock=0,last=0,frame=0,dirty=false,frozen=false
-let hoverDesk=true
+let hoverDesk=true,placedCells,probe=0,spinning=false
+const isPlaying=()=>scene?.sheet?spinning:playing
 const parameterText=vs=>exp.params.map((p,i)=>p.label+' '+caption(p,vs[i])).join(' · ')
 const storageKey=()=> 'experiment.'+__VERSION__+'.'+exp.id
 const recordThis=()=>{if(!gesture){dispatch('interact');gesture=true}}
 function updatePlayback(){
- const label=playing?'暂停动画':'播放动画'
- $('#run').innerHTML=icon(playing?'Pause':'Play')
+ const label=scene?.sheet?(spinning?'暂停转动':'转动组件'):(playing?'暂停动画':'播放动画')
+ $('#run').innerHTML=icon(isPlaying()?'Pause':'Play')
  $('#run').title=label;$('#run').setAttribute('aria-label',label)
 }
 function redraw(){
@@ -43,20 +46,25 @@ function paint(now){
  last=now
  if(pending){
   pending=false
-  try{scene.present(exp,values,shot,true)}
+  try{scene.present(exp,values,shot,true);if(scene.sheet)partUI()}
   catch(e){fallback(e);return}
  }
- if(playing)clock+=dt*Number($('#rate').value)
- if(playing||dirty||scene.motion){
-  scene.progress(dt)
-  scene.sample(clock);scene.draw();dirty=false
+ if(isPlaying()){
+  const elapsed=dt*Number($('#rate').value)
+  if(scene.sheet)scene.sheet.time+=elapsed
+  else clock+=elapsed
  }
- if(playing||scene.motion)frame=requestAnimationFrame(paint)
+ if(isPlaying()||dirty||scene.motion){
+  scene.progress(dt)
+  scene.sample(clock);scene.draw();placeParts();dirty=false
+ }
+ if(isPlaying()||scene.motion)frame=requestAnimationFrame(paint)
  else last=0
 }
 function fallback(e){
  console.error(e)
  scene?.dispose();scene=null;zoom=null
+ partUI()
  $('#still').src='./art/exp-'+exp.id+'.webp';$('#still').alt=exp.name;$('#still').hidden=false
  canvas.hidden=true;$('.benchTags').hidden=true
  $('#gesture').textContent='当前设备显示静态预览，仍可计算并记录数据'
@@ -81,15 +89,84 @@ function focusShot(i,click=true){
   scene.look(i,!click||reduced.matches)
   redraw()
  }
- $$('.cameraRow button').forEach((b,n)=>b.setAttribute('aria-pressed',i===n))
- $('#viewNote').textContent=exp.views[i].note
- $('.frameNumber').textContent=scene?'视角 '+num(i+1)+' / '+num(exp.views.length):'预览'
+ partUI()
 }
-function recenter(){focusShot(shot)}
+function partUI(){
+ const sheet=scene?.sheet,part=sheet?.selected,grid=!!sheet&&!part
+ $('#bench').dataset.inspect=part?'solo':grid?'grid':'whole'
+ const toggle=$('#splitBench')
+ toggle.hidden=!scene
+ toggle.innerHTML=icon('Layers3')+(sheet?'合拢':'拆分组件')
+ toggle.setAttribute('aria-pressed',!!sheet)
+ $('#benchTags').disabled=!scene||!!sheet
+ $('#zoomDown').disabled=$('#zoomUp').disabled=!scene||grid
+ $('#gesture').hidden=!!sheet
+ $('#splitHint').hidden=!grid
+ $('#partNav').hidden=!part
+ $('#partNotice').hidden=!sheet
+ $('#partLabels').hidden=!grid
+ if(part)$('.hintRow').after($('.director'))
+ else $('.cameraRow').after($('.director'))
+ $('.hintRow .modelKind').textContent=sheet?'定格分件':'模型演示'
+ $$('.cameraRow button').forEach((b,n)=>b.setAttribute('aria-pressed',!sheet&&shot===n))
+ $('.frameNumber').textContent=!scene?'预览':sheet?
+  (part?num(sheet.index+1)+' / '+num(sheet.list.length)+' · '+part.name:'共 '+sheet.list.length+' 组'):
+  '视角 '+num(shot+1)+' / '+num(exp.views.length)
+ $('#viewNote').innerHTML=part?'<strong>'+esc(part.name)+'</strong>　'+esc(part.note):
+  grid?'按当前画面分组展示，各组单独缩放。实验已定格，拖动可旋转组件。合拢后回到原视角。':esc(exp.views[shot].note)
+ updatePlayback()
+ if(!sheet){placedCells=null;$('#partLabels').replaceChildren()}
+}
+function placeParts(){
+ const sheet=scene.sheet
+ if(!sheet||sheet.selected||sheet.cells===placedCells)return
+ placedCells=sheet.cells
+ $('#partLabels').replaceChildren(...sheet.list.map(({name},i)=>{
+  const cell=sheet.cells[i],btn=document.createElement('button')
+  btn.textContent=name;btn.title=name;btn.dataset.part=i
+  btn.setAttribute('aria-label','单独观察'+name)
+  btn.style.left=cell.x+'px'
+  btn.style.top=(cell.y+(cell.h-cell.foot)/2)+'px'
+  btn.style.maxWidth=(cell.w-6)+'px'
+  return btn
+ }))
+}
+function inspect(i){
+ const sheet=scene?.sheet
+ if(!sheet)return
+ recordThis()
+ const prev=sheet.index
+ sheet.index=i;scene.scale=1
+ partUI();redraw()
+ if(i<0)$('#partLabels button[data-part="'+prev+'"]')?.focus({preventScroll:true})
+ else if(prev<0)$('#partAll').focus({preventScroll:true})
+}
+$('#partLabels').onclick=e=>{
+ const b=e.target.closest('[data-part]')
+ if(b)inspect(+b.dataset.part)
+}
+$('#partAll').onclick=()=>inspect(-1)
+$('#partPrev').onclick=()=>inspect((scene.sheet.index+scene.sheet.list.length-1)%scene.sheet.list.length)
+$('#partNext').onclick=()=>inspect((scene.sheet.index+1)%scene.sheet.list.length)
+$('#splitBench').onclick=()=>{
+ if(!scene)return
+ recordThis()
+ if(scene.sheet)scene.assemble()
+ else{scene.separate();spinning=playing}
+ last=0
+ partUI();redraw()
+}
+function recenter(){
+ if(!scene?.sheet)return focusShot(shot)
+ scene.yaw=scene.beforeSplit.yaw;scene.pitch=scene.beforeSplit.pitch
+ scene.scale=1;scene.sheet.time=0;recordThis();redraw()
+}
 $('#fitView').onclick=recenter
 $('#run').onclick=()=>{
- playing=!playing;updatePlayback()
- if(playing)dispatch('play')
+ if(scene?.sheet)spinning=!spinning
+ else playing=!playing
+ updatePlayback()
+ if(isPlaying())dispatch('play')
  last=0;redraw()
 }
 $('#rate').onchange=recordThis
@@ -110,12 +187,35 @@ function expand(value){
 $('#expand').onclick=()=>expand(!document.body.classList.contains('focused'))
 document.addEventListener('keydown',e=>{
  if(!exp||dialog.open)return
+ if(e.key==='Escape'&&scene?.sheet){
+  if(scene.sheet.selected)inspect(-1)
+  else{$('#splitBench').click();$('#splitBench').focus({preventScroll:true})}
+  return
+ }
  if(e.key==='Escape'&&document.body.classList.contains('focused'))expand(false)
  if(e.target.closest('input,select,textarea,button,a,summary'))return
  if(e.key===' '){e.preventDefault();$('#run').click()}
  if(/^[1-6]$/.test(e.key)&&exp.views[+e.key-1])focusShot(+e.key-1)
 })
 function controls(){
+ const task=observation(exp),primary=exp.stage==='小学'
+ $('#bench').dataset.stage=exp.stage
+ $('#controlLead h2').textContent=task.title
+ $('#controlLead p').textContent=task.note
+ $('#conditions h2').textContent=primary?'选一组，再调一调':'实验条件'
+ $('#readouts h2').textContent=primary?'看看结果':'模型读数'
+ $('[data-mode="theory"]').textContent=primary?'找原因':'读原理'
+ $('#compare').innerHTML=icon('Activity')+(primary?'多试几组':'单变量采样')
+ if(exp.stage==='大学')$('#conditions').before($('#readouts'))
+ else $('#conditions').after($('#readouts'))
+ probe=task.index
+ $('#seePair').onclick=()=>{
+  probe=task.index
+  $('#probe').value=probe
+  modeTab('theory')
+  $('#probe').focus({preventScroll:true})
+  $('#comparison').scrollIntoView({block:'nearest'})
+ }
  $('.presets').innerHTML=exp.presets.map((s,i)=>`<button data-start="${i}">${esc(s.name)}</button>`).join('')
  $$('[data-start]').forEach(b=>b.onclick=()=>replaceValues(exp.presets[+b.dataset.start].values))
  $('.paramList').innerHTML=exp.params.map((p,i)=>`<div class="benchParam">
@@ -140,6 +240,7 @@ function replaceValues(vs){
  recordThis();values=vs.slice();pending=true
  readings();redraw()
  if(mode==='record')drawRecords()
+ if(mode==='theory')comparison()
 }
 function readings(){
  $$('.benchParam').forEach((el,i)=>{
@@ -207,11 +308,31 @@ function drawRecords(){
  }
 }
 function theory(){
- $('#theory').innerHTML=`<h2>为什么会这样</h2><p>${esc(exp.explain)}</p><div class="benchFormula">${esc(exp.formula)}</div>
+ const primary=exp.stage==='小学',formula='<div class="benchFormula">'+esc(exp.formula)+'</div>'
+ const explain='<h2>为什么会这样</h2><p>'+esc(exp.explain)+'</p>'
+ const pair=`<h2>${primary?'两次结果比一比':'用读数验证'}</h2>
+ <label class="probeLabel" for="probe">只改变<select id="probe">${exp.params.map((p,i)=>'<option value="'+i+'">'+esc(p.label)+'</option>').join('')}</select></label>
+ <div id="comparison"></div>`
+ $('#theory').innerHTML=(primary?pair+explain+formula:exp.stage==='大学'?formula+explain+pair:explain+formula+pair)+`
  <details><summary>${icon('Lightbulb')}${esc(exp.challenge.question)}</summary><p>${esc(exp.challenge.answer)}</p></details>
  <h2>模型边界</h2><p>${esc(exp.limit)}</p>
  <h2>查阅依据</h2>${exp.sources.map(([name,url])=>`<a rel="noreferrer" href="${esc(url)}" target="_blank">${esc(name)} ${icon('ArrowUpRight')}</a>`).join('')}
  <p class="benchSmall">外部资料需要联网。课堂试用版，欢迎反馈需要核对的内容。</p>`
+ $('#probe').value=probe
+ $('#probe').onchange=e=>{probe=+e.target.value;comparison()}
+}
+function comparison(){
+ const p=exp.params[probe],v=values[probe],other=comparisonValues(exp,values,probe)
+ const fixed=exp.params.flatMap((a,i)=>i===probe?[]:[a.label+' '+caption(a,values[i])])
+ const current=exp.measure(values),reference=exp.measure(other)
+ const row=(a,b,c)=>'<tr><th scope="row">'+esc(a)+'</th><td>'+esc(b)+'</td><td>'+esc(c)+'</td></tr>'
+ $('#comparison').innerHTML=`<p class="benchSmall">${fixed.length?'保持'+esc(fixed.join('、'))+'不变。':''}比较两组模型读数。</p>
+  <table><thead><tr><th scope="col">观测量</th><th scope="col">当前</th><th scope="col">对照</th></tr></thead>
+  <tbody>${row(p.label,caption(p,v),caption(p,other[probe]))}
+  ${current.map((m,i)=>row(m.label+(m.unit?' / '+m.unit:''),format(m.value,m.digits),format(reference[i].value,reference[i].digits))).join('')}</tbody></table>
+  <div class="command"><button id="testProbe">${icon('RefreshCcw')}试用对照</button><button id="saveProbe">${icon('NotebookPen')}记录两组</button></div>`
+ $('#testProbe').onclick=()=>{replaceValues(other);$('#testProbe').focus({preventScroll:true})}
+ $('#saveProbe').onclick=()=>{axis=probe;addRows([values,other])}
 }
 function modeTab(next){
  mode=next
@@ -221,6 +342,7 @@ function modeTab(next){
   b.setAttribute('aria-pressed',visible)
  })
  if(mode==='record')drawRecords()
+ if(mode==='theory')comparison()
  $('.controlsDesk').scrollTop=0
 }
 $$('.deskTabs button').forEach(b=>b.onclick=()=>modeTab(b.dataset.mode))
@@ -237,7 +359,7 @@ async function open(){
  const rev=++revision
  active=false;exp=null;pending=false;gesture=false
  if(frame)cancelAnimationFrame(frame)
- frame=0;last=0;clock=0;shot=axis=outcome=0
+ frame=0;last=0;clock=0;shot=axis=outcome=probe=0
  $('#benchLoading').hidden=false;$('#bench').hidden=true
  close();expand(false)
  const next=await loadExperiment(current)
@@ -259,7 +381,10 @@ async function open(){
  try{
   if(!scene){
    scene=new BenchView(canvas,$('.benchTags'))
-   zoom=scene.interact({redraw,change:recordThis,recenter,select:({index,value})=>setValue(index,value)})
+   zoom=scene.interact({redraw,recenter,inspect,select:({index,value})=>setValue(index,value),change:()=>{
+    if(scene.sheet&&spinning){spinning=false;updatePlayback()}
+    recordThis()
+   }})
    scene.tags=false;$('#benchTags').setAttribute('aria-pressed','false')
    $$('.toolRow button,.toolRow select').forEach(b=>b.disabled=false)
    canvas.hidden=false;$('#still').hidden=true

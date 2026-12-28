@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {Museum,visibleLineage,bindOrbit} from './museum.js'
 import {makeKit,dispose} from './primitives.js'
+import {AssemblySheet} from './bench-assembly.js'
 
 const clamp=T.MathUtils.clamp
 // The exact same camera and materials are used for the live bench and card renders.
@@ -21,6 +22,8 @@ export class BenchView extends Museum {
   let model
   try{model=exp.build(next,[...values])||{}}
   catch(e){dispose(next.root);throw e}
+  const saved=retain&&this.sheet?{name:this.sheet.selected?.name,time:this.sheet.time,yaw:this.yaw,pitch:this.pitch,scale:this.scale}:null
+  this.assemble()
   if(this.k){this.model?.dispose?.();this.scene.remove(this.k.root);dispose(this.k.root)}
   this.experiment=exp
   this.k=next;this.model=model
@@ -36,12 +39,35 @@ export class BenchView extends Museum {
   if(!retain)this.look(view,true)
   else model.setView?.(view)
   this.sample(this.frameTime)
+  if(saved){
+   this.separate()
+   const i=this.sheet.list.findIndex(p=>p.name===saved.name)
+   this.sheet.index=i;this.sheet.time=saved.time
+   this.yaw=saved.yaw;this.pitch=saved.pitch;this.scale=i<0?1:saved.scale
+  }
  }
  look(n,instant=false){
+  this.assemble()
   const v=this.experiment.views[n]
   this.model.setView?.(n)
   this.frame=n
   this.moveTo(v,instant)
+ }
+ separate(){
+  if(this.sheet)return
+  // Finish an in-flight camera move so reassembly returns to the requested shot.
+  this.progress(1)
+  this.k.flush?.()
+  this.beforeSplit={yaw:this.yaw,pitch:this.pitch,scale:this.scale}
+  this.sheet=new AssemblySheet(this.k.root)
+  this.scene.add(this.sheet.layer);this.k.root.visible=false
+  this.scale=1
+ }
+ assemble(){
+  if(!this.sheet)return
+  this.sheet.dispose();this.sheet=null
+  this.k.root.visible=true
+  Object.assign(this,this.beforeSplit)
  }
  moveTo({yaw,pitch,focus,height},instant=false){
   if(instant||!this.height){
@@ -64,6 +90,7 @@ export class BenchView extends Museum {
   if(t>=1)this.motion=null
  }
  sample(time){
+  if(this.sheet)return
   this.frameTime=time
   for(const tick of this.k.ticks)tick(time)
   this.model.update?.(time)
@@ -78,6 +105,12 @@ export class BenchView extends Museum {
  }
  draw(){
   if(!this.k||!this.dimensions)return
+  if(this.sheet){
+   if(this.overlay)this.overlay.hidden=true
+   this.sheet.arrange(this.dimensions,this.yaw,this.pitch,this.scale)
+   this.renderer.render(this.scene,this.sheet.camera)
+   return
+  }
   this.aim()
   this.k.flush?.()
   this.renderer.render(this.scene,this.camera)
@@ -109,11 +142,19 @@ export class BenchView extends Museum {
    }
   }
  }
- interact({redraw,change,select,recenter}){
+ interact({redraw,change,select,recenter,inspect}){
   const canvas=this.canvas
   const begin=()=>{this.motion=null;change()}
-  const zoom=v=>{begin();this.scale=clamp(this.scale*v,.42,4.6);redraw()}
+  const zoom=v=>{
+   if(this.sheet&&!this.sheet.selected)return
+   begin();this.scale=clamp(this.scale*v,.42,4.6);redraw()
+  }
   bindOrbit(canvas,this,{draw:redraw,zoom,change:begin,pick:(x,y)=>{
+   if(this.sheet){
+    const index=this.sheet.pick(x,y)
+    if(index>=0)inspect(index)
+    return
+   }
    const target=this.target(x,y)
    if(target)select(target)
   }})
@@ -129,6 +170,7 @@ export class BenchView extends Museum {
   return zoom
  }
  dispose(){
+  this.assemble()
   this.model?.dispose?.()
   super.dispose()
  }

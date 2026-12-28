@@ -72,8 +72,9 @@ export function workshop(k){
   const ratio=+(t/r).toFixed(3)
   put(shape('tor'+ratio+'-'+n,()=>new T.TorusGeometry(1,ratio,7,n)),c,p,[r,r,r],axisZ(axis),parent,style)
  }
- function rim(p,r,h,c,parent,axis=Y,n=12,rad=.024){
-  drum(p,r,h,c,parent,axis,40,'metal')
+ function rim(p,r,h,c,parent,axis=Y,n=12,rad=.024,bore=0){
+  if(bore)shell(p,r,h,r-bore,c,parent,axis,0,tau)
+  else drum(p,r,h,c,parent,axis,40,'metal')
   const off=h/2+rad*.43
   for(let i=0;i<n;i++){
    const a=tau*i/n,u=Math.sin(a)*r*.86,v=Math.cos(a)*r*.86
@@ -143,7 +144,8 @@ export function workshop(k){
     const u=j/sections,twist=hand*(.78-.84*u)
     for(let i=0;i<profile;i++){
      const a=tau*i/profile,z=Math.cos(a)*(.55-.19*u),y=Math.sin(a)*.5+.42*(1-4*z*z)
-     v.push(u,y*Math.cos(twist)-z*Math.sin(twist)*2.6,z*Math.cos(twist)+.21*y*Math.sin(twist)+.16*hand*u*u)
+     // Narrow the chord at the hub where the circumferential pitch is short.
+     v.push(u,y*Math.cos(twist)-z*Math.sin(twist)*2.6,(.27+.73*u)*(z*Math.cos(twist)+.21*y*Math.sin(twist)+.16*hand*u*u))
      if(j===sections)continue
      const p=j*profile+i,q=j*profile+(i+1)%profile
      idx.push(p,p+profile,q,q,p+profile,q+profile)
@@ -187,8 +189,15 @@ export function deck(w,g,width=11.8,depth=5.6){
  soft([0,-.047,0],[width-.07,.11,depth-.07],'#d6e3f2',g)
  for(const side of [-1,1]){
   for(let i=0;i<5;i++)box([side*(width/2-.57-i*.135),-.284,depth/2-.077],[.072,.115,.017],i===0?pal.amber:pal.sky,g,[0,0,-.25],'light')
-  for(const f of [-1,1])drum([side*(width/2-.42),.011,f*(depth/2-.31)],.055,.028,pal.steel,g,Y,6,'metal')
+  for(const f of [-1,1]){
+   const x=side*(width/2-.55),z=f*(depth/2-.46)
+   drum([x,.011,z],.055,.028,pal.steel,g,Y,6,'metal')
+   drum([x,-.498,z],.213,.052,pal.silver,g)
+   drum([x,-.573,z],.178,.102,pal.ink,g)
+  }
+  box([0,-.488,side*(depth/2-.562)],[width-2.011,.029,.078],pal.steel,g)
  }
+ for(let j=0;j<9;j++)box([-.744+j*.186,-.49,0],[.083,.036,1.182],pal.steel,g)
 }
 export function scaleBar(w,g,x,z,length,share,left,right){
  const {box,soft}=w

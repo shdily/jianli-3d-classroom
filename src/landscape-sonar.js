@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {unit} from './workshop-units.js'
 import {terrain,vessel,parameter as p,preset as test,reading as read,camera as lens,pal as C,PI,X,Y,Z,clamp} from './landscape-kit.js'
 import {panel,type} from './element-tools.js'
 
@@ -12,13 +13,17 @@ function build(k,vs){
  const {group,box,rod,soft,drum,ball,torus,display,tag,floor}=w
  const y=4.882,x=-1.735,z=.424,seaY=y-a.depth*s,transY=y-draft*s
  const ship=vessel(w,[x,y,z],floor,C.orange)
- ship.scale.set(1.35,.68,1.31)
+ unit(ship,'测深船','船体提供海面基准，探头安装在船底下方。计算全水深时还要补上探头的入水深度。')
+ const hullScale=.52
+ ship.scale.set(1.35,hullScale,1.31)
  k.bind(ship,2,draft===12?6:draft+1)
  const sounder=group([x,transY,z]);sounder.name='acoustic centre'
- rod([0,.015,0],[0,draft*s+.005,0],.079,C.navy,sounder)
- drum([0,.038,0],.158,.076,C.steel,sounder)
- drum([0,.008,0],.122,.015,C.lemon,sounder)
+ unit(sounder,'声学探头','黄面是发射和接收的起点。改变入水深度会改变海面到探头的距离。')
+ rod([0,.041,0],[0,draft*s-.189*hullScale,0],.079,C.navy,sounder)
+ drum([0,.024,0],.158,.034,C.steel,sounder)
+ drum([0,.0035,0],.122,.007,C.lemon,sounder)
  const ridge=group([0,seaY,0]);ridge.name='terrain surface'
+ unit(ridge,'海底与反射点','竖直下行的声波在水平海底反射。这里把反射点定位在探头正下方。')
  box([0,-seaY/2,0],[10.778,seaY,5.186],'#ad7656',ridge)
  box([0,-.041,0],[10.796,.089,5.192],'#d8ab76',ridge)
  for(let i=1;i<6;i++){
@@ -26,6 +31,7 @@ function build(k,vs){
   box([0,-thickness*i,0],[10.805,thickness*.278,5.195],i%2?'#724f58':'#cb9265',ridge)
  }
  const pool=group()
+ unit(pool,'海水与海面','本实验假设水中声速均匀且恒定，按海面到反射点之间的高度差定义水深。')
  k.box([10.773,y-seaY,5.193],k.mat('#1482dc',.234,.063,.12),[0,(y+seaY)/2,0],pool)
  k.box([10.78,.019,5.201],k.mat('#04ccec',.46,.065,.139),[0,y,0],pool)
  const drops=group([0,y,0],pool)
@@ -46,7 +52,8 @@ function build(k,vs){
    ball(B,[.059,.123,.054],i%2?C.leaf:C.green,ridge)
   }
  }
- const aqua=group([0,seaY+.667*(transY-seaY),-1.175],pool)
+ // Keep the moving school above the highest reef at minimum range.
+ const aqua=group([0,seaY+.851+.575*(transY-seaY-.851),-1.175],pool)
  const fishes=[]
  for(let j=0;j<7;j++){
   const fish=group([.31*(j-3),.132*Math.sin(j*8),.563*Math.cos(j*5)],aqua)
@@ -60,7 +67,8 @@ function build(k,vs){
  })
  // The two colored arrows are separated only as an annotation. The measured
  // acoustic ray is vertical in both directions, on the cylinder axis.
- const ray=group([x,transY,z])
+ const echo=o=>unit(o,'往返声程','黄色下行、青色返回。声波经过两段相等的竖直距离，声速乘总时间得到的是双程距离。')
+ const ray=echo(group([x,transY,z]))
  for(const [sign,color] of [[-1,C.lemon],[1,C.aqua]]){
   const h=a.range*s
   rod([sign*.102,0,0],[sign*.102,-h,0],.014,color,ray,9,'light')
@@ -69,12 +77,12 @@ function build(k,vs){
    w.taper([0,0,0],0,.055,.127,color,arrow,Y,10,'light')
   }
  }
- const centre=group([x,seaY,z],floor);centre.name='reflection point'
+ const centre=group([x,0,z],ridge);centre.name='reflection point'
  torus([0,.021,0],.36,.022,C.orange,centre)
  torus([0,.023,0],.184,.021,C.lemon,centre)
  ball([0,.019,0],.077,C.orange,centre,'light')
  const pulse=[C.lemon,C.aqua].map((hue,i)=>{
-  const g=group();g.name=i?'upward pulse':'downward pulse'
+  const g=echo(group());g.name=i?'upward pulse':'downward pulse'
   for(let b=0;b<3;b++)torus([0,0,0],.11+b*.11,.021,hue,g,Y,'light',30)
   ball([0,0,0],.066,C.snow,g,'light')
   return g
@@ -97,7 +105,9 @@ function build(k,vs){
   }
   w.actions.push(t=>{stalk.rotation.z=.287*Math.sin(1.271*t+j*.281)})
  }
- const scale=group([-3.587,y,.854]);scale.name='depth gauge'
+ // Keep the full-depth scale on the front plane, clear of hull and seabed.
+ const scale=group([-3.587,y,2.695]);scale.name='depth gauge'
+ unit(scale,'水深标尺','以海面为零点，橙色短线指向探头，黄色短线指向海底。两条短线之间是单程声程。')
  box([0,-2.319,0],[.273,4.658,.074],C.navy,scale)
  for(let i=0;i<=36;i++){
   box([i%4===0?0:.042,-i*5*s,.057],[i%4===0?.235:.115,.018,.014],C.snow,scale)
@@ -107,9 +117,12 @@ function build(k,vs){
   box([.108,0,.085],[.461,.045,.027],col,g,undefined,'light')
   for(let i=0;i<7;i++)box([.438+i*.203,0,.085],[.126,.011,.009],col,g,undefined,'light')
  }
- display('depth reading',[-4.227,seaY+.348,1.233],1.24,.297,a.depth.toFixed(2)+' m',C.lemon,floor,.1)
- const scope=group([2.8,1.735,3.048],floor,[-.08,-.106,0])
+ display('depth reading',[-.949,seaY-y+.348,.231],1.24,.297,a.depth.toFixed(2)+' m',C.lemon,scale,.1)
+ const scope=group([2.8,1.735,3.138],floor,[-.08,-.106,0])
  scope.name='echo display';k.bind(scope,0,ms>=210?60:ms+10)
+ unit(scope,'回波计时屏','两束波峰的横向间隔是往返时间。先把毫秒换成秒，再乘以每秒传播的距离。')
+ for(const x of [-1.78,1.78])for(const y of [-1.26,1.26])drum([x,y,-.158],.062,.042,C.silver,scope,Z,6)
+ for(let j=0;j<8;j++)box([0,.886-.11*j,-.157],[2.716,.065,.031],C.navy,scope)
  soft([0,0,0],[3.943,2.864,.303],C.steel,scope)
  soft([0,0,.091],[3.806,2.75,.221],C.navy,scope)
  const width=3.59,height=1.64
@@ -152,8 +165,8 @@ function build(k,vs){
  })
  tag('发射与接收',[x+.21,transY,z],C.navy,[0,2])
  tag('海底反射点',[x,seaY,z],C.orange,[0,1])
- tag('海面',[-3.815,y,.896],C.teal,[1])
- tag('探头入水 '+draft+' m',[-3.583,transY,.975],C.navy,[1])
+ tag('海面',[-3.815,y,2.75],C.teal,[1])
+ tag('探头入水 '+draft+' m',[-3.583,transY,2.776],C.navy,[1])
  return w.finish(i=>{pool.visible=i!==1&&i!==2;scope.visible=i!==1;scale.visible=i!==2})
 }
 export const sonar={
@@ -169,7 +182,7 @@ export const sonar={
  presets:[test('近岸',60,1500,8),test('向深处',120,1500,8),test('更快声速',120,1550,8),test('探头下移',120,1500,12)],
  measure(v){const a=sounding(v);return [read('海面至海底',a.depth,'m',2),read('单程声程',a.range,'m',2),read('往返声程',a.totalRange,'m',2),read('单程时间',a.oneWay,'ms',0)]},
  explain:'测深仪从探头开始计时，先发出声脉冲，再接收海底的回声。120 毫秒是 0.12 秒。以每秒 1500 米传播，往返共 180 米，探头下方的水层厚度为 90 米。探头自身位于海面下 8 米，所以水深是 98 米。',
- formula:'海面到海底的深度 = 探头入水深度 + 水中声速 × 往返时间（秒）÷ 2',
+ formula:'单程时间（秒）= 回波总时间（毫秒）÷ 2000。海面到海底的深度 = 探头入水深度 + 水中声速 × 单程时间（秒）。',
  limit:'探头静止，声速恒定，波束竖直，海底水平。实际海水中的声速会变化。船体与海底地形为示意，尺和竖直声程同尺度。为区分方向将箭头左右错开。动画放慢并循环，脉冲形状和振幅不代表仪器实测波形。',
  challenge:{question:'写下测深船情形中的三个数。若只把声速由 1500 改为 1550 m/s，往返仍是 120 ms，探头入水 8 m，算出的水深如何变化？',answer:'单程用时 0.06 s，声速提高 50 m/s 后多算 3 m。水深从 98 m 变成 101 m。'},
  sources:[['NOAA · 测深的往返时间和声速','https://oceanexplorer.noaa.gov/wp-content/uploads/2020/10/mapping-procedures-manual.pdf#page=11'],['NOAA · 海水声速如何变化','https://oceanservice.noaa.gov/facts/sound.html']],
