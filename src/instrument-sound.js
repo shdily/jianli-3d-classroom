@@ -9,9 +9,11 @@ const setup={
  guitar:['拨一下','品位','点指板或第五弦试听']
 }
 export function soundTone(ctx,id,values){
- const {frequency,force}=instruments[id](...values)
+ return measuredTone(ctx,id,instruments[id](...values))
+}
+export function measuredTone(ctx,id,{frequency,force,closed=true}){
  const pipe=id==='panpipes',bar=id==='xylophone'
- const spectrum=pipe?[[1,1],[3,.055],[5,.015]]:
+ const spectrum=pipe?(closed?[[1,1],[3,.055],[5,.015]]:[[1,1],[2,.12],[3,.036],[4,.018]]):
   bar?[[1,1],[2.756,.23],[5.404,.075]]:[[1,1],[2,.47],[3,.26],[4,.09],[6,.043]]
  const t=ctx.currentTime,volume=ctx.createGain()
  volume.gain.value=bar?.044*force:pipe?.086:.103

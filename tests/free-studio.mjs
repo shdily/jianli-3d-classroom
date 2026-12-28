@@ -1,5 +1,6 @@
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
+import {benches,loadBench} from '../src/free-catalog.js'
 import {readFile} from 'node:fs/promises'
 
 const url=new URL('../dist/index.html',import.meta.url)
@@ -13,12 +14,15 @@ try{
  page.setDefaultTimeout(9000)
  await page.goto(url+'#experiments')
  await q('.studioLink').click()
- const phases=['p','m','h','u']
- const names=['primary','middle','high','college']
- for(const [i,key] of phases.entries()){
-  const {lab}=await import('../src/free/'+names[i]+'.js')
+ for(const [i,key] of Object.keys(benches).entries()){
+  const {lab}=await loadBench(key)
+  const {level}=benches[key]
   const ready='.freeStudio[data-ready="'+key+'"]'
-  if(i)await q('.freeLevels a[href$="/'+key+'"]').click()
+  if(i){
+   await q('.freeLevels a[href$="/'+level+'"]').click()
+   await q('.freeStudio[data-ready="'+level+'"]').waitFor()
+   if(level!==key)await q('.freeBenches a[href$="/'+key+'"]').click()
+  }
   await q(ready).waitFor()
   const assertState=async values=>{
    assert.deepEqual(await q('[data-slot]').evaluateAll(els=>els.map(e=>+e.value)),values)

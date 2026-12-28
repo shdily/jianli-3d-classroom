@@ -17,6 +17,22 @@ export const benches={
  u:{level:'u',title:'耦合振子',pose:[.24,.23],load:()=>Promise.all([
   import(/* webpackChunkName: "free-college" */ './free/college.js'),
   import(/* webpackChunkName: "free-college" */ './free/college-lessons.js')
+ ])},
+ pipes:{level:'p',title:'自制管乐器',pose:[.37,.31],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-pipes" */ './free/pipes.js'),
+  import(/* webpackChunkName: "free-pipes" */ './free/pipes-lessons.js')
+ ])},
+ float:{level:'m',title:'浮沉与载重',pose:[.26,.20],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-float" */ './free/float.js'),
+  import(/* webpackChunkName: "free-float" */ './free/float-lessons.js')
+ ])},
+ collision:{level:'h',title:'碰撞与动量',pose:[.27,.23],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-collision" */ './free/collision.js'),
+  import(/* webpackChunkName: "free-collision" */ './free/collision-lessons.js')
+ ])},
+ polar:{level:'u',title:'偏振光实验',pose:[.42,.32],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-polar" */ './free/polar.js'),
+  import(/* webpackChunkName: "free-polar" */ './free/polar-lessons.js')
  ])}
 }
 export async function loadBench(key){

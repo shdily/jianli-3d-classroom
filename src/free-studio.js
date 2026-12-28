@@ -9,10 +9,10 @@ const btn=(id,pic,text)=>'<button id="'+id+'" title="'+text+'" aria-label="'+tex
 const option=(t,i)=>'<option value="'+i+'">'+esc(t)+'</option>'
 export async function openStudio(id){
  const key=Object.hasOwn(benches,id)?id:Object.keys(levels).find(k=>levels[k]===preferredLevel())||'p'
- const {lab,investigations}=await loadBench(key)
- return shelf=>mount(shelf,key,lab,investigations)
+ const [{lab,investigations},audio]=await Promise.all([loadBench(key),key==='pipes'&&import(/* webpackChunkName: "instrument-sound" */ './instrument-sound.js')])
+ return shelf=>mount(shelf,key,lab,investigations,audio)
 }
-function mount(shelf,key,lab,investigations){
+function mount(shelf,key,lab,investigations,audio){
  const {level,pose}=benches[key]
  const choices=Object.entries(benches).filter(([,entry])=>entry.level===level)
  const direct=new URLSearchParams(location.hash.split('?')[1]).get('task')
@@ -45,6 +45,7 @@ function mount(shelf,key,lab,investigations){
       <div class="freeBar freeTransport"><div><button id="freePlay"></button>${btn('freeReplay','RotateCcw','从头演示')}</div>
        <span id="freeActive"></span><div><button id="freeFront">正面</button><button id="freeTop">俯视</button></div></div>
      </div>
+     ${audio?'<div class="freeKeys"><div>'+slots.slice(0,5).map((s,i)=>'<button data-pipe="'+(i+1)+'">'+(i+1)+' 号</button>').join('')+'</div>'+btn('freeMute','Volume2','关闭管乐器声音')+'</div>':''}
      <div id="freeCompare" hidden></div>
      <div class="freeData" aria-live="polite"></div>
      <details id="freeReason" hidden><summary>核对结果与原理</summary><div></div></details>
@@ -69,6 +70,36 @@ function mount(shelf,key,lab,investigations){
  let model,elapsed=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,raf=0,last=0
  let active=true,stopped=false
  const undo=[],selectors=all('[data-slot]')
+ let ctx,release,muted=false,sequence=0
+ function silence(){sequence++;release?.();release=null}
+ async function playPipe(){
+  if(!audio)return
+  silence()
+  const {frequency}=lab.solve(values),token=sequence
+  if(!frequency||muted||document.hidden||stopped)return
+  try{
+   ctx??=new AudioContext()
+   if(ctx.state!=='running')await ctx.resume()
+   if(sequence===token&&!document.hidden&&!stopped)
+    release=audio.measuredTone(ctx,'panpipes',{frequency,closed:Boolean(values[5])})
+  }catch{if(!stopped)toast('浏览器暂时无法播放合成音，仍可查看基频与振动。')}
+ }
+ if(audio){
+  all('[data-pipe]').forEach(b=>b.onclick=()=>{const next=values.slice();next[6]=+b.dataset.pipe;apply(next)})
+  const mute=q('#freeMute')
+  mute.setAttribute('aria-pressed','false')
+  mute.onclick=()=>{
+   muted=!muted
+   mute.innerHTML=icon(muted?'VolumeX':'Volume2')
+   mute.title=muted?'打开管乐器声音':'关闭管乐器声音'
+   mute.setAttribute('aria-label',mute.title)
+   mute.setAttribute('aria-pressed',String(muted))
+   if(muted)silence()
+   else playPipe()
+  }
+  document.addEventListener('visibilitychange',silence)
+  window.addEventListener('pagehide',silence)
+ }
  function draw(){
   if(!stopped&&model){model.update(elapsed);view.draw()}
  }
@@ -92,6 +123,11 @@ function mount(shelf,key,lab,investigations){
   for(const hit of view.hit(x,y))for(let o=hit.object;o;o=o.parent){
    const sel=selectors[o.userData.slot]
    if(!sel)continue
+   if(Number.isInteger(o.userData.value)&&sel.options[o.userData.value]){
+    sel.value=String(o.userData.value)
+    sel.onchange()
+    return
+   }
    sel.focus({preventScroll:true})
    if(sel.getBoundingClientRect().bottom>innerHeight)sel.scrollIntoView({block:'center'})
    try{sel.showPicker?.()}catch{}
@@ -107,7 +143,8 @@ function mount(shelf,key,lab,investigations){
  q('#freePlay').onclick=()=>{playing=!playing;playback()}
  q('#freeReplay').onclick=()=>{playing=true;elapsed=0;playback();draw()}
  function apply(next,remember=true){
-  if(remember&&same(values,next)){markTrial();return}
+  if(remember&&same(values,next)){markTrial();playPipe();return}
+  const changed=!!model
   const nextModel=lab.create(next.slice())
   if(model){
    if(remember)undo.push(values)
@@ -116,6 +153,15 @@ function mount(shelf,key,lab,investigations){
   model=view.k=nextModel
   view.scene.add(model.root)
   values=next.slice()
+  if(audio){
+   for(const b of all('[data-pipe]')){
+    const n=+b.dataset.pipe
+    b.disabled=!values[n-1]
+    b.setAttribute('aria-pressed',String(n===values[6]))
+    b.setAttribute('aria-label',n+' 号管 · '+slots[n-1].options[values[n-1]])
+   }
+   if(changed)playPipe()
+  }
   save(storage+'.setup',values)
   elapsed=!playing&&Number.isFinite(duration())?duration():0;last=0
   schedule()
@@ -207,6 +253,11 @@ function mount(shelf,key,lab,investigations){
   stopped=true;cancelAnimationFrame(raf)
   resize.disconnect();visibility.disconnect()
   document.removeEventListener('visibilitychange',schedule)
+  if(audio){
+   silence();ctx?.close()
+   window.removeEventListener('pagehide',silence)
+   document.removeEventListener('visibilitychange',silence)
+  }
   view.dispose()
  }
 }

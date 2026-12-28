@@ -123,3 +123,14 @@
  #freeReason p,#freeCompare p{font-size:14px}
  .freeBenches a{font-size:14px}
 }
+.freeKeys,.freeKeys>div{display:flex;gap:7px;align-items:center}
+.freeKeys{margin-top:12px}
+.freeKeys>div{flex:1}
+.freeKeys button{border:1px solid var(--surface);border-radius:9px;font-weight:600;min-height:42px;color:var(--accent);flex:1}
+.freeKeys button[aria-pressed=true]{background:var(--accent);color:#fff}
+#freeMute{flex:0 0 42px}
+@media(max-width:450px){
+ .freeKeys,.freeKeys>div{gap:4px;font-size:13px}
+ .freeBenches{gap:12px}
+ .freeKeys button{min-height:38px}
+}
