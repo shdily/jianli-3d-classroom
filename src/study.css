@@ -15,33 +15,37 @@
 @media(max-width:379px){#brandName{display:none}#paths{font-size:11px}#paths svg{display:none}}
 
 
-/* The lesson and the exploded view share a canvas. Leave a fixed rectangle
-   clear of captions and controls when arranging the separate assemblies. */
+/* The lesson and the exploded view share a canvas. Give wrapped part notes
+   their own row and let the renderer measure the remaining space. */
 #disassemble{padding:0 11px;white-space:nowrap;gap:6px;font-weight:600}
 :root[data-theme=ivory] #disassemble{background:#eef4ff;color:#1759cc}
 :root[data-theme=ivory] #disassemble[aria-pressed=true]{background:#215ae7;color:white}
 .inspecting :is(.dock,.gizmo,#snap,#tags),.inspecting:not(.singlePiece) .zooming{display:none}
-#partShelf{position:absolute;inset:88px 26px 108px;pointer-events:none;z-index:1}
+.stage.inspecting{display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
+#partShelf{position:relative;grid-row:1;min-height:0;margin:88px 26px 10px;pointer-events:none;z-index:1}
 #partShelf button{position:absolute;transform:translate(-50%,-50%);display:block;width:max-content;overflow-wrap:anywhere;text-wrap:balance;pointer-events:auto;font-size:13px;line-height:18px;padding:3px 9px;color:var(--blue);border:1px solid var(--line);background:var(--overlay);border-radius:7px}
 #partShelf button:hover{background:var(--soft);color:var(--blue)}
-#partBar{position:absolute;bottom:20px;left:25px;right:25px;display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid var(--edge);border-radius:12px;background:var(--overlay);color:var(--read);z-index:2;padding:12px 18px}
-.partText{display:grid;font-size:13px;color:var(--sub);gap:3px;line-height:1.5;overflow:auto;max-height:59px}
+#partBar{position:relative;grid-row:2;min-width:0;margin:0 25px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid var(--edge);border-radius:12px;background:var(--overlay);color:var(--read);z-index:2;padding:12px 18px}
+.partText{display:grid;font-size:13px;color:var(--sub);gap:3px;line-height:1.5;overflow:auto;max-height:105px}
 #partTitle{color:var(--ink);font-size:15px}
 .partNav{display:flex;align-items:center;gap:8px;flex:none}
 .partNav button{min-width:35px;height:35px;background:var(--soft);border-radius:8px;font-size:13px;color:var(--blue)}
 .partNav #allPieces{padding:0 11px;gap:5px}
 #partPage{font:13px var(--mono)}
 :root[data-theme=ivory] .stage .partNav button:hover{background:#dbe7fe;color:#0d4fca}
+@media(min-width:741px){
+ .singlePiece #partShelf{margin-inline:70px}
+}
 @media(max-width:740px){
  #disassemble{padding:0 6px;gap:3px;font-size:12px}
- #partShelf{inset:53px 9px 124px}
- #partBar{left:9px;right:9px;bottom:9px;gap:5px;display:grid;justify-content:stretch;padding:8px 12px}
+ #partShelf{margin:53px 9px 8px}
+ #partBar{margin:0 9px 9px;gap:5px;display:grid;justify-content:stretch;padding:8px 12px}
  .partNav{justify-content:center}
  .partNav button{height:30px}
  #partShelf button,.partText{font-size:12px}
  #partTitle{font-size:13px}
  #partShelf button{line-height:16px;padding:2px 7px}
- .partText{max-height:56px;gap:2px;line-height:1.4}
+ .partText{max-height:91px;gap:2px;line-height:1.4}
  .stageInfo{flex:1;max-width:none}
  #operation{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
  .inspecting #operation{display:none}

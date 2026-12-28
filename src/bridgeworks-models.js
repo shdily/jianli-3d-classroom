@@ -176,7 +176,8 @@ function dihedral(k,[r,angle],step){
  const {a,span}=calc.dihedral(r,angle),s=.713,R=s*r,P=[-.34,-1.164,0]
  const at=(a,z=0,t=1)=>add(P,[R*t*cos(a),R*t*sin(a),z])
  k.view([.46,.015,-.36,.03][step],[.33,.02,.22,.06][step],1.055)
- const hinge=k.rod(add(P,[0,0,-1.6]),add(P,[0,0,1.6]),.062,steel)
+ const hinge=k.cyl(.062,.062,3.2,steel,P)
+ hinge.rotation.x=PI/2
  bind(k,hinge,0,next(r,2,4))
  const ribs=[],hingeParts=[hinge]
  for(const [q,col] of [[0,jade],[a,orange]]){
@@ -200,13 +201,30 @@ function dihedral(k,[r,angle],step){
   for(let j=1;j<r;j++)ribs.push([grid(-1.42,j/r),grid(1.42,j/r)])
  }
  part(ruling(k,ribs,steel,.51),'折页网格','网格沿折痕方向和垂直折痕的方向铺开。顺着横跨页宽的线，可以找出各页的垂线。')
- for(let j=-3;j<=3;j++)hingeParts.push(turned(k,[[.064,-.153],[.084,-.153],[.09,-.147],[.09,.147],[.084,.153],[.064,.153]],
-  j%2?silver:steel,add(P,[0,0,j*.422]),undefined,'z',24))
- for(const sign of [-1,1]){
-  hingeParts.push(k.rod(add(P,[0,0,sign*1.6]),add(P,[0,0,sign*1.646]),.102,silver))
-  hingeParts.push(k.box([.112,.018,.006],ink,add(P,[0,0,sign*1.649])))
+ const sleeve=turnedGeometry([[.064,-.153],[.084,-.153],[.09,-.147],[.09,.147],[.084,.153],[.064,.153]],48)
+ for(let j=-3;j<=3;j++){
+  const barrel=k.mesh(sleeve,j%2?silver:steel,add(P,[0,0,j*.422]))
+  barrel.rotation.x=PI/2
+  hingeParts.push(barrel)
  }
- part(hingeParts,'公共棱与铰链','铰链的中心线就是两个半平面的公共棱。沿棱看过去，两页分别投影成两条线段。')
+ // Both end caps seat against the pin. A real rounded slot through the
+ // bright face reveals the darker shoulder at its floor.
+ const head=new T.Shape(),slot=new T.Path()
+ head.absarc(0,0,.099,0,tau,false)
+ slot.absarc(-.047,0,.009,PI/2,3*PI/2,false)
+ slot.absarc(.047,0,.009,-PI/2,PI/2,false)
+ slot.closePath()
+ head.holes.push(slot)
+ const cap=new T.ExtrudeGeometry(head,{depth:.013,bevelSize:.003,bevelThickness:.003,bevelSegments:2,curveSegments:32})
+ const finish=k.mat(silver,1,.62,.29)
+ for(const sign of [-1,1]){
+  const shoulder=k.cyl(.099,.096,.03,ink,add(P,[0,0,sign*1.615]))
+  shoulder.rotation.x=sign*PI/2
+  const face=k.mesh(cap,finish,add(P,[0,0,sign*1.633]))
+  if(sign<0)face.rotation.x=PI
+  hingeParts.push(shoulder,face)
+ }
+ part(hingeParts,'公共棱与铰链','两页的轴套交错套在同一根销轴上。轴心线就是公共棱。沿销轴看过去，两页投影成两条线段，它们的夹角就是二面角的大小。')
  part(arcSector(k,P,.56,a,red),'二面角的平面角','在垂直于公共棱的截面中，量出 OA 和 OB 的夹角。当前 ∠AOB 为 '+angle+'°。')
  const A=at(0),B=at(a),M=along(A,B,.5)
  const spanLine=k.rod(A,B,.019,red)

@@ -4,10 +4,11 @@ import {Matrix4,MathUtils} from 'three'
 // surface sample once in the pivot's coordinates. For each of three views
 // retain both extremes along every occupied line of sight.
 const samples=new WeakMap()
+const bins=40
 function surface(item){
  const cached=samples.get(item)
  if(cached)return cached
- const bins=40,stride=bins*bins,scale=bins/item.diameter
+ const stride=bins*bins,scale=bins/item.diameter
  const points=new Float64Array(6*stride*3).fill(NaN)
  const bin=v=>MathUtils.clamp(Math.floor(v*scale+bins/2),0,bins-1)
  function keep(slot,axis,x,y,z,value){
@@ -53,6 +54,40 @@ function surface(item){
  const result=points.slice(0,n)
  samples.set(item,result)
  return result
+}
+
+// The overview needs one conservative box per cell. In isolation a thin
+// diagonal or a partly drawn curve may occupy only a fraction of that box.
+// Fit the frozen, visible surface to the full viewport in its current pose.
+const orientation=new Matrix4()
+export function framePart(item,w,h,zoom){
+ const {pivot,diameter}=item
+ const e=orientation.makeRotationFromEuler(pivot.rotation).elements
+ const p=surface(item)
+ if(!p.length){
+  pivot.position.set(0,0,0)
+  pivot.scale.setScalar(.94*zoom*Math.min(w,h)/diameter)
+  return
+ }
+ let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity
+ for(let i=0;i<p.length;i+=3){
+  const x=e[0]*p[i]+e[4]*p[i+1]+e[8]*p[i+2]
+  const y=e[1]*p[i]+e[5]*p[i+1]+e[9]*p[i+2]
+  left=Math.min(left,x);right=Math.max(right,x)
+  bottom=Math.min(bottom,y);top=Math.max(top,y)
+ }
+ // In the bin of the dominant axis an omitted point can be further
+ // along either transverse axis by at most one bin width.
+ const allowance=(x,y,z)=>{
+  const a=Math.abs(x),b=Math.abs(y),c=Math.abs(z)
+  return 2*diameter/bins*(a+b+c-Math.max(a,b,c))
+ }
+ const width=right-left+allowance(e[0],e[4],e[8])
+ const height=top-bottom+allowance(e[1],e[5],e[9])
+ // Keep end-on rods inside the depth range even at the 5x zoom limit.
+ const scale=zoom*Math.min(.86*w/width,.86*h/height,3.6*Math.max(w,h)/diameter)
+ pivot.scale.setScalar(scale)
+ pivot.position.set(-(right+left)*scale/2,-(top+bottom)*scale/2,0)
 }
 
 // AssemblySheet uses an axis-aligned orthographic camera in CSS pixels.

@@ -23,6 +23,7 @@ export function installInspection(stage,{interact,pause,resume,operation}){
   $('#partTitle').textContent=name||'拆分观察 · '+s.items.length+' 组'
   $('#partNote').textContent=solo?(solo.note||term?.[1]||'拖动看背面，双指或滚轮放大。合拢可回到刚才的位置。'):'点选一组单独观察。各组分别缩放，大小请以合拢视图为准。'
   $('#partPage').textContent=solo?(s.index+1)+' / '+s.items.length:(s.page+1)+' / '+s.totalPages
+  $('.partText',bar).scrollTop=0
   $('#allPieces').hidden=!solo
   const pages=!!solo||s.totalPages>1
   $('.partNav').hidden=!pages

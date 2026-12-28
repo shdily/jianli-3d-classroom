@@ -1,7 +1,29 @@
 import * as T from 'three'
 import {inherited} from './museum.js'
+import {framePart} from './part-caption.js'
 
 const rest={name:'其余结构',note:'这组保留画面中未单列的结构和辅助图示。合拢后，观察它与各组件的相对位置。'}
+
+// Trajectories and swept surfaces keep spare vertices for the rest of the
+// animation. Bound only this snapshot's drawn range. The shared geometry
+// must retain its full bounds for the next frame of the live model.
+function snapshotBounds(copy){
+ const {index,attributes,drawRange}=copy.geometry
+ const p=attributes.position,total=index?.count??p.count
+ const {start,count}=drawRange
+ if(!start&&count>=total)return
+ const local=new T.Box3(),v=new T.Vector3(),end=Math.min(total,start+count)
+ for(let i=start;i<end;i++)local.expandByPoint(v.fromBufferAttribute(p,index?index.getX(i):i))
+ if(copy.isInstancedMesh){
+  const m=new T.Matrix4(),box=new T.Box3()
+  copy.boundingBox=new T.Box3()
+  for(let i=0;i<copy.count;i++){
+   copy.getMatrixAt(i,m)
+   copy.boundingBox.union(box.copy(local).applyMatrix4(m))
+  }
+ }else copy.boundingBox=local
+ copy.boundingSphere=copy.boundingBox.getBoundingSphere(new T.Sphere())
+}
 
 // A snapshot owns its instance buffers. Geometry, materials and textures still
 // belong to the live model. Never reparent or offset a moving joint to inspect it.
@@ -10,6 +32,7 @@ export function assemblies(root,resolve){
  root.updateWorldMatrix(true,true)
  root.traverseVisible(node=>{
   if(!(node.isMesh||node.isLine||node.isPoints))return
+  if(!node.geometry.drawRange.count||node.isInstancedMesh&&!node.count)return
   if(!node.layers.isEnabled(0)&&!(resolve&&node.userData.batchSource))return
   if(![node.material].flat().some(m=>m.visible&&m.opacity>0))return
   const info=resolve?resolve(node):inherited(node,'assembly')||rest
@@ -28,6 +51,7 @@ export function assemblies(root,resolve){
    // A dynamic instance batch may still cache the bounds of an earlier frame.
    copy.boundingBox=null;copy.boundingSphere=null
   }
+  snapshotBounds(copy)
   parts.get(name).body.add(copy)
  })
  const result=[]
@@ -82,7 +106,7 @@ export class AssemblySheet{
   if(w!==this.width||h!==this.height){
    this.width=w;this.height=h
    this.cells=partition(this.list.length,w,h,captionHeight)
-   const depth=Math.max(w,h)*4
+   const depth=Math.max(w,h)*12
    Object.assign(camera,{left:-w/2,right:w/2,top:h/2,bottom:-h/2,near:.1,far:2*depth})
    camera.position.z=depth;camera.updateProjectionMatrix()
   }
@@ -91,10 +115,10 @@ export class AssemblySheet{
    const p=item.pivot
    p.visible=!solo||item===solo
    if(!p.visible)return
-   const cell=this.cells[i]
-   const size=solo?Math.min(w,h)*zoom:Math.min(cell.w,cell.h-cell.foot)
-   p.position.set(solo?0:cell.x-w/2,solo?0:h/2-cell.y+cell.foot/2,0)
    p.rotation.set(pitch,-turn,0,'XYZ')
+   if(solo){framePart(item,w,h,zoom);return}
+   const cell=this.cells[i],size=Math.min(cell.w,cell.h-cell.foot)
+   p.position.set(cell.x-w/2,h/2-cell.y+cell.foot/2,0)
    p.scale.setScalar(.94*size/item.diameter)
   })
  }

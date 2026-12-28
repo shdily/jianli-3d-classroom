@@ -41,6 +41,21 @@ const checks={
    assert(o.geometry.parameters.points.every(p=>p.x>shaft))
    if(i)assert(bounds(sleeves[i-1]).max.z<bounds(o).min.z)
   }
+  if(!t){
+   const caps=hinges.filter(o=>o.geometry.type==='ExtrudeGeometry')
+   assert.equal(caps.length,2)
+   const center=world(hinges[0])
+   for(const face of caps){
+    const sign=Math.sign(face.position.z)
+    const depthAt=y=>{
+     const start=center.clone().add(new T.Vector3(0,y,2*sign))
+     const ray=new T.Raycaster(start,new T.Vector3(0,0,-sign))
+     return sign*ray.intersectObjects(hinges,false)[0].point.z
+    }
+    close(depthAt(0),1.63)
+    close(depthAt(.052),1.649)
+   }
+  }
   const A=world(parts['固定页端点 A'][0]),B=world(parts['活动端点 B'][0])
   close(A.distanceTo(B),2*r*.713*Math.sin(angle*Math.PI/360))
   close(A.lerp(B,t).distanceTo(world(parts['外缘间距 AB'][1])),0)
