@@ -13,7 +13,7 @@ const out=await build({stdin:{contents:`
  window.engine=async id=>{
   const config=await getExhibit(exhibitFor(id))
   view.resize(1080,635,1)
-  view.load(config,config.alt||'cut');view.draw()
+  view.load(config,config.coverMode||config.alt||'cut');view.draw()
   return canvas.toDataURL('image/webp',.93).split(',')[1]
  }
 `,resolveDir:process.cwd()},write:false,bundle:true,platform:'browser'})

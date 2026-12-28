@@ -65,7 +65,7 @@ export async function mountExhibit({items,choose,initial,chooseIndex,coverCopy})
   const config=await getExhibit(next)
   if(order!==sequence)return
   time=config.start
-  scene.load(config,config.alt||"cut")
+  scene.load(config,config.coverMode||config.alt||'cut')
   slide=i;goal=0;spread=0
   coverCopy(i)
   host.removeAttribute('aria-busy')
@@ -86,7 +86,7 @@ export async function mountExhibit({items,choose,initial,chooseIndex,coverCopy})
  $$('[data-mode]').forEach(b=>b.onclick=()=>{split(0);mode(b.dataset.mode)})
  $('.separate').onclick=()=>{if(scene.mode!=='cut'&&items[slide].id!=='watch')mode('cut');split(1-goal)}
  $('.heroSpin').onclick=()=>{if(goal)split(0);else run=!run;renderIcon();draw()}
- $('.heroReset').onclick=()=>{scene.reset();mode(items[slide].alt||'cut');split(0)}
+ $('.heroReset').onclick=()=>{scene.reset();mode(items[slide].coverMode||items[slide].alt||'cut');split(0)}
  $('#shuffleScene').onclick=()=>change(chooseIndex(items[slide].id))
  $('#selectScene').onclick=()=>choose(slide,change)
  $$('.slide [data-delta]').forEach(b=>b.onclick=()=>change(slide+(+b.dataset.delta)))

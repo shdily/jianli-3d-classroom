@@ -58,6 +58,7 @@ async function landing(){
   await q('[data-pick="'+i+'"]').click()
   await q('#exhibit[data-scene="'+model.id+'"] #heroViewport:not([aria-busy]) canvas').waitFor()
   assert.equal(await q('.intro h1').textContent(),model.name)
+  if(model.id==='watch')assert.equal(await q('[data-mode="cut"]').getAttribute('aria-pressed'),'true')
   assert((await q('.feature b').textContent()).startsWith(stageOf(catalog.find(c=>c.id===model.id).grade)))
   assert.equal(await q('.partsLink').getAttribute('href'),'./lab.html#'+model.id)
   for(const mode of ['shell','flow','cut']){
