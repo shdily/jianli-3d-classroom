@@ -7,11 +7,17 @@ import {$,esc} from './ui.js'
 const accents=['#fc6d2f','#118f9e','#3676e7','#a368da','#cc4b6d','#2582a5']
 const groups={
  edrive:['高压接线座','定子绕组','从动大齿轮','驱动半轴','永磁转子'],
- watch:['表壳与表链','发条盒','摆轮与游丝','分针与分轮','上链表冠'],
  drone:['防护环','旋翼与桨毂','着陆架','科考相机','机臂与机身'],
  submarine:['顶部舱口','观察窗','机械臂','双推进器','观测相机'],
  station:['接驳飞船','旋转居住环','太阳翼','中央轴舱'],
  turbofan:['风扇','轴流压气机','环形燃烧室','双转子涡轮','尾喷管']
+}
+// A dial occludes the movement even though both are in the scene graph.
+// Anchor each hand away from the shared pivot in its rotating local frame.
+const watchLabels={
+ shell:[['表链','表链链节',[0,0,.11],3],['分针','分针',[0,1.11,.026]],['时针','时针',[0,.76,.026]],['秒针','秒针',[0,1.38,.012]],['表冠','表冠与柄轴',[0,0,.16]]],
+ cut:[['发条盒','发条盒轮'],['摆轮','摆轮'],['跨轮','跨轮'],['走时轮','走时传动轮'],['擒纵轮','擒纵轮']],
+ flow:[['分轮','分轮与管轴'],['跨轮','跨轮'],['时轮','时轮与套管'],['跨轮齿轴','跨轮齿轴']]
 }
 function cylinderLabels(t,c,n){
  const {drive,head,power,h}=c
@@ -48,8 +54,8 @@ function cylinderLabels(t,c,n){
  return rows
 }
 export function callouts(view,table,choose){
- const box=$('#callouts'),show=$('#labelToggle')
- let state='',entries=[]
+ const box=$('#callouts'),show=$('#labelToggle'),lens=$('.lens')
+ let state='',entries=[],watchLimit=Infinity
  const position=e=>{
   if(!e.node||!visibleLineage(e.node))return
   const v=e.offset.clone().applyMatrix4(e.node.matrixWorld).project(view.camera)
@@ -63,6 +69,14 @@ export function callouts(view,table,choose){
     const part=table.list.find(p=>p.name===row.pattern)
     if(part&&row.node&&visibleLineage(row.node))entries.push({...row,part,offset:new T.Vector3(...row.point)})
    }
+  }else if(cfg.id==='watch'){
+   for(const [label,name,point,order=1] of watchLabels[view.mode]){
+    const part=table.list.find(p=>p.name===name&&p.order===order)
+    if(part&&visibleLineage(part.node))entries.push({part,label,node:part.node,offset:new T.Vector3(...(point||[0,0,0])),side:label==='表链'?-1:0})
+   }
+   // The tablet sidebar can narrow this view below 532px while its
+   // zoom controls are still stacked vertically. Measure the actual inset.
+   watchLimit=lens.offsetTop-21
   }else{
    for(const label of groups[cfg.id]||[]){
     const candidates=table.list.filter(p=>p.group===label&&p.kind==='piece'&&visibleLineage(p.node))
@@ -74,6 +88,7 @@ export function callouts(view,table,choose){
   }
   if(w<532){
    if(cfg.id==='piston'&&!t&&entries.length>4)entries=[entries[3],entries[4],entries[5]]
+   else if(cfg.id==='watch'&&view.mode==='shell')entries=entries.slice(1,4)
    else entries=entries.slice(0,3)
   }
   box.innerHTML='<svg aria-hidden="true">'+entries.map((_,i)=>'<path class="leader"/><circle r="4" fill="'+accents[i]+'"/>').join('')+'</svg>'+
@@ -101,8 +116,9 @@ export function callouts(view,table,choose){
   }
   for(const [index,rows] of slot.entries()){
    if(!rows.length)continue
-   const gap=w<532?34:43,top=Math.min(95,h*.245)
-   const end=h-(index&&w>660?Math.min(195,h*.36):62)
+   const gap=w<532?34:43
+   const end=Math.min(h-(index&&w>660?Math.min(195,h*.36):62),index?watchLimit:Infinity)
+   const top=Math.min(95,h*.245,index?Math.max(58,watchLimit-31*(rows.length-1)):Infinity)
    const step=Math.min(gap,Math.max((end-top)/(rows.length-1||1),27))
    rows.sort((a,b)=>a.y-b.y)
    let prev=top-step

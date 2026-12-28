@@ -3,7 +3,7 @@ import {Museum,bindOrbit,visibleLineage} from './museum.js'
 import {callouts} from './lab-labels.js'
 import {Workbench} from './parts.js'
 import {availableExhibits,getExhibit,sceneUrl} from './showcase.js'
-import {$,$$,icon,esc,drawIcons,toast,download} from './ui.js'
+import {$,$$,icon,esc,drawIcons,toast,download,num} from './ui.js'
 import {detailFor,evidenceHTML} from './evidence.js'
 import {launchFeedback} from './feedback.js'
 import {strokeAt,phases4} from './motor.js'
@@ -29,6 +29,7 @@ const tours={
  turbofan:['风扇','轴流压气机','环形燃烧室','双转子涡轮','尾喷管']
 }
 const descriptions={
+ watch:'点选时、分、秒或拖动滑杆拨时。1× 时一秒走一小格，点速度可加快演示。试试从 11:59:59 开始，观察三根指针怎样越过 12 点。',
  piston:'从上往下看，红色罩盖下面是配气机构，中间四个活塞靠金色连杆连接深蓝曲轴。试试单缸剖视，拖动曲轴看一次完整循环。',
  turbofan:'从左到右沿轴向观察。风扇后的空气分为两股，一股绕过核心机，一股流经压气机、燃烧室和涡轮。切到气流视图可追踪这两条路径。',
  station:'点选旋转的舱环，再看中央轴舱的对接口。环舱、桁架和电池板的连接关系可以通过底部的展开滑杆观察。'
@@ -88,14 +89,48 @@ function resize(){
  draw()
 }
 const draw=()=>{needed=true;if(!frame)frame=requestAnimationFrame(tick)}
+// The movement uses elapsed seconds from 10:10:00, including fractions.
+// Wrap only the readout. Dropping fractions here would make the hands jump.
+const origin=10*3600+10*60,cycle=12*3600
+const digits=$$('.watchDigits select'),watchDial=$('#watchDial')
+let lastWatch=-1
+function watchSeconds(){
+ return Math.floor(origin+time)%cycle
+}
+function showWatch(){
+ const s=watchSeconds()
+ if(lastWatch===s)return
+ lastWatch=s
+ const reading=[Math.floor(s/3600)||12,Math.floor(s/60)%60,s%60]
+ digits.forEach((el,i)=>{
+  if(!el.options.length){
+   for(let j=0;j<(i?60:12);j++){
+    const n=i?j:j+1
+    el.add(new Option(num(n),n))
+   }
+  }
+  el.value=reading[i]
+ })
+ watchDial.value=s
+ watchDial.setAttribute('aria-valuetext',reading.map(num).join(':'))
+ watchDial.style.setProperty('--fill',s*100/watchDial.max+'%')
+}
+function setWatch(seconds){
+ if(config?.id!=='watch')return
+ use()
+ if(run)stop()
+ time=(seconds-origin+cycle)%cycle
+ showWatch();draw()
+}
 function tick(t){
  frame=0
  if(!bench||document.hidden)return
- const dt=Math.min(.08,(t-(prev||t-33))/1000)
- if(dt<.024&&!needed){frame=requestAnimationFrame(tick);return}
+ const elapsed=prev?Math.max(0,(t-prev)/1000):0
+ const dt=prev?Math.min(.08,elapsed):.033
+ if(dt<.014&&!needed){frame=requestAnimationFrame(tick);return}
  prev=t;needed=false
  if(run){
-  time+=dt*speed
+  time+=(config.id==='watch'?elapsed:dt)*speed
   angle=(angle+dt*speed*84)%720
  }
  spread=quiet.matches?goal:spread+(goal-spread)*(1-Math.exp(-dt*8))
@@ -111,7 +146,10 @@ function tick(t){
  if(config.id==='piston'){
   scene.engine.driveAt(angle*deg)
   displayAngle();motorLayers()
- }else scene.engine.advanceAt(time)
+ }else{
+  scene.engine.advanceAt(time)
+  if(config.id==='watch')showWatch()
+ }
  bench.apply()
  if(bench.isolated)scene.focus.copy(bench.center)
  scene.draw()
@@ -209,6 +247,8 @@ function renderToolbars(){
  $('#focuses').innerHTML=['全貌',...tours[config.id]].map((t,i)=>'<button data-tour="'+i+'">'+(Array.isArray(t)?t[0]:t)+'</button>').join('')
  refreshButtons()
  $('.engineMotion').hidden=config.id!=='piston'
+ $('#watchMotion').hidden=config.id!=='watch'
+ if(config.id==='watch')showWatch()
  $('.states').innerHTML=[1,2,3,4].map(i=>'<button data-cyl="'+i+'"></button>').join('')
  lastStroke='';lastDegree=-1
 }
@@ -217,7 +257,7 @@ function chooseTour(index){
  use()
  if(bench.isolated||bench.selected)release()
  if(scene.mode!=='cut'&&index>0)mode('cut')
- if(!index)return mode('cut')
+ if(!index)return mode(config.alt||'cut')
  tour=index;setSpread(0);clearMotor()
  scene.setMode('cut');scene.engine.split(0)
  if(config.id==='piston'){
@@ -287,9 +327,18 @@ function release(){
  $('#pieceSummary').hidden=true
  readPart()
 }
+function revealWatchPart(p){
+ const exterior=['表壳与表链','表盘与刻度','上链表冠'].includes(p.group)||['时针','分针','秒针'].includes(p.name)
+ const obscured=scene.mode==='shell'&&!exterior&&goal===0
+ if(!obscured&&visibleLineage(p.node))return
+ const next=exterior?'shell':'cut'
+ tour=0;scene.setMode(next);refreshButtons()
+ toast('已切换到'+config.modes[views.indexOf(next)]+'，方便查看'+p.name+'。')
+}
 function pick(p,center=true,fromList=false){
  if(!p)return
  use();stop()
+ if(config.id==='watch')revealWatchPart(p)
  const isolated=bench.isolated
  bench.choose(p,isolated)
  if(center||isolated)bench.fit()
@@ -431,12 +480,21 @@ function bind(){
  $('#focuses').onclick=e=>{const b=e.target.closest('button');if(b)chooseTour(+b.dataset.tour)}
  $('#demo').onclick=togglePlay
  $('#speed').onclick=()=>{
-  const speeds=[1,.5,.25,2];speed=speeds[(speeds.indexOf(speed)+1)%speeds.length];$('#speed').textContent=speed+'×'
+  const speeds=config?.id==='watch'?[1,6,30,.5]:[1,.5,.25,2]
+  speed=speeds[(speeds.indexOf(speed)+1)%speeds.length];$('#speed').textContent=speed+'×'
  }
  $('#explode').onclick=()=>{use();setSpread(goal?0:1)}
  $('#restore').onclick=()=>{use();restore();toast('已恢复完整装配。')}
  $('#spread').oninput=e=>{use();setSpread(e.target.value/100)}
  $('#crank').oninput=e=>{use();stop();angle=Number(e.target.value);draw()}
+ for(const el of digits){
+  el.onfocus=el.onpointerdown=stop
+  el.onchange=()=>setWatch(digits[0].value%12*3600+digits[1].value*60+Number(digits[2].value))
+ }
+ watchDial.onpointerdown=stop
+ watchDial.oninput=()=>setWatch(watchDial.valueAsNumber)
+ $('#watchPlusMinute').onclick=()=>setWatch(watchSeconds()+60)
+ $('#watchPlusHour').onclick=()=>setWatch(watchSeconds()+3600)
  $('.states').onclick=e=>{const b=e.target.closest('button');if(b){cylinder=+b.dataset.cyl;chooseTour(1)}}
  $('#backAssembly').onclick=leavePiece
  $('#partsCSV').onclick=exportList
@@ -496,6 +554,9 @@ async function load(){
 }
 drawIcons()
 try{
+ // Fetch in parallel with WebGL setup. load() owns retries and the error UI.
+ const requested=location.hash.slice(1).split('/')[0]
+ ;(items.find(x=>x.id===requested)||items[0]).load().catch(()=>{})
  scene=new Museum(canvas,true)
  resize();bind()
  window.addEventListener('hashchange',load);load()

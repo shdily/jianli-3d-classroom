@@ -56,6 +56,20 @@
 .labControls input,.engineMotion input{min-width:25px;flex:1;cursor:pointer;height:20px;margin:0}
 .labControls output,.engineMotion output{font:550 14px var(--mono);color:#244f9b;min-width:38px}
 .labControls #restore{border-left:1px solid var(--line);padding:4px 0 4px 15px}
+#watchMotion,.watchDigits{display:flex;align-items:center}
+#watchMotion{margin-top:10px;gap:10px;color:#405675;font-size:14px;font-weight:560;white-space:nowrap}
+.watchDigits{gap:3px;color:#536a8d}
+.watchDigits select{cursor:pointer;appearance:none;text-align:center;text-align-last:center;height:34px;width:39px;padding:0;font:600 17px var(--mono);color:#244f9b;border-radius:8px;border-color:#cedced}
+.watchDigits select:hover,#watchMotion button:hover{border-color:#8eb7fa;background:#edf5ff}
+#watchMotion button{border:1px solid var(--line);color:#2456a5;border-radius:8px;height:34px;padding:0 10px;font-size:13px}
+#watchDial{flex:1;height:28px}
+@media(max-width:490px){
+ #watchMotion{gap:6px;font-size:12px}
+ #watchMotion button{font-size:12px;padding:0 6px}
+ .watchDigits{gap:1px}
+ .watchDigits select{width:32px;font-size:16px}
+}
+@media(max-width:355px){#watchMotion{gap:4px}#watchMotion button{padding:0 4px}}
 .states{gap:5px}
 .states button{font-size:12px;height:27px;gap:4px;white-space:nowrap;border-radius:7px;background:color-mix(in srgb,var(--t) 9%,white);color:var(--t);padding:0 7px;font-weight:560}
 .states button:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
@@ -125,4 +139,5 @@
 #labVisual{outline:none}#labVisual:focus-visible{outline:2px solid #92b7ff}
 @media(min-width:861px){.labField:has(#callouts:not([hidden])) .lens{bottom:15px}}
 @media(max-width:660px){#callouts button{min-height:22px;padding:3px 6px;gap:4px;font-size:11px}.benchTop #labelToggle{width:34px;height:34px}.labControls output,.engineMotion output{min-width:31px}}
+@media(max-width:375px){#labVisual[data-ready=watch]~.benchTop #modes button{min-width:36px;padding-inline:6px}}
 
