@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {lab,trace} from '../src/free/fringe.js'
 import {investigations} from '../src/free/fringe-lessons.js'
+import {benches} from '../src/free-catalog.js'
 import {dispose} from '../src/primitives.js'
 
 const near=(x,y,tol=1e-10)=>{if(!(Math.abs(x-y)<tol))assert.fail(x+' ≠ '+y)}
@@ -138,16 +139,43 @@ function checkTextures(root,t,values){
  assert.equal(chart.texts.at(-1),lab.solve(values).readings[3][1])
 }
 
-const camera=new T.PerspectiveCamera(22,1.7,.04,98)
-camera.position.setFromSphericalCoords(16,Math.PI/2-.18,.34)
-camera.lookAt(0,0,0);camera.updateMatrixWorld()
+const [yaw,pitch]=benches.fringe.pose
+function view(angle){
+ const camera=new T.PerspectiveCamera(22,1.7,.04,98)
+ camera.position.setFromSphericalCoords(16,Math.PI/2-pitch,angle)
+ camera.lookAt(0,0,0);camera.updateMatrixWorld()
+ return camera
+}
+const camera=view(yaw),reverse=view(-yaw)
+function pickPoint(root,p,eye){
+ const ray=new T.Raycaster()
+ ray.setFromCamera(p.project(eye),eye)
+ for(const {object} of ray.intersectObjects(root.children,true)){
+  for(let o=object;o;o=o.parent)if(o.userData.slot!==undefined)return o.userData.slot
+ }
+}
 function pick(root,name,dy=0){
  const p=root.getObjectByName(name).getWorldPosition(new T.Vector3())
  p.y+=dy
- const ray=new T.Raycaster()
- ray.setFromCamera(p.project(camera),camera)
- for(const {object} of ray.intersectObjects(root.children,true)){
-  for(let o=object;o;o=o.parent)if(o.userData.slot!==undefined)return o.userData.slot
+ return pickPoint(root,p,camera)
+}
+const bounds=o=>new T.Box3().setFromObject(o,true)
+function checkProbe(root,screen,probe){
+ const clip=bounds(probe.children[0])
+ for(const [side,eye] of [[1,camera],[-1,reverse]]){
+  const face=screen.getObjectByName(side>0?'背面':'入射面')
+  const target=face.getWorldPosition(new T.Vector3())
+  target.y+=probe.position.y
+  // 标线从夹具延伸至光轴附近。屏心留空，仍能读到真实条纹和点选接收屏。
+  assert.equal(pickPoint(root,target.clone(),eye),4)
+  const tip=target.clone()
+  tip.z+=.03
+  assert.equal(pickPoint(root,tip,eye),5,'条纹旁黄标应可直接选中探针')
+  const guide=bounds(probe.getObjectByName(side>0?'背面黄标':'入射面黄标'))
+  near(guide.getCenter(new T.Vector3()).y,target.y)
+  near(guide.max.z,clip.min.z,1e-6)
+  near(side>0?guide.min.x:guide.max.x,target.x,1e-6)
+  assert.ok(guide.min.z>target.z+.012&&guide.min.z<=tip.z)
  }
 }
 const limits=new T.Box3(new T.Vector3(-4,-2.45,-2.1),new T.Vector3(4,2.45,2.1))
@@ -207,6 +235,7 @@ for(const values of scenes){
   near(probe.position.y,.57*t.y/24)
   near(screen.position.x-.08-plate.position.x,1.645*t.L)
   assert.equal(pick(root,'探针'),5)
+  checkProbe(root,screen,probe)
  }
  near(root.getObjectByName('探针 y').children[2].rotation.z,-2.22*t.y/24)
  const rays=root.children.filter(o=>['入射线','出射线'].includes(o.name))
@@ -227,6 +256,13 @@ for(const values of scenes){
  const lower=root.getObjectByName('相位指针0'),upper=root.getObjectByName('相位指针1')
  assert.equal(Boolean(lower),Boolean(t.envelope))
  assert.equal(Boolean(upper),Boolean(t.envelope&&t.p))
+ let surface=bounds(root.getObjectByName('条纹图')).max.z
+ for(const part of [lower,upper].filter(Boolean)){
+  const needle=bounds(part)
+  near(needle.min.z,surface,1e-6)
+  surface=needle.max.z
+ }
+ if(t.measurable)near(bounds(root.getObjectByName('表针轴帽')).min.z,surface,1e-6)
  for(const time of [0,.1,.7,1.114,5.3,3500,0]){
   update(time)
   if(lower){

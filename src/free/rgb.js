@@ -158,6 +158,8 @@ function create(values){
   if(n%2===0)box([.019,.063,.006],cream,[n*.3,1.758,.078],frame)
  }
  const marker=part('取样圈',[probe[0]*cm,probe[1]*cm,0],7,frame)
+ const probeArea=new T.Sphere(new T.Vector3(),.123)
+ const worldArea=new T.Sphere()
  for(const side of both){
   mesh(new T.RingGeometry(.067,.123,64),basic('#101625'),[0,0,side*.002],marker)
   mesh(new T.RingGeometry(.082,.108,64),basic('#ffffff'),[0,0,side*.003],marker)
@@ -186,10 +188,12 @@ function create(values){
   cyl('y',.476,.094,black,[0,-1.643,0],mount)
   cyl('y',.428,.046,steel,[0,-1.573,0],mount)
   const pivot=.235,py=start.y-pivot*Math.sin(tilt),pz=pivot*Math.cos(tilt)
+  const barrelR=.26,armX=.361,armWidth=.085,pinLength=armX-armWidth/2-barrelR
   soft([.807,.084,.167],navy,[0,-1.508,pz],mount,.032)
   for(const s of both){
-   soft([.085,py+1.466,.157],marine,[s*.361,(py-1.466)/2,pz],mount,.035)
-   cyl('x',.078,.06,chrome,[s*.2885,py,pz],mount)
+   soft([armWidth,py+1.466,.157],marine,[s*armX,(py-1.466)/2,pz],mount,.035)
+   // The pin seats against the barrel, between the colour band and cooling fins.
+   named(cyl('x',.05,pinLength,chrome,[s*(barrelR+pinLength/2),py,pz],mount),'灯头转轴')
    cyl('x',.083,.056,gold,[s*.4315,py,pz],mount)
    cyl('x',.043,.011,black,[s*.465,py,pz],mount,.043,6)
   }
@@ -198,12 +202,12 @@ function create(values){
   // the barrel and the two pivots around the emitter, never into a ray.
   const lamp=part(colors[i]+'灯头',start.toArray(),i)
   lamp.rotation.set(tilt,yaw,0,'YXZ')
-  cyl('z',.26,.356,navy,[0,0,.304],lamp)
+  named(cyl('z',barrelR,.356,navy,[0,0,.304],lamp),'灯筒')
   cyl('z',.293,.1,black,[0,0,.076],lamp,.26)
   sleeve('z',.203,.293,.026,chrome,[0,0,.013],lamp)
   const bulb=l.power?basic(new T.Color(accents[i]).multiplyScalar(l.power/100)):rubber
   cyl('z',.202,.026,bulb,[0,0,.013],lamp)
-  sleeve('z',.26,.289,.047,led[i],[0,0,.158],lamp)
+  named(sleeve('z',barrelR,.289,.047,led[i],[0,0,.158],lamp),'彩环')
   for(let n=0;n<4;n++)sleeve('z',.26,.283,.018,steel,[0,0,.328+.041*n],lamp)
   cyl('z',.26,.065,black,[0,0,.5145],lamp,.213)
   cyl('z',.178,.016,bulb,[0,0,.555],lamp)
@@ -214,6 +218,9 @@ function create(values){
   // A fan of axial and peripheral rays. Any ray that meets the card ends
   // there. The moving dots shrink to stay on their own side of each plane.
   const guide=part(colors[i]+'光路',[0,0,0],i+3)
+  // A guide ends at the probe. Let taps there reach the screen even as
+  // the moving dots cross it, while keeping the rest of the guide selectable.
+  guide.raycast=({ray})=>!ray.intersectsSphere(worldArea.copy(probeArea).applyMatrix4(marker.matrixWorld))
   const line=basic(accents[i],.12+.16*l.power/100)
   const bright=basic(accents[i],.52+.46*l.power/100)
   for(let n=0;n<=8;n++){

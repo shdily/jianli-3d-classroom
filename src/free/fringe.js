@@ -141,19 +141,23 @@ function monitor(k,t,color,moves,navy,steel){
    g.beginPath();g.arc(1300,180,102,0,Math.PI*2);g.stroke()
   })
  }
- mesh(new T.PlaneGeometry(7.4,1.8),face,[0,0,.172],panel).name='条纹图'
+ const surface=.172
+ mesh(new T.PlaneGeometry(7.4,1.8),face,[0,0,surface],panel).name='条纹图'
  if(!t.measurable)return
- const origin=group([2.8,0,.174],panel)
- ball(.028,basic('#f2feff'),[0,0,.089],origin)
+ // 表针依次贴合表盘，轴帽随实际针数落在最上层，斜视时也共用同一读数原点。
+ const origin=group([2.8,0,surface],panel),thickness=.006
+ let depth=0
  for(const i of t.p?[0,1]:[0]){
   const amplitude=Math.sqrt(t.envelope)*(i?t.ratio:1)
   if(!amplitude)continue
-  const pointer=group([0,0,.018+i*.036],origin)
+  const pointer=group([0,0,depth+thickness/2],origin)
   pointer.name='相位指针'+i
   const length=.476*amplitude
-  box([length,i?.025:.051,.014],basic(i?'#ffad44':'#6fdfff'),[length*.5,0,0],pointer)
+  box([length,i?.025:.051,thickness],basic(i?'#ffad44':'#6fdfff'),[length*.5,0,0],pointer)
+  depth+=thickness
   moves.push(time=>{pointer.rotation.z=time*2.3+(i?t.phase*Math.PI:0)})
  }
+ ball(.016,basic('#f2feff'),[0,0,depth+.016],origin).name='表针轴帽'
 }
 
 function create(values){
@@ -276,14 +280,18 @@ function create(values){
     }
    })
   }
-  for(const side of [-1,1]){
-   const strip=mesh(new T.PlaneGeometry(1.219,1.14),face,[side*.082,0,0],screen)
-   strip.name=side<0?'入射面':'背面'
-   strip.rotation.y=side*Math.PI/2
-  }
-  const probe=group([0,.57*t.y/plane,.68],screen)
+  const edge=.68,faceX=.082,clearance=.02
+  const probe=group([0,.57*t.y/plane,edge],screen)
   probe.name='探针';probe.userData.slot=5
   soft([.211,.067,.073],gold,[0,0,.0365],probe,.021)
+  for(const side of [-1,1]){
+   const strip=mesh(new T.PlaneGeometry(1.219,1.14),face,[side*faceX,0,0],screen)
+   strip.name=side<0?'入射面':'背面'
+   strip.rotation.y=side*Math.PI/2
+   // 只看外框上的夹子会有明显视差。两面标线贴屏延伸至光轴旁，留出光线会合点。
+   const span=edge-clearance
+   box([.002,.014,span],gold,[side*(faceX+.001),0,-span/2],probe).name=strip.name+'黄标'
+  }
  }
  if(t.lambda){
   const start=source.position.x+.496

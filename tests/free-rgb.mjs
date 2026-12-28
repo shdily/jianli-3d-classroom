@@ -40,22 +40,52 @@ function enumerate(v=[]){
 enumerate()
 assert.equal(count,110592)
 
-function checkPick(root){
+function checkPick({root,update}){
  const camera=new T.PerspectiveCamera(2*Math.atan(5.7*1.068/32)*180/Math.PI,1.7,.04,98)
  camera.position.setFromSphericalCoords(16,Math.PI/2-.17,.24)
  camera.lookAt(0,0,0);camera.updateMatrixWorld()
  const ray=new T.Raycaster()
- for(const [i,{name}] of lab.slots.entries()){
-  const key=root.getObjectByName(name)
-  const target=key.localToWorld(new T.Vector3(0,0,.05)).project(camera)
+ function pick(view,node,x,y,z){
+  const target=node.localToWorld(new T.Vector3(x,y,z)).project(view)
   assert(Math.abs(target.x)<1&&Math.abs(target.y)<1)
-  ray.setFromCamera(target,camera)
-  let found
+  ray.setFromCamera(target,view)
   for(const {object} of ray.intersectObjects(root.children,true)){
-   for(let o=object;o;o=o.parent)if(o.userData.slot!==undefined){found=o.userData.slot;break}
-   if(found!==undefined)break
+   if(!object.visible)continue
+   for(let o=object;o;o=o.parent)if(o.userData.slot!==undefined)return o.userData.slot
   }
-  assert.equal(found,i,'前面板无法选中'+name)
+ }
+ for(const [i,{name}] of lab.slots.entries()){
+  assert.equal(pick(camera,root.getObjectByName(name),0,0,.05),i,'前面板无法选中'+name)
+ }
+ const front=new T.OrthographicCamera(-5.17,5.17,3.04,-3.04,.04,98)
+ front.position.z=16;front.updateMatrixWorld()
+ const probe=root.getObjectByName('取样圈')
+ for(const time of [0,.4,1.77,1.99]){
+  update(time);root.updateMatrixWorld(true)
+  for(const view of [front,camera]){
+   for(const [x,y] of [[0,0],[0,.095],[.095,0],[-.095,0],[0,-.095]]){
+    assert.equal(pick(view,probe,x,y,.003),7,'指示光线或光点挡住了取样圈')
+   }
+  }
+ }
+ if(root.getObjectByName('绿光路')&&!root.getObjectByName('挡光面')){
+  const rod=root.getObjectByName('绿光路').children[0]
+  assert.equal(pick(front,rod,0,0,0),4,'取样圈外仍可点选绿光路')
+ }
+}
+function checkPivots(mount,lamp){
+ const pins=mount.getObjectsByProperty('name','灯头转轴')
+ assert.equal(pins.length,2)
+ const barrel=lamp.getObjectByName('灯筒'),band=lamp.getObjectByName('彩环')
+ const bandEnd=band.position.z+band.geometry.parameters.points[2].y
+ for(const pin of pins){
+  const p=lamp.worldToLocal(pin.getWorldPosition(new T.Vector3()))
+  const {radiusTop,height}=pin.geometry.parameters
+  near(p.y,0)
+  near(Math.abs(p.x)-height/2,barrel.geometry.parameters.radiusTop)
+  near(Math.abs(p.x)+height/2,.361-.085/2)
+  assert(p.z-radiusTop>bandEnd,'转轴穿入灯头彩环')
+  assert(p.z+radiusTop<.328-.018/2,'转轴穿入散热片')
  }
 }
 function checkScreen(root,plan,v){
@@ -107,6 +137,7 @@ function verify(v){
  const rays=[]
  for(const [i,name] of names.entries()){
   const lamp=root.getObjectByName(name+'灯头'),[u,h]=plan.centers[i]
+  checkPivots(root.getObjectByName(name+'灯座'),lamp)
   const guide=root.getObjectByName(name+'光路')
   assert.equal(!!guide,!!v[i]);assert.equal(lamp.userData.slot,i)
   near(lamp.position.x,2.4*(i-1));near(lamp.position.y,-.9);near(lamp.position.z,1.125)
@@ -157,7 +188,7 @@ function verify(v){
   assert(min<.021&&max>.979)
   paths++
  }
- if(lab.presets.some(p=>p.values.join()===v.join()))checkPick(root)
+ if(lab.presets.some(p=>p.values.join()===v.join()))checkPick(model)
  dispose(root)
  models++
  return row
