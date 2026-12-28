@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {studioEnvironment} from './studio-env.js'
+import {studioEnvironment} from './studio-reflections.js'
 import {makeKit,dispose,texture} from './primitives.js'
 
 export const modes=['cut','flow','shell']

@@ -1,5 +1,5 @@
 import {DataTexture,RGBAFormat,HalfFloatType,CubeUVReflectionMapping,LinearFilter,LinearSRGBColorSpace} from 'three'
-import {width,height,encoded} from './studio-env-data.js'
+import {width,height,encoded} from './studio-reflections-data.js'
 
 // RoomEnvironment is neutral grey. Expand one channel of the prefiltered
 // cube to linear HDR RGBA, without compiling PMREM shaders on each visit.

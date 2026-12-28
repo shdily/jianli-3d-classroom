@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {studioEnvironment} from './studio-env.js'
+import {studioEnvironment} from './studio-reflections.js'
 import {createFootprint} from './studio-light.js'
 
 import {dispose,makeKit} from './primitives.js'

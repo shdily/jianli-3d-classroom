@@ -103,7 +103,7 @@ try{
   assert.equal(source.has(item),false,item)
   assert.equal(runtime.has(item.replace(/^dist\//,'')),false,item)
  }
- for(const key of ['src/drive-models.js','src/guides/drive.js','src/evidence/drive.js','scripts/pack.mjs',
+ for(const key of ['src/studio-reflections.js','src/studio-reflections-data.js','src/drive-models.js','src/guides/drive.js','src/evidence/drive.js','scripts/pack.mjs',
   'docs/核对记录.csv','docs/核对记录.json','docs/本地打包.md','tests/pack.mjs','examples/样例.json','LICENSE','.gitignore']){
   assert.ok(source.has(key),key)
  }
