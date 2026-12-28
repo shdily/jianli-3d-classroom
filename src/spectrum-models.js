@@ -525,16 +525,20 @@ function beats(k,[f,g],step){
   else ticks.push([polar(1.19,q,.092),polar(1.275,q,.092)])
  }
  segments(k,ticks,snow,.821,clock)
- const pointers=[]
+ // At every envelope peak the two cones align. Leave clearance for both
+ // cone radii and seat the hands on the same spindle above the dial.
+ const pointers=[],shaft=.06,arm=.042,firstZ=.2,gap=2*2.6*arm+.012
+ const faceZ=.023+.101/2,capZ=firstZ+gap+arm
+ disc(k,shaft,capZ-faceZ,silver,[0,0,(faceZ+capZ)/2],clock)
  for(let i=0;i<2;i++){
-  const color=i?gold:aqua,z=.154+i*.103
+  const color=i?gold:aqua,z=firstZ+i*gap
   const hand=named(k.group([0,0,z],clock),'phasor',{index:i})
-  k.arrow(O,[R,0,0],paint(k,color,.311),.042,hand)
+  k.arrow([shaft,0,0],[R,0,0],paint(k,color,.311),arm,hand)
   k.ball(.054,k.basic(color),[R,0,0],hand)
   k.bind(hand,i,i?next(g,224,228):next(f,220,223))
   pointers.push(hand)
  }
- jewel(k,[0,0,.331],.126,cream,clock)
+ jewel(k,[0,0,capZ+.032],.12,cream,clock)
  const graph=k.group()
  k.soft([3.996,2.682,.106],dark,[1.423,.067,.012],graph,.046)
  const coord=(t,v,z=.113)=>[x0+t*(x1-x0),axis+.796*v,z]

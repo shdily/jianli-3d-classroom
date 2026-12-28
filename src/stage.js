@@ -149,6 +149,7 @@ export class Stage {
  locate(){
   const v=new T.Vector3(),w=this.w,h=this.h,points=[],clear=[]
   const bottom=h-this.dock-7
+  let readings
   for(const label of this.k.labels){
    const el=label.el
    label.anchor.getWorldPosition(v).project(this.camera)
@@ -160,6 +161,19 @@ export class Stage {
    const b=el.firstChild
    if(b.textContent!==String(label.text)){b.textContent=label.text;label.w=0}
    label.x=x;label.y=y
+   // Reading corners are in the anchor parent's frame. Reproject with
+   // the camera without adding them to the cached toolbar rectangles.
+   if(label.reading){
+    let left=Infinity,right=-Infinity,top=Infinity,lower=-Infinity
+    for(const corner of label.reading){
+     v.copy(corner).applyMatrix4(label.anchor.parent.matrixWorld).project(this.camera)
+     const px=(1+v.x)*w/2,py=(1-v.y)*h/2
+     left=Math.min(left,px);right=Math.max(right,px)
+     top=Math.min(top,py);lower=Math.max(lower,py)
+    }
+    readings??=[]
+    readings.push({left,right,top,bottom:lower})
+   }
    if(this.course.id==='watch'&&label.text.endsWith('针')){
     label.anchor.parent.getWorldPosition(v).project(this.camera)
     handLabel(label,(1+v.x)*w/2,(1-v.y)*h/2,label.anchor.position.y,w,clear)
@@ -173,7 +187,8 @@ export class Stage {
    const b=p.el.firstChild
    p.w=b.offsetWidth;p.h=b.offsetHeight;p.measuredAt=w
   }
-  layoutLabels(points,w,h,{blocked:this.labelObstacles,clear,bottom,top:9})
+  const blocked=readings?this.labelObstacles.concat(readings):this.labelObstacles
+  layoutLabels(points,w,h,{blocked,clear,bottom,top:9})
   for(const {el,box,x,y} of points){
    if(!box){el.hidden=true;continue}
    el.style.transform='translate('+x+'px,'+y+'px)'

@@ -9,7 +9,7 @@ try{
  const page=await browser.newPage({offline:true,reducedMotion:'reduce'})
  page.setDefaultTimeout(12000)
  let frames=0
- for(const course of ['panpipes','xylophone','guitar','watch','clock','lens','mean','pinhole','pointdistance','eclipse','circuit','carbon']){
+ for(const course of ['panpipes','xylophone','guitar','watch','clock','lens','mean','pinhole','pointdistance','eclipse','circuit','carbon','displacement','beats']){
   const x=activities.find(item=>item.course===course)
   await page.goto(new URL('../dist/lesson.html?activity='+x.id+'#'+course,import.meta.url).href)
   await page.locator('#viewport[data-ready="'+course+'"]').waitFor()
@@ -49,6 +49,9 @@ try{
       return issues
      },time)
      assert.deepEqual(issues,[],course+' 宽 '+width+' 条件 '+'AB'[trial]+' 时刻 '+time+' '+issues.join('，'))
+     if(process.env.REVIEW_LABELS&&['displacement','beats'].includes(course)&&trial===1&&t===487){
+      await page.locator('#viewport').screenshot({path:'.cache/labels-'+course+'-'+width+'.png'})
+     }
      frames++
     }
    }

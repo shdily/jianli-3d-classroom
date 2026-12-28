@@ -96,13 +96,16 @@ function displacement(k,[w,v],s){
   name(k.cyl(R,R,amount*unit,k.mat('#17aca9',.39,.1,.29),[0,amount*unit/2,0],g),'level-'+i)
   k.ring(R,.028,jade,[0,amount*unit,0],g)
   if(i)pebble(k,v*PI*R**2*unit,0,0,g)
-  k.soft([.789,3.192,.017],ivory,[-.672,1.501,.627],g,.018)
+  // Keep the flat scale outside the curved wall, including its inner edge.
+  k.soft([.789,3.192,.017],ivory,[-.672,1.501,R],g,.018)
   for(const j of range(21)){
    const y=j*unit*5,long=j%2===0
-   k.box([long?.248:.117,.024,.043],graphite,[long?-.461:-.516,y,.671],g)
-   if(j%4===0)number(k,j*5,[-.846,y,.677],.134,graphite,g)
+   k.box([long?.248:.117,.024,.043],graphite,[long?-.461:-.516,y,R+.044],g)
+   if(j%4===0)number(k,j*5,[-.846,y,R+.05],.134,graphite,g)
   }
-  k.label((i?'放入后 ':'放入前 ')+amount+' mL',[.321,amount*unit,.72],aqua,g)
+  const level=k.label((i?'放入后 ':'放入前 ')+amount+' mL',[.321,amount*unit,.72],aqua,g)
+  // Leave the current graduation and its numeral readable as the view turns.
+  level.reading=[-1.05,-.29].flatMap(x=>[-.12,.12].map(dy=>new T.Vector3(x,amount*unit+dy,R+.05)))
  }
  const line=name(k.group(),'rise-mark')
  for(const j of [w,w+v])k.rod([-.55,y+j*unit,.467],[.278,y+j*unit,.467],.021,iron,line)
