@@ -23,7 +23,10 @@ const repeat=(n,fn)=>{for(let i=0;i<n;i++)fn(i)}
 const point=(x,r,a)=>[x,r*cos(a),r*sin(a)]
 const C=[0,.376,-.517],D=1.57,phase=2.101
 const O=[0,C[1]+D*cos(phase),C[2]+D*sin(phase)]
-const cut=2.68,arc=tau-cut
+const cut=2.68,arc=tau-cut,begin=PI/2+cut/2
+const barrelRadius=1.252,finPitch=.143,finOrigin=-2.354
+const finAt=i=>finOrigin+finPitch*i
+const arcSteps=(sweep,count=72)=>Math.max(6,Math.ceil(count*sweep/tau))
 const transform=new T.Matrix4().makeBasis(new T.Vector3(0,1,0),new T.Vector3(0,0,1),new T.Vector3(1,0,0))
 
 function paints(){
@@ -56,7 +59,7 @@ function sleeve(inner,outer,x1,x2,a=0,sweep=tau,bevel=.015,count=72){
                [[x1+b,inner],[x2-b,inner],[x2,inner+b],[x2,outer-b],
                 [x2-b,outer],[x1+b,outer],[x1,outer-b],[x1,inner+b]]
  const pts=[],indices=[]
- const N=Math.max(6,Math.ceil(count*sweep/tau)),sides=section.length
+ const N=arcSteps(sweep,count),sides=section.length
  for(let j=0;j<sides;j++){
   const [x0,r0]=section[j],[x1,r1]=section[(j+1)%sides]
   const start=pts.length/3
@@ -232,15 +235,14 @@ function winding(m,p,at){
 
 function stator(k,m,casing,teeth,coils,cap){
  const {ring}=fittings(k,m)
- const begin=PI/2+cut/2
  const sector=(p,x1,x2,inner,r,c,a=begin,len=arc)=>ring(p,c,x1,x2,r,inner,a,len)
- sector(casing,-2.558,.136,1.174,1.252,m.blue)
- sector(cap,-2.558,.136,1.174,1.252,m.blue,begin-cut,cut)
+ sector(casing,-2.558,.136,1.174,barrelRadius,m.blue).name='电机壳筒壁'
+ sector(cap,-2.558,.136,1.174,barrelRadius,m.blue,begin-cut,cut)
  for(const [owner,a,len] of [[casing,begin,arc],[cap,begin-cut,cut]]){
-  const fins=sleeve(1.226,1.313,-.032,.031,a,len,.012)
-  const locations=Array.from({length:17},(_,j)=>[-2.354+j*.143,0,0])
-  row(owner,fins,m.deep,locations)
-  row(owner,sleeve(1.301,1.319,-.016,.016,a,len,.006),m.aluminium,locations)
+  const fins=sleeve(barrelRadius,1.313,-.032,.031,a,len,.012)
+  const locations=Array.from({length:17},(_,j)=>[finAt(j),0,0])
+  row(owner,fins,m.deep,locations).name='环形散热筋'
+  row(owner,sleeve(1.313,1.319,-.016,.016,a,len,0),m.aluminium,locations).name='散热筋顶缘'
   for(const x of [-2.575,.072]){
    sector(owner,x,x+.112,1.119,1.337,m.aluminium,a,len)
    sector(owner,x+.073,x+.095,1.31,1.347,m.blue,a,len)
@@ -533,50 +535,94 @@ function enclosure(k,m,back,cover){
  }
 }
 
+// A casting between fins follows the same facets as the barrel. A circular
+// approximation here would leave daylight under its edges in a side view.
+// Local x points away from the shaft, y runs along it, z is transverse.
+function saddle(side,x,z,face,halfSpan,width){
+ const path=[],steps=arcSteps(arc)
+ const sample=i=>{
+  const a=begin+arc*i/steps
+  return [side*barrelRadius*cos(a)-x,barrelRadius*sin(a)-z]
+ }
+ for(let i=0;i<steps;i++){
+  let [r0,z0]=sample(i),[r1,z1]=sample(i+1)
+  if(r0+x<0||r1+x<0)continue
+  if(z0>z1){[z0,z1]=[z1,z0];[r0,r1]=[r1,r0]}
+  const lo=Math.max(-halfSpan,z0),hi=Math.min(halfSpan,z1)
+  if(lo>=hi)continue
+  const edge=t=>new T.Vector2(r0+(r1-r0)*(t-z0)/(z1-z0),-t)
+  path.push(edge(lo))
+  if(hi===halfSpan)path.push(edge(hi))
+ }
+ path.sort((a,b)=>b.y-a.y)
+ path.push(new T.Vector2(face,-halfSpan),new T.Vector2(face,halfSpan))
+ const profile=new T.Shape(path)
+ return new T.ExtrudeGeometry(profile,{depth:width,bevelEnabled:false})
+  .translate(0,0,-width/2).rotateX(-PI/2)
+}
+
 function supports(k,m,parent){
  // Two independently selectable feet. Local +x of a fastener array points
  // downwards after the quarter turn, hence both parts leave the seat below.
+ const web=saddle(-1,1.512,-.379,-.19,.238,.056)
+ const seats=[[-.064,-.133,-.176],[-.064,.133,-.176],[-.064,-.133,.176],[-.064,.133,.176]]
+ const pad=new T.Shape()
+ pad.moveTo(-.224,-.285);pad.lineTo(.224,-.285);pad.lineTo(.224,.285);pad.lineTo(-.224,.285);pad.closePath()
+ for(const [,y,z] of seats)bore(pad,y,z,.033)
+ const flange=extrude(pad,.068),shoe=rounded(.058,.426,.521,.01)
+ const neck=rounded(.128,.384,.148,.021),cradle=rounded(.079,.49,.438,.024)
+ const isolator=rounded(.037,.453,.391,.012),tread=rounded(.016,.059,.348,.007)
  for(const x of [-2.131,-.471]){
   const anchor=k.group([x,-1.512,-.379],parent)
   anchor.rotation.z=-PI/2
-  const seats=[[-.064,-.133,-.176],[-.064,.133,-.176],[-.064,-.133,.176],[-.064,.133,.176]]
   const base=mark(k.group([0,0,0],anchor),'电机安装支座',[1,0,0],'支座连接机壳与外部承载结构，承受支承反力及驱动反转矩。省略车身侧的连接件。')
-  const pad=new T.Shape()
-  pad.moveTo(-.224,-.285);pad.lineTo(.224,-.285);pad.lineTo(.224,.285);pad.lineTo(-.224,.285);pad.closePath()
-  for(const [,y,z] of seats)bore(pad,y,z,.033)
-  k.mesh(extrude(pad,.068),m.steel2,[-.132,0,0],base)
-  k.soft([.149,.384,.148],m.aluminium,[.004,0,0],base,.021)
-  k.soft([.087,.49,.438],m.blue,[.107,0,0],base,.031)
-  k.soft([.046,.453,.391],m.wire,[.16,0,0],base,.015)
-  for(let i=-2;i<=2;i++)k.soft([.016,.059,.348],i===0?m.bright:m.steel,[.188,i*.079,0],base,.007)
-  k.soft([.159,.426,.521],m.aluminium,[-.212,0,0],anchor,.032)
-  joint(anchor,m,seats,.048,.196,1,'支座连接','从支座通孔穿入壳体侧的安装凸台，夹持支座。与车身的连接另行省略。')
+  k.mesh(flange,m.steel2,[-.132,0,0],base).name='支座孔板'
+  k.mesh(neck,m.aluminium,[0,0,0],base).name='支座腹板'
+  k.mesh(cradle,m.blue,[.1035,0,0],base).name='支座底板'
+  k.mesh(isolator,m.wire,[.1615,0,0],base).name='支座隔垫'
+  row(base,tread,m.steel,[-2,-1,1,2].map(i=>[.188,i*.079,0])).name='支座踏条'
+  k.mesh(tread,m.bright,[.188,0,0],base).name='支座中条'
+  k.mesh(shoe,m.aluminium,[-.161,0,0],anchor).name='机壳安装凸台'
+  const gaps=Array.from({length:16},(_,j)=>[0,finAt(j+.5)-x,0]).filter(([,dy])=>Math.abs(dy)<.175)
+  row(anchor,web,m.aluminium,gaps).name='机壳支座弧筋'
+  joint(anchor,m,seats,.048,.127,1,'支座连接','从支座通孔穿入壳体侧的安装凸台，夹持支座。与车身的连接另行省略。')
  }
 }
 
 function plugs(k,m,p){
  // Orange leads terminate at the edge of the model, clear of the cut face.
  // Feet land on the casing between adjacent fins, above the stator yoke.
- for(const gap of [1.5,8.5])k.soft([.063,.069,.155],m.steel2,[-2.354+gap*.143,1.553,-.517],p,.008)
- k.soft([1.328,.1035,.736],m.graphite,[-1.676,1.63875,-.697],p,.025)
+ const feet=row(p,saddle(1,0,0,1.319,.0775,.063),m.steel2,[1.5,8.5].map(j=>[0,-finAt(j),0]))
+ feet.name='接线座弧脚';feet.rotation.z=PI/2;feet.position.set(0,C[1]-p.position.y,C[2])
+ k.soft([1.328,.1035,.736],m.graphite,[-1.676,1.63875,-.697],p,.025).name='接线座底壳'
  const lid=mark(k.group([0,0,0],p),'接线座上盖',[0,1,0],'封闭接线座的顶部。示意图省略电气绝缘及内部导体的连接细节。')
- k.soft([1.397,.083,.771],m.aluminium,[-1.676,1.732,-.697],lid,.037)
+ k.soft([1.397,.083,.7535],m.aluminium,[-1.676,1.732,-.70575],lid,.027).name='接线座盖板'
  const top=k.group([0,0,0],p),seats=[]
  top.rotation.z=PI/2
  for(const x of [-2.271,-1.08])for(const z of [-.963,-.43])seats.push([1.7735,-x,z])
  joint(top,m,seats,.04,.142,1,'接线盒盖','轴向压紧上盖与盒体。只表示盖板机械固定，与接线端子的导电功能分开。',true)
+ const socket=rounded(.272,.176,.126,.021)
+ const cuff=sleeve(.024,.068,0,.148,0,tau,.007,24)
+ const crimp=sleeve(.068,.073,.074,.116,0,tau,.002,24)
+ const terminal=sleeve(.006,.024,0,.143,0,tau,.002,24)
  for(let i=0;i<3;i++){
   const x=-1.249-.326*i
   const lead=mark(k.group([0,0,0],p),'电机相线组件',[0,.6,.8],'橙色表示带绝缘护套的电机引线。另一端通往画面以外的逆变器。')
-  k.soft([.272,.142,.166],m.black,[x,1.658,-.286],lead,.032)
-  k.rod([x,1.658,-.203],[x,1.658,-.119],.078,m.amber,lead)
-  k.rod([x,1.658,-.119],[x,1.658,-.055],.082,m.wire,lead)
+  k.mesh(socket,m.black,[x,1.675,-.266],lead).name='相线插座'
+  k.rod([x,1.675,-.203],[x,1.675,-.119],.078,m.amber,lead).name='相线接头'
+  k.rod([x,1.675,-.119],[x,1.675,-.055],.082,m.wire,lead).name='相线护圈'
   const y=1.6-.083*i,z=.652-.142*i
-  k.tube([[x,1.658,-.055],[x-.041,1.604,.088],[x-.258,y,z-.081],[-2.563,y,z],[-2.934,y-.033,z],[-3.113,y-.17,z]],.055,m.amber,lead)
-  k.rod([-3.108,y-.16,z],[-3.179,y-.306,z],.068,m.graphite,lead)
-  k.rod([-3.141,y-.228,z],[-3.163,y-.273,z],.071,m.gold,lead)
+  const points=[[x,1.675,-.055],[x,1.675,.003],[x-.041,1.604,.088],[x-.258,y,z-.081],[-2.563,y,z],[-2.934,y-.033,z],[-3.113,y-.17,z]]
+  const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)))
+  k.mesh(new T.TubeGeometry(path,46,.055,10),m.amber,[0,0,0],lead).name='相线护套'
+  // Use the actual tube end plane for the recessed contact and crimp collar.
+  const orientation=new T.Quaternion().setFromUnitVectors(new T.Vector3(1,0,0),path.getTangentAt(1))
+  for(const [geo,paint,name] of [[cuff,m.graphite,'尾端绝缘套'],[crimp,m.gold,'尾端压环'],[terminal,m.bronze,'尾端接触芯']]){
+   const end=k.mesh(geo,paint,points.at(-1),lead)
+   end.quaternion.copy(orientation);end.name=name
+  }
  }
- for(const x of [-2.228,-1.955,-1.676,-1.398,-1.123])k.soft([.062,.049,.422],m.aluminium,[x,1.779,-.673],lid,.014)
+ row(lid,rounded(.062,.03,.422,.011),m.aluminium,[-2.228,-1.955,-1.676,-1.398,-1.123].map(x=>[x,1.7885,-.697])).name='接线座上盖加强筋'
 }
 
 export function buildDrive(k,values=[3000,3],step=0,preview=false){

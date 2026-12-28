@@ -347,8 +347,25 @@ function drive(ctx,sign){
  }}
 }
 
+// Two independent jumpers end on the front junction block. The last
+// half-turn is tangent to both sockets, including at the two end rings.
+function jumper(sign){
+ const path=new T.Curve()
+ path.getPoint=(t,p=new T.Vector3())=>{
+  if(t<.2)return p.set(sign*.178,0,.701+.057*t/.2)
+  const a=PI*(t-.2)/.8
+  return p.set(sign*(.1115+.0665*cos(a)),0,.758+.0665*sin(a))
+ }
+ path.getTangentAt=(t,p=new T.Vector3())=>{
+  if(t===0||t===1)return p.set(0,0,t===0?1:-1)
+  return path.getTangent(path.getUtoTmapping(t),p)
+ }
+ return new T.TubeGeometry(path,24,.028,10)
+}
+
 function framework(ctx){
  const {mount,slide,k,box,axle,band,rod,cable,plate,profile,night,steel,slate,silver,blue,yellow,orange,body,rubber,brass,led}=ctx
+ const jumpers=[jumper(-1),jumper(1)]
  const frame=mount('承载框架',[0,0,0],[0,-.244,0])
  for(const z of [-.841,.781]){
   part(rod(frame,[-1.397,-1.078,z],[1.397,-1.078,z],.071,steel),'框架横梁',down,'跨接两侧滑橇并支承下部设备模块。')
@@ -401,11 +418,16 @@ function framework(ctx){
   const equipment=mount('设备舱与线缆',[side*1.401,-.21,-.071],[side*.129,-.076,.003])
   for(const step of [-1,1]){
    const q=step*.178
-   part(axle(equipment,[q,0,0],.169,1.48,steel,28),'圆筒设备舱',rear,'用于容纳电子部件。这里仅显示外壳，不表示具体耐压等级。')
-   for(const z of [-.637,.023,.627])band(equipment,[q,0,z],.168,.018,silver)
-   part(axle(equipment,[q,0,.765],.135,.102,blue),'设备舱端盖',front,'位于圆筒设备舱的前端，承载外部连接接口。')
-   part(axle(equipment,[q,0,.836],.059,.056,brass,16),'设备线缆接头',front,'位于端盖与线缆之间，内部触点和密封结构从略。')
-   part(cable(equipment,[[q,0,.852],[q,-.221,.923],[-side*.018,-.329,.831],[-side*.155,-.289,.473]],.029,step===1?orange:night),'设备线缆',front,'表示设备舱与外部部件间的供电或信号连接。')
+   // Keep the aft face at -.740, but stop the cover behind the shoulder
+   // joint. Only the slim connectors project into the wiring corridor.
+   part(axle(equipment,[q,0,-.0815],.169,1.317,steel,28),'圆筒设备舱',rear,'用于容纳电子部件。这里仅显示外壳，不表示具体耐压等级。')
+   for(const z of [-.637,.023,.521])band(equipment,[q,0,z],.168,.018,silver,32)
+   const lid=part(k.group([q,0,.615],equipment),'设备舱端盖',front,'位于圆筒设备舱的前端，承载外部连接接口。')
+   axle(lid,[0,0,0],.135,.076,blue,28)
+   box(lid,[-step*.133,0,.072],[.087,.112,.068],blue,.007)
+   axle(lid,[-step*.133,0,.1245],.038,.037,steel,16)
+   part(axle(equipment,[q,0,.677],.059,.048,brass,16),'设备线缆接头',front,'位于端盖与线缆之间，内部触点和密封结构从略。')
+   part(k.mesh(jumpers[step>0?1:0],step===1?orange:night,[0,0,0],equipment),'设备线缆',front,'表示设备舱与外部部件间的供电或信号连接。')
   }
   const buoy=mount('浮力模块',[1.42*side,.387,-.338],[.195*side,.143,-.156])
   for(let j=0;j<3;j++){
@@ -493,8 +515,42 @@ function instruments(ctx){
  for(const x of [-.176,.176])cable(mast,[[x,-.266,.066],[x,.105,.061],[x*.336,.206,.066]],.023,orange)
 }
 
-function manipulator(ctx,side){
- const {k,mount,box,orb,rod,band,axle,cable,plate,steel,night,rubber,slate,orange,yellow,silver,blue,brass}=ctx
+// Shared machined sections for both wrists. The fork cheeks have true
+// pin bores and leave the full centre slot free for the moving jaws.
+function clawGeometry({k,box,night}){
+ const shape=points=>new T.Shape(points.map(p=>new T.Vector2(...p)))
+ const bore=(x,y)=>new T.Path(pattern(.048,24).map(([u,w])=>new T.Vector2(x+u,y+w)))
+ const section=(outline,depth)=>new T.ExtrudeGeometry(outline,{depth,bevelEnabled:false}).translate(0,0,-depth/2)
+ const cheek=shape([[.148,-.174],[.25,-.174],[.295,-.133],[.295,.133],[.25,.174],[.148,.174]])
+ cheek.holes.push(bore(.221,.106),bore(.221,-.106))
+ const plate=section(cheek,.046),fork=new T.Group()
+ for(const s of [-1,1])k.mesh(plate,night,[0,0,s*.095],fork)
+ box(fork,[.136,0,0],[.024,.348,.236],night,0)
+ weld(fork)
+ const jaw=shape([[0,-.065],[.146,-.052],[.177,-.035],[.343,-.125],[.377,-.143],
+  [.417,-.137],[.423,-.126],[.34,-.043],[.211,.056],
+  ...arc(14,t=>circle(PI*(.5+t),.065))])
+ jaw.holes.push(bore(0,0))
+ // The pad and its four gripping ridges grow outwards from the sloping
+ // steel face rather than being buried in the plate.
+ const width=Math.hypot(.166,.09)
+ const padOutline=points=>shape(points.map(([d,h])=>[
+  .177+(.166*d-.09*h)/width,-.035-(.09*d+.166*h)/width
+ ]))
+ const pad=padOutline([[0,0],[width,0],[width,.022],[width-.012,.033],[.012,.033],[0,.022]])
+ const teeth=[.018,.058,.098,.138].map(x=>padOutline([
+  [x,.033],[x+.03,.033],[x+.026,.046],[x+.004,.046]
+ ]))
+ const turnPin=points=>new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),24).rotateX(PI/2)
+ const pin=turnPin([[0,-.136],[.047,-.136],[.055,-.13],[.055,-.118],[.046,-.118],
+  [.046,.126],[.054,.126],[.054,.139],[.047,.145],[0,.145]])
+ const washer=turnPin([[.047,.118],[.063,.118],[.066,.121],[.066,.123],[.063,.126],[.047,.126],[.047,.118]])
+ return {fork:fork.children[0].geometry,jaw:section(jaw,.118),pad:section(pad,.117),
+  teeth:section(teeth,.106),pin,washer}
+}
+
+function manipulator(ctx,side,claw){
+ const {k,mount,rod,band,axle,cable,steel,night,rubber,slate,orange,yellow,silver,blue,brass}=ctx
  const g=mount('机械臂',[side*1.182,-.486,.768],[.345*side,-.218,.238])
  const points=[[0,0,0],[.587*side,-.556,.339],[1.049*side,-.327,.512],[1.288*side,-.449,.591]]
  const pivot=(p,n)=>{
@@ -523,24 +579,26 @@ function manipulator(ctx,side){
   pivot(points[i],i)
  }
  const wrist=k.group(points[3],g)
- wrist.rotation.z=side>0?-.762:-2.264
- axle(wrist,[.044,0,0],.139,.222,steel,28,v([1,0,0]))
- axle(wrist,[.139,0,0],.14,.072,orange,24,v([1,0,0]))
- box(wrist,[.204,0,0],[.178,.309,.217],night,.034)
+ // Mirror the pitch so even the fully open lower jaw clears the skid sole.
+ const pitch=.704
+ wrist.rotation.z=side>0?-pitch:-PI+pitch
+ axle(wrist,[.0125,0,0],.139,.159,steel,28,v([1,0,0]))
+ axle(wrist,[.108,0,0],.14,.032,orange,24,v([1,0,0]))
+ k.mesh(claw.fork,night,[0,0,0],wrist)
  const fingers=[]
  for(const q of [-1,1]){
   const finger=k.group([.221,.106*q,0],wrist)
-  const pts=[[0,-.056],[.181,-.057],[.343,-.144],[.417,-.137],[.34,-.043],[.211,.056],[.025,.064]].map(([x,y])=>[x,y*q])
-  part(plate(finger,pts,.108,0,steel,.014),'机械爪夹指',[0,q,0],'两个夹指绕各自枢轴相向转动，改变开口大小。')
-  const pad=[[.181,-.058],[.332,-.144],[.359,-.103],[.194,-.025]].map(([x,y])=>[x,y*q])
-  part(plate(finger,pad,.117,0,rubber,.007),'夹指衬垫',[0,-q,0],'位于夹指的相对内侧，提供接触面。')
-  for(let i=0;i<4;i++)box(finger,[.197+i*.038,(-.077-i*.019)*q,0],[.026,.029,.114],slate,.005).rotation.z=-q*.49
-  part(axle(finger,[0,0,.017],.053,.257,brass,20),'夹指枢轴销',front,'标出夹指相对腕座转动的轴线，属于销连接示意。')
-  band(finger,[0,0,.117],.059,.011,silver,22)
+  const jaw=part(k.group([0,0,0],finger),'机械爪夹指',[0,q,0],'两个夹指绕各自枢轴相向转动，改变开口大小。')
+  const pad=part(k.group([0,0,0],finger),'夹指衬垫',[0,-q,0],'位于夹指的相对内侧，提供接触面。')
+  const pin=part(k.group([0,0,0],finger),'夹指枢轴销',front,'标出夹指相对腕座转动的轴线，属于销连接示意。')
+  for(const [g,geo,m] of [[jaw,claw.jaw,steel],[pad,claw.pad,rubber],[pad,claw.teeth,slate]]){
+   k.mesh(geo,m,[0,0,0],g).rotation.x=q>0?0:PI
+  }
+  k.mesh(claw.pin,brass,[0,0,0],pin)
+  k.mesh(claw.washer,silver,[0,0,0],pin)
   fingers.push([finger,q])
  }
- // The offset of the hinge and the bevels both contribute to the closed
- // gap. Stop short of the wrist centre plane, even at maximum closure.
+ // The gripping ridges stop short of the centre plane at maximum closure.
  return t=>fingers.forEach(([o,q])=>o.rotation.z=q*(.294+.118*sin(t*1.21+side)))
 }
 
@@ -560,7 +618,8 @@ export function buildSubmarine(k,[depth=3000,spread=0]=[],step=0,preview=false){
  const crew=capsule(ctx)
  framework(ctx);instruments(ctx)
  const drives=[drive(ctx,-1),drive(ctx,1)]
- const fingers=[manipulator(ctx,-1),manipulator(ctx,1)]
+ const claw=clawGeometry(ctx)
+ const fingers=[manipulator(ctx,-1,claw),manipulator(ctx,1,claw)]
  groups.forEach(weld)
  // Raycaster also tests invisible descendants. Occluded section groups must
  // never intercept interaction with the visible cabin or the pressure shell.

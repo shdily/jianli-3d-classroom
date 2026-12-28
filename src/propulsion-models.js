@@ -1,9 +1,32 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {fastenerKit,markPiece as piece} from './fasteners.js'
 import {massBalance} from './propulsion.js'
 import {studyPart} from './study-part.js'
 const {PI,sin,cos}=Math,TAU=PI*2
 const at=(x,r,a)=>[x,r*cos(a),r*sin(a)]
+// Station tables follow the outer skin from inlet to outlet. Accessory
+// seats must follow the actual tapers, including their changes in slope.
+function radiusAt(profile,x){
+ let i=1
+ while(i<profile.length-1&&profile[i][0]<x)i++
+ const [x0,r0]=profile[i-1],[x1,r1]=profile[i]
+ return r0+(r1-r0)*(x-x0)/(x1-x0)
+}
+// A turned socket closes on the axis at each end. Each quad there
+// contains one triangle whose two poles coincide. Skip just these faces
+// once on the shared screw, retaining all socket and thread samples.
+function removePoleFaces(geometry){
+ const {position}=geometry.attributes,indices=geometry.index.array,kept=[]
+ const A=new T.Vector3(),B=new T.Vector3(),C=new T.Vector3()
+ for(let i=0;i<indices.length;i+=3){
+  A.fromBufferAttribute(position,indices[i])
+  B.fromBufferAttribute(position,indices[i+1])
+  C.fromBufferAttribute(position,indices[i+2])
+  if(!A.equals(B)&&!B.equals(C)&&!A.equals(C))kept.push(indices[i],indices[i+1],indices[i+2])
+ }
+ geometry.setIndex(kept)
+}
 // A blade is a twisted, cambered foil lofted along span. The two skins meet
 // at the leading/trailing edges. Every blade row is one instanced draw call.
 function airfoil(r1,r2,width,hand=1,sweep=.11,fan=false,count=0){
@@ -66,6 +89,11 @@ function hardware(k){
  const band=(p,m,x,r,w,dr=.008,a=0,d=TAU,slope=0)=>lathe(p,m,[
   [-w/2,0],[-w/2+.004,dr],[w/2-.004,dr],[w/2,0]
  ].map(([dx,h])=>[x+dx,r+dx*slope+h]),a,d)
+ const trim=(p,m,profile,x,w,h,a=0,d=TAU)=>{
+  const u=x-w/2,v=x+w/2
+  const stations=[u,u+.004,...profile.map(q=>q[0]).filter(t=>t>u+.004&&t<v-.004),v-.004,v]
+  return lathe(p,m,stations.map(t=>[t,radiusAt(profile,t)+(t===u||t===v?0:h)]),a,d)
+ }
  const row=(p,x,r,geo,m,n,a=0,d=TAU)=>{
   const mesh=new T.InstancedMesh(geo,m,n)
   for(let j=0;j<n;j++){
@@ -76,9 +104,17 @@ function hardware(k){
  }
  // Three subdivisions per socket flat and twelve per thread turn.
  const screw=fastenerKit(k,silver,steel,.75)
+ const pad=new T.CylinderGeometry(.033,.036,.016,8)
+ let screwReady=false
  const bolts=(p,x,r,n,m,a=0,d=TAU)=>{
+  // A flat spot face supports the whole washer on the sloping case.
+  // Its top is r+.011, and the washer starts .008 screw radii above
+  // the fastener origin. The pad projects .005 into the parent skin.
+  const seats=row(p,x,r+.003,pad,steel,n,a+.5*d/n,d)
+  seats.name='机匣螺钉座'
   const pair=new T.Group()
-  screw(pair,[0,r,0],.024,[0,1,0],r>1?'外涵机匣':'涡轮机匣',m)
+  screw(pair,[0,r+.011-.008*.024,0],.024,[0,1,0],r>1?'外涵机匣':'涡轮机匣',m)
+  if(!screwReady){removePoleFaces(pair.children[0].geometry);screwReady=true}
   for(const mesh of pair.children){
    mesh.updateMatrix()
    const hw=new T.InstancedMesh(mesh.geometry,mesh.material,n)
@@ -90,17 +126,21 @@ function hardware(k){
    Object.assign(hw.userData,mesh.userData,{outward:[0,0,1]})
   }
  }
- const shell=(p,m,coords,a,d,edge=silver)=>{
-  const skin=lathe(p,m,[...coords,coords[0]],a,d)
+ const shell=(p,m,coords,a,d,edge=silver,seat)=>{
+  // A strap seated on another panel needs a cut face but no duplicate
+  // underside along that panel. Include any taper breaks in that face.
+  const skin=lathe(p,m,seat?coords:[...coords,coords[0]],a,d)
   if(d<TAU-.0001){
+   const cross=seat?coords.concat(seat.filter(([x])=>x>coords[0][0]&&x<coords.at(-1)[0]).reverse()):coords
+   const poly=new T.Shape(cross.map(([x,r])=>new T.Vector2(x,r)))
+   const section=new T.ShapeGeometry(poly)
    for(const angle of [a,a+d]){
-    const poly=new T.Shape(coords.map(([x,r])=>new T.Vector2(x,r)))
-    const f=k.mesh(new T.ShapeGeometry(poly),edge,[0,0,0],p);f.rotation.x=angle
+    const f=k.mesh(section,edge,[0,0,0],p);f.rotation.x=angle
    }
   }
   return skin
  }
- return {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,lathe,band,row,bolts,shell}
+ return {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,lathe,band,trim,row,bolts,shell}
 }
 function tracer(k,parent,samples,count,shade,speed,size,assembly){
  const material=k.basic(shade,.91)
@@ -123,8 +163,8 @@ function tracer(k,parent,samples,count,shade,speed,size,assembly){
 }
 
 export function buildEngine(k,[core,bypass,angle],step,preview=false){
- const {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,lathe,band,row,bolts,shell}=hardware(k)
- const {group,rod,tube,ball,label,view}=k
+ const {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,lathe,band,trim,row,bolts,shell}=hardware(k)
+ const {group,rod,tube,label,view}=k
  const center=group([.08,0,0])
  const intake=group(undefined,center),coldShell=group(undefined,center),front=group(undefined,center)
  const compressor=group(undefined,center),burn=group(undefined,center),turbine=group(undefined,center),duct=group(undefined,center)
@@ -156,30 +196,48 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  band(intake,teal,-2.504,1.771,.024,.008)
  band(intake,silver,-2.205,1.763,.031)
  row(intake,-2.13,1.76,new T.BoxGeometry(.053,.011,.014),titanium,90)
- shell(coldShell,pearl,[[-1.979,1.727],[-1.76,1.737],[-1.22,1.692],[-.6,1.61],[.14,1.52],[.72,1.397],[.76,1.358],[.25,1.404],
-  [-1.13,1.482],[-1.396,1.506],[-1.872,1.506],[-1.89,1.514],[-1.979,1.517]],a,d,blue)
- for(const [x,r,m,w] of [[-1.94,1.731,dark,.029],[-1.87,1.734,blue,.066],[-1.405,1.719,silver,.034],[-.77,1.64,deep,.019],[-.61,1.617,blue,.074],[.38,1.477,dark,.015],[.58,1.434,teal,.043]]){
-  band(coldShell,m,x,r,w,.009,a,d)
+ const nacelle=[[-1.979,1.727],[-1.76,1.737],[-1.22,1.692],[-.6,1.61],[.14,1.52],[.72,1.397],[.76,1.358]]
+ const bypassWall=[[-1.979,1.517],[-1.89,1.514],[-1.872,1.506],[-1.396,1.506],[-1.13,1.482],[.25,1.404],[.76,1.358]]
+ shell(coldShell,pearl,[...nacelle,...bypassWall.slice(0,-1).reverse()],a,d,blue).name='外涵道壁'
+ for(const [x,m,w] of [[-1.94,dark,.029],[-1.87,blue,.066],[-1.405,silver,.034],[-.77,deep,.019],[-.61,blue,.074],[.38,dark,.015],[.58,teal,.043]]){
+  trim(coldShell,m,nacelle,x,w,.009,a,d).name='外涵道箍带'
  }
- bolts(coldShell,-1.51,1.717,Math.ceil(54*d/TAU),steel,a,d)
+ bolts(coldShell,-1.51,radiusAt(nacelle,-1.51),Math.ceil(54*d/TAU),steel,a,d)
  // Removable nacelle panels, with two recessed latches and trim following
  // the radius of the tapered casing. Keep all segments in the visible arc.
  const panels=Math.max(1,Math.round(12*d/TAU))
+ const latches=new T.InstancedMesh(new RoundedBoxGeometry(.128,.022,.052,1,.009),dark,2*panels)
+ const tabs=new T.InstancedMesh(new T.BoxGeometry(.068,.009,.019),k.mat(0xffffff,1,.54,.24),2*panels)
+ latches.name='外涵面板锁座';tabs.name='外涵面板锁舌'
+ coldShell.add(latches,tabs)
+ const panelFace=[[-1.339,1.719],[-.893,1.661]]
+ const pitchAngle=Math.atan2(1.661-1.719,.446),slope=new T.Matrix4().makeRotationZ(pitchAngle)
+ const latchRadius=radiusAt(panelFace,-1.226)
  for(let i=0;i<panels;i++){
   const start=a+d*(i+.062)/panels,width=.876*d/panels
-  shell(coldShell,i%3===0?silver:pearl,[[-1.339,1.719],[-.893,1.661],[-.893,1.639],[-1.339,1.697]],start,width,steel)
-  for(const edge of [.131,.869]){
+  shell(coldShell,i%3===0?silver:pearl,[...panelFace,[-.893,1.639],[-1.339,1.697]],start,width,steel).name='外涵检修面板'
+  for(const [j,edge] of [.131,.869].entries()){
    const t=start+width*edge
-   const latch=k.soft([.128,.022,.052],dark,at(-1.226,1.706,t),coldShell,.009)
-   latch.rotation.x=t
-   const tab=k.box([.068,.009,.019],i%3===0?copper:titanium,at(-1.226,1.719,t),coldShell)
-   tab.rotation.x=t
+   const seat=new T.Matrix4().makeRotationX(t).multiply(slope).setPosition(...at(-1.226,latchRadius,t))
+   latches.setMatrixAt(2*i+j,seat.multiply(new T.Matrix4().makeTranslation(0,.006,0)))
+   tabs.setMatrixAt(2*i+j,seat.multiply(new T.Matrix4().makeTranslation(0,.0155,0)))
+   tabs.setColorAt(2*i+j,(i%3===0?copper:titanium).color)
   }
  }
- row(coldShell,-.23,1.571,new T.BoxGeometry(.21,.014,.035),steel,Math.ceil(42*d/TAU),a,d)
- for(const t of [a,a+d])if(angle>0){
-  tube([at(-1.99,1.62,t),at(-1.33,1.61,t),at(-.68,1.539,t),at(.732,1.378,t)],.016,teal,coldShell)
-  for(let i=0;i<12;i++)ball(.022,titanium,at(-1.88+i*.21,1.677-i*.016,t),coldShell)
+ const vents=Math.ceil(42*d/TAU)
+ const rib=new T.BoxGeometry(.21,.014,.035).rotateZ(Math.atan2(1.52-1.61,.74))
+ row(coldShell,-.23,radiusAt(nacelle,-.23)+.005,rib,steel,vents,a+.5*d/vents,d).name='外涵道纵肋'
+ if(angle>0){
+  const pins=new T.InstancedMesh(new T.SphereGeometry(.017,12,7),titanium,24)
+  pins.name='外涵道剖边定位钉'
+  coldShell.add(pins)
+  for(const [j,t] of [a,a+d].entries()){
+   tube([-1.953,-1.39,-1.13,-.6,.14,.4,.64].map(x=>at(x,radiusAt(bypassWall,x)+.022,t)),.016,teal,coldShell)
+   for(let i=0;i<12;i++){
+    const x=-1.88+i*.21
+    pins.setMatrixAt(j*12+i,new T.Matrix4().setPosition(...at(x,radiusAt(nacelle,x)-.023,t)))
+   }
+  }
  }
  // Independent rotor and outlet guide vanes. The latter do not rotate.
  const fanSeat=.385
@@ -207,8 +265,9 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  guideSeat.name='风扇导叶支承环'
  piece(row(guideMount,-1.683,0,airfoil(.894,1.482,.273,-1,.068),steel,Math.ceil(31*d/TAU),a,d),'风扇出口导向叶片',[0,1,0],'固定的导叶接收风扇后方带旋转分量的气流。比较导叶和风扇的方向，留意动静叶之间的轴向间距。')
  // The inner lip splits the bypass flow from the high-pressure core.
- shell(hotShell,blue,[[-1.71,.859],[-1.64,.903],[-1.46,.911],[-.84,.882],[-.13,.894],[.19,.92],[.46,.923],[.49,.833],[-1.34,.753],[-1.63,.782]],a,d,copper)
- for(let j=0;j<8;j++)band(hotShell,j%3?dark:silver,-1.53+j*.246,.904,.04,.014,a,d)
+ const compressorSkin=[[-1.71,.859],[-1.64,.903],[-1.46,.911],[-.84,.882],[-.13,.894],[.19,.92],[.46,.923]]
+ shell(hotShell,blue,[...compressorSkin,[.49,.833],[-1.34,.753],[-1.63,.782]],a,d,copper).name='压气机外壁'
+ for(let j=0;j<8;j++)trim(hotShell,j%3?dark:silver,compressorSkin,-1.53+j*.246,.04,.014,a,d).name='压气机箍带'
  // The two shaft seats end between the last disc of each spool and the
  // first disc of the next. Use matching radial tessellation at each seat.
  const lpRadius=.139,hpRadius=.196
@@ -257,15 +316,17 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  }
 
  // Annular combustion liner, injector bosses and low/high spool turbine rows.
- shell(hotShell,silver,[[.255,.918],[.374,.965],[.933,.977],[1.152,.88],[1.147,.793],[.4,.85]],a,d,copper)
+ const burnerSkin=[[.255,.918],[.374,.965],[.933,.977],[1.152,.88]]
+ shell(hotShell,silver,[...burnerSkin,[1.147,.793],[.4,.85]],a,d,copper).name='燃烧室外壁'
  const liner=shell(burn,copper,[[.328,.641],[.382,.743],[.492,.805],[.974,.795],[1.05,.71],[1.019,.67],[.551,.683],[.396,.58]],a,d,hot)
  liner.name='燃烧室外衬'
- const innerLiner=lathe(burn,hot,[[.257,.474],[.355,.431],[.637,.464],[.93,.471],[1.147,.417]])
+ const innerProfile=[[.257,.474],[.355,.431],[.637,.464],[.93,.471],[1.147,.417]]
+ const innerLiner=lathe(burn,hot,[...innerProfile,...innerProfile.map(([x,r])=>[x,r-.012]).reverse(),innerProfile[0]])
  innerLiner.name='燃烧室内衬'
  for(let j=0;j<6;j++){
   const x=.35+j*.137
-  band(hotShell,j%2?steel:dark,x,.98,.031,.024,a,d)
-  band(burn,j%2?amber:copper,x,.474,.068,.02)
+  trim(hotShell,j%2?steel:dark,burnerSkin,x,.031,.024,a,d).name='燃烧室外箍'
+  trim(burn,j%2?amber:copper,innerProfile,x,.068,.02).name='燃烧室内箍'
  }
  piece(row(burn,.508,.592,new T.CapsuleGeometry(.066,.189,5,9).rotateZ(PI/2),hot,18),'环形燃烧室喷嘴示意件',[0,1,0],'沿圆周布置的喷嘴向进入燃烧室的空气供入燃料。此处只标出位置，省略内部流道和喷雾细节。')
  row(burn,.428,.588,new T.CylinderGeometry(.077,.077,.079,10).rotateZ(PI/2),copper,18)
@@ -273,7 +334,8 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   const t=a+.045+d*i/10
   tube([at(.3,.938,t),at(.45,1.027,t),at(.828,1.037,t+.06),at(.97,.961,t+.13)],.02,i%2?copper:steel,hotShell)
  }
- shell(hotShell,steel,[[1.067,.877],[1.332,.923],[1.977,.956],[2.432,.914],[2.432,.82],[1.251,.757]],a,d,copper)
+ const turbineSkin=[[1.067,.877],[1.332,.923],[1.977,.956],[2.432,.914]]
+ shell(hotShell,steel,[...turbineSkin,[2.432,.82],[1.251,.757]],a,d,copper).name='涡轮机匣外壁'
  for(let i=0;i<5;i++){
   const x=1.226+i*.246,outer=.726+i*.014,inner=.413-i*.014
   const rotor=i<1?highTurbine:lowTurbine
@@ -284,8 +346,14 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   piece(row(rotor,x,0,airfoil(inner+.04,outer,.157,-1,.035,false,count),i===0?copper:i%2?steel:silver,count),stage+'动叶',[0,1,0],'高温气流在涡轮动叶上做功，驱动同一根轴上的对应转子。')
   piece(row(turbine,x-.115,0,airfoil(inner+.044,outer,.109,1,.018),titanium,Math.ceil(31*d/TAU),a,d),stage+'导向叶片',[0,1,0],'在动叶前引导并加速燃气。这一排叶片与机匣固定，不随轴旋转。')
   shroud(turbine,x-.115,outer,i===0?.798:.757+(x-.115-1.251)*.063/1.181,i===0?hot:steel)
-  band(hotShell,i===0?copper:deep,x,.937,.052,.013,a,d)
-  bolts(hotShell,x+.061,.955,Math.ceil(35*d/TAU),silver,a,d)
+  // A flat land above the local taper supports one axial row of bolts.
+  // Only the two bevels meet the skin, so the cut never shows a floating
+  // strip or a ring buried in the widening part of the case.
+  const u=x-.022,v=x+.106,ru=radiusAt(turbineSkin,u),rv=radiusAt(turbineSkin,v)
+  const land=Math.max(ru,rv)+.013
+  const lip=[[u,ru],[u+.01,land],[v-.007,land],[v,rv]]
+  shell(hotShell,i===0?copper:deep,lip,a,d,silver,turbineSkin).name='涡轮机匣连接环'
+  bolts(hotShell,x+.061,land,Math.ceil(35*d/TAU),silver,a,d)
  }
  // A stationary exhaust frame spans the annulus behind the last rotor.
  // The four streamlined stays meet cylindrical seats at both ends.

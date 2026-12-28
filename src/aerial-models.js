@@ -16,6 +16,8 @@ export const parts={
 const {sin,cos,PI}=Math
 const xAxis=v([1,0,0]),d=PI/180
 const polar=(a,r,y)=>[r*cos(a),y,-r*sin(a)]
+// Align the landing sockets outside the service cover on the belly.
+const socketX=.547
 const cool='#009cbe',warm='#ef5d16',jade='#03ab90',blue='#266eca',rose='#e43345'
 const finishes=k=>{
  const white=k.mat('#e9f5ff',1,.226,.249),graphite=k.mat('#173246',1,.495,.252)
@@ -92,7 +94,7 @@ function pod(c){
    axle(belly,[.334*dir,-.346,z],.014,.004,graphite,6,Y)
   }
   for(const z of [-.704,.704]){
-   const lug=[dir*.471,-.177,z*.716-.098]
+   const lug=[dir*socketX,-.177,z*.716-.098]
    axle(belly,lug,.101,.102,blueSteel,20,Y,.118)
    axle(belly,[lug[0],-.238,lug[2]],.104,.02,graphite,20,Y)
   }
@@ -143,23 +145,35 @@ function pod(c){
    box(pack,[0,.158,z],[.267,.017,.074],silver,.008)
   }
   for(let i=0;i<6;i++)box(pack,[.136*s,.149,.241-.089*i],[.091,.027,.053],cobalt,.012)
-  cable(battery,[[.54*s,.042,.006],[.632*s,.219,-.036],[.528*s,.292,-.203],[.331*s,.303,-.22]],.024,s>0?saffron:rubber)
+  // The lead ends at the socket face. It separates with the battery
+  // instead of running through the board when the upper module lifts.
+  cable(battery,[[.555*s,.042,.006],[.632*s,.219,-.036],[.552*s,.272,-.209],[.501*s,.276,-.22],[.463*s,.276,-.22]],.024,s>0?saffron:rubber)
  }
  const board=mount(5,[0,.267,0],[0,.397,.016])
  const pcb=part(k.group([0,0,0],board),'电子模块基板',up,'承载信息处理元件。此处省略电子线路，只显示模块分层关系。')
  box(pcb,[0,0,0],[.737,.055,1.112],cobalt,.024)
- box(pcb,[0,.033,0],[.689,.025,1.058],teal,.011)
- for(const v of [-1,1])for(const j of [-1,1])axle(pcb,[v*.314,-.051,j*.491],.037,.133,copper,14,Y)
+ box(pcb,[0,.0365,0],[.689,.018,1.058],teal,.008)
+ // The pack top is at .1965. Each shouldered post spans the actual
+ // .043 gap up to the PCB and accepts the tip of its retaining screw.
+ for(const s of [-1,1]){
+  for(const j of [-1,1]){
+   profile(pcb,[s*.314,0,j*.491],[[.016,-.0705],[.044,-.0705],[.044,-.063],[.034,-.059],
+    [.034,-.035],[.038,-.031],[.038,-.0275],[.016,-.0275],[.016,-.0705]],copper,16,Y)
+  }
+  box(pcb,[s*.40025,.009,-.22],[.0635,.061,.092],graphite,.009)
+  axle(pcb,[s*.4475,.009,-.22],.029,.031,silver,16,xAxis)
+  box(pcb,[s*.4,.043,-.22],[.034,.007,.063],copper,0)
+ }
  const chip=part(k.group([0,.081,-.071],board),'信息处理单元',up,'代表对机上信息进行处理的器件，外观不代表某种电子方案。')
  box(chip,[0,0,0],[.302,.071,.364],night,.018)
  box(chip,[0,.034,0],[.203,.031,.248],blueSteel,.011)
  for(const v of [-1,1])for(let i=0;i<11;i++){
   box(pcb,[v*.165,.061,-.22+.031*i],[.066,.022,.014],silver,0)
-  box(pcb,[v*.254,.069,-.374+.042*i],[.067,.049,.031],i%2?graphite:copper,.005)
+  box(pcb,[v*.254,.07,-.374+.042*i],[.067,.049,.031],i%2?graphite:copper,.005)
  }
  for(let i=0;i<3;i++)box(pcb,[-.201+.201*i,.074,.285],[.157,.055,.239],graphite,.012)
  for(let i=0;i<6;i++)box(pcb,[-.192+.074*i,.065,.468],[.049,.043,.048],i%2?accent:tip,.009)
- yScrews(c,board,[[-.314,.491],[.314,.491],[-.314,-.491],[.314,-.491]],.047,.026,.094,'基板')
+ yScrews(c,board,[[-.314,.491],[.314,.491],[-.314,-.491],[.314,-.491]],.0455,.026,.094,'基板')
  return upper
 }
 
@@ -188,39 +202,70 @@ function station(c){
  }
  const eye=k.group([0,pivot,0],g)
  const head=part(k.group([0,0,0],eye),'成像单元外壳',rear,'容纳相机的成像与记录部件，前方有独立镜筒。')
- orb(head,[0,0,0],[.356,.329,.346],white,36)
+ // Stop the camera shell at the rear plate and barrel shoulder. An
+ // uninterrupted ellipsoid would close the view through the lens barrel.
+ const rimZ=r=>.346*Math.sqrt(1-(r/.356)**2)
+ const back=-rimZ(.168),frontSeat=rimZ(.271)
+ const sections=arc(20,u=>{
+  const z=back+(frontSeat-back)*u
+  return [.356*Math.sqrt(1-(z/.346)**2),z]
+ })
+ const shell=profile(head,[0,0,0],sections,white,36)
+ for(let i=0;i<sections.length;i++){
+  // Blend the two circular mounting lands into the oval body.
+  const taper=1-(1-.329/.356)*Math.min(1,i/3,(sections.length-1-i)/3)
+  const p=shell.geometry.attributes.position
+  for(let j=i;j<p.count;j+=sections.length)p.setZ(j,p.getZ(j)*taper)
+ }
+ shell.geometry.computeVertexNormals()
  band(head,[0,0,.007],.335,.026,saffron,60)
  for(const s of [-1,1]){
   axle(head,[s*.356,0,0],.086,.024,blueSteel,24,xAxis)
   axle(head,[s*.3775,0,0],.048,.019,silver,20,xAxis)
  }
  // The rear service cover and the trunnions pitch with the optical unit.
- profile(head,[0,0,0],[[0,-.359],[.128,-.359],[.168,-.32],[.168,-.293],[0,-.293]],blueSteel,32)
+ profile(head,[0,0,0],[[0,-.359],[.128,-.359],[.168,-.32],[.168,back],[0,back]],blueSteel,36)
  axle(head,[0,0,-.363],.112,.008,night,32)
  for(let j=-2;j<=2;j++)box(head,[0,j*.031,-.373],[.157-.017*Math.abs(j),.013,.012],j===-2?teal:silver,0)
  const tube=part(k.group([0,0,0],eye),'镜筒',front,'黑色镜筒与几层环形结构示意镜组的支承和遮光。')
- axle(tube,[0,0,.247],.271,.217,graphite,54)
- for(let j=0;j<4;j++)band(tube,[0,0,.176+.032*j],.277,.014,blueSteel,56)
- band(tube,[0,0,.319],.267,.021,saffron,60)
- band(tube,[0,0,.35],.239,.027,night,60)
- band(tube,[0,0,.359],.211,.01,teal,60)
+ profile(tube,[0,0,0],[[.198,frontSeat],[.271,frontSeat],[.271,.328],[.257,.348],
+  [.21,.348],[.21,.29],[.198,.29],[.198,frontSeat]],graphite,36)
+ for(let j=0;j<4;j++)band(tube,[0,0,.233+.02*j],.278,.009,blueSteel,40)
+ band(tube,[0,0,.319],.267,.016,saffron,48)
+ band(tube,[0,0,.351],.242,.018,night,48)
+ band(tube,[0,0,.355],.2155,.007,teal,48)
  const optic=part(k.group([0,0,.344],eye),'镜头光学件',front,'展示镜头的入光面。彩色反光用于帮助辨认镜头，不是光路计算。')
- orb(optic,[0,0,0],[.208,.208,.059],lens,36)
- orb(optic,[0,0,.022],[.167,.167,.063],glass,34)
- orb(optic,[0,0,.052],[.126,.126,.042],outer,30)
+ // Each optical layer seats on the preceding land. The rounded visible
+ // portions do not pass through one another or the retaining ring.
+ profile(optic,[0,0,0],[[0,-.054],[.208,-.054],[.208,.009],[.197,.023],[.182,.034],[.168,.039],[0,.039]],lens,40)
+ profile(optic,[0,0,0],[[0,.039],[.167,.039],[.16,.05],[.147,.061],[.126,.07],[0,.07]],glass,40)
+ profile(optic,[0,0,0],[[0,.07],[.126,.07],[.114,.076],[.097,.082],[.07,.088],[.039,.092],[0,.094]],outer,40)
  orb(optic,[-.067,.077,.081],[.043,.019,.009],accent,18).rotation.z=.477
  orb(optic,[.054,-.048,.087],[.016,.014,.007],white,16)
  const skis=mount(7,[0,-.232,-.098],[0,-.386,-.069])
+ const saddleShape=new T.Shape()
+ saddleShape.moveTo(-.071,-.067).lineTo(.071,-.067).lineTo(.071,.047)
+  .lineTo(.054,.09).lineTo(-.054,.09).lineTo(-.071,.047).closePath()
+ saddleShape.holes.push(new T.Path().absarc(0,0,.048,0,turn,true))
+ const saddle=new T.ExtrudeGeometry(saddleShape,{depth:.192,curveSegments:12,bevelEnabled:false})
+ saddle.translate(0,0,-.096)
  for(const s of [-1,1]){
   const shoe=part(k.group([s*.811,-1.036,0],skis),'着陆滑橇',[s,-1,0],'滑橇底部接触地面，抬起的端部便于辨认前后。')
-  cable(shoe,[[0,.147,-1.147],[0,.026,-1.027],[0,0,-.72],[0,0,.704],[0,.042,1.056],[0,.169,1.214]],.048,graphite,38)
+  // Keep both pierced saddles on the straight portion of the runner.
+  cable(shoe,[[0,.147,-1.147],[0,.026,-1.027],[0,0,-.946],[0,0,-.862],
+   [0,0,0],[0,0,.862],[0,0,.946],[0,.042,1.056],[0,.169,1.214]],.048,graphite,44)
   for(const z of [-.704,.704]){
    const leg=part(k.group([0,0,0],skis),'着陆支柱',[s,-1,0],'斜支柱连接机腹与滑橇，机体落地时传递支承力。')
-   rod(leg,[s*.451,.107,z*.701],[s*.811,-1.02,z],.052,blueSteel)
-   rod(leg,[s*.459,.103,z*.701],[s*.573,-.298,z*.817],.079,graphite)
-   rod(leg,[s*.556,-.265,z*.807],[s*.578,-.348,z*.827],.083,saffron)
-   box(leg,[s*.811,-1.012,z],[.143,.133,.192],saffron,.037)
-   box(shoe,[0,-.061,z],[.151,.066,.282],rubber,.026)
+   const a=v([s*socketX,-.048,z*.716]),b=v([s*.811,-.967,z])
+   const at=t=>a.clone().lerp(b,t).toArray()
+   axle(leg,a.toArray(),.089,.064,graphite,20,Y)
+   rod(leg,at(0),at(.28),.074,graphite,16)
+   rod(leg,at(.28),at(.352),.083,saffron,16)
+   rod(leg,at(.352),at(1),.052,blueSteel,16)
+   c.mesh(leg,saddle,saffron,[s*.811,-1.036,z])
+   axle(leg,[s*.891,-1.036,z],.036,.018,blueSteel,16,xAxis)
+   axle(leg,[s*.903,-1.036,z],.019,.006,graphite,6,xAxis)
+   box(shoe,[0,-.0805,z],[.151,.027,.282],rubber,.012)
   }
  }
  return eye
@@ -335,7 +380,11 @@ function corner(c,s,r){
  }
  band(foot,[0,-.059,0],.232,.023,ink,42,Y)
  const stator=part(k.group([0,0,0],hub),'电机固定部分',down,'电机中相对机臂保持固定的部分，铜色线圈仅表示电磁元件。')
- profile(stator,[0,0,0],[[.05,-.0355],[.159,-.0355],[.159,.068],[.138,.085],[.05,.085],[.05,-.0355]],night,32,Y)
+ // One flat seat per winding. The inradius, rather than the circumradius,
+ // meets each bobbin's inner face. A thin lip sits on the winding ends.
+ const core=.1375/cos(PI/12)
+ profile(stator,[0,0,0],[[.05,-.0355],[core,-.0355],[core,.0675],[.138,.085],[.05,.085],[.05,-.0355]],night,12,Y).rotation.y=PI/12
+ profile(stator,[0,0,0],[[.144,.0675],[.186,.0675],[.186,.074],[.179,.079],[.144,.079],[.144,.0675]],night,36,Y)
  const windings=new T.InstancedMesh(c.coil,copper,12)
  stator.add(windings)
  for(let j=0;j<12;j++){
@@ -383,8 +432,8 @@ function corner(c,s,r){
  }
  for(let i=0;i<4;i++){
   const a=turn*i/4-.123,span=i%2?.468:.711
-  cable(circle,arc(10,u=>polar(a+span*(u-.5),1.047,.257)),.027,i%2?ink:white,17)
-  cable(circle,arc(10,u=>polar(a+span*(u-.5),1.014,.319)),.022,i%2?ink:white,17)
+  cable(circle,arc(10,u=>polar(a+span*(u-.5),1.047,.257)),.027,i%2?ink:white,12)
+  cable(circle,arc(10,u=>polar(a+span*(u-.5),1.014,.319)),.022,i%2?ink:white,12)
  }
  const mark=part(k.group(polar(r>0?-PI/2:PI/2,1.048,.222),guard),'外环识别灯',[0,0,r],'固定于外环的标识灯帮助观察环和叶片的相对运动。')
  box(mark,[0,0,0],[.289,.131,.075],graphite,.023)
@@ -410,6 +459,15 @@ function aircraft(k,bind=null){
   return group
  }
  const c={...studio(k),...finishes(k),mount,bladeSections:new Map(),coil:new RoundedBoxGeometry(.071,.103,.067,1,.016)}
+ // A single bevel on small tabs and grille slats avoids spending more
+ // triangles on each millimetre of trim than on the moving blade roots.
+ const blocks=new Map(),housing=c.box
+ c.box=(parent,p,size,m,r=.027)=>{
+  if(!r||r>=.02)return housing(parent,p,size,m,r)
+  const key=size.join(',')+','+r
+  if(!blocks.has(key))blocks.set(key,new RoundedBoxGeometry(...size,1,r))
+  return k.mesh(blocks.get(key),m,p,parent)
+ }
  const upper=pod(c),eye=station(c),corners=[]
  for(const r of [1,-1])for(const s of [-1,1])corners.push(corner(c,s,r))
  weld(root)

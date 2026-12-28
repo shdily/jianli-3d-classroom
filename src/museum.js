@@ -66,7 +66,7 @@ export class Museum {
   this.renderer.setPixelRatio(Math.min(dpr,2));this.renderer.setSize(w,h,false)
   this.camera.aspect=w/h
  }
- aim(){
+ aim(minHeight=0){
   const {yaw,pitch,config,camera:c,focus,distance}=this
   const [w,h]=this.dimensions
   c.position.set(distance*Math.sin(yaw)*Math.cos(pitch),distance*Math.sin(pitch),distance*Math.cos(yaw)*Math.cos(pitch)).add(focus)
@@ -74,7 +74,7 @@ export class Museum {
   const whole=this.lab&&!c.isOrthographicCamera&&!focus.lengthSq()
   const base=Math.max(config.height,config.width*h/w)*(this.lab?1.068:1)
   const fit=whole?(this.engine?.fitHeight?.(c,distance)??config.fitHeight?.(c,distance,base)??0):0
-  const height=Math.max(fit,base)/this.scale
+  const height=Math.max(fit,base,minHeight)/this.scale
   if(c.isOrthographicCamera){
    // A measurement shown on the back panel must line up with a scale
    // printed on the nearer front lip at every zoom level.
@@ -87,11 +87,11 @@ export class Museum {
   }
   c.updateProjectionMatrix()
  }
- draw(){
+ draw(frameHeight,spread){
   if(!this.dimensions||!this.config)return
-  this.aim()
-  this.plane.visible=this.pitch>.04&&!this.config.airborne&&this.scale<2
   this.k.flush?.()
+  this.aim(frameHeight?.(spread))
+  this.plane.visible=this.pitch>.04&&!this.config.airborne&&this.scale<2
   this.renderer.render(this.scene,this.camera)
  }
  update(seconds,spread){

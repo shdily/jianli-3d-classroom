@@ -14,6 +14,9 @@ const arcPoints=(a,b,r,z,n=32)=>Array.from({length:n+1},(_,i)=>pos(a+(b-a)*i/n,r
 const qAngles=(x=0,y=0,z=0)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z))
 const zUp=new T.Vector3(0,0,1)
 const ALL=new T.Vector3(1,1,1)
+// Eighteen angular samples preserve the six socket flats. At the largest
+// washer the chord error is under .0004, below the hull's .00056 tolerance.
+const hardwareQuality=18/24
 const jet='#112846',ink='#25445d',white='#f1faff',gray='#a0b8d2',gold='#ff9b21',blue='#1b5bdc',aqua='#07cac9'
 function materials(k){
  const metallic=(c,m=.52,r=.28)=>k.mat(c,1,m,r)
@@ -29,9 +32,13 @@ function materials(k){
 }
 // Repeated hardware lives in instanced buffers, partitioned by moving body.
 function batch(host,palette,geom){
- const bags=new Map()
+ const bags=new Map(),lights=[]
  const push=(shape,finish,where,size,q)=>{
-  const id=shape+'.'+finish
+  // Unlit status bars differ only in colour. Keep them on a single draw
+  // per assembly without merging hardware across selectable parts.
+  const light=shape==='box'&&palette[finish].isMeshBasicMaterial
+  if(light)lights.push(palette[finish].color)
+  const id=shape+'.'+(light?'whiteLed':finish)
   if(!bags.has(id))bags.set(id,[])
   bags.get(id).push(new T.Matrix4().compose(V(where),q||new T.Quaternion(),size?V(size):ALL))
  }
@@ -50,13 +57,20 @@ function batch(host,palette,geom){
    const [shape,finish]=id.split('.')
    const obj=new T.InstancedMesh(geom[shape],palette[finish],matrices.length)
    for(const [i,m] of matrices.entries())obj.setMatrixAt(i,m)
+   if(id==='box.whiteLed')for(const [i,color] of lights.entries())obj.setColorAt(i,color)
    obj.name=id;host.add(obj)
   }
  }
  return {box,pipe,web,cylinder,put,push}
 }
 function buildGeometries(){
- return {box:new T.BoxGeometry(1,1,1),rounded:new RoundedBoxGeometry(1,1,1,1,.12),
+ // The photovoltaic skin closes the front of each tray. Omit the hidden
+ // face there so the two parts can meet without coplanar triangles.
+ const tray=new T.BoxGeometry(1,1,1)
+ const front=tray.groups.find(g=>g.materialIndex===4)
+ tray.setIndex(Array.from(tray.index.array).filter((_,i)=>i<front.start||i>=front.start+front.count))
+ tray.clearGroups()
+ return {tray,box:new T.BoxGeometry(1,1,1),rounded:new RoundedBoxGeometry(1,1,1,1,.12),
  pin:new T.CylinderGeometry(1,1,1,12).rotateX(PI/2),
  web:new T.CylinderGeometry(1,1,1,6,1,true).rotateX(PI/2),
  pipe:new T.CylinderGeometry(1,1,1,6).rotateX(PI/2),cylinder:new T.CylinderGeometry(1,1,1,32).rotateX(PI/2)}
@@ -118,7 +132,7 @@ function housingRing(k,host,m,geos,small=false){
  annular(R-.126,.06,.036,.176,'titanium',C,.938)
  annular(R+.008,.214,.076,.231,small?'amber':'lapis',C/4,.107)
  annular(R+.008,.204,.039,.278,'tile',C/4,.097)
- for(const [r,w,z,finish] of [[1.533,.029,-.135,'titanium'],[1.536,.018,.091,'amber'],[1.577,.01,.14,'cyan'],[1.906,.024,-.172,'lapis'],[1.956,.017,-.082,'titanium'],[1.958,.015,.092,'teal']]){
+ for(const [r,w,z,finish] of [[1.533,.029,-.135,'titanium'],[1.536,.018,.091,'amber'],[1.577,.01,.14,'cyan'],[1.924,.018,-.226,'lapis'],[1.956,.017,-.082,'titanium'],[1.958,.015,.092,'teal']]){
   ring(k,host,m[finish],r,w,z)
  }
  for(let i=0;i<C;i++){
@@ -134,11 +148,11 @@ function housingRing(k,host,m,geos,small=false){
   }
   const t=a+angle/2
   // On the aft side each pressure module has an external service strip.
-  B.box(pos(a,R,-.232),[.215,small?.436:.285,.026],'tile',rot,true)
-  B.box(pos(a,R,-.251),[.157,small?.354:.235,.018],'dark',rot)
+  B.box(pos(a,R,-.236),[.215,small?.436:.285,.026],'tile',rot,true)
+  B.box(pos(a,R,-.258),[.157,small?.354:.235,.018],'dark',rot)
   for(let j=-2;j<=2;j++){
    const q=a+j*(small?.036:.022)
-   B.box(pos(q,R,-.265),[.12,.019,.011],j===0?'amber':'titanium',qAngles(0,0,q))
+   B.box(pos(q,R,-.2725),[.12,.019,.011],j===0?'amber':'titanium',qAngles(0,0,q))
   }
   // Narrow recessed web under the front lock and a recessed aft bridge.
   B.box(pos(t,R,-.042),[.311,.011,.347],'carbon',qAngles(0,0,t))
@@ -214,7 +228,7 @@ function panelFrame(geos,m,sign){
   const v=V(b).sub(V(a))
   add('pipe',V(a).lerp(V(b),.5).toArray(),[r,r,v.length()],c,new T.Quaternion().setFromUnitVectors(zUp,v.normalize()))
  }
- box([.655,.932,.034],'dark',0,0,-.005)
+ add('tray',[0,0,-.0035],[.655,.932,.037],'dark')
  for(const s of [-1,1]){
   box([.022,.976,.045],'foil',.3385*s,0,0)
   box([.655,.022,.045],'amber',0,.477*s,0)
@@ -244,19 +258,19 @@ function panelFrame(geos,m,sign){
 // The tilted wing can be much taller in a rear three-quarter view than
 // in the initial view. Measure its unrotated envelope once, then project
 // just its eight corners. No mesh traversal during orbit or playback.
-function wingHeight(panels){
- panels.updateWorldMatrix(true,true)
- const box=new T.Box3().setFromObject(panels),corners=[]
+function partHeight(part){
+ part.updateWorldMatrix(true,true)
+ const box=new T.Box3().setFromObject(part),corners=[]
  for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])
-  for(const z of [box.min.z,box.max.z])corners.push(panels.worldToLocal(new T.Vector3(x,y,z)))
+  for(const z of [box.min.z,box.max.z])corners.push(part.worldToLocal(new T.Vector3(x,y,z)))
  const view=new T.Matrix4(),p=new T.Vector3()
- return (camera,distance)=>{
-  if(!panels.visible)return 0
-  panels.updateWorldMatrix(true,false)
-  view.multiplyMatrices(camera.matrixWorldInverse,panels.matrixWorld)
+ return (camera,distance,dz=0)=>{
+  if(!part.visible)return 0
+  part.updateWorldMatrix(true,false)
+  view.multiplyMatrices(camera.matrixWorldInverse,part.matrixWorld)
   let slope=0
   for(const v of corners){
-   p.copy(v).applyMatrix4(view)
+   p.copy(v);p.z+=dz;p.applyMatrix4(view)
    slope=Math.max(slope,Math.max(Math.abs(p.y),Math.abs(p.x)/camera.aspect)/-p.z)
   }
   return 2*distance*slope/.958
@@ -264,7 +278,7 @@ function wingHeight(panels){
 }
 function solarWings(k,host,m,geos){
  const B=batch(host,m,geos)
- const screw=fastenerKit(k,m.titanium,m.amber)
+ const screw=fastenerKit(k,m.titanium,m.amber,hardwareQuality)
  const panel=texture(512,288,ctx=>{
   const gradient=ctx.createLinearGradient(0,0,423,309)
   for(const [stop,color] of [[0,'#071f54'],[.31,'#0b3da5'],[.5,'#1959c9'],[.72,'#12348e'],[1,'#101f68']])gradient.addColorStop(stop,color)
@@ -330,7 +344,7 @@ function solarWings(k,host,m,geos){
  B.put()
 }
 function pressureStack(k,host,m,geos,relative){
- const screw=fastenerKit(k,m.gray,m.amber)
+ const screw=fastenerKit(k,m.gray,m.amber,hardwareQuality)
  const B=batch(host,m,geos)
  for(const [z,r,h,c] of [
   [-1.926,.19,.21,'dark'],[-1.82,.234,.086,'amber'],[-1.612,.244,.38,'gray'],[-1.43,.285,.133,'carbon'],
@@ -399,42 +413,93 @@ function pressureStack(k,host,m,geos,relative){
   B.box([.14,s*.951,1.356],[.083,.053,.104],'lapis')
   B.pipe([.14,s*.951,1.356],[.19,s*1.135,1.37],.006,'titanium')
  }
+ antenna(k,host,m,geos,B)
  B.put()
- // A parabolic antenna on a hinged mast.
- const dish=piece(k.group([.214,.835,1.192],host),'抛物面通信天线',[0,1,0],'曲面反射器将平行于对称轴入射的电磁波汇聚到焦区。这里的天线与指向机构为外形示意。');dish.rotation.set(.72,-.56,.1)
- k.rod([0,.325,1.16],[.206,.825,1.19],.047,m.gray,host)
- const points=Array.from({length:17},(_,i)=>new T.Vector2(.27*i/16,.095*(i/16)**2))
- const shell=k.mesh(new T.LatheGeometry(points,48),m.pearl,zero,dish)
- shell.rotation.x=PI/2
- m.pearl.side=T.DoubleSide
- ring(k,dish,m.amber,.268,.012,.096)
- for(let i=0;i<3;i++)k.rod(pos(i*TAU/3,.226,.059),[0,0,.25],.005,m.dark,dish)
- k.ball(.035,m.amber,[0,0,.25],dish)
+}
+function antenna(k,host,m,geos,support){
+ // Land the mast on a longitudinal shoe and route it behind the mirror.
+ // The mount remains on the stack when the complete dish is removed.
+ const a=3*TAU/14
+ support.box(pos(a,.41,1.181),[.028,.063,.079],'dark',qAngles(0,0,a))
+ const dish=piece(k.group([.429,.816,1.179],host),'抛物面通信天线',[0,1,0],'曲面反射器将平行于对称轴入射的电磁波汇聚到焦区。这里的天线与指向机构为外形示意。')
+ dish.rotation.set(-.633,.328,.096)
+ const pivot=new T.Vector3(0,0,-.114).applyQuaternion(dish.quaternion).add(dish.position)
+ k.rod(pos(a,.418,1.181),pivot.toArray(),.033,m.gray,host).name='天线支杆'
+ const ball=new T.SphereGeometry(1,16,10)
+ k.mesh(ball,m.titanium,[0,0,-.114],dish).scale.setScalar(.044)
+ const fittings=batch(dish,m,geos)
+ fittings.push('pin','dark',[0,0,-.114],[.014,.014,.118],qAngles(0,PI/2))
+ const radius=.27,depth=.095,focus=radius**2/(4*depth),wall=.011
+ const profile=Array.from({length:17},(_,i)=>new T.Vector2(radius*i/16,depth*(i/16)**2))
+ const rear=profile.map(p=>new T.Vector2(p.x,p.y-wall))
+ function lathe(points,material){
+  return k.mesh(new T.LatheGeometry(points,36).rotateX(PI/2),material,zero,dish)
+ }
+ // Keep opposite windings on the optical and backing surfaces.
+ lathe([...rear,...profile.slice().reverse()],m.pearl).name='天线反射面'
+ lathe([new T.Vector2(0,-.079),new T.Vector2(.032,-.079),
+  new T.Vector2(rear[3].x,-.036),...rear.slice(0,4).reverse()],m.dark)
+ ring(k,dish,m.amber,.269,.008,depth-wall/2)
+ // Six tapered ribs follow the actual sampled back contour.
+ const outer=rear.slice(3,16)
+ const band=new T.Shape([...outer,...outer.map((p,i)=>new T.Vector2(p.x,p.y-.025+i*.0015)).reverse()])
+ const rib=new T.ExtrudeGeometry(band,{depth:.01,bevelEnabled:false}).translate(0,0,-.005).rotateX(PI/2)
+ const ribs=new T.InstancedMesh(rib,m.gray,6)
+ for(let i=0;i<6;i++)ribs.setMatrixAt(i,new T.Matrix4().makeRotationZ(i*TAU/6))
+ dish.add(ribs)
+ const foot=profile[14],receiver=[0,0,focus]
+ for(let i=0;i<3;i++){
+  const p=V(pos(i*TAU/3,foot.x,foot.y)),v=V(receiver).sub(p)
+  fittings.push('pin','dark',p.lerp(V(receiver),.5).toArray(),[.005,.005,v.length()],new T.Quaternion().setFromUnitVectors(zUp,v.normalize()))
+ }
+ fittings.put()
+ const feed=k.mesh(ball,m.amber,receiver,dish)
+ feed.name='天线馈源';feed.scale.setScalar(.026)
 }
 function tender(k,host,m,geos){
- const B=batch(host,m,geos)
+ // The cabin has six equally spaced load shoes. A multiple of six gives
+ // every shoe the same seating radius on the polygonal pressure shell.
+ const bell=[[.027,0],[.047,0],[.047,.015],[.036,.028],[.064,.082],[.055,.082],[.027,.029],[.027,0]]
+ const B=batch(host,m,{...geos,cylinder:new T.CylinderGeometry(1,1,1,36).rotateX(PI/2),
+  bell:new T.LatheGeometry(bell.map(p=>new T.Vector2(...p)),16).rotateX(PI/2)})
  // The vehicle is parked on the non-rotating axial port.
- const nose=k.mesh(new T.CylinderGeometry(.128,.288,.412,48),m.white,[0,0,.24],host)
+ const nose=k.mesh(new T.CylinderGeometry(.149,.274,.3225,48),m.white,[0,0,.24925],host)
  nose.rotation.x=-PI/2
- for(const [z,r,h,c] of [[0,.141,.106,'carbon'],[.062,.16,.059,'amber'],[.45,.284,.079,'visor'],[.601,.303,.256,'tile'],[.773,.272,.099,'dark'],[.849,.298,.091,'gray'],[.922,.264,.056,'lapis']]){
-  B.cylinder(0,0,z,r,h,c)
+ sleeve(k,host,m.carbon,.097,.141,-.053,.032,32)
+ for(const [start,end,r,c] of [[-.037,.032,.097,'visor'],[.032,.088,.16,'amber'],[.4105,.4895,.284,'visor'],
+  [.4895,.729,.303,'tile'],[.729,.8035,.272,'dark'],[.8035,.8945,.298,'gray'],[.8945,.95,.264,'lapis']]){
+  B.cylinder(0,0,(start+end)/2,r,end-start,c)
  }
+ // Open bells with a recessed throat, all seated on the aft bulkhead.
+ B.cylinder(0,0,.966,.068,.032,'dark')
+ B.push('pipe','titanium',[0,0,.99],[.038,.038,.016])
+ const slope=Math.atan(.125/.3225),seat=.149+(.224-.088)*Math.tan(slope)
  for(let i=0;i<6;i++){
   const a=i*TAU/6
   B.box(pos(a,.152,-.011),[.029,.053,.091],i%2?'amber':'titanium',qAngles(0,0,a))
-  B.box(pos(a,.198,.197),[.017,.063,.165],'titanium',qAngles(0,0,a).multiply(qAngles(0,Math.atan(.16/.412))))
-  B.box(pos(a,.273,.637),[.122,.103,.311],i%2?'white':'titanium',qAngles(0,0,a),true)
-  B.cylinder(.155*cos(a),.155*sin(a),.97,.062,.123,'carbon')
-  B.cylinder(.155*cos(a),.155*sin(a),1.029,.047,.01,'teal')
+  B.box(pos(a,seat+.0085*cos(slope),.224-.0085*sin(slope)),[.017,.063,.165],'titanium',qAngles(0,0,a).multiply(qAngles(0,slope)))
+  B.box(pos(a,.3185,.612),[.031,.109,.225],i%2?'white':'titanium',qAngles(0,0,a),true)
+  B.box(pos(a,.29,.45),[.012,.019,.079],'gray',qAngles(0,0,a))
+  B.push('bell','carbon',pos(a,.155,.95))
+  B.push('pin','teal',pos(a,.155,.9565),[.026,.026,.013])
+  B.box(pos(a+PI/6,.149,.956),[.155,.021,.012],'titanium',qAngles(0,0,a+PI/6))
  }
  for(const side of [-1,1]){
   const q=qAngles(.08,side*.246,0)
-  B.box([side*.55,.005,.663],[.62,.051,.296],'lapis',q)
+  // All four inserts, bus strips and the rear ribs use the panel's own
+  // tilted coordinate system. The root clevis meets the cabin side pod.
+  const root=V([side*.357,0,.661])
+  const point=(x,y=0,z=0)=>V([side*x,y,z]).applyQuaternion(q).add(root).toArray()
+  B.cylinder(side*.349,0,.661,.031,.03,'titanium',qAngles(0,PI/2))
+  B.pipe(root.toArray(),point(.058),.019,'dark')
+  B.box(point(.368),[.62,.051,.296],'lapis',q)
   for(let j=0;j<4;j++){
-   B.box([side*(.338+j*.146),.041,.704-j*.036],[.123,.021,.257],'visor',q)
-   B.box([side*(.334+j*.146),.053,.704-j*.036],[.013,.003,.255],'teal',q)
+   const x=.149+.146*j
+   B.box(point(x,.036),[.123,.021,.257],'visor',q)
+   B.box(point(x,.048),[.013,.003,.255],'teal',q)
+   B.box(point(x,-.0325),[.023,.014,.272],'titanium',q)
   }
-  B.pipe([side*.313,0,.565],[side*.81,0,.44],.012,'amber')
+  B.push('pipe','amber',point(.368,0,-.148-.012*cos(PI/6)),[.012,.012,.62],q.clone().multiply(qAngles(0,PI/2)))
  }
  B.put()
 }
@@ -454,8 +519,8 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
  const relative=.705+.295*radius/100
  pressureStack(k,hub,m,geos,relative)
  solarWings(k,panels,m,geos)
- const fitHeight=preview?wingHeight(panels):null
  tender(k,shuttle,m,geos)
+ const wings=preview&&partHeight(panels),ship=preview&&partHeight(shuttle)
  hull.scale.set(relative,relative,1)
  buffer.scale.set(.785,.785,.71)
  panels.rotation.z=.029
@@ -486,6 +551,12 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
   if(step===2){panels.visible=false;shuttle.visible=false;buffer.visible=false}
  }
  let spread=0,mode='cut'
+ const shipZ=phase=>2.046+spread*1.208+(mode==='shell'?.39*(1+.941*phase):0)
+ // Reserve both ends of the docking path so the framing stays steady
+ // even when the ship is near the station at the start of the orbit.
+ const fitHeight=preview?(camera,distance)=>Math.max(wings(camera,distance),
+  ship(camera,distance,shipZ(-1)-shuttle.position.z),
+  ship(camera,distance,shipZ(1)-shuttle.position.z)):null
  function split(value){
   spread=value
   hull.position.z=.168+value*.411
@@ -503,7 +574,7 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
  function advanceAt(t){
   hull.rotation.z=t*ambient+.048
   buffer.rotation.z=-t*.116+.29
-  if(preview)shuttle.position.z=2.046+spread*1.208+(mode==='shell'?.39*(1+.941*sin(t*.66)):0)
+  if(preview)shuttle.position.z=shipZ(sin(t*.66))
  }
  k.tick(t=>advanceAt(16*(step+t)))
  return {center:base,low:hull,high:buffer,split,advanceAt,setMode,fitHeight,components:[hull,buffer,hub,panels,shuttle],actual}

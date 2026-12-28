@@ -152,7 +152,7 @@ function tick(t){
  }
  bench.apply()
  if(bench.isolated)scene.focus.copy(bench.center)
- scene.draw()
+ scene.draw(tour||bench.isolated?null:bench.frameHeight,spread)
  tags?.update(tour,cylinder)
  $('#fit').textContent=Math.round(100*scene.scale/(bench.isolated?bench.fitScale:1))+'%'
  if(run||changing.size||spread!==goal)frame=requestAnimationFrame(tick)

@@ -2,6 +2,7 @@
 // lesson animation. Restore transforms before each kinematic frame to avoid drift.
 import * as T from 'three'
 import {visibleLineage,inherited} from './museum.js'
+import {assemblyFrame} from './bench-framing.js'
 const vec=a=>new T.Vector3(...a)
 const dirty=object=>{
  object.instanceMatrix.needsUpdate=true
@@ -132,6 +133,7 @@ function replica(part,isolated){
 export class Workbench{
  constructor(view){
   this.view=view
+  this.frameHeight=assemblyFrame(view)
   const {list,find}=enumerate(view.k.root,view.config.parts)
   this.list=list;this.find=find
   this.moves=new Map();this.undo=[]

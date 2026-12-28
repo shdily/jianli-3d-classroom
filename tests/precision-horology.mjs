@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {buildWatch} from '../src/horology-models.js'
+import {makeKit,dispose} from '../src/primitives.js'
+
+const tau=2*Math.PI
+const near=(x,y)=>assert(Math.abs(x-y)<1e-6,x+' ≠ '+y)
+const bounds=o=>new T.Box3().setFromObject(o,true)
+const centre=o=>o.getWorldPosition(new T.Vector3())
+const contact=(lower,upper)=>near(bounds(lower).max.z,bounds(upper).min.z)
+const gear=o=>o.children.find(c=>c.userData.teeth)
+let hinges=0,phases=0,minBore=1,minCheek=1,minFlank=1
+
+// Use the widest (bevelled) outline from the mesh, excluding the windows.
+function teeth(wheel){
+ const g=gear(wheel),{teeth:n,pitchRadius:r}=g.userData
+ const p=g.geometry.attributes.position,outer=new Map()
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),d=Math.hypot(x,y)
+  if(p.getZ(i)===0&&d>r*(1-2.48/n))outer.set(Math.atan2(y,x),d)
+ }
+ assert.equal(outer.size,n*5)
+ return (axis,sign)=>{
+  const facing=[]
+  for(const [a,d] of outer){
+   const angle=a+wheel.rotation.z-axis
+   const x=d*Math.cos(angle)-sign*r
+   if(sign*x>-.08)facing.push([x,d*Math.sin(angle),Math.atan2(Math.sin(angle)*sign,Math.cos(angle)*sign)])
+  }
+  assert(facing.length>=5)
+  return facing.sort((p,q)=>p[2]-q[2])
+ }
+}
+function distance(a,b){
+ for(const [x,y] of a)for(let i=1;i<b.length;i++){
+  const [u,v]=b[i-1],dx=b[i][0]-u,dy=b[i][1]-v
+  const t=Math.min(1,Math.max(0,((x-u)*dx+(y-v)*dy)/(dx*dx+dy*dy)))
+  minFlank=Math.min(minFlank,(x-u-t*dx)**2+(y-v-t*dy)**2)
+ }
+}
+
+function check(a,b){
+ const k=makeKit(),engine=buildWatch(k,[a,b],0,true),{root}=k
+ const groups=new Map()
+ root.traverse(node=>{
+  if(!node.userData.part)return
+  const name=node.userData.part
+  if(!groups.has(name))groups.set(name,[])
+  groups.get(name).push(node)
+ })
+ const part=name=>groups.get(name)[0],get=name=>root.getObjectByName(name)
+ const update=(s,split=0)=>{
+  engine.split(split);engine.advanceAt(s);k.flush()
+  root.updateMatrixWorld(true)
+ }
+ try{
+  update(0)
+  const first=part('分轮与管轴'),second=part('跨轮')
+  contact(get('分轮托肩'),gear(first))
+  contact(gear(second),get('复合轮隔套'))
+  contact(get('复合轮隔套'),gear(part('跨轮齿轴')))
+  contact(gear(part('时轮与套管')),get('时轮管肩'))
+  const A=teeth(first),B=teeth(second)
+  const axis=Math.atan2(second.position.y,second.position.x)
+  for(let i=0;i<=128;i++){
+   engine.advanceAt(3600*i/(128*a))
+   const x=A(axis,1),y=B(axis,-1)
+   distance(x,y);distance(y,x)
+   phases++
+  }
+  if(a!==12||b!==48)return
+  update(0)
+  for(const [lo,hi] of [['背窗压圈','透底表镜'],['背窗压圈','背窗垫圈'],
+    ['后盖内肩','中壳止口'],['后盖内肩','主夹板承台'],['珐琅盘基片','表盘压唇'],
+    ['时标承圈','分度承圈'],['秒针轴帽','秒针帽芯']])contact(get(lo),get(hi))
+  contact(get('主夹板承台'),part('主夹板').children[0])
+  contact(get('表镜承圈'),part('表镜'))
+  const gasket=get('背窗垫圈').geometry.parameters
+  assert(Math.min(...gasket.points.map(p=>p.x))*Math.cos(Math.PI/gasket.segments)>get('透底表镜').geometry.parameters.radiusTop)
+  const marks=root.getObjectsByProperty('name','立体时标')
+  assert.equal(marks.length,13)
+  for(const m of marks){
+   contact(get('时标承圈'),m.children[0]);contact(m.children[0],m.children[1])
+   assert(bounds(m).max.z+.05<bounds(part('分针').children[0]).min.z)
+  }
+  const dial=[]
+  for(const n of ['分钟分度','五分钟分度']){
+   const ticks=get(n),matrix=new T.Matrix4()
+   contact(get('分度承圈'),ticks)
+   for(let i=0;i<ticks.count;i++){
+    ticks.getMatrixAt(i,matrix)
+    const p=new T.Vector3().setFromMatrixPosition(matrix).applyMatrix4(ticks.matrixWorld)
+    const j=(Math.round(Math.atan2(p.x,p.y)*60/tau)+60)%60
+    assert(!dial[j]);assert.equal(j%5===0,n==='五分钟分度')
+    dial[j]=p.setZ(0).normalize()
+   }
+  }
+  assert.equal(dial.filter(Boolean).length,60)
+  for(const [key,step] of [['秒针',1],['分针',60],['时针',720]]){
+   const hand=part(key),p=hand.children[0].geometry.attributes.position
+   const tip=new T.Vector3()
+   for(let i=0;i<p.count;i++)if(p.getY(i)>tip.y)tip.fromBufferAttribute(p,i)
+   for(let i=0;i<=60;i++){
+    update(i*step-36600)
+    near(hand.localToWorld(tip.clone()).sub(centre(hand)).setZ(0).normalize().distanceTo(dial[i%60]),0)
+    if(key==='秒针')assert(bounds(part('表镜')).min.z-bounds(hand).max.z>.029)
+   }
+  }
+  update(0)
+  const sockets=root.getObjectsByProperty('name','生耳衬套')
+  assert.equal(sockets.length,4)
+  const tips=groups.get('表链链节').flatMap(o=>o.children.filter(x=>x.geometry?.parameters.radiusTop===.022))
+  for(const socket of sockets)near(Math.min(...tips.map(x=>centre(x).distanceTo(centre(socket)))),0)
+  // In each transverse pin's own frame all three bores must be coaxial,
+  // including the first straight section and both ends of the clasp.
+  const ears=['中链耳','外链耳'].flatMap(n=>root.getObjectsByProperty('name',n))
+  assert.equal(ears.length,84)
+  for(const pin of groups.get('链节销轴')){
+   const inv=pin.matrixWorld.clone().invert(),shaft=pin.children[0]
+   const spans=[]
+   for(const ear of ears){
+    const m=inv.clone().multiply(ear.matrixWorld),q=new T.Vector3(.195,0,0).applyMatrix4(m)
+    if(Math.hypot(q.x,q.z)>.04)continue
+    const p=ear.geometry.attributes.position
+    let lo=Infinity,hi=-Infinity,inner=Infinity
+    for(let j=0;j<p.count;j++){
+     q.fromBufferAttribute(p,j).applyMatrix4(m)
+     lo=Math.min(lo,q.y);hi=Math.max(hi,q.y)
+     inner=Math.min(inner,Math.hypot(q.x,q.z))
+    }
+    near(inner,.056)
+    minBore=Math.min(minBore,inner*Math.cos(Math.PI/20)-shaft.geometry.parameters.radiusTop)
+    spans.push([lo,hi])
+   }
+   assert.equal(spans.length,3)
+   spans.sort((p,q)=>p[0]-q[0])
+   minCheek=Math.min(minCheek,spans[1][0]-spans[0][1],spans[2][0]-spans[1][1])
+   near(shaft.geometry.parameters.height/2-spans[2][1],.008)
+   hinges++
+  }
+  for(const mode of ['cut','flow','shell']){
+   engine.setMode(mode);update(0)
+   const capture=()=>[part('表镜'),part('分针'),part('跨轮'),part('后盖'),...ears].flatMap(o=>o.matrixWorld.toArray())
+   const initial=capture()
+   for(const split of [.15,.48,.73,1,.63,.1,0]){
+    update(split*75,split)
+    if(mode==='shell')assert(bounds(get('表盘压唇')).min.z>=bounds(get('珐琅盘基片')).max.z-1e-6)
+    if(mode!=='flow')assert(bounds(part('表镜')).min.z-bounds(part('秒针')).max.z>.02)
+   }
+   assert.deepEqual(capture(),initial)
+  }
+ }finally{dispose(root)}
+}
+for(let a=10;a<=16;a+=2)for(let b=36;b<=60;b+=4)check(a,b)
+assert(hinges===28&&minBore>.0032&&minCheek>.025)
+assert(Math.sqrt(minFlank)>.00045)
+console.log('watch',{phases,hinges,minBore,minCheek,minFlank:Math.sqrt(minFlank)})

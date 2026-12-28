@@ -99,7 +99,7 @@ function components(kit){
   // Keep the large flywheel lips smooth. The many smaller rings are
   // sampled in proportion to their circumference, in multiples of four.
   const steps=r<.12?24:r<.24?32:r<.45?48:64
-  const geo=geometry('r'+[r,w],()=>new T.TorusGeometry(r,w,8,steps))
+  const geo=geometry('r'+[r,w],()=>new T.TorusGeometry(r,w,r<.24&&w<.02?6:8,steps))
   const o=k.mesh(geo,m,p,g)
   if(axis==='x')o.rotation.y=PI/2
   if(axis==='y')o.rotation.x=PI/2
@@ -124,6 +124,11 @@ function components(kit){
   const geom=geometry('ann'+[inner,outer,height,gap],()=>new T.LatheGeometry(edge.map(([x,y])=>new T.Vector2(x,y)),56,gap/2,TAU-gap))
   return k.mesh(geom,mat,pos,parent)
  }
+ const conduit=(parent,key,x,path,r,m)=>{
+  const geo=geometry(key,()=>new T.TubeGeometry(new T.CatmullRomCurve3(path.map(p=>new T.Vector3(...p))),
+   Math.max(16,path.length*3),r,8))
+  return k.mesh(geo,m,[x,0,0],parent)
+ }
  // The firing lesson shares this drive. Keep the workshop's concept and
  // individual part IDs intact while carrying the notes into both lessons.
  const group=(id,parent,p)=>{
@@ -131,7 +136,7 @@ function components(kit){
   o.userData.concept=id
   return studyPart(o,id,parts[id])
  }
- return {k,geometry,...palette,cyl,rim,repeat,circular,screw,group,annulus}
+ return {k,geometry,...palette,cyl,rim,repeat,circular,screw,group,annulus,conduit}
 }
 
 // The two half skirts meet on the Z axis. At either side of the wrist
@@ -419,6 +424,74 @@ export function valveLift(theta,phase){
  const q=cos((theta-phase)/2)
  return q>Math.SQRT1_2?.081*(2*q*q-1)**2:0
 }
+
+// In the cam frame the roller centre follows a polar pitch curve. Offset
+// it along its normal to get the working surface, including on the flanks.
+// One turn of the cam covers the two crank turns in valveLift.
+const camAxis=1.447,rollerY=1.337,rollerRadius=.018
+const camPitch=a=>camAxis-rollerY+valveLift(2*a,0)
+function valveCam(){
+ const profile=new T.Shape()
+ const active=112,dwell=64
+ for(let i=0;i<active+dwell;i++){
+  const a=-PI/4+(i<active?i*PI/(2*active):PI/2+(i-active)*1.5*PI/dwell)
+  const r=camPitch(a),dr=(camPitch(a+1e-6)-camPitch(a-1e-6))/2e-6
+  const dx=r*cos(a)+dr*sin(a),dy=r*sin(a)-dr*cos(a)
+  // Allow for chord error at the concave shoulder of the sampled cam.
+  const d=(rollerRadius+.00003)/Math.hypot(dx,dy)
+  profile[i?'lineTo':'moveTo'](r*sin(a)-dy*d,-r*cos(a)+dx*d)
+ }
+ profile.closePath()
+ const bore=new T.Path()
+ bore.absarc(0,0,.0781,0,TAU,true)
+ profile.holes.push(bore)
+ const solid=new T.ExtrudeGeometry(profile,{depth:.094,bevelEnabled:false,curveSegments:14})
+ return solid.translate(0,0,-.047).rotateY(PI/2)
+}
+
+// In the cam frame a rolling follower unwinds one roller radius per
+// radian of rotation along its centre path. Tabulate this distance once,
+// then add the cam rotation back, even on reverse seeks and earlier turns.
+function followerClock(){
+ const n=1024,h=TAU/n,arc=new Float64Array(n+1)
+ for(let i=0;i<n;i++){
+  const a=i*h,r=camPitch(a),s=camPitch(a+h)
+  arc[i+1]=arc[i]+Math.hypot(r-s,2*Math.sqrt(r*s)*sin(h/2))
+ }
+ return a=>{
+  const turns=Math.floor(a/TAU),f=(a-turns*TAU)/h,i=Math.min(n-1,Math.floor(f))
+  const length=turns*arc[n]+arc[i]+(f-i)*(arc[i+1]-arc[i])
+  return a-length/rollerRadius
+ }
+}
+
+// The spring is scaled to its installed height at each frame. Build it
+// at that aspect ratio first, preserving a rounder wire and level ends.
+function valveSpring(){
+ const height=.175,tube=.0096
+ const points=Array.from({length:81},(_,i)=>{
+  const t=i/80,a=4*TAU*t
+  return new T.Vector3(.061*cos(a),tube+t*(height-2*tube),.061*sin(a))
+ })
+ const geo=new T.TubeGeometry(new T.CatmullRomCurve3(points),80,tube,6)
+ geo.computeBoundingBox()
+ const {min,max}=geo.boundingBox
+ return geo.translate(0,-min.y,0).scale(1,1/(max.y-min.y),1)
+}
+
+function camSaddle(){
+ // The 56 meridians match the bearing's cylindrical land. The relieved
+ // upper surface supports the shell and leaves its oil clearance intact.
+ const shape=new T.Shape(),width=.1605
+ shape.moveTo(-width,1.269)
+ shape.lineTo(-width,camAxis-.125*cos(5*TAU/56))
+ for(let j=-5;j<=5;j++)shape.lineTo(.125*sin(j*TAU/56),camAxis-.125*cos(j*TAU/56))
+ shape.lineTo(width,camAxis-.125*cos(5*TAU/56))
+ shape.lineTo(width,1.269)
+ shape.closePath()
+ return new T.ExtrudeGeometry(shape,{depth:.132,bevelEnabled:false}).translate(0,0,-.066).rotateY(PI/2)
+}
+
 function twinCam(c,base){
  const {k,cyl,rim,steel,gun,white,alloy,black,brass,copper,bronze,chrome,blue,red,crimson,dark,graphite,group,screw}=c
  const assembly=piece(group('缸盖和凸轮轴',base),'气缸盖',[0,1,0],'缸盖封闭气缸上端，支承气门和凸轮轴。上方可拆开的红色盖件为缸盖罩。')
@@ -427,6 +500,7 @@ function twinCam(c,base){
  const intake=piece(group('进气歧管',assembly),'进气歧管',[0,0,-1],parts.进气歧管)
  const exhaust=piece(group('排气歧管',assembly),'排气歧管',[0,0,1],parts.排气歧管)
  const valves=[],cams=[],fittings=[],keepers=[]
+ const spin=followerClock()
  k.soft([4.36,.117,1.478],alloy,[0,.786,0],assembly,.038)
  k.soft([4.395,.033,1.489],black,[0,.842,0],assembly,.012)
  k.soft([4.352,.167,1.421],c.slate,[0,.916,0],assembly,.03)
@@ -439,44 +513,59 @@ function twinCam(c,base){
  for(let n=0;n<=8;n++)screw(assembly,[-2.008+n*.502,.867,.713],.042,[0,0,1],'缸盖侧板')
  for(let v of [-1,1]){
   const z=v*.29
-  const cam=piece(k.group([0,1.447,z],assembly),v===-1?'进气凸轮轴':'排气凸轮轴',[0,1,0],parts.缸盖和凸轮轴)
+  const cam=piece(k.group([0,camAxis,z],assembly),v===-1?'进气凸轮轴':'排气凸轮轴',[0,1,0],parts.缸盖和凸轮轴)
   cams.push(cam)
   cyl(cam,origin,.078,4.636,chrome,'x')
   for(let j=0;j<5;j++){
    const x=(j-2)*1.019
-   k.soft([.128,.306,.279],steel,[x,1.163,z],assembly,.033)
-   k.soft([.142,.074,.321],dark,[x,1.306,z],assembly,.027)
-   const support=c.annulus(assembly,[x,1.449,z],.081,.125,.141,alloy)
+   k.soft([.128,.2695,.279],steel,[x,1.13425,z],assembly,.033)
+   k.mesh(c.geometry('camSaddle',camSaddle),dark,[x,0,z],assembly).name='凸轮轴承托'
+   const support=c.annulus(assembly,[x,camAxis,z],.081,.125,.141,alloy)
    support.rotation.z=PI/2
    piece(support,'凸轮轴支承示意环',[0,1,0],'支承凸轮轴的轴颈，使轴能在规定位置转动。实际轴承盖和润滑供油结构从略。')
-   for(let s of [-1,1])rim(assembly,[x+s*.074,1.449,z],.093,.014,brass)
+   for(let s of [-1,1])rim(assembly,[x+s*.081,camAxis,z],.094,.0105,brass)
   }
   for(let i=0;i<4;i++)for(let side of [-1,1]){
    const x=xOf(i)+side*.158
-   // A cam lobe points down at mid-lift in its associated stroke.
+   // A cam lobe points down at maximum lift in its associated stroke.
    const phase=ignition.indexOf(i+1)*PI+(v===-1?.5:3.5)*PI
    const g=k.group([x,0,0],cam)
    g.rotation.x=-phase/2
-   cyl(g,origin,.096,.107,gun,'x')
-   cyl(g,[0,-.061,0],.101,.111,v===-1?c.blue:c.copper,'x')
-   rim(g,[.031,-.019,0],.09,.009,brass)
+   const lobe=k.mesh(c.geometry('valveCam',valveCam),v===-1?c.blue:c.copper,origin,g)
+   lobe.name='配气凸轮'
+   rim(g,[.051,0,0],.085,.004,brass)
    const desc=(i+1)+' 号缸'+(side===-1?'左':'右')+(v===-1?'进气':'排气')
    const valve=piece(k.group([x,0,z],assembly),desc+'门',[0,-1,0],v===-1?'开启时进气道与缸内相通。蓝色标出进气侧，双进气门由同一根轴上的两个凸轮驱动。':'开启时废气随活塞上行经排气道排出。铜色标出排气侧，气门关闭时切断通道。')
    studyPart(valve,v===-1?'进气门':'排气门',valve.userData.assemblyNote)
    fittings.push({g:valve,cylinder:i+1,intake:v===-1,phase})
-   cyl(valve,[0,1.023,0],.022,.607,chrome)
+   cyl(valve,[0,1.00375,0],.022,.5035,chrome)
    cyl(valve,[0,.736,0],.079,.032,v===-1?c.blue:c.copper,'y',28,.093)
-   cyl(valve,[0,1.313,0],.083,.05,steel)
-   cyl(valve,[0,1.264,0],.076,.055,v===-1?c.blue:c.copper)
-   rim(valve,[0,1.295,0],.079,.008,chrome,'y')
-   cyl(assembly,[x,1.014,z],.086,.038,steel)
-   cyl(assembly,[x,1.034,z],.067,.013,gun)
-   const spring=piece(k.mesh(c.geometry('spring',()=>new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:65},(_,j)=>new T.Vector3(.061*cos(TAU*j/16),j/64,.061*sin(TAU*j/16)))),88,.0104,8)),brass,origin,assembly),desc+'门弹簧',[0,1,0],'气门被压下时弹簧缩短。凸轮转离高点后，弹簧推动气门回到关闭位置。')
+   cyl(valve,[0,1.285,0],.083,.015,steel,'y',24)
+   cyl(valve,[0,1.2665,0],.076,.022,v===-1?c.blue:c.copper,'y',24)
+   rim(valve,[0,1.2715,0],.081,.005,chrome,'y')
+   const roller=cyl(valve,[0,rollerY,0],rollerRadius,.108,chrome,'x',32)
+   roller.name='挺柱滚子'
+   for(const sign of [-1,1]){
+    const x=sign*.065
+    k.box([.016,.0445,.036],gun,[x,1.31475,0],valve)
+    cyl(valve,[x,rollerY,0],.018,.016,gun,'x',16)
+    cyl(valve,[sign*.0555,rollerY,0],.009,.003,brass,'x',8)
+    cyl(valve,[sign*.077,rollerY,0],.009,.008,brass,'x',8)
+   }
+   for(const [y,h,r,m] of [[1.014,.038,.086,steel],[1.03675,.0075,.078,gun]]){
+    const guide=c.geometry('valveGuide'+r,()=>{
+     const edge=[[.024,0],[r,0],[r,h],[.024,h],[.024,0]]
+     return new T.LatheGeometry(edge.map(p=>new T.Vector2(...p)),24)
+    })
+    k.mesh(guide,m,[x,y-h/2,z],assembly)
+   }
+   const spring=piece(k.mesh(c.geometry('spring',valveSpring),brass,origin,assembly),desc+'门弹簧',[0,1,0],'气门被压下时弹簧缩短。凸轮转离高点后，弹簧推动气门回到关闭位置。')
    studyPart(spring,'气门弹簧',spring.userData.assemblyNote)
    keepers.push(spring)
-   spring.position.set(x,1.021,z)
+   spring.position.set(x,1.0405,z)
    valves.push(theta=>{
     const lift=valveLift(theta,phase)
+    roller.rotation.x=spin((theta-phase)/2)
     valve.position.y=-lift;spring.scale.y=.215-lift
    })
   }
@@ -491,15 +580,20 @@ function twinCam(c,base){
    cyl(g,[x,.91,z*1.1],.137,.065,alloy,'z')
    rim(g,[x,.91,z*1.159],.119,.015,bronze,'z')
   }
-  const path=[[x,.91,-.799],[x,1.009,-1.042],[x,1.323,-1.198],[x,1.562,-1.343],[x,1.579,-1.562],[x,1.301,-1.69]]
-  k.tube(path,.142,graphite,intake)
+  const path=[[0,.91,-.799],[0,1.009,-1.042],[0,1.323,-1.198],[0,1.562,-1.343],[0,1.579,-1.562],[0,1.301,-1.69]]
+  c.conduit(intake,'inletBranch',x,path,.142,graphite)
   for(let t of [0,.133,.245]){
    const b=rim(intake,[x,1.135+t,-1.11-t*.5],.147,.018,gun,'y')
    b.rotation.x+=.465
   }
   k.tube([[x,.912,.811],[x,.851,1.085],[x*.916,.655,1.262],[.817*x,.074,1.366],[.385*x+.127,-.221,1.354],[.239*x+.423,-.448,1.279]],.127,i%2?chrome:steel,exhaust)
   rim(exhaust,[x,.901,.997],.131,.018,copper,'z')
-  k.tube([[x+.049,1.068,.02],[x+.217,1.375,-.042],[x+.199,1.532,-.318],[x+.09,1.584,-.559]],.029,blue,assembly)
+  // Route the insulated lead through the clear central plug well. The
+  // previous diagonal crossed the swept volume of the intake cam.
+  cyl(assembly,[x,1.218,0],.069,.04,graphite,'y',20)
+  cyl(assembly,[x,1.599,0],.055,.056,graphite,'y',20)
+  const lead=c.conduit(assembly,'plugLead',x,[[0,1.238,0],[.045,1.342,-.032],[.041,1.475,-.043],[0,1.571,0]],.029,blue)
+  lead.name='火花塞引线'
   const plug=piece(k.group([x,0,0],assembly),(i+1)+' 号缸火花塞',[0,1,0],'陶瓷绝缘体隔开中心电极与金属壳体。压缩末期附近的火花点燃缸内混合气，模型按理想时刻表示。')
   studyPart(plug,'火花塞',plug.userData.assemblyNote)
   cyl(plug,[0,1.074,0],.079,.248,white)
@@ -515,9 +609,16 @@ function twinCam(c,base){
  k.tube([[.379,-.389,1.257],[.539,-.631,1.276],[1.305,-.842,1.092],[2.444,-1.173,.975]],.193,steel,exhaust)
  k.soft([.94,.18,.354],gun,[.41,-.443,1.277],exhaust,.05)
  // Cam carrier, enamel covers and high-voltage leads.
- k.soft([4.41,.11,1.402],black,[0,1.609,0],lid,.032)
+ // Retain the outer lip but leave both cam lanes open underneath it.
+ // The nose reaches Y=1.620. The central underside is at Y=1.627.
+ for(const s of [-1,1]){
+  k.soft([4.41,.11,.114],black,[0,1.609,s*.644],lid,.026)
+  k.soft([.056,.11,1.174],black,[s*2.177,1.609,0],lid,.014)
+ }
+ const underside=k.box([4.298,.0045,1.174],black,[0,1.62925,0],lid)
+ underside.name='缸盖罩内顶'
  k.soft([4.364,.107,1.423],crimson,[0,1.685,0],lid,.045)
- k.soft([4.289,.242,1.378],red,[0,1.746,0],lid,.088)
+ k.soft([4.289,.221,1.378],red,[0,1.7565,0],lid,.088)
  for(let s of [-1,1]){
   k.soft([4.233,.184,.557],red,[0,1.854,s*.34],lid,.087)
   k.soft([4.009,.019,.085],chrome,[0,1.928,s*.514],lid,.009)
@@ -529,7 +630,7 @@ function twinCam(c,base){
   k.soft([.499,.121,.263],graphite,[x,1.943,0],lid,.045)
   cyl(lid,[x,2.013,0],.102,.046,gun)
   for(let j=-1;j<=1;j++)k.soft([.116,.022,.027],black,[x,2.033,j*.038],lid,.006)
-  k.tube([[x-.181,1.981,.053],[x-.329,1.987,.165],[x-.354,1.952,.32],[x-.246,1.934,.387]],.023,dark,lid)
+  c.conduit(lid,'ignitionLead',x,[[-.181,1.981,.053],[-.329,1.987,.165],[-.354,1.952,.32],[-.246,1.934,.387]],.023,dark)
  }
  for(let j=0;j<3;j++)k.box([2.188,.012,.021],white,[.144,1.945,.268+j*.066],lid)
  cyl(lid,[-1.885,1.964,.387],.152,.107,graphite,'y',18)
