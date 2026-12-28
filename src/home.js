@@ -73,7 +73,7 @@ function paintDomains(){
 }
 paintDomains()
 $('#labHighlights').innerHTML=featured(cards)
-$('#allExperiments').innerHTML='查看全部 '+cards.length+' 项实验 '+icon('ArrowRight')
+$('#allExperiments').innerHTML='查看实验馆 '+icon('ArrowRight')
 $('#newArt').onclick=()=>{
  alt=!alt;save('artEdition',alt);paintDomains()
 }
@@ -179,7 +179,16 @@ function staticCovers(initial){
  $$('.slide [data-delta]').forEach(b=>b.onclick=()=>change(i+Number(b.dataset.delta)))
  change(initial)
 }
+let stopStudio
+function shelfNotice(){
+ if(shelf.hidden||shelf.querySelector('.shelfNotice'))return
+ const note=document.createElement('div');note.className='aiNotice shelfNotice'
+ note.innerHTML='<span>AI 生成，可能不准确</span><button>提交纠错</button>'
+ $('button',note).onclick=()=>feedback('correction')
+ $('.bread',shelf)?.append(note)
+}
 function render(){
+ stopStudio?.();stopStudio=null
  close()
  const [page,key,id]=location.hash.slice(1).split('?')[0].split('/')
  if(catalog.some(c=>c.id===page)){location.replace('./lesson.html#'+page);return}
@@ -204,22 +213,32 @@ function render(){
   }
  }else if(page==='labs')laboratories()
  else if(page==='discover')openFinder()
+ else if(page==='experiments'&&key==='free'){
+  const pending=document.createElement('div')
+  pending.textContent='正在准备自由实验室…'
+  shelf.replaceChildren(pending)
+  import(/* webpackChunkName: "free-studio" */ './free-studio.js').then(async({openStudio})=>{
+   const mount=await openStudio(id)
+   if(!pending.isConnected||shelf.hidden)return
+   stopStudio=mount(shelf)
+   shelfNotice()
+  }).catch(error=>{
+   if(!location.hash.startsWith('#experiments/free'))return
+   console.error(error)
+   shelf.innerHTML='<div class="bread"><a href="#experiments">返回实验馆</a>未能打开自由实验室，请检查浏览器的三维加速与课堂文件。</div>'
+  })
+ }
  else if(page==='experiments'&&key==='inquiry'){
   const pending=document.createElement('div')
   pending.textContent='正在打开模型探究…'
   shelf.replaceChildren(pending)
   import(/* webpackChunkName: "inquiry" */ './inquiry.js').then(({inquiryGallery})=>{
-   if(pending.isConnected&&!shelf.hidden)inquiryGallery(shelf,catalog,id)
+   if(pending.isConnected&&!shelf.hidden){inquiryGallery(shelf,catalog,id);shelfNotice()}
   }).catch(()=>{pending.textContent='探究目录未能加载，请检查课堂文件夹是否完整。'})
  }
  else if(page==='experiments')mountGallery({shelf,key,cards,request:()=>feedback('request')})
  else browse(domain,domain&&domain.topics.find(t=>t.id===id),grade)
- if(!home&&!shelf.querySelector('.shelfNotice')){
-  const note=document.createElement('div');note.className='aiNotice shelfNotice'
-  note.innerHTML='<span>AI 生成，可能不准确</span><button>提交纠错</button>'
-  $('button',note).onclick=()=>feedback('correction')
-  const b=$('.bread',shelf);if(b)b.append(note)
- }
+ shelfNotice()
  window.scrollTo({top:0,behavior:'instant'})
 }
 window.addEventListener('hashchange',render)

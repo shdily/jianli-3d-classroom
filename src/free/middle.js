@@ -1,0 +1,272 @@
+import * as T from 'three'
+import {makeKit,texture} from '../primitives.js'
+
+const parts=['空','导线','小灯泡 10 Ω','小灯泡 20 Ω','电阻 10 Ω','电阻 20 Ω']
+const ohms=[Infinity,0,10,20,10,20]
+const slots=[
+ {name:'电源',options:['空','1.5 V','3 V','4.5 V']},
+ {name:'总开关',options:['空','断开','闭合']},
+ ...['干路','支路 A','支路 B'].map(name=>({name,options:parts}))
+]
+const lamp=part=>part===2||part===3
+const unit=(value,suffix)=>value===null?'— '+suffix:Math.round((value+Number.EPSILON)*1e4)/1e4+' '+suffix
+const amp=value=>unit(value,'A')
+const volt=value=>unit(value,'V')
+const watt=value=>unit(value,'W')
+
+// The switch and main component feed A and B in parallel. Infinity is an
+// empty socket. Never apply U/R to an ideal wire or I²R to an empty slot.
+function circuit([cells,key,main,a,b]){
+ const voltage=cells*1.5
+ const [r,ra,rb]=[main,a,b].map(part=>ohms[part])
+ const parallel=1/(1/ra+1/rb)
+ const connected=cells>0&&key===2&&main!==0
+ const trip=connected&&r+parallel===0
+ const current=connected&&!trip?voltage/(r+parallel):0
+ const splitVoltage=connected&&!trip?voltage-current*r:0
+ function branch(resistance,other){
+  if(!current)return 0
+  if(resistance)return splitVoltage/resistance
+  // Two ideal wires at the same potential have no unique current split.
+  return other===0?null:current
+ }
+ const amps=[current,current,current,branch(ra,rb),branch(rb,ra)]
+ const watts=[main,a,b].map((part,i)=>part>1?amps[i+2]**2*ohms[part]:0)
+ return {voltage,current,trip,splitVoltage,amps,watts}
+}
+
+function solve(values){
+ const [cells,key,main,a,b]=values
+ const {voltage,current,trip,splitVoltage,amps,watts}=circuit(values)
+ const readings=[['干路电流',amp(current)],['支路 A 电流',amp(amps[3])],
+  ['支路 B 电流',amp(amps[4])],['总功率',watt(current*voltage)]]
+ const show=(headline,detail)=>({headline,detail,readings})
+ if(!cells)return show('等待接入电源','选一组低压电池。装好开关和干路元件，至少接通一条支路，最后闭合开关。')
+ if(trip)return show('电源短路，保护已切断输出','导线直接连通了电源两极。读数显示断电后的状态。请断开开关，在干路接入灯泡或电阻。')
+ if(!key)return show('开关位空着，电路断开','装上总开关。开关闭合时，两端金属触点相连。')
+ if(key===1)return show('总开关断开','整个电路没有电流。'+(main===1&&(a===1||b===1)?'现在闭合会使电源短路，请先把干路导线换成灯泡。':'检查接线，确认电流会经过灯泡或电阻再闭合。'))
+ if(!main)return show('干路断路','开关已闭合，但干路还少一个元件。试试接入一只小灯泡。')
+ if(!a&&!b)return show('两条支路都断开了','支路接线柱间有 '+volt(voltage)+' 电压，但没有完整的电流路径。装上一只支路灯泡试试。')
+ const powers=values.slice(2).flatMap((part,i)=>lamp(part)?[['干路灯','A 灯','B 灯'][i]+' '+watt(watts[i])]:[])
+ const explain=(headline,detail)=>show(headline,detail+(powers.length?powers.join('，')+'。':''))
+ if(a===1&&b===1)return explain('两条导线并联','干路元件两端电压为 '+volt(voltage)+'。理想导线的电阻都是零，无法确定各自分到的电流。')
+ if(a===1||b===1){
+  const wire=a===1?'A':'B',other=a===1?'B':'A'
+  return explain(a&&b?'支路 '+other+' 被短接':'只有干路元件用电',
+   '电流经过导线 '+wire+'，干路元件两端电压为 '+volt(voltage)+'。'+(a&&b?'支路 '+other+' 两端电压为零。':''))
+ }
+ if(!a||!b)return explain(main===1?'一条支路接通':'串联，电流处处相等',
+  '电流只走支路 '+(a?'A':'B')+'。'+(main===1?'支路两端电压为 '+volt(voltage)+'。':'干路元件分得 '+volt(voltage-splitVoltage)+'，支路分得 '+volt(splitVoltage)+'。'))
+ return explain(main===1?'并联，两条支路电压相等':'干路元件与并联部分串联',
+  '两条支路的电压都是 '+volt(splitVoltage)+'。干路电流等于两条支路的电流之和。')
+}
+
+export const lab={
+ title:'串并联电路',
+ intro:'把两只相同的灯从串联换成并联。哪种接法更亮？再取下一只，看看另一只会怎样。',
+ rule:'串联时电流相等，并联时电压相等。用 I = U / R 求电流，用 P = I²R 比较灯的亮度。光点沿电流方向移动。',
+ limit:'电源电压恒定，导线电阻忽略不计，灯丝按定值电阻模拟。真实灯丝的电阻会随温度变化。请勿将真实电池短路。',
+ source:['OpenStax《大学物理》电阻的串联和并联','https://openstax.org/books/college-physics-2e/pages/21-1-resistors-in-series-and-parallel'],
+ slots,
+ presets:[
+  {name:'两灯并联',values:[2,2,1,2,2]},
+  {name:'两灯串联',values:[2,2,2,2,0]},
+  {name:'三灯混联',values:[3,2,2,2,3]},
+  {name:'灯泡被短接',values:[2,2,2,2,1]},
+  {name:'空台',values:[0,0,0,0,0]}
+ ],
+ solve,create
+}
+
+const red='#dc493a',blue='#167fb8',teal='#087978',ink='#183c4b',cream='#f5f0df'
+const rail=3.46,postZ=.24
+// x, y and half the distance between the two binding posts, on the panel.
+const sockets=[[-2.18,1.33,.81],[0,1.33,.81],[2.18,1.33,.81],[0,-.01,1.1],[0,-1.33,1.1]]
+
+function create(values){
+ const k=makeKit(),{root,group,soft,rod,cyl,ball,mat,mesh}=k
+ const {voltage,current,amps,trip,watts}=circuit(values)
+ const panel=group([0,0,-.33])
+ panel.rotation.set(-.22,.17,0,'YXZ')
+ const brass=mat('#ebb464',1,.64,.24),steel=mat('#c5d7da',1,.58,.25)
+ const light=k.basic('#ffed87'),animations=[]
+ function disc(parent,x,y,z,r,h,m){
+  const o=cyl(r,r,h,m,[x,y,z],parent)
+  o.rotation.x=Math.PI/2
+  return o
+ }
+ function print(parent,text,x,y,z,width,height,color){
+  if(typeof document==='undefined')return
+  const map=texture(Math.round(120*width/height),120,(ctx,w,h)=>{
+   ctx.fillStyle=color
+   ctx.textAlign='center'
+   ctx.textBaseline='middle'
+   ctx.font='bold 84px "Microsoft YaHei", sans-serif'
+   ctx.fillText(text,w/2,h*.53,w-4)
+  })
+  const m=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false})
+  mesh(new T.PlaneGeometry(width,height),m,[x,y,z],parent)
+ }
+ function screw(parent,x,y,z,r){
+  disc(parent,x,y,z,r,.042,steel)
+  k.box([1.33*r,.021,.007],ink,[x,y,z+.022],parent).rotation.z=.6
+ }
+
+ soft([7.69,4.31,.23],ink,[0,0,-.17],panel,.11)
+ soft([7.58,4.2,.055],'#4c8890',[0,0,-.0275],panel,.026)
+ soft([7.46,4.08,.022],'#144754',[0,0,.011],panel,.011)
+ for(const x of [-3.58,3.58])for(const y of [-1.85,1.85])screw(panel,x,y,.045,.079)
+
+ // Each cable and its current markers use precisely the same path. Corners
+ // are rounded only on the exterior rails, away from the removable modules.
+ function cable(points,color,flow,offset=0){
+  const route=new T.CurvePath()
+  let last=points[0]
+  for(let i=1;i<points.length;i++){
+   const end=points[i]
+   if(i<points.length-1){
+    const before=end.clone().lerp(last,.22/end.distanceTo(last))
+    const after=end.clone().lerp(points[i+1],.22/end.distanceTo(points[i+1]))
+    route.add(new T.LineCurve3(last,before))
+    route.add(new T.QuadraticBezierCurve3(before,end,after))
+    last=after
+   }else route.add(new T.LineCurve3(last,end))
+  }
+  const length=route.getLength()
+  const wire=mesh(new T.TubeGeometry(route,route.curves.length>1?48:4,.046,12),color,undefined,panel)
+  wire.name='绝缘导线'
+  if(!flow)return
+  const count=Math.ceil(length/.69)
+  for(let i=0;i<count;i++){
+   const dot=ball(.068,light,undefined,panel)
+   dot.name='电流方向'
+   dot.userData.current=flow
+   animations.push(t=>route.getPoint((offset+i/count+t*flow*3.6/length)%1,dot.position))
+  }
+ }
+ const xy=(x,y)=>new T.Vector3(x,y,postZ)
+ const pin=(index,sign)=>{
+  const [x,y,d]=sockets[index]
+  return xy(x+sign*(d+.12),y)
+ }
+ const [,top]=sockets[0],[,mid]=sockets[3],[,low]=sockets[4]
+ cable([pin(0,1),pin(1,-1)],red,current,.28)
+ cable([pin(1,1),pin(2,-1)],red,current,.5)
+ cable([pin(2,1),xy(rail,top),xy(rail,mid)],red,current)
+ cable([xy(rail,mid),pin(3,1)],red,amps[3])
+ cable([xy(rail,mid),xy(rail,low),pin(4,1)],red,amps[4])
+ cable([pin(3,-1),xy(-rail,mid)],blue,amps[3])
+ cable([pin(4,-1),xy(-rail,low),xy(-rail,mid)],blue,amps[4])
+ cable([xy(-rail,mid),xy(-rail,top),pin(0,-1)],blue,current)
+ for(const sign of [-1,1]){
+  disc(panel,sign*rail,mid,.145,.125,.24,brass).name='分支接点'
+  screw(panel,sign*rail,mid,.282,.098)
+ }
+ for(const i of [3,4]){
+  const [,y]=sockets[i]
+  print(panel,amp(amps[i]),2.34,y+.29,.026,1.72,.318,'#ffdec3')
+  print(panel,slots[i].name,-2.34,y+.29,.026,1.6,.318,'#a6e7ec')
+ }
+
+ function battery(g,cells){
+  const radius=cells===1?.225:cells===2?.153:.105
+  // Alternate the cells. Insulating end pieces keep the contact tabs apart,
+  // with the series links housed inside the battery holder.
+  for(const sign of [-1,1]){
+   soft([.057,.68,.166],ink,[sign*.641,.045,.225],g,.017)
+   k.box([.146,.034,.018],sign>0?red:ink,[sign*.823,.314,.15],g)
+   if(sign>0)k.box([.034,.146,.018],red,[.823,.314,.15],g)
+  }
+  for(let i=0;i<cells;i++){
+   const y=(2*i+1-cells)*(radius+.014)+.045,z=.141+radius
+   const direction=i%2?-1:1
+   const cell=(l,r,rad,m)=>rod([l*direction,y,z],[r*direction,y,z],rad,m,g)
+   cell(-.596,.21,radius,'#234458')
+   cell(.241,.277,radius,'#234458')
+   cell(.277,.575,radius,'#ff9244')
+   cell(.21,.241,radius,cream)
+   cell(-.617,-.596,radius*.93,steel)
+   cell(.575,.617,radius*.48,steel)
+   for(const sign of [-1,1])soft([.049,1.6*radius,.17],brass,[sign*.642,y,z+.006],g,.013)
+  }
+ }
+ function knife(g,closed){
+  for(const s of [-1,1]){
+   soft([.445,.19,.164],brass,[s*.461,0,.224],g)
+   disc(g,s*.39,0,.326,.114,.04,brass)
+  }
+  const blade=group([-.39,0,.395],g)
+  blade.rotation.z=closed?0:.49
+  soft([1.04,.172,.098],brass,[.40,0,0],blade,.039)
+  soft([.37,.292,.239],closed?teal:red,[.78,0,.168],blade,.067)
+  for(const x of [.70,.78,.86])soft([.04,.206,.018],cream,[x,0,.293],blade,.008)
+  screw(g,-.39,0,.466,.081)
+ }
+ function resistor(g,part,d){
+  const height=.315
+  for(const s of [-1,1]){
+   rod([s*(d-.121),0,postZ],[s*.45,0,height],.027,steel,g)
+   rod([s*.31,0,height],[s*.45,0,height],.155,'#edd097',g)
+  }
+  const bands=[part===4?'#703620':red,'#1e2732','#1e2732',brass]
+  const edges=[-.31,-.289,-.225,-.149,-.085,-.009,.055,.217,.281,.31]
+  for(let i=1;i<edges.length;i++){
+   const m=i%2?'#edd097':bands[i/2-1]
+   rod([edges[i-1],0,height],[edges[i],0,height],.13,m,g)
+  }
+ }
+ function bulb(g,power,d){
+  const level=Math.sqrt(power/(4.5**2/10))
+  for(const s of [-1,1])soft([d-.39,.101,.052],brass,[s*(d/2+.075),0,.168],g,.018)
+  disc(g,0,-.013,.214,.284,.146,ink)
+  const socket=group([0,-.06,.313],g)
+  socket.rotation.x=1.12
+  cyl(.191,.211,.281,brass,[0,.142,0],socket)
+  for(const h of [.095,.148,.201,.254])cyl(.207,.207,.025,steel,[0,h,0],socket)
+  const glass=mat(power?'#ffc456':'#b3dbec',.21+level*.49,.08,.15)
+  glass.emissive.set('#ffac35')
+  glass.emissiveIntensity=level**1.5*1.8
+  const profile=[[.16,.281],[.17,.339],[.208,.39],[.294,.46],[.34,.56],[.35,.66],[.334,.751],[.29,.842],[.225,.913],[.135,.965],[.065,.983],[0,.989]]
+  const shell=mesh(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),40),glass,undefined,socket)
+  shell.name='灯泡'
+  shell.userData.watts=power
+  for(const sign of [-1,1])rod([sign*.066,.276,0],[sign*.16,.653,0],.015,steel,socket)
+  const filament=power?k.basic('#fffad4'):ink
+  const coil=Array.from({length:11},(_,j)=>[(j-5)*.032,.653+(j%2)*.064,0])
+  k.tube(coil,.018,filament,socket)
+  if(power&&typeof document!=='undefined'){
+   const glow=k.glow([0,.66,0],'#ffad3c',1.23+.7*level,socket)
+   glow.material.opacity=.05+.94*level
+   glow.raycast=()=>{}
+  }
+ }
+
+ sockets.forEach(([x,y,d],i)=>{
+  const part=values[i],g=group([x,y,0],panel)
+  g.name=slots[i].name
+  g.userData.slot=i
+  const width=d*2+.415
+  soft([width,1.17,.089],part?'#89acb0':'#527481',[0,-.058,.067],g,.042)
+  soft([width-.045,1.125,.052],part?cream:'#275364',[0,-.058,.115],g,.025)
+  for(const s of [-1,1]){
+   disc(g,d*s,0,.208,.133,.134,brass).name='接线柱'
+   disc(g,d*s,0,.29,.112,.056,i>=3||i===0?s>0?red:blue:ink)
+   screw(g,d*s,0,.338,.078)
+  }
+  const value=i===0?volt(voltage):slots[i].options[part]
+  const caption=(i<3?g.name+'  ':'')+(part?value:'空位')
+  print(g,caption,0,-.45,.145,width-.16,.253,part?ink:'#b7e6eb')
+  if(!part){
+   for(const size of [[.31,.055,.018],[.055,.31,.018]])soft(size,'#a1cccf',[0,0,.155],g,.009)
+  }else if(i===0)battery(g,part)
+  else if(i===1)knife(g,part===2)
+  else if(part===1){
+   const jumper=k.tube([[-d+.11,0,postZ],[-d*.56,.135,.29],[0,.157,.32],[d*.56,.135,.29],[d-.11,0,postZ]],.065,trip?red:teal,g)
+   jumper.name='跨接导线'
+  }else if(lamp(part))bulb(g,watts[i-2],d)
+  else resistor(g,part,d)
+ })
+ function update(t){animations.forEach(fn=>fn(t))}
+ update(0)
+ return {root,update,duration:animations.length?Infinity:0}
+}

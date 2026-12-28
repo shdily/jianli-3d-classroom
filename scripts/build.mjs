@@ -81,6 +81,7 @@ try{
  write('dist/catalog.json',JSON.stringify(slim,null,2))
  for(const [name,file] of [['home','index'],['lesson','lesson'],['lab','lab'],['experiment','experiment']]){
   const cssFiles=name==='experiment'?['app','instrument','experience','experiment']:name==='lab'?['app','instrument','experience','lab']:name==='home'?['app','instrument','experience','home']:['app','themes','instrument','experience','study','field-guide']
+  if(name==='home')cssFiles.push('free-studio')
   cssFiles.push('errata')
   const css=cssFiles.map(x=>read('src/'+x+'.css')).join('\n')
   const styled=(await transform(css,{loader:'css',minify:true,target:['chrome100','safari16']})).code

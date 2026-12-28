@@ -21,7 +21,10 @@ export function mountGallery({cards,shelf,key,request}){
  <div class="shelfTitle galleryHeading"><div><h1>实验馆</h1>
  <p>挑一台装置，控制一个变量，用记录的读数验证你的预测。</p></div>
  <button class="ideaLink">${icon('Lightbulb')}提议新实验</button></div>
+ <div class="experimentDoors">
+ <a class="studioLink" href="#experiments/free">${icon('Box')}<span><strong>自由实验室</strong>选器材、搭装置，观察每次改装的结果。</span>${icon('ArrowRight')}</a>
  <a class="inquiryLink" href="#experiments/inquiry">${icon('FlaskConical')}<span><strong>模型探究</strong>选一门课，切换条件 A 和 B，核对你的预测。</span>${icon('ArrowRight')}</a>
+ </div>
  <div class="galleryTabs">${[['',{title:'全部实验',caption:'按难度发现问题',color:'#215ce8'}],...activeGroups].map(([id,info])=>`<a href="#experiments${id?'/'+id:''}" style="--accent:${info.color}" aria-current="${group===id?'page':'false'}">
   <strong>${info.title}<small>${counts(id)}</small></strong><span>${info.caption}</span></a>`).join('')}</div>
  <div class="headingRow"><h2 id="experimentCount"></h2><div class="filters" id="galleryLevel"></div></div>
