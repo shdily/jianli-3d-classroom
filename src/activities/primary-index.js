@@ -23,4 +23,6 @@ import {activities as share} from './primary-share.js'
 import {activities as weather} from './primary-weather.js'
 import {activities as counting} from './primary-counting.js'
 import {activities as measuring} from './primary-measuring.js'
-export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays,...share,...weather,...counting,...measuring]
+import {activities as digital} from './primary-digital.js'
+import {activities as spacework} from './primary-spacework.js'
+export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays,...share,...weather,...counting,...measuring,...digital,...spacework]
