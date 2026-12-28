@@ -76,7 +76,7 @@ function classify(o,k,course,definitions){
   if(d.helper)return null
   if(d.assembly?.name)return d.assembly
   if(d.concept)return {name:d.concept,note:definitions[d.concept]}
-  if(!tag&&d.part)tag={name:d.part,note:d.assemblyNote}
+  if(!tag&&d.part)tag={name:d.part.replace(/^第 \d+ 道主轴瓦示意环$/,'主轴瓦示意环'),note:d.assemblyNote}
   if(!label)label=named(course.id,p.name)
   control??=k.controls.get(p)
  }

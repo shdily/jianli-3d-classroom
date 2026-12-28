@@ -293,7 +293,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   }
  }
  piece(dial,'珐琅表盘','盘面位于指针下方，中心管轴穿过表盘的中心孔。')
- rim(dial,.11,1.282,.301,.018,enamel,0,144)
+ rim(dial,.11,1.207,.301,.018,enamel,0,144)
  marks(dial,160,.917,.311,[.57,.006,.006],blue)
  for(const r of [.553,.608,1.177])rim(dial,r,r+.008,.314,.008,steel)
  rim(dial,.11,.55,.316,.017,navy,0,112)
@@ -322,25 +322,28 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  gear(intermediate,b,radii[1],.057,teal,6)
  gear(pinion,12,radii[2],.057,copper,0,false,.046)
  gear(hour,36,radii[3],.057,gold,5,false,.056)
- disc(minute,.046,.223,.456,gun,36)
+ disc(minute,.041,.2195,.449,gun,36)
+ disc(minute,.064,.44925,.0105,steel,44)
  disc(intermediate,.042,.06,.194,steel,36)
  rim(intermediate,.065,.092,.036,.019,chrome,.005,44)
  rim(pinion,.042,.076,.035,.026,chrome,.008,44)
  disc(pinion,.041,.05,.021,cobalt,36)
- rim(hour,.052,.081,.145,.254,steel,.004,44)
+ rim(hour,.052,.081,.13475,.2335,steel,.004,44)
  const minuteHand=part('分针与分轮',[0,0,.525],hands)
  const hourHand=part('时轮与时针',[0,0,.443],hands)
  function needle(node,len,w,material){
-  const outline=[[0,-.251],[-.047,-.2],[-.048,.199],[-w,len*.65],[0,len],[w,len*.65],[.048,.199],[.047,-.2]]
-  relief(node,outline,0,.027,gold,.009)
+  const outline=[[0,-.251],[-.047,-.2],[-.085,0],[-.048,.199],[-w,len*.65],[0,len],[w,len*.65],[.048,.199],[.085,0],[.047,-.2]]
+  // The cannon pinion passes through a clear bore in the hour hand.
+  relief(node,outline,0,.027,gold,.009,node===hourHand?[hole(0,0,.059)]:[])
   relief(node,[[0,.086],[-w*.79,len*.65],[0,len*.938],[w*.79,len*.65]],.022,.012,material,.004)
   relief(node,[[0,.214],[-w*.44,len*.65],[0,len*.847],[w*.44,len*.65]],.037,.005,lume,.002)
-  rim(node,.047,.119,0,.055,light,.01,48)
+  rim(node,node===hourHand?.052:.047,.119,0,.055,light,.008,48)
  }
  needle(minuteHand,1.395,.072,cobalt)
  needle(hourHand,1.011,.108,navy)
  disc(minuteHand,.078,.039,.06,navy,44)
  rim(minuteHand,.031,.064,.071,.016,rose,.004,42)
+ disc(minuteHand,.027,.081,.024,chrome,32)
  const secondsHand=part('中央秒针',[0,0,.637],hands)
  piece(secondsHand,'秒针','以 12 点为零秒，细长的一端顺时针每秒前进 6°。短尾圆环用于平衡。')
  const red=alloy('#ff4430',.29,.19);red.emissive.setHex(0x760606)
@@ -475,6 +478,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   mode=next
   const tracing=mode==='flow'
   dial.visible=mode==='shell'
+  crystal.visible=!tracing
   paths.visible=tracing
   hands.visible=!tracing
   train.visible=bridge.visible=!tracing
@@ -506,7 +510,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   back.position.set(-2.74*fan,0,-.285-1.13*lift)
   train.position.set(-.694*fan,0,-.214*lift)
   bridge.position.set(-.46*fan,.48*fan,.285*lift)
-  movement.position.set(.237*fan,0,.571*lift+(flow?.37:0))
+  movement.position.set(.237*fan,0,flow?.78+1.34*lift:.571*lift)
   paths.position.copy(movement.position)
   const A=polar(distance,phi),gap=flow?.46+s*.134:0
   minute.position.set(-gap,2.02*gap,.043)
@@ -520,7 +524,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   if(flow){
    movement.scale.setScalar(.855+.16*s)
    movement.position.x-=.246
-   movement.position.z+=.947*s
+   movement.position.z+=.08*s
    paths.position.copy(movement.position);paths.scale.copy(movement.scale)
   }else movement.scale.setScalar(1)
   face.position.set(2.135*fan,0,1.34*lift)

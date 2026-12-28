@@ -170,6 +170,11 @@ for(const mode of ['cut','shell','flow','cut']){
   k.root.traverseVisible(o=>{if(o.userData.part)visible.add(o.userData.part)})
   assert.equal(visible.has('珐琅表盘'),mode==='shell')
   assert.equal(visible.has('分针'),mode!=='flow')
+  assert.equal(visible.has('表镜'),mode!=='flow')
+  if(mode==='flow'){
+   const bezel=new T.Box3().setFromObject(objects.get('刻度圈与表圈')[0],true)
+   for(const name of motionNames)assert(new T.Box3().setFromObject(objects.get(name)[0],true).min.z>bezel.max.z)
+  }
   assert.equal(visible.has('摆轮'),mode!=='flow')
   assert(motionNames.every(name=>visible.has(name)))
  }
