@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit} from '../primitives.js'
 import {named,tau,workshop} from '../instrument-parts.js'
 
@@ -60,6 +61,7 @@ export const lab={
 const cx=-1.448,cy=.423,leg=1.014,reach=1.233,post=1.021
 const yoke=1.446,half=.2015,faceZ=.191,back=-.638
 const radius=.402,rise=.826,wire=.063
+const windowPath=(a,b)=>new T.Path([[-a,-b],[-a,b],[a,b],[a,-b]].map(p=>new T.Vector2(...p)))
 function pick(node,slot,name,value){
  named(node,name)
  node.userData.slot=slot
@@ -101,7 +103,7 @@ class Winding extends T.Curve{
 }
 
 function core(parts,m){
- const {group,mesh,shape,soft,mat,chrome,marine,ink,text,pack}=parts
+ const {group,mesh,shape,soft,box,mat,chrome,marine,ink,text,pack,brass}=parts
  const body=named(group([cx,cy,0]),'铁芯')
  const lamina=new T.Shape(),x=leg+half,y=yoke+half,r=.141
  lamina.moveTo(-x+r,-y)
@@ -109,17 +111,22 @@ function core(parts,m){
  lamina.lineTo(x,y-r);lamina.quadraticCurveTo(x,y,x-r,y)
  lamina.lineTo(-x+r,y);lamina.quadraticCurveTo(-x,y,-x,y-r)
  lamina.lineTo(-x,-y+r);lamina.quadraticCurveTo(-x,-y,-x+r,-y)
- const window=(a,b)=>new T.Path([[-a,-b],[-a,b],[a,b],[a,-b]].map(p=>new T.Vector2(...p)))
- lamina.holes.push(window(leg-half,yoke-half))
+ lamina.holes.push(windowPath(leg-half,yoke-half))
  const iron=mat('#6084a2',1,.67,.342),edge=mat('#2f465e',1,.54,.31)
  const sheet=2*faceZ/9
- for(let i=-4;i<=4;i++)named(shape(lamina,sheet,i%2?edge:iron,[0,0,i*sheet],body,0),'叠片'+i)
+ const layer=named(shape(lamina,sheet,iron,[0,0,-4*sheet],body,0),'叠片-4')
+ for(let i=-3;i<=4;i++)named(mesh(layer.geometry,i%2?edge:iron,[0,0,i*sheet],body),'叠片'+i)
  for(const s of [-1,1]){
   const thick=-faceZ-back
   soft([2.16,.256,thick],edge,[0,s*yoke,back+thick/2],body,.042)
  }
  const enamel=[mat('#fb7924',1,.55,.23),mat('#23c9bc',1,.46,.232)]
  const insulator=mat('#e9d9b3',1,.085,.42)
+ const formers=new Map()
+ // Short hollow ferrules fit the straight approaches to the studs. The
+ // winding itself still touches each terminal over its complete end face.
+ const crimp=(m.n1||m.n2)&&new T.LatheGeometry([[.071,0],[.086,0],[.086,.022],[.081,.032],
+  [.081,.077],[.076,.084],[.071,.084],[.071,0]].map(p=>new T.Vector2(...p)),24)
  for(const [j,side] of [-1,1].entries()){
   const n=j?m.n2:m.n1,label=j?'副线圈':'原线圈'
   const axis=pick(group([side*leg,0,0],body),j,label+'架')
@@ -134,26 +141,38 @@ function core(parts,m){
   if(!n)continue
   // A square bore inside a round former seats directly on the iron.
   function spool(r,h,y,paint,name){
-   const disk=new T.Shape()
-   disk.absarc(0,0,r,0,tau)
-   disk.holes.push(window(half,faceZ))
-   const ring=named(shape(disk,h,paint,[0,y,0],axis,0),name)
+   let ring
+   if(formers.has(r))ring=mesh(formers.get(r),paint,[0,y,0],axis)
+   else{
+    const disk=new T.Shape()
+    disk.absarc(0,0,r,0,tau)
+    disk.holes.push(windowPath(half,faceZ))
+    ring=shape(disk,h,paint,[0,y,0],axis,0)
+    formers.set(r,ring.geometry)
+   }
+   named(ring,name)
    ring.rotation.x=-Math.PI/2
   }
   spool(.336,1.914,0,insulator,label+'骨架')
   for(const s of [-1,1]){
    spool(.474,.086,s,insulator,label+(s>0?'上挡板':'下挡板'))
    spool(.446,.031,s*1.0585,chrome,label+(s>0?'上环':'下环'))
+   for(let i=0;i<8;i++){
+    const a=i*tau/8
+    box([.125,.032,.039],insulator,[.361*Math.cos(a),s*1.09,.361*Math.sin(a)],axis).rotation.y=-a
+   }
+   mesh(crimp,brass,[side*(reach-.108),s*post,-s*.228],axis).rotation.z=side*Math.PI/2
   }
   const path=new Winding(side,n)
   const coil=named(mesh(new T.TubeGeometry(path,path.segments,wire,14),enamel[j],[0,0,0],axis),label)
   coil.userData.turns=n
+  pack(axis)
  }
  pack(body)
 }
 
 function base(parts,values){
- const {box,soft,group,text,cyl,mat,basic,marine,ink,chrome,steel,rubber,pack}=parts
+ const {box,soft,group,text,cyl,mat,basic,marine,ink,chrome,steel,rubber,shape,pack}=parts
  const base=group()
  const navy=mat('#173657'),band=mat('#0d2c48')
  named(soft([8.55,4.86,.241],navy,[0,0,back-.1545],base,.107),'实验台')
@@ -161,26 +180,61 @@ function base(parts,values){
  for(const s of [-1,1]){
   soft([1.439,.159,1.426],rubber,[s*2.921,-2.5095,-.241],base,.057)
   for(const x of [-4.058,4.058]){
-   cyl('z',.043,.03,steel,[x,s*2.292,back+.015],base)
+   cyl('z',.043,.03,steel,[x,s*2.292,back+.015],base,.043,20)
    cyl('z',.023,.007,rubber,[x,s*2.292,back+.0335],base,.023,6)
   }
  }
+ // Rear clamping bars align with the two yokes. The removable instrument
+ // panel has open vent slots through to the darker back of the bench.
+ const rear=back-.275
+ function stud(x,y,depth){
+  cyl('z',.064,.012,steel,[x,y,rear-depth-.006],base,.064,16)
+  cyl('z',.032,.004,rubber,[x,y,rear-depth-.014],base,.032,6)
+ }
+ for(const s of [-1,1]){
+  const y=cy+s*yoke
+  box([2.42,.226,.022],marine,[cx,y,rear-.011],base)
+  for(const t of [-1,1]){
+   stud(cx+t*leg,y,.022)
+   const x=cx+t*(leg+reach)
+   cyl('z',.132,.014,rubber,[x,cy+s*post,rear-.007],base,.132,24)
+   stud(x,cy+s*post,.014)
+   stud(2.797+t*1.032,s*1.849,.022)
+  }
+ }
+ const panel=new T.Shape(windowPath(1.18,2.025).getPoints())
+ for(const s of [-1,1])for(let i=0;i<5;i++){
+  const y=s*(1.029+i*.149)
+  panel.holes.push(new T.Path(windowPath(.834,.037).getPoints().map(p=>p.setY(p.y+y))))
+ }
+ shape(panel,.022,marine,[2.797,0,rear-.011],base,0)
  const bar=pick(group([cx,-1.812,0]),2,slots[2].name)
  named(soft([5.367,.813,.219-back],navy,[0,0,(.219+back)/2],bar,.068),'调压台')
  soft([5.281,.731,.055],marine,[0,0,.2465],bar,.0275)
  soft([5.187,.65,.029],ink,[0,0,.2885],bar,.0145)
  box([4.774,.081,.037],chrome,[0,-.132,.3215],bar)
+ for(const side of [-1,1]){
+  box([.11,.149,.046],marine,[side*2.319,-.132,.363],bar)
+  cyl('z',.035,.009,steel,[side*2.319,-.132,.3905],bar,.035,6)
+ }
+ // A raised grip clears the coil flanges even along the overhead sightline.
+ // The drag positions track its centre, while the shoe stays on the rail.
+ const gripZ=.57,railZ=.34,shoeDepth=gripZ-.095-railZ
  const stops=volts.map((voltage,i)=>{
   const x=1.264*(i-1.5),chosen=values[2]===i
   const point=pick(group([x,.157,.303],bar),2,'电压档'+voltage,i)
   soft([.992,.254,.036],chosen?marine:navy,[0,0,.018],point,.018)
   text(voltage+' V',.767,.228,[0,0,.041],point,chosen?'#ffe493':'#dff8ff')
-  return new T.Vector3(cx+x,bar.position.y-.132,.435)
+  return new T.Vector3(cx+x,bar.position.y-.132,gripZ)
  })
  const slider=pick(group(stops[values[2]]),2,'调压手柄')
  slider.userData.slide=true
+ // The slider straddles the rail without rubbing the backplate.
+ box([.411,.172,shoeDepth],marine,[0,0,-.095-shoeDepth/2],slider)
+ for(const side of [-1,1])box([.411,.042,.033],marine,[0,side*.065,railZ-gripZ-.0165],slider)
  soft([.561,.266,.19],basic('#ffce56'),[0,0,0],slider,.045)
  for(const x of [-.119,0,.119])box([.035,.139,.012],band,[x,0,.101],slider)
+ pack(slider)
  pack(bar)
  pack(base)
  return stops
@@ -189,10 +243,14 @@ function base(parts,values){
 // Each side has its own two studs. The upper ones carry the polarity
 // marks. No conductor crosses from the source circuit to the load.
 function circuits(parts,m,values){
- const {group,soft,box,mat,basic,text,cyl,marine,ink,steel,brass,gold,chrome,pack,mesh}=parts
+ const {group,soft,box,mat,basic,text,cyl,marine,ink,steel,brass,gold,chrome,pack,mesh,shape,rubber}=parts
  const orange=basic('#ff984b'),white=basic('#f1ffff'),mint=basic('#5fffe9')
  const navy=mat('#173a5e'),ceramic=mat('#dfb874'),rim=mat('#b8662a',1,.68,.3)
  const modules=[]
+ const shoulder=new T.Shape()
+ shoulder.absarc(0,0,.18,0,tau)
+ shoulder.holes.push(windowPath(.109,.106))
+ let bushing
  for(const side of [-1,1]){
   const input=side<0,slot=input?5:3,paint=input?orange:mint
   const unit=pick(group([cx+side*(leg+reach),cy,0]),slot,slots[slot].name,input?1-values[5]:undefined)
@@ -201,9 +259,12 @@ function circuits(parts,m,values){
   for(const s of [-1,1]){
    const name=(input?'原边':'副边')+(s>0?'上':'下')
    named(box([.216,.21,.724],brass,[0,s*post,-.045],unit),name+'接线柱')
-   cyl('z',.153,.059,marine,[0,s*post,.3465],unit)
-   cyl('z',.115,.042,paint,[0,s*post,.397],unit)
-   named(cyl('z',.057,.021,s>0?white:ink,[0,s*post,.4285],unit),name+'端标')
+   const seat=[0,s*post,-.376]
+   if(!bushing)bushing=shape(shoulder,.062,marine,seat,unit,0).geometry
+   else mesh(bushing,marine,seat,unit)
+   cyl('z',.153,.059,marine,[0,s*post,.3465],unit,.153,32)
+   cyl('z',.115,.042,paint,[0,s*post,.397],unit,.105,32)
+   named(cyl('z',.057,.021,s>0?white:ink,[0,s*post,.4285],unit,.057,24),name+'端标')
   }
   const tag=input?m.live?'接通':'断开':isFinite(m.R)?m.R+' Ω':'空载'
   const badgeY=input?yoke:-yoke
@@ -213,13 +274,20 @@ function circuits(parts,m,values){
  }
  const [source,load]=modules
  function lead(unit,a,b){
-  return cyl('y',.044,b-a,chrome,[0,(a+b)/2,0],unit)
+  return cyl('y',.044,b-a,chrome,[0,(a+b)/2,0],unit,.044,18)
+ }
+ // The contact blocks, supply and resistor are supported independently
+ // of their conductors. Leave the open-circuit gap empty without a load.
+ function mount(unit,y,r,z){
+  cyl('z',r,.034,rubber,[0,y,-.39],unit,r,24)
+  cyl('z',r*.79,z+.373,marine,[0,y,(z-.373)/2],unit,r*.79,24)
  }
  const pole=post-.105
  if(isFinite(m.R)){
   const green=mat('#09888a')
   named(soft([.46,.732,.449],green,[0,0,0],load,.046),'负载电阻体')
   for(const s of [-1,1]){
+   mount(load,s*.221,.125,-.2245)
    named(lead(load,s<0?-pole:.466,s<0?-.466:pole),s<0?'下引线':'上引线')
    soft([.48,.1,.452],rim,[0,s*.416,0],load,.031)
    for(let i=0;i<3;i++)box([.402,.022,.017],ceramic,[0,s*(.142+i*.078),.233],load)
@@ -228,20 +296,30 @@ function circuits(parts,m,values){
  }
  const switchY=.166,pin=.716
  lead(source,-pole,-.642)
+ mount(source,-.317,.259,-.2545)
  named(soft([.618,.65,.509],marine,[0,-.317,0],source,.064),'交流电源')
  cyl('z',.267,.048,ink,[0,-.317,.2785],source)
  const path=new T.Curve()
- path.getPoint=(t,p=new T.Vector3())=>p.set(.402*(t-.5),-.317+.085*Math.sin(tau*t),.328)
+ path.getPoint=(t,p=new T.Vector3())=>p.set(.402*(t-.5),-.317+.085*Math.sin(tau*t),.3235)
  mesh(new T.TubeGeometry(path,48,.021,10),m.live?orange:steel,[0,0,0],source)
  lead(source,.008,switchY-.081)
  lead(source,pin+.081,pole)
- for(const y of [switchY,pin])named(box([.191,.162,.318],brass,[0,y,-.016],source),y===pin?'静触点':'开关支座')
+ for(const y of [switchY,pin]){
+  mount(source,y,.099,-.175)
+  named(box([.191,.162,.318],brass,[0,y,-.016],source),y===pin?'静触点':'开关支座')
+ }
+ // The spring clip opens to the left, where the blade swings out.
+ box([.024,.079,.075],brass,[.0835,pin+.0195,.1805],source)
+ box([.17,.079,.024],gold,[.0105,pin+.0195,.23],source)
  const blade=named(group([0,switchY,.143],source),'闸刀')
  blade.rotation.z=m.live?0:.661
  named(soft([.137,.705,.069],gold,[0,.275,.0345],blade,.029),'导电片')
- cyl('z',.08,.059,steel,[0,0,.0985],blade)
+ cyl('z',.08,.059,steel,[0,0,.0985],blade,.08,24)
+ cyl('z',.047,.011,gold,[0,0,.1335],blade,.042,20)
+ cyl('z',.023,.004,ink,[0,0,.141],blade,.023,6)
  soft([.243,.203,.181],m.live?orange:navy,[0,.385,.1595],blade,.045)
  for(const dy of [-.039,.039])box([.125,.019,.011],white,[0,.385+dy,.2555],blade)
+ pack(blade)
  pack(source)
  pack(load)
 }
@@ -323,7 +401,7 @@ function monitor(parts,values,m){
   const readout=face(2.24,.27,()=>{},[0,.52,.006],row,0,0,0,240)
   if(readout)readout.name=name+'瞬时值'
   const cursor=named(box([.014,.635,.013],white,[0,0,.02],row),name+'游标')
-  const dot=named(cyl('z',.049,.021,yellow,[0,0,.037],row),name+'点')
+  const dot=named(cyl('z',.049,.021,yellow,[0,0,.037],row,.049,24),name+'点')
   dot.visible=cursor.visible=m.live
   let last
   return (t,q)=>{
@@ -350,6 +428,19 @@ function monitor(parts,values,m){
 
 function create(values){
  const k=makeKit(),parts=workshop(k),m=measure(values)
+ // Small edge rounds on the plates need fewer subdivisions than the main
+ // enclosure. Share profiles within this bench, including both nameplates.
+ const trim=new Map()
+ parts.soft=(size,paint,p,parent,r)=>{
+  if(r>.045)return k.soft(size,paint,p,parent,r)
+  const key=size.join()+'/'+r
+  if(!trim.has(key)){
+   const geo=new RoundedBoxGeometry(...size,1,r)
+   geo.setIndex(Array.from({length:geo.attributes.position.count},(_,i)=>i))
+   trim.set(key,geo)
+  }
+  return k.mesh(trim.get(key),paint,p,parent)
+ }
  const stops=base(parts,values)
  core(parts,m)
  circuits(parts,m,values)

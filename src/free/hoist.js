@@ -63,6 +63,16 @@ function create(values){
  const amber=mat('#ff7523',1,.12,.32)
  const face=mat('#0b2235'),light=basic('#cbeef3'),aqua=basic('#4ef2cb'),red=basic('#ff7552')
  const tag=(o,i)=>{o.userData.slot=i;return o}
+ // Small turned fittings have real bores. Opposite ends share one
+ // axial section and reverse the mounting direction, not the winding.
+ const profiles=new Map()
+ function fitting(points,m,p,g,axis,segments=32){
+  const key=segments+':'+points.join(',')
+  if(!profiles.has(key))profiles.set(key,new T.LatheGeometry(points.map(q=>new T.Vector2(...q)),segments))
+  const part=mesh(profiles.get(key),m,p,g)
+  part.rotation.x=axis
+  return part
+ }
  const sides=[-1,1],frame=group()
  soft([7.65,.44,1.92],navy,[0,deck-.28,0],frame,.073)
  named(soft([7.48,.06,1.80],marine,[0,deck-.03,0],frame,.027),'底座台面')
@@ -73,12 +83,18 @@ function create(values){
   for(const t of sides)cyl('y',.158,.1,rubber,[s*3.35,deck-.55,t*.651],frame)
   cyl('y',.107,ceiling-deck,chrome,[x,(ceiling+deck)/2,0],frame)
   for(const y of [deck+.097,ceiling-.097]){
-   sleeve('y',.108,.179,.194,marine,[x,y,0],frame)
-   named(ring('y',.192,.013,gold,[x,y,0],frame),(s<0?'左':'右')+(y<0?'下':'上')+'套环')
+   fitting([[.108,-.097],[.179,-.097],[.179,.097],[.108,.097],[.108,-.097]],marine,[x,y,0],frame,0,40)
+   named(ring('y',.192,.013,gold,[x,y,0],frame,40),(s<0?'左':'右')+(y<0?'下':'上')+'套环')
   }
   bolt([x,ceiling+.17,.394],frame,.063)
   const col=group([s*2.59,.026,-.155],frame)
   named(soft([1.49,3.692,.27],navy,[0,0,0],col,.085),s<0?'左表壳':'右表壳')
+  // Rear dial housing, access cover and the four matching fasteners.
+  cyl('z',.564,.055,marine,[0,.414,-.1625],col,.588)
+  cyl('z',.483,.014,navy,[0,.414,-.197],col)
+  box([1.11,.916,.021],marine,[0,-1.038,-.1455],col)
+  for(const j of sides)for(const t of sides)
+   cyl('z',.034,.016,chrome,[j*.468,-1.038+t*.373,-.164],col,.034,6)
   soft([1.395,3.50,.068],marine,[0,0,.169],col,.034)
   soft([1.318,3.42,.042],face,[0,0,.224],col,.021)
   for(const j of sides)for(const t of sides)bolt([j*.558,t*1.595,.251],col,.038)
@@ -151,6 +167,18 @@ function create(values){
   return m
  }
  const gearset=tag(group(),0)
+ const wrapGeometry=new T.TorusGeometry(R,cord,24,96,Math.PI)
+ // Spokes share the hub and rim polygons. Keep the white position
+ // reference separate, and extrude all five green spokes in one mesh.
+ const edge=(radius,j)=>new T.Vector2(radius*Math.sin(j*Math.PI/48),radius*Math.cos(j*Math.PI/48))
+ const spokes=Array.from({length:6},(_,i)=>new T.Shape([
+  ...Array.from({length:9},(_,j)=>edge(.15,j-4-16*i)),
+  ...Array.from({length:5},(_,j)=>edge(.385,2-j-16*i))
+ ]))
+ const arms=[spokes[0],spokes.slice(1)].map(outline=>{
+  const geo=new T.ExtrudeGeometry(outline,{depth:.079,bevelEnabled:false})
+  return geo.translate(0,0,-.0395)
+ })
  function axle(center,mobile){
   const prefix=mobile?'动轮':'定轮'
   const rotor=named(group(undefined,center),prefix+'轮盘')
@@ -159,20 +187,11 @@ function create(values){
   const sheave=(R-cord)*Math.cos(Math.PI/192)
   named(sleeve('z',.074,.15,.134,gold,[0,0,0],rotor),prefix+'轴套')
   named(sleeve('z',.385,sheave,.104,marine,[0,0,0],rotor),prefix+'绳槽')
-  // Match the hub and rim polygons at both ends of each spoke.
-  const edge=(radius,j)=>new T.Vector2(radius*Math.sin(j*Math.PI/48),radius*Math.cos(j*Math.PI/48))
-  const spoke=new T.Shape([
-   ...Array.from({length:9},(_,j)=>edge(.15,j-4)),
-   ...Array.from({length:5},(_,j)=>edge(.385,2-j))
-  ])
-  for(let i=0;i<6;i++){
-   const arm=shape(spoke,.079,i?marine:white,[0,0,0],rotor,0)
-   arm.rotation.z=i*Math.PI/3
-   if(!i)named(arm,prefix+'白辐条')
-  }
+  named(mesh(arms[0],white,[0,0,0],rotor),prefix+'白辐条')
+  mesh(arms[1],marine,[0,0,0],rotor)
   for(const s of sides){
    named(sleeve('z',.385,R+.022,.035,navy,[0,0,s*.0695],rotor),prefix+(s===1?'前轮缘':'后轮缘'))
-   ring('z',.414,.009,gold,[0,0,s*.096],rotor)
+   ring('z',.414,.009,gold,[0,0,s*.096],rotor,48)
    box([.048,.072,.01],aqua,[0,.464,s*.092],rotor)
   }
   pack(rotor)
@@ -181,30 +200,44 @@ function create(values){
   const end=mobile?.634:ceiling-top
   const bracket=new T.Shape()
   bracket.absarc(0,0,.107,Math.PI,2*Math.PI)
-  bracket.lineTo(.107,end)
-  bracket.lineTo(-.107,end)
+  bracket.lineTo(.107,end-.159)
+  bracket.quadraticCurveTo(.107,end-.048,.155,end-.048)
+  bracket.lineTo(.244,end-.048)
+  bracket.lineTo(.244,end)
+  bracket.lineTo(-.244,end)
+  bracket.lineTo(-.244,end-.048)
+  bracket.lineTo(-.155,end-.048)
+  bracket.quadraticCurveTo(-.107,end-.048,-.107,end-.159)
   bracket.closePath()
   const bore=new T.Path()
   bore.absarc(0,0,.074,0,Math.PI*2,true)
   bracket.holes.push(bore)
   named(shape(bracket,.06,chrome,[0,0,-.174],center,0),prefix+'轴架').rotation.z=mobile?Math.PI:0
-  sleeve('z',.074,.11,.06,navy,[0,0,.174],center)
+  // Each stationary shoulder leaves .003 axial play at the rotating hub.
+  const shoulder=[[.074,.07],[.113,.07],[.113,.081],[.092,.094],[.092,.144]]
+  fitting([...shoulder,[.074,.144],[.074,.07]],navy,[0,0,0],center,-Math.PI/2)
+  fitting([...shoulder,[.11,.144],[.11,.195],[.101,.204],[.074,.204],[.074,.07]],
+   navy,[0,0,0],center,Math.PI/2)
   for(const s of sides){
+   cyl('y',.027,.024,navy,[s*.197,(mobile?-1:1)*(end-.06),-.174],center,.027,6)
    cyl('z',.094,.032,gold,[0,0,s*.22],center,.094,6)
   }
-  const wrap=named(mesh(new T.TorusGeometry(R,cord,24,96,Math.PI),cordMaterial(true),[0,0,0],center),prefix+'包绳')
+  const wrap=named(mesh(wrapGeometry,cordMaterial(true),[0,0,0],center),prefix+'包绳')
   wrap.rotation.z=mobile?Math.PI:0
   return {rotor,wrap}
  }
  const fixedWheel=fixed?axle(group([fixedX,top,0],gearset),false):null
  const carriage=named(group([X,Y,0]),'吊架')
  const movingWheel=moving?axle(tag(group(undefined,carriage),0),true):null
+ const ferrule=[[.036,0],[.07,0],[.07,.008],[.049,.024],[.049,.03],[.036,.03],[.036,0]]
  if(moving){
   const stop=group([X-R,ceiling,0],gearset)
   cyl('y',.145,.083,chrome,[0,-.0415,0],stop)
   named(cyl('y',.076,.126,navy,[0,-.146,0],stop),'绳锚')
+  fitting(ferrule,gold,[0,-.209,0],stop,Math.PI)
  }else{
   named(cyl('y',.085,.123,chrome,[0,-.5725,0],carriage),'吊架绳头')
+  fitting(ferrule,gold,[0,-.511,0],carriage,0)
  }
  pack(gearset)
  const carrier=tag(named(group(undefined,carriage),'承重板'),2)
@@ -215,8 +248,21 @@ function create(values){
  const cargo=tag(named(group([0,loadY,0],carriage),'货箱'),1)
  if(G){
   soft([.709,.354,.458],amber,[0,0,0],cargo,.048)
+  // Follow all four corners of the box. The upper ends bear against
+  // the plate, while the lower band carries the load from underneath.
+  const angles=[0,Math.atan(.5),Math.PI/4,Math.atan(2),Math.PI/2]
+  function band(offset){
+   const side=[
+    ...angles.slice().reverse().map(a=>[.181+offset+.048*Math.cos(a),.129+.048*Math.sin(a)]),
+    ...angles.map(a=>[.181+(.048+offset)*Math.cos(a),-.129-(.048+offset)*Math.sin(a)])
+   ]
+   return [...side,...side.slice().reverse().map(([z,y])=>[-z,y])].map(([z,y])=>new T.Vector2(z,y))
+  }
+  const path=new T.Shape([...band(.016),...band(0).reverse()])
+  const strap=new T.ExtrudeGeometry(path,{depth:.074,bevelEnabled:false})
+  strap.translate(0,0,-.037);strap.rotateY(-Math.PI/2)
   for(const s of sides){
-   for(const t of sides)soft([.074,.354,.016],navy,[s*.264,0,t*.237],cargo,.008)
+   mesh(strap,navy,[s*.264,0,0],cargo)
    text(G+' N',.436,.195,[0,0,s*.233],cargo,'#181b26',0,s<0?Math.PI:0)
   }
  }else{
@@ -225,6 +271,7 @@ function create(values){
  }
  const grip=tag(named(group([endX,handleStart,0]),'手柄'),4)
  named(soft([.257,.263,.276],amber,[0,0,0],grip,.041),'手柄主体')
+ fitting(ferrule,chrome,[0,-direction*.1315,0],grip,down?0:Math.PI)
  for(const s of sides)named(cyl('x',.091,.04,navy,[s*.1485,0,0],grip),s>0?'手柄右端盖':'手柄左端盖')
  text(down?'↓':'↑',.212,.251,[0,0,.144],grip)
  const hand=tag(group([0,0,0],grip),4)

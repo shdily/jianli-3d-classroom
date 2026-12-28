@@ -77,13 +77,17 @@ function create(values){
  for(const sign of [-1,1]){
   const x=sign*3.79
   for(const z of [-.68,.68])cyl('y',.15,.09,rubber,[x,deck-.575,z],fixed)
-  soft([.31,3.30,.44],teal,[x,deck+1.65,-.61],fixed,.04)
+  soft([.31,3.16,.44],teal,[x,deck+1.72,-.61],fixed,.04)
+  // The two pedestals carry the beam behind the moving guide plate.
+  soft([.49,.14,.661],steel,[x,deck+.07,-.539],fixed,.036)
+  for(const dx of [-.141,.141])bolt([x+dx,deck+.146,-.291],fixed,.041,'y')
   for(let i=0;i<7;i++)box([.185,.04,.026],rubber,[x,-1.37+i*.17,-.843],fixed)
   for(const y of [-1.54,.83,1.36])bolt([x,y,-.836],fixed,.055).rotation.y=Math.PI
   box([.29,.83,.25],steel,[x,1.08,-.265],fixed)
   bolt([x,-2.02,.956],fixed,.062)
  }
  named(soft([7.94,.96,.28],steel,[0,1.08,0],fixed,.028),'主尺梁')
+ for(const y of [.768,1.39])box([6.9,.05,.004],teal,[.12,y,-.142],fixed)
  box([7.73,.868,.016],paper,[0,1.055,.148],fixed)
  box([7.38,.055,.009],teal,[0,1.412,.161],fixed)
  for(let i=-1;i<=45;i++){
@@ -100,15 +104,25 @@ function create(values){
  box([3.18,.633,.016],screen,[1.6,.26,.148],carriage)
  named(box([3.05,.974,.164],teal,[1.59,1.078,-.231],carriage),'后滑板')
  named(soft([3.05,.17,.462],navy,[1.59,1.65,-.082],carriage,.015),'上滑板')
- // The shoes ride on the two machined surfaces without covering any ticks.
- for(const [i,x] of [.30,2.88].entries())
+ // Opposed shoes take up the clearance on either side of the beam.
+ // They stay behind the printed meeting edge of the two scales.
+ for(const [i,x] of [.30,2.88].entries()){
   named(box([.28,.005,.17],brass,[x,1.5625,0],carriage),'上滑块'+i)
+  named(box([.28,.009,.17],brass,[x,.5955,0],carriage),'下滑块'+i)
+ }
  named(box([2.8,.26,.009],brass,[1.59,1.08,-.1445],carriage),'背导轨')
+ for(const y of [.768,1.39]){
+  box([2.878,.07,.005],brass,[1.59,y,-.1465],carriage)
+  box([2.18,.068,.022],navy,[1.59,y,-.324],carriage)
+  for(const x of [.562,2.618])box([.064,.035,.008],chrome,[x,y,-.339],carriage)
+ }
  for(let i=0;i<16;i++)box([.052,.025,.29],steel,[.91+.13*i,1.7475,-.075],carriage)
  for(const x of [.24,2.94])for(const y of [.78,1.34])bolt([x,y,-.319],carriage,.055).rotation.y=Math.PI
  text('JL    '+n+'    /    '+mm(step)+' mm',1.97,.30,[1.59,1.06,-.316],carriage,'#f1fcff',0,Math.PI)
  const screw=pick(named(group([.47,1.735,-.08],slide),'调零旋钮'),3)
- cyl('y',.114,.12,brass,[0,.06,0],screw)
+ cyl('y',.158,.033,steel,[0,.0165,0],screw,.143,24)
+ cyl('y',.114,.058,brass,[0,.062,0],screw,.114,24)
+ cyl('y',.161,.029,navy,[0,.1055,0],screw,.184,24)
  fluted('y',.242,.224,gold,[0,.232,0],screw,32,brass)
  cyl('y',.183,.023,chrome,[0,.3555,0],screw)
  box([.26,.005,.033],ink,[0,.3695,0],screw).rotation.y=zero*.26
@@ -126,18 +140,32 @@ function create(values){
   named(box([.045,.285,.008],color,[x,.442,.17],marks),'游标线'+i)
   named(box([.045,.285,.008],color,[x+dx,.752,.17],marks),'主尺线'+i)
  }
- // Jaw plates share only their flat contact plane with the specimen.
+ // A relieved shank leaves the replaceable flat measuring face in
+ // contact with the block. Its x datum stays exactly at the jaw origin.
  for(const side of [-1,1]){
   const mobile=side>0
   const holder=mobile?pick(group([0,0,0],slide),4):group([origin,0,0],fixed)
   const top=mobile?-.089:.60
-  const outline=new T.Shape([[0,top],[.44,top],[.44,-.48],[.30,-1.27],[.15,-1.67],[0,-1.67]].map(([x,y])=>new T.Vector2(x*side,y)))
-  named(shape(outline,.416,chrome,[0,0,0],holder,0),mobile?'活动量爪':'固定量爪')
+  const jaw=named(group([0,0,0],holder),mobile?'活动量爪':'固定量爪')
+  const outline=new T.Shape([[.052,top],[.44,top],[.44,-.48],[.30,-1.27],[.15,-1.67],[.052,-1.67]].map(([x,y])=>new T.Vector2(x*side,y)))
+  shape(outline,.416,chrome,[0,0,0],jaw,0)
+  named(box([.052,1.355,.416],steel,[.026*side,-.9925,0],jaw),mobile?'活动测量面':'固定测量面')
   for(const z of [-1,1]){
+   // Fold each strap over the depth change between the jaw and its
+   // carrier. The short front tabs end below the moving zero label.
+   const edge=z>0?.156:mobile?.32:.14,lip=Math.max(.208,edge)+.03
+   const h=mobile?.081:.163
+   const bend=new T.Shape([[.208,-.117],[lip,-.117],[lip,h],[edge,h],[edge,0],[.208,0]].map(([u,y])=>new T.Vector2(-z*u,y)))
+   const strap=shape(bend,.218,teal,[side*.235,top,0],holder,0)
+   strap.rotation.y=Math.PI/2
+   cyl('z',.037,.012,chrome,[side*.235,top-.052,z*(lip+.006)],holder,.037,14)
+   cyl('z',.019,.004,ink,[side*.235,top-.052,z*(lip+.014)],holder,.019,6)
    box([.062,.97,.009],teal,[side*.098,-1.06,z*.2125],holder)
+   for(const y of [-.665,-1.443])cyl('z',.019,.005,chrome,[side*.098,y,z*.2195],holder,.019,12)
    const o=bolt([side*.25,-.315,z*.214],holder,.066)
    if(z<0)o.rotation.y=Math.PI
   }
+  if(mobile)pack(holder)
  }
  if(block){
   const g=pick(group([origin+block*unit/2,deck+.626,0]),1)

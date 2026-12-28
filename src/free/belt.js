@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {workshop,named,tau} from '../instrument-parts.js'
 
@@ -59,6 +60,27 @@ export const lab={
 
 const cm=.13,axisY=.10,axisZ=.24,deck=-1.50,halfThick=.045,halfWidth=.14
 const arcSteps=112
+const postZ=-.475,postDepth=.381,postFront=postZ+postDepth/2,postBack=postZ-postDepth/2
+const shaftR=.09,bushR=.15,bore=.091,shaftBack=-.8615,shaftFront=.4755
+
+// Cut the journal through the actual moving pedestal. Use the same
+// polygon on the bore and the bronze liner, including the rear face.
+function pedestal(){
+ const edge=[],hole=[]
+ for(let i=0;i<4;i++)for(let j=0;j<=4;j++){
+  const a=(i+j/4)*tau/4
+  edge.push(new T.Vector2(((i===0||i===3) ? .289 : -.289)+.052*Math.cos(a),
+   (i<2?1.578:-1.168)+.052*Math.sin(a)))
+ }
+ for(let j=0;j<48;j++){
+  const a=tau*j/48
+  hole.push(new T.Vector2(bushR*Math.sin(a),axisY-bushR*Math.cos(a)))
+ }
+ const outline=new T.Shape(edge)
+ outline.holes.push(new T.Path(hole))
+ const g=new T.ExtrudeGeometry(outline,{depth:postDepth,bevelEnabled:false})
+ return g.translate(0,0,-postDepth/2)
+}
 // A closed rectangular strip. Use analytic arc lengths for UVs so the
 // colour bands cross every join at the same speed, even on unequal wheels.
 function makeBelt({left,right,angle,span,gap,length,rightArc}){
@@ -154,17 +176,34 @@ function create(values){
   soft([1.146,.371,.023],dark,[0,0,.0645],plate,.011)
   text(label,1.014,.24,[0,0,.08],plate,i===1?'#82ffe7':i===0?'#ffbf79':'#edf6fb')
  }
+ const post=pedestal()
+ // Keep the 96-sided surfaces for the belt and the spoke interfaces.
+ // Half as many facets suffice for the small shaft and bearing seats.
+ function bush(inner,outer,z0,z1,material,parent,y=axisY){
+  const points=[[inner,z0],[outer,z0],[outer,z1],[inner,z1],[inner,z0]]
+  const geom=new T.LatheGeometry(points.map(([r,z])=>new T.Vector2(r,z)),48)
+  const part=mesh(geom,material,[0,y,0],parent)
+  part.rotation.x=Math.PI/2
+  return part
+ }
  function wheel(i,radius,rate,wrap){
   const x=(i?1:-1)*gap*cm/2,r=radius*cm,tone=i?teal:orange,accent=i?aqua:amber
   const prefix=i?'从轮':'主轮'
   const fixture=tag(group([x,0,0]),4)
   const pointer=new T.Shape([new T.Vector2(-.069,.09),new T.Vector2(0,.026),new T.Vector2(.069,.09)])
   named(shape(pointer,.014,accent,[0,deck+.116,.665],fixture,0),prefix+'轴距指针')
-  soft([.682,2.85,.381],navy,[0,.205,-.475],fixture,.052)
+  mesh(post,navy,[0,0,postZ],fixture)
   soft([.995,.166,.57],marine,[0,deck+.197,-.475],fixture,.032)
   for(const s of [-1,1])bolt([s*.419,deck+.286,-.475],fixture,.048,'y')
-  cyl('z',.319,.118,steel,[0,axisY,-.2255],fixture)
-  sleeve('z',.091,.24,.146,marine,[0,axisY,-.0935],fixture)
+  bush(bore,bushR,-.7855,-.0205,gold,fixture)
+  bush(bushR,.319,postFront,-.1665,steel,fixture)
+  bush(bushR,.24,-.1665,-.0205,marine,fixture)
+  bush(bushR,.319,-.7475,postBack,steel,fixture)
+  bush(bushR,.207,-.7855,-.7475,marine,fixture)
+  for(let j=0;j<4;j++){
+   const a=tau*(j+.5)/4,x=.278*Math.cos(a),y=axisY+.278*Math.sin(a)
+   for(const z of [-.7575,-.1565])cyl('z',.029,.02,navy,[x,y,z],fixture,.029,6)
+  }
   pack(fixture)
   const screen=tag(group([x,1.94,-.30]),i?1:2)
   soft([1.955,.506,.098],marine,[0,0,.049],screen,.045)
@@ -174,8 +213,13 @@ function create(values){
   const rotor=tag(named(group([x,axisY,axisZ]),prefix+'轮盘'),i)
   // Only the bearing stays on the sliding pedestal. Keep the shaft's
   // existing spacing control while turning it with the clamped wheel.
-  tag(named(cyl('z',.09,.642,chrome,[0,0,.1545-axisZ],rotor),'轮轴'+i),4)
-  named(sleeve('z',.09,.136,.052,steel,[0,0,-.192],rotor),prefix+'轴肩')
+  tag(named(cyl('z',shaftR,shaftFront-shaftBack,chrome,[0,0,(shaftFront+shaftBack)/2-axisZ],rotor),'轮轴'+i),4)
+  named(bush(shaftR,.136,-.218,-.166,steel,rotor,0),prefix+'轴肩')
+  // The back collar and slotted shaft end turn with the wheel. Leave
+  // .020 of axial space to the fixed rear bearing, even with no belt.
+  bush(shaftR,.158,shaftBack-axisZ,-.8055-axisZ,tone,rotor,0)
+  cyl('z',.127,.057,chrome,[0,0,shaftBack-axisZ-.0285],rotor,.137,6)
+  box([.028,.113,.008],dark,[0,.022,shaftBack-axisZ-.061],rotor)
   // Inscribe the running surface in the innermost belt chord at every
   // phase. Spoke roots and tips follow the actual 96-sided hub and rim.
   const outer=(r-halfThick)*Math.cos(wrap/(2*arcSteps)),inner=outer-.109,hub=.19
@@ -186,10 +230,15 @@ function create(values){
    ...Array.from({length:11},(_,j)=>edge(hub,j-5)),
    ...Array.from({length:5},(_,j)=>edge(inner,2-j))
   ])
-  for(let j=0;j<6;j++){
-   const arm=shape(outline,.182,j?tone:navy,[0,0,0],rotor,0)
-   arm.rotation.z=tau*j/6
-   if(!j)named(arm,prefix+'白辐条')
+  const spoke=named(shape(outline,.182,navy,[0,0,0],rotor,0),prefix+'白辐条')
+  const arm=mergeVertices(spoke.geometry)
+  for(let j=1;j<6;j++){
+   const a=tau*j/6,d=(hub+inner)/2
+   mesh(arm,tone,[0,0,0],rotor).rotation.z=a
+   for(const s of [-1,1]){
+    const rib=box([.043,inner-hub-.014,.035],tone,[-d*Math.sin(a),d*Math.cos(a),s*.1085],rotor)
+    rib.rotation.z=a
+   }
   }
   // Keep a dark outline on the index spoke even against the pale stage.
   const inlay=new T.Shape([
@@ -199,12 +248,12 @@ function create(values){
   for(const s of [-1,1]){
    shape(inlay,.008,white,[0,0,s*.095],rotor,0)
    sleeve('z',inner+.009,outer-.009,.016,navy,[0,0,s*.167],rotor)
-   ring('z',inner+.029,.009,chrome,[0,0,s*.184],rotor,96)
+   ring('z',inner+.029,.009,chrome,[0,0,s*.184],rotor,72)
    box([.087,.044,.013],white,[0,outer-.039,s*.1815],rotor)
   }
-  sleeve('z',.092,.169,.039,navy,[0,0,.1855],rotor)
+  bush(.092,.169,.166,.205,navy,rotor,0)
   ring('z',.148,.011,gold,[0,0,.216],rotor)
-  named(sleeve('z',.092,.128,.0305,steel,[0,0,.22025],rotor),prefix+'压套')
+  named(bush(.092,.128,.205,.2355,steel,rotor,0),prefix+'压套')
   cyl('z',.122,.054,chrome,[0,0,.2625],rotor,.116,6)
   cyl('z',.061,.007,dark,[0,0,.293],rotor,.061,6)
   pack(rotor)

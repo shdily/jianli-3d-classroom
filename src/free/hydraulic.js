@@ -57,6 +57,41 @@ export const lab={
 const cm=.13,radial=.46,X=2.245,deck=-2.02,floor=-1.55,low=-1.34,cap=.54
 const bore=.138,wall=.174,elbow=.221,lineY=-1.812
 const sides=[-1,1],zero=s=>cap+.075+(s<0?8*cm:0)
+const sensorZ=-.67,receiverY=.262,bend=.142,tap=.069,throat=.047
+
+// Round pressure take-off on the back of the clear horizontal run. Both
+// skins meet the branch at matching points on the cylinder intersection.
+function pressureTee(radius,neck,half){
+ const n=12,pi=Math.PI
+ const surface=(rows,cols,point)=>{
+  const xyz=[],normals=[],indices=[]
+  for(let i=0;i<rows;i++)for(let j=0;j<=cols;j++){
+   const [x,y,z,nx,ny,nz]=point(i,j)
+   const p=xyz.length/3
+   xyz.push(x,y,z);normals.push(nx,ny,nz)
+   if(i&&j)indices.push(p-cols-2,p-1,p,p-cols-2,p,p-cols-1)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+  g.setIndex(indices)
+  return g
+ }
+ const run=surface(n+3,48,(i,j)=>{
+  const x=i===0?-half:i===n+2?half:-neck*Math.cos((i-1)*pi/n)
+  const edge=Math.asin(Math.sqrt(Math.max(0,neck**2-x**2))/radius)
+  const a=edge+(2*pi-2*edge)*(1-j/48)
+  return [x,radius*Math.sin(a),-radius*Math.cos(a),0,Math.sin(a),-Math.cos(a)]
+ })
+ const branch=surface(n+3,2*n,(i,j)=>{
+  const t=j*pi/n,a=Math.min(n,Math.max(0,i-1))*pi/(2*n)
+  const u=Math.cos(t),v=Math.sin(t),r=bend-neck*v
+  const y=i===n+2?receiverY:lineY+bend-r*Math.cos(a)
+  const z=i===0?-Math.sqrt(radius**2-(neck*v)**2):sensorZ+bend-r*Math.sin(a)
+  return [neck*u,y,z,u,v*Math.cos(a),v*Math.sin(a)]
+ })
+ return {run,branch}
+}
 
 function create(values){
  const {input,output,weight,stroke,speed,pressure,force,duration}=measure(values)
@@ -88,6 +123,28 @@ function create(values){
   cyl('y',.127,.59,steel,[s*.759,deck+.381,-.427],panel)
  }
  named(soft([2.194,3.704,.644],navy,[0,.508,-.21],panel,.108),'表壳')
+ // Back of the dial case and the receiver for the pressure line.
+ cyl('z',.881,.276,marine,[0,1.239,sensorZ],panel,.881,64)
+ cyl('z',.802,.032,steel,[0,1.239,-.824],panel,.843,64)
+ cyl('z',.698,.016,navy,[0,1.239,-.848],panel,.698,64)
+ for(let i=0;i<8;i++){
+  const a=(i+.5)*Math.PI/4
+  bolt([.761*Math.cos(a),1.239+.761*Math.sin(a),-.846],panel,.029).rotation.y=Math.PI
+ }
+ const collar=(axis,r,h,m,p,end=r)=>{
+  const path=[[tap,0],[r,0],[end,h],[tap,h],[tap,0]]
+  const g=new T.LatheGeometry(path.map(([a,b])=>new T.Vector2(a,b-h/2)),24)
+  const o=mesh(g,m,p,panel)
+  if(axis==='z')o.rotation.x=Math.PI/2
+ }
+ cyl('y',.117,.114,steel,[0,receiverY+.057,sensorZ],panel,.139,6)
+ collar('y',.091,.043,gold,[0,receiverY-.0215,sensorZ])
+ // The rear clamp holds the tube clear of the instrument housing.
+ box([.441,.134,.06],marine,[0,-.988,-.562],panel)
+ for(const s of sides)bolt([s*.164,-.988,-.598],panel,.031).rotation.y=Math.PI
+ collar('y',.09,.132,steel,[0,-.988,sensorZ])
+ collar('z',.095,.113,marine,[0,lineY,-.232],.087)
+ collar('z',.1,.045,gold,[0,lineY,-.311])
  soft([2.073,1.444,.07],marine,[0,-.558,.147],panel,.035)
  soft([1.998,1.361,.028],face,[0,-.558,.196],panel,.014)
  for(const s of sides)for(const t of sides)bolt([s*.963,.508+t*1.718,.118],panel,.04)
@@ -169,27 +226,27 @@ function create(values){
  // A through-bore in each bottom flange leads to a quarter-turn elbow.
  // The central span and both bends share their inner and outer radii.
  const pipe=named(group(),'连通管'),half=X-elbow
- function span(radius,material){
-  const geo=new T.CylinderGeometry(radius,radius,2*half,48,1,true)
-  const straight=mesh(geo,material,[0,lineY,0],pipe)
-  straight.rotation.z=-Math.PI/2
+ function span(radius,neck,material){
+  const {run,branch}=pressureTee(radius,neck,half)
+  const straight=mesh(run,material,[0,lineY,0],pipe)
+  mesh(branch,material,[0,0,0],panel)
+  const curve=new T.TorusGeometry(elbow,radius,48,24,Math.PI/2)
   for(const side of sides){
-   const bend=mesh(new T.TorusGeometry(elbow,radius,48,40,Math.PI/2),material,
-    [side*half,lineY+elbow,0],pipe)
+   const bend=mesh(curve,material,[side*half,lineY+elbow,0],pipe)
    if(side<0)bend.rotation.z=Math.PI
    else bend.rotation.x=Math.PI
   }
   return straight
  }
  const plumbing=mat('#68bcda',.26,.24,.13)
- named(span(wall,plumbing),'外管')
+ named(span(wall,tap,plumbing),'外管')
  for(const s of sides){
   sleeve('x',wall,.197,.307,marine,[s*(half-.158),lineY,0],pipe)
   for(const d of sides)sleeve('x',.197,.202,.039,gold,[s*(half-.158)+d*.106,lineY,0],pipe)
  }
  if(duration){
   const fluid=mat('#0098d7',.61,.05,.2)
-  named(span(bore,fluid),'管内液体')
+  named(span(bore,throat,fluid),'管内液体')
   // Tracers cross the clear span at mean flow speed Q/A. They wrap
   // under the opaque fittings and seek deterministically in both directions.
   const run=2*(half-.158),ratio=input*radial**2/(Math.PI*bore**2)
@@ -198,6 +255,7 @@ function create(values){
    movers.push(x=>{dot.position.x=(x*cm*ratio+(j+.5)*run/4)%run-run/2})
   }
  }
+ pack(pipe)
  for(const s of sides){
   const left=s<0,name=left?'左':'右',index=left?0:1
   const area=left?input:output,accent=left?amber:mint,paint=left?orange:teal
@@ -205,12 +263,15 @@ function create(values){
   const r=radial*Math.sqrt((area||4)/Math.PI),port=lineY+elbow
   for(const side of sides)for(const end of sides){
    const x=side*.38*r,z=end*.69*r
-   cyl('y',.103,port-deck,steel,[x,(deck+port)/2,z],body)
+   cyl('y',.137,.055,marine,[x,deck+.0275,z],body,.113,24)
+   cyl('y',.103,port-deck-.097,steel,[x,(deck+port+.013)/2,z],body,.103,24)
+   cyl('y',.11,.042,marine,[x,port-.021,z],body,.128,24)
   }
   named(sleeve('y',bore,r+.092,floor-port,marine,[0,(floor+port)/2,0],body),name+'法兰')
   if(!area){
    cyl('y',r+.025,.075,steel,[0,floor+.0375,0],body)
    text('+',.512,.453,[0,floor+.08,0],body,'#145672',-Math.PI/2)
+   pack(body)
    continue
   }
   const top=.409
@@ -251,6 +312,10 @@ function create(values){
   const tray=tag(named(group([0,length,0],piston),left?'压板':'托盘'),left?4:2)
   named(soft([1.668,.11,1.38],paint,[0,.055,0],tray,.033),name+'平台')
   soft([1.584,.04,1.303],navy,[0,.13,0],tray,.019)
+  // Capture the pointer tail in a shoe on the moving platform. The
+  // leading edge remains clear of the ruler along the whole stroke.
+  box([.074,.084,.132],navy,[s*.871,.067,.422],tray)
+  bolt([s*.871,.067,.494],tray,.025)
   const needle=named(group([s*(3.406-X),.075,.422],tray),name+'针')
   const arrow=new T.Shape([[0,0],[-.154,.078],[-.154,.028],[-.327,.028],[-.327,-.028],[-.154,-.028],[-.154,-.078]]
    .map(([x,y])=>new T.Vector2(s*x,y)))

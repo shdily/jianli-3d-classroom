@@ -103,7 +103,7 @@ class Lead extends T.CubicBezierCurve3{
 function create(values){
  const {closed,pair,start,end,voltage,load,range,resistance,current}=measure(values)
  const k=makeKit(),{root}=k
- const {mesh,group,mat,basic,soft,box,cyl,ring,bolt,text,steel,chrome,brass,gold,shape,pack}=workshop(k)
+ const {mesh,group,mat,basic,soft,box,cyl,bolt,text,steel,chrome,brass,gold,shape,pack}=workshop(k)
  const tag=(node,slot)=>{node.userData.slot=slot;return node}
  const control=(slot,name,pos)=>tag(named(group(pos),name),slot)
  const navy=mat('#153952'),ink=mat('#0b2035'),marine=mat('#096783')
@@ -120,11 +120,29 @@ function create(values){
   for(const t of [-1,1])bolt([s*3.721,t*2.032,back],background,.068)
   soft([.702,.15,1.411],ink,[s*2.93,-2.385,-.171],background,.068)
   named(soft([.606,1.6,.239],navy,[s*pillar,.875,back+.1195],background,.048),s<0?'左立架':'右立架')
+  // Rear reinforcing straps share the centres of the two binding posts.
+  const x=s*pillar
+  soft([.452,3.75,.052],marine,[x,-.165,-.902],background,.023)
+  for(const y of [rodY,axis,-1.89]){
+   cyl('z',.132,.012,ink,[x,y,-.934],background,.132,32)
+   cyl('z',.081,.037,steel,[x,y,-.9585],background,.096,6)
+   box([.098,.018,.004],ink,[x,y,-.979],background).rotation.z=.62
+  }
  }
  pack(background)
 
  const drum=control(5,'变阻器',[0,0,0])
  const turnsPerStop=turns/4,sections=48
+ // Turn a stepped socket up to each flat copper face. The inside edge
+ // follows the mating shaft polygon. The shaft itself supplies the bore.
+ function socketsAtEnds(parent,y,z,r,segments,length,flare,tone){
+  const profile=[[r,0],[r+flare*.54,length*.14],[r+flare*.54,length*.67],
+   [r+flare,length*.79],[r+flare,length]]
+  const geo=new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),segments)
+  for(const s of [-1,1]){
+   mesh(geo,tone,[s*(pillar-.24-length),y,z],parent).rotation.z=-s*Math.PI/2
+  }
+ }
  // The drum fits inside the innermost chord of the helical tube.
  const core=(radius-gauge)*Math.cos(Math.PI/sections)
  named(cyl('x',core,4.91,porcelain,[0,axis,depth],drum,core,96),'瓷筒')
@@ -147,9 +165,13 @@ function create(values){
    new T.Vector3(s*pillar,axis+.24,depth))
   named(mesh(new T.TubeGeometry(path,40,gauge,12),brass,[0,0,0],drum),'线头'+terminal)
  }
+ socketsAtEnds(drum,axis,depth,.182,48,.113,.023,steel)
+ pack(drum)
  const bar=control(1,'上导杆',[0,rodY,depth])
  const rodRadius=.071,sides=96
  named(cyl('x',rodRadius,5.52,chrome,[0,0,0],bar,rodRadius,sides),'金属杆')
+ socketsAtEnds(bar,0,0,rodRadius,sides,.204,.087,brass)
+ pack(bar)
  const stops=percent.map(p=>new T.Vector3(sliderX(p/100),rodY,.56))
  const slider=control(2,'滑片',[stops[values[2]].x,rodY,depth])
  // Flat faces seat the stem, brush arm and pointer. The circular bore
@@ -160,9 +182,18 @@ function create(values){
   new T.Vector2(rodRadius*Math.cos(tau*j/sides),rodRadius*Math.sin(tau*j/sides)))))
  named(shape(housing,.354,gold,[0,0,0],slider,0),'滑套').rotation.y=Math.PI/2
  const contact=axis+radius+gauge-rodY
- named(box([.086,.047,.121],brass,[0,contact+.0235,0],slider),'电刷')
+ // The replaceable shoe keeps its flat contact face. Two tapered webs
+ // carry it up to the sleeve, with an open slot through the brush arm.
+ const outline=points=>points.map(p=>new T.Vector2(...p))
+ const shoe=new T.Shape(outline([[-.043,0],[.043,0],[.054,.015],[.054,.047],[-.054,.047],[-.054,.015]]))
+ named(shape(shoe,.121,brass,[0,contact,0],slider,0),'电刷')
  const length=-contact-.047-.143
- named(box([.074,length,.078],gold,[0,-.143-length/2,0],slider),'刷臂')
+ const arm=new T.Shape(outline([[-.047,0],[.047,0],[.047,.035],[.083,length-.05],
+  [.083,length],[-.083,length],[-.083,length-.05],[-.047,.035]]))
+ arm.holes.push(new T.Path(outline([[-.014,.04],[-.035,length-.066],[.035,length-.066],[.014,.04]])))
+ named(shape(arm,.078,gold,[0,contact+.047,0],slider,0),'刷臂')
+ for(const sign of [-1,1])cyl('z',.021,.01,steel,[0,-.175,sign*.044],slider,.021,16)
+ pack(slider)
  const tip=new T.Shape([new T.Vector2(-.119,.143),new T.Vector2(0,.384),new T.Vector2(.119,.143)])
  named(shape(tip,.085,yellow,[0,0,0],slider,0),'滑片指针')
  const handle=tag(named(group([0,0,.56-depth],slider),'滑片手柄'),2)
@@ -198,6 +229,15 @@ function create(values){
  // end, take the lower lead through the free channel below the winding.
  const order={AC:'CA',BC:'CB',AD:'AD',BD:'BD',AB:'AB',CD:'CD'}[pair]
  const sockets={}
+ // Four identical fluted caps, with an uninterrupted land for the ring.
+ const grip=new T.Shape(Array.from({length:96},(_,j)=>{
+  const a=tau*j/96,r=j%4<2?.214:.203
+  return new T.Vector2(r*Math.cos(a),r*Math.sin(a))
+ }))
+ const cap=new T.ExtrudeGeometry(grip,{depth:.071,bevelEnabled:false}).translate(0,0,-.0355)
+ // The rear of the washer fits entirely on the flat part of the lug.
+ const washer=new T.CylinderGeometry(.223,.203,.046,48).rotateX(Math.PI/2)
+ const rim=new T.TorusGeometry(.181,.012,8,64)
  for(const [j,name] of [...'ABCD'].entries()){
   const x=j%2?pillar:-pillar,y=j<2?axis:rodY
   const lug=control(1,'接线柱'+name,[x,y,0])
@@ -205,9 +245,9 @@ function create(values){
   const selected=order.indexOf(name)
   const color=selected===0?red:selected===1?blue:navy
   named(soft([.48,.48,.74],brass,[0,0,.1],lug,.032),'铜座'+name)
-  cyl('z',.223,.046,steel,[0,0,.493],lug)
-  named(cyl('z',.207,.071,color,[0,0,.5515],lug),'端帽'+name)
-  ring('z',.181,.012,selected<0?aluminium:light,[0,0,.599],lug)
+  mesh(washer,steel,[0,0,.493],lug)
+  named(mesh(cap,color,[0,0,.5515],lug),'端帽'+name)
+  mesh(rim,selected<0?aluminium:light,[0,0,.599],lug)
   text(name,.267,.32,[0,0,.59],lug)
  }
 
@@ -219,6 +259,7 @@ function create(values){
  stud.absarc(0,0,studRadius,Math.PI+a,tau-a)
  stud.closePath()
  const animations=[],dotPaint=basic('#fff295')
+ const bead=current?new T.SphereGeometry(.069,16,10):null
  const point=(x,y=row)=>new T.Vector3(x,y,wireZ)
  function wire(name,points,tone,slot){
   const path=new T.CurvePath()
@@ -238,7 +279,7 @@ function create(values){
   if(!current||points.length===2)return
   const count=Math.ceil(length/.74)
   for(let j=0;j<count;j++){
-   const dot=named(k.ball(.069,dotPaint),'电流光点')
+   const dot=named(mesh(bead,dotPaint),'电流光点')
    dot.raycast=()=>{}
    animations.push(t=>{
     path.getPoint(((j+.35)/count+t*(.29+2.6*current)/length)%1,dot.position)

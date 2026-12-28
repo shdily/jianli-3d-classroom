@@ -122,26 +122,53 @@ function timer(group,light,period,target){
 function create(values){
  const {left,right,target,acceleration}=measure(values)
  const k=makeKit(),{root}=k
- const {group,mesh,box,soft,mat,basic,shape,text,ring,cyl,sleeve,bolt,pack,steel,chrome,gold,rubber,marine,white}=workshop(k)
+ const {group,mesh,box,soft,mat,basic,shape,text,ring,cyl,bolt,pack,steel,chrome,gold,rubber,marine,white}=workshop(k)
  const tag=(node,slot)=>{node.userData.slot=slot;return node}
  const navy=mat('#123650',1,.44,.29),slate=mat('#224965',1,.46,.33),screen=mat('#091b29',1,.05,.46)
  const warm=mat('#f66b20',1,.32,.23),cool=mat('#00a595',1,.32,.21)
  const amber=basic('#ffae50'),aqua=basic('#57fce4'),pale=basic('#b5dae7'),ink=mat('#172333')
  const sides=[-1,1],frame=group(),top=1.68
+ // Lathe the small collars with a true bore. Most need only 24 segments
+ // around the axis, even at full zoom. Keep the polished rim on each end.
+ function bush(axis,inner,r,h,finish,pos,parent,n=24){
+  const section=[[inner,-h/2],[r,-h/2],[r,h/2],[inner,h/2],[inner,-h/2]]
+  const part=mesh(new T.LatheGeometry(section.map(([x,y])=>new T.Vector2(x,y)),n),finish,pos,parent)
+  if(axis==='z')part.rotation.x=Math.PI/2
+  return part
+ }
+ function rearNut(parent,x,y,z){
+  cyl('z',.055,.012,steel,[x,y,z-.006],parent,.055,18)
+  cyl('z',.037,.018,ink,[x,y,z-.021],parent,.037,6)
+ }
  named(soft([8.16,.50,1.90],navy,[0,deck-.31,0],frame,.085),'底座')
  named(soft([8.04,.06,1.82],marine,[0,deck-.03,0],frame,.029),'台面')
  named(soft([8.07,.638,.76],navy,[0,top+.319,-.268],frame,.073),'横梁')
  for(const s of sides){
   const x=3.775*s
-  for(const d of sides)cyl('y',.145,.095,rubber,[s*3.672,deck-.6075,d*.693],frame)
-  cyl('y',.096,top-deck,chrome,[x,(top+deck)/2,-.286],frame)
+  for(const d of sides){
+   const p=s*3.672,z=d*.693
+   cyl('y',.161,.032,steel,[p,deck-.576,z],frame,.182,28)
+   cyl('y',.167,.063,rubber,[p,deck-.6235,z],frame,.149,28)
+  }
+  cyl('y',.096,top-deck,chrome,[x,(top+deck)/2,-.286],frame,.096,32)
   for(const dir of sides){
    const y=dir<0?deck:top
-   sleeve('y',.097,.187,.136,slate,[x,y-dir*.068,-.286],frame)
-   sleeve('y',.097,.139,.197,marine,[x,y-dir*.2345,-.286],frame)
-   ring('y',.151,.012,gold,[x,y-dir*.245,-.286],frame)
+   bush('y',.097,.187,.136,slate,[x,y-dir*.068,-.286],frame,32)
+   bush('y',.097,.139,.197,marine,[x,y-dir*.2345,-.286],frame,32)
+   ring('y',.151,.012,gold,[x,y-dir*.245,-.286],frame,32)
   }
-  bolt([x,2,.112],frame,.071)
+  bolt([x,2,.118],frame,.071)
+  rearNut(frame,x,2,-.648)
+  // The two independent counters occupy paired recesses on the back of
+  // the beam. Their wiring covers and fasteners face away from the LEDs.
+  const cx=s*(span+.046)
+  box([2.838,.449,.036],slate,[cx,2,-.666],frame)
+  box([2.477,.324,.013],navy,[cx,2,-.6905],frame)
+  for(const e of sides){
+   rearNut(frame,cx+e*1.323,2,-.684)
+   rearNut(frame,x,deck-.313+e*.119,-.95)
+   box([1.132,.059,.015],slate,[cx+e*.658,2,-.7045],frame)
+  }
  }
  pack(frame)
  const goal=tag(group([0,2,.112]),6)
@@ -169,20 +196,35 @@ function create(values){
    tick=timer(window,light,m.period,target)
   }else text(title+'摆未挂',1.21,.265,[0,0,.005],window)
   const rail=tag(group([x,pivot,0]),i)
-  const bottom=deck+.088,middle=(top+bottom)/2-pivot
+  const bottom=deck+.078,middle=(top+bottom)/2-pivot
   soft([.228,top-bottom,.146],slate,[0,middle,-.224],rail,.026)
   soft([.154,top-bottom-.055,.018],steel,[0,middle,-.142],rail,.009)
   for(let n=40;n<=110;n+=2)if(!m.length||Math.abs(n*unit-track)>.08){
    box([n%10?.07:.14,.012,.008],navy,[n%10?.036:0,-unit*n,-.129],rail)
   }
   if(m.length)for(const y of [.747,track]){
-   box([.122,.098,.008],slate,[0,-y,-.129],rail)
+   box([.146,.104,.008],slate,[0,-y,-.129],rail)
+   for(const s of sides){
+    box([.126,.081,.026],steel,[s*.141,-y,-.138],rail)
+    cyl('z',.032,.016,ink,[s*.158,-y,-.176],rail,.032,6)
+   }
   }
-  cyl('z',.170,.109,slate,[0,0,-.0785],rail)
-  cyl('z',.115,.242,steel,[0,0,.097],rail)
-  cyl('z',.15,.103,tone,[0,0,.2695],rail)
-  ring('z',.184,.014,gold,[0,0,-.053],rail)
-  soft([.47,.088,.32],navy,[0,deck-pivot+.044,-.224],rail,.026)
+  // The fixed shoulder and moving hub have separate faces; the central
+  // shaft reaches through the rotating bush without intersecting its bore.
+  cyl('z',.170,.109,slate,[0,0,-.0785],rail,.17,36)
+  cyl('z',.115,.242,steel,[0,0,.097],rail,.115,32)
+  cyl('z',.15,.098,tone,[0,0,.267],rail,.15,36)
+  cyl('z',.056,.12,chrome,[0,0,.376],rail,.056,32)
+  ring('z',.184,.014,gold,[0,0,-.053],rail,36)
+  cyl('z',.143,.036,slate,[0,0,-.315],rail,.143,32)
+  cyl('z',.104,.021,steel,[0,0,-.3435],rail,.104,32)
+  cyl('z',.069,.041,ink,[0,0,-.3745],rail,.069,6)
+  // With the 100 cm bob, the bottom band used to dip into the foot.
+  soft([.47,.078,.32],navy,[0,deck-pivot+.039,-.224],rail,.02)
+  for(const s of sides){
+   cyl('y',.052,.017,steel,[s*.172,bottom-pivot+.0085,-.224],rail,.052,16)
+   cyl('y',.032,.015,ink,[s*.172,bottom-pivot+.0245,-.224],rail,.032,6)
+  }
   pack(rail)
   if(!m.length)return ()=>{}
   // Keep the arc visible below the bob even for a short 5° swing.
@@ -213,24 +255,37 @@ function create(values){
   mark(track,0,.026,.154,.004,white)
   pack(dial)
   const arm=tag(named(group([x,pivot,depth]),title+'摆'),i)
-  cyl('z',.132,.119,navy,[0,0,.0205],arm)
-  ring('z',.107,.013,chrome,[0,0,.093],arm)
+  bush('z',.059,.132,.119,navy,[0,0,.0205],arm,40)
+  ring('z',.107,.013,chrome,[0,0,.093],arm,36)
   cyl('z',.080,.037,gold,[0,0,.0985],arm,.071,6)
-  bolt([0,0,.117],arm,.044)
+  bolt([0,0,.123],arm,.044)
   const neck=.305,drop=.132
   named(cyl('y',.023,r-drop-neck,ink,[0,-(r+drop-neck)/2,0],arm),title+'摆线')
-  for(let j=0;j<3;j++)sleeve('y',.0231,.034,.042,j===1?gold:tone,[0,-.163-j*.043,0],arm)
+  // The inscribed radius of a 24-sided bore must clear the round cord.
+  const bore=.0231/Math.cos(Math.PI/24)
+  bush('y',bore,.041,.052,tone,[0,-.158,0],arm)
+  bush('y',bore,.034,.042,gold,[0,-.205,0],arm)
+  bush('y',bore,.031,.042,tone,[0,-.247,0],arm)
   const bob=tag(named(group([0,-r,0],arm),title+'球'),i?4:0)
-  const radius=.245,cap=.236,edge=Math.sqrt(radius**2-cap**2)
-  const cut=Math.acos(cap/radius)
-  mesh(new T.SphereGeometry(radius,64,40,0,Math.PI*2,cut,Math.PI-cut),tone,[0,0,0],bob)
-  cyl('y',edge,neck-cap,chrome,[0,(cap+neck)/2,0],bob,.043)
-  sleeve('y',radius,.257,.052,navy,[0,0,0],bob)
-  ring('y',.263,.006,chrome,[0,0,0],bob)
+  const radius=.245,cap=.236,half=.026
+  const rimAt=y=>Math.sqrt(radius**2-y*y),cut=Math.acos(cap/radius)
+  const latitude=Math.acos(half/radius)
+  // Terminate both hemispheres at the metal belt instead of running
+  // the sphere through a sleeve which touched it at just one latitude.
+  for(const from of [cut,Math.PI-latitude]){
+   mesh(new T.SphereGeometry(radius,48,16,0,Math.PI*2,from,latitude-cut),tone,[0,0,0],bob)
+  }
+  cyl('y',rimAt(cap),neck-cap,chrome,[0,(cap+neck)/2,0],bob,.043,32)
+  bush('y',bore,.043,.045,steel,[0,neck+.0225,0],bob)
+  bush('y',bore,.033,.023,gold,[0,neck+.0565,0],bob)
+  cyl('y',.054,.012,steel,[0,-cap-.006,0],bob,rimAt(cap),32)
+  cyl('y',.036,.008,ink,[0,-cap-.016,0],bob,.036,6)
+  bush('y',rimAt(half),.257,2*half,navy,[0,0,0],bob,48)
+  ring('y',.263,.006,chrome,[0,0,0],bob,48)
   const bands=Math.log2(m.mass/50)+1
   for(let j=0;j<bands;j++){
    const y=.054+j*.028
-   ring('y',Math.sqrt((radius+.009)**2-y*y),.009,gold,[0,y,0],bob)
+   ring('y',Math.sqrt((radius+.009)**2-y*y),.009,gold,[0,y,0],bob,48)
   }
   pack(bob)
   pack(arm)

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit,texture} from '../primitives.js'
 import {named,rad,workshop} from '../instrument-parts.js'
 
@@ -105,20 +106,49 @@ function finish(mat,index){
 // Local +x runs downhill. The origin lies on the contact surface at the
 // one-metre mark, so scale, pointer and flash positions share one transform.
 const X=distance=>unit*(distance-1)
+// Like the workshop assemblies, retain the named meshes on the picking
+// layer. Each fixed scale is drawn with a single array of coloured marks.
+function tickRow(parent,ticks){
+ const row=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),ticks.length)
+ const size=new T.Vector3(),matrix=new T.Matrix4()
+ ticks.forEach((tick,i)=>{
+  const {width,height,depth}=tick.geometry.parameters
+  row.setMatrixAt(i,matrix.compose(tick.position,tick.quaternion,size.set(width,height,depth)))
+  row.setColorAt(i,tick.material.color)
+  tick.layers.set(1)
+ })
+ row.raycast=()=>{}
+ row.userData.helper=true
+ parent.add(row)
+}
 function create(values){
  const data=measure(values)
  const {angle,surface,mass,length,step,time,duration}=data
  const k=makeKit(),{root}=k
- const {group,mesh,box,soft,cyl,text,shape,mat,basic,marine,steel,chrome,rubber,pack}=workshop(k)
+ const {group,mesh,box,cyl,text,face,shape,mat,basic,marine,steel,chrome,rubber,pack}=workshop(k)
  const tag=(o,i)=>{o.userData.slot=i;return o}
  const navy=mat('#15334e'),screen=mat('#081b31'),amber=basic('#ffb433'),cyan=basic('#38f7da'),ice=basic('#effcff')
+ // The small bezels and pads only need a single chamfer. Keep the finer
+ // radius on the main housings and share identical pads across the kit.
+ const pads=new Map()
+ const soft=(size,m,p,parent,r)=>{
+  if(Math.min(...size)>.25)return k.soft(size,m,p,parent,r)
+  const key=size.join(',')+','+r
+  if(!pads.has(key))pads.set(key,new RoundedBoxGeometry(...size,1,r))
+  return mesh(pads.get(key),m,p,parent)
+ }
+ const cap=(parent,x,y,z,dir=1,r=.046)=>{
+  cyl('z',r,.013,steel,[x,y,z+dir*.0065],parent,r,16)
+  cyl('z',r*.49,.004,screen,[x,y,z+dir*.015],parent,r*.49,6)
+ }
  const skins=surfaces.map((s,i)=>s&&finish(mat,i))
  const frame=group()
  named(soft([8.56,.52,1.96],navy,[0,deck-.26,0],frame,.062),'底座')
- for(const x of [-3.9,3.9])for(const z of [-.72,.72])cyl('y',.134,.085,rubber,[x,deck-.5625,z],frame)
+ for(const x of [-3.9,3.9])for(const z of [-.72,.72])cyl('y',.134,.085,rubber,[x,deck-.5625,z],frame,.134,24)
  const rack=-3.895
  soft([.69,.103,.925],marine,[rack,deck+.0515,0],frame,.026)
  named(soft([.584,4.27,.18],navy,[rack,deck+.103+2.135,-.252],frame,.055),'样片架')
+ const straps=tag(named(group([rack,0,-.342],frame),'样片架背扣'),1)
  for(let i=1;i<=4;i++){
   const swatch=tag(named(group([rack,2.788-i*1.005,-.162]),'样片'+i),1)
   swatch.userData.value=i
@@ -127,7 +157,12 @@ function create(values){
   soft([.592,.858,.067],screen,[0,0,.2035],swatch,.03)
   named(soft([.514,.513,.223],skins[i],[0,.112,.3485],swatch,.054),'试样'+i)
   text(['','光滑','塑料','木板','橡胶'][i],.499,.212,[0,-.284,.243],swatch,selected?'#70ffde':'#e2eff6')
+  // Rear retaining straps on the four separate sample trays.
+  const strap=group([0,swatch.position.y,0],straps)
+  box([.474,.126,.034],selected?cyan:marine,[0,0,-.017],strap)
+  for(const side of [-1,1])cap(strap,side*.161,0,-.034,-1,.037)
  }
+ pack(straps)
  pack(frame)
  const labels=[angle===null?'斜面空位':'倾角 '+angle+'°',surface?.name??'接触面空位',slots[2].options[values[2]],'终点 '+length+' m',step?'闪 '+step+' s':'频闪关']
  for(const [i,label] of labels.entries()){
@@ -145,6 +180,16 @@ function create(values){
  soft([2.599,4.1,.417],navy,[0,.36,-.185],meter,.1)
  soft([2.494,3.983,.078],marine,[0,.36,.0625],meter,.036)
  named(soft([2.396,3.883,.034],screen,[0,.36,.1185],meter,.016),'表盘')
+ const back=named(group([0,.36,-.3935],meter),'测力屏背盖')
+ soft([2.285,3.762,.052],marine,[0,0,-.026],back,.022)
+ soft([2.135,3.593,.041],navy,[0,0,-.0725],back,.02)
+ for(const x of [-.941,.941])for(const y of [-1.646,1.646])cap(back,x,y,-.093,-1,.054)
+ for(const side of [-1,1])for(let i=0;i<7;i++){
+  const x=(i-3)*.217,y=side*1.271
+  box([.075,.434,.008],screen,[x,y,-.097],back)
+  box([.021,.434,.014],marine,[x-.048,y,-.1],back)
+ }
+ pack(back)
  const pink=basic('#fc879c'),blue=basic('#36566f')
  text('沿坡受力 / N',1.824,.276,[0,2.04,.142],meter)
  for(const side of [-1,1])box([.27,.021,.009],blue,[side*.92,2.04,.14],meter)
@@ -166,12 +211,24 @@ function create(values){
   for(let i=0;i<=4;i++)box([.017,.038,.012],ice,[span*(i/4-.5),y-.322,.1415],meter)
  }
  const dial=tag(named(group([.338,-1.294,.1355],meter),'倾角仪'),0)
+ // One printed face for the common force scale and the angle graduations.
+ // All coordinates refer to the actual tick centres below.
+ face(2.386,1.6,(ctx,w,h)=>{
+  ctx.font='700 '+Math.floor(h*.076)+'px Arial, sans-serif'
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#aacde0'
+  const label=(n,x,y)=>ctx.fillText(String(n),w*(.5+x/2.386),h*(.5-(y+.754)/1.6))
+  for(let i=0;i<=4;i++)label(i*5,span*(i/4-.5),-.025)
+  for(let i=0;i<=50;i+=10)label(i,.338-1.409*Math.cos(i*rad),-1.294+1.409*Math.sin(i*rad))
+ },[0,-.754,.137],meter)
+ const dialTicks=[]
  for(let j=0;j<=10;j++){
   const theta=j*5*rad,c=Math.cos(theta),s=Math.sin(theta),r=1.245
   const l=j%2?.067:.118
   const tick=named(box([l,.022,.012],j%2?blue:ice,[-r*c,r*s,.006],dial),'角刻'+j)
   tick.rotation.z=-theta
+  dialTicks.push(tick)
  }
+ tickRow(dial,dialTicks)
  if(angle!==null){
   const needle=named(group([0,0,.028],dial),'倾角针')
   needle.rotation.z=-angle*rad
@@ -199,28 +256,62 @@ function create(values){
   const jack=tag(named(group([x,deck,0]),sign<0?'高支架':'低支架'),0)
   const h=y-rise-.105-deck
   soft([.518,.084,.949],marine,[0,.042,0],jack,.03)
+  // Both short and extended jacks retain a collar and a transverse brace.
+  // Keep the upper sleeve below the saddle even at the horizontal setting.
+  const split=.084+(h-.084)*.59
+  const brace=split-Math.min(.113,(split-.084)*.45)
+  soft([.254,.054,.194],marine,[0,brace,0],jack,.016)
   for(const z of [-.246,.246]){
-   const split=.084+(h-.084)*.59
-   cyl('y',.149,split-.084,navy,[0,(split+.084)/2,z],jack)
-   cyl('y',.133,.025,steel,[0,split+.0125,z],jack)
-   cyl('y',.097,h-split-.025,chrome,[0,(split+.025+h)/2,z],jack)
+   cyl('y',.149,split-.084,navy,[0,(split+.084)/2,z],jack,.149,32)
+   cyl('y',.154,.025,steel,[0,split+.0125,z],jack,.154,32)
+   cyl('y',.097,h-split-.025,chrome,[0,(split+.025+h)/2,z],jack,.097,28)
+   const signZ=Math.sign(z)
+   cap(jack,0,brace,z+signZ*.149,signZ,.033)
+   for(const side of [-1,1]){
+    const x=side*.191
+    cyl('y',.035,.015,steel,[x,.0915,z],jack,.035,12)
+    cyl('y',.019,.005,screen,[x,.1015,z],jack,.019,6)
+   }
   }
   const seat=new T.Shape([new T.Vector2(-.18,0),new T.Vector2(.18,0),new T.Vector2(.18,.105),new T.Vector2(-.18,.105+2*rise)])
   named(shape(seat,.876,marine,[0,h,0],jack,0),'托座')
+  for(const side of [-1,1])cap(jack,-.065,h+.054+rise,side*.438,side,.04)
   pack(jack)
  }
+ // A guide under the front lip carries the handle at every detent. The
+ // end stops clear its full width, and the rail stays ahead of both seats.
+ const guide=tag(named(group([0,-depth,.59],rail),'终点导轨'),3)
+ named(box([4.56,.157,.082],marine,[0,-.0785,-.041],guide),'导轨承面')
+ box([4.56,.018,.06],steel,[0,-.166,-.041],guide)
+ for(const side of [-1,1]){
+  const x=side*2.337
+  soft([.114,.214,.097],navy,[x,-.107,-.0485],guide,.018)
+  cap(guide,x,-.106,0,1,.04)
+ }
+ pack(guide)
+ // The far side exposes the joint between the carrier and its end plates.
+ const rear=named(group([0,-.283,-.59],rail),'背面加强条')
+ for(const y of [-.126,.126])box([4.616,.049,.042],marine,[0,y,-.021],rear)
+ for(const side of [-1,1]){
+  soft([.177,.359,.044],steel,[side*2.396,0,-.022],rear,.019)
+  for(const y of [-.1,.1])cap(rear,side*2.396,y,-.044,-1,.038)
+ }
+ pack(rear)
+ const rulerTicks=[]
  for(let j=0;j<=20;j++){
   const x=X(j/10),major=j%5===0,h=major?.106:.061
   const tick=named(box([major?.024:.012,h,.008],ice,[x,-.102-h/2,.594],rail),'斜尺'+j)
+  rulerTicks.push(tick)
   if(major){
    const label=text(String(j/10),.36,.164,[x,-.286,.60],rail)
    for(const node of [tick,label])if(node&&j)Object.assign(node.userData,{slot:3,value:j/5-1})
   }
  }
+ tickRow(rail,rulerTicks)
  text('m',.23,.195,[-2.323,-.265,.60],rail)
  for(const sign of [-1,1]){
-  cyl('z',.076,.019,steel,[sign*2.338,-.416,.5995],rail)
-  cyl('z',.037,.007,rubber,[sign*2.338,-.416,.6125],rail,.037,6)
+  cyl('z',.072,.019,steel,[sign*2.338,-.414,.5995],rail,.072,24)
+  cyl('z',.037,.007,rubber,[sign*2.338,-.414,.6125],rail,.037,6)
  }
  const end=tag(named(group([X(length),-.615,.639],rail),'终点手柄'),3)
  end.userData.slide=true
@@ -246,15 +337,24 @@ function create(values){
  soft([.581,.059,.682],navy,[0,.3725,0],slider,.023)
  text(mass+' kg',.507,.186,[0,.405,-.075],slider,'#fff8df',-Math.PI/2)
  for(let j=0;j<mass*2;j++)box([.072,.012,.115],amber,[(j+.5-mass)*.118,.408,.153],slider)
+ // Keep the central pointer unobstructed. Side inserts repeat the top
+ // weights in profile, and the rear plate reports the selected mass.
+ for(let j=0;j<mass*2;j++){
+  const x=(j%2?1:-1)*(.15+.091*Math.floor(j/2))
+  named(box([.056,.128,.015],navy,[x,.19,.4075],slider),'配重标记'+j)
+ }
+ soft([.559,.196,.021],navy,[0,.19,-.4105],slider,.01)
+ text(mass+' kg',.487,.161,[0,.19,-.424],slider,'#ffcf63',0,Math.PI)
  named(box([.161,.126,.231],steel,[0,.176,.5155],slider),'指针臂')
  const point=new T.Shape([new T.Vector2(0,0),new T.Vector2(-.083,.188),new T.Vector2(-.083,.321),
   new T.Vector2(.083,.321),new T.Vector2(.083,.188)])
  named(shape(point,.038,amber,[0,-.082,.65],slider,0),'滑块指针')
  cyl('z',.033,.009,navy,[0,.176,.6735],slider)
+ pack(slider)
  const marks=[]
  if(duration&&step)for(let j=0;j*step<=time+1e-10;j++){
   const x=X(data.acceleration*(j*step)**2/2)
-  const dot=tag(named(cyl('z',.031,.008,ice,[x,-.401,.594],rail),'频闪点'+j),4)
+  const dot=tag(named(cyl('z',.031,.008,ice,[x,-.401,.594],rail,.031,20),'频闪点'+j),4)
   // Keep the first, closely spaced marks separate even at low acceleration.
   const gap=unit*data.acceleration*step**2/2*Math.max(1,2*j-1)
   dot.scale.x=Math.min(1,.42*gap/.031)

@@ -1,6 +1,8 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit} from '../primitives.js'
 import {named,tau,workshop} from '../instrument-parts.js'
+import {batchRigidParts} from '../batches.js'
 
 const hours=[12,1,2,3,4,5,6,7,8,9,10,11]
 const minutes=[0,5,10,15,20,25,30,35,40,45,50,55,59]
@@ -64,6 +66,40 @@ function control(node,slot,value){
 }
 const polar=(r,a,z)=>[r*Math.sin(a),r*Math.cos(a),z]
 
+// A slotted retaining head sits against the outside face of each cover.
+// The shallow slot is a dark inlay and does not pass through the cover.
+function rearScrew(p,paint,parent,x,y,z,angle=0){
+ p.cyl('z',.057,.021,p.steel,[x,y,z-.0105],parent,.062,16)
+ p.box([.079,.014,.004],paint.ink,[x,y,z-.023],parent).rotation.z=angle
+}
+
+function makeBack(p,paint,dial,foot){
+ const {group,soft,cyl,box,ring,marine,steel,pack}=p
+ const back=named(group([0,0,-.36],dial),'钟背检修盖')
+ // Offset the cover above the support, while keeping the bearing on the
+ // same axis as the three hands. The ribs meet the central seat and rim.
+ cyl('z',.946,.052,marine,[0,.532,-.026],back,.966,72)
+ ring('z',.88,.022,steel,[0,.532,-.074],back,56)
+ cyl('z',.183,.066,paint.navy,[0,0,-.085],back,.196,36)
+ cyl('z',.118,.024,steel,[0,0,-.13],back,.13,32)
+ cyl('z',.072,.018,p.gold,[0,0,-.151],back,.072,6)
+ for(const a of [-Math.PI/2,0,Math.PI/2]){
+  const r=.532*Math.cos(a)+Math.sqrt(.86**2-(.532*Math.sin(a))**2)
+  const rib=box([.057,r-.179,.031],paint.navy,polar((r+.179)/2,a,-.0675),back)
+  rib.rotation.z=-a
+ }
+ for(let j=0;j<6;j++){
+  const a=tau*j/6+tau/12
+  rearScrew(p,paint,back,.791*Math.sin(a),.532+.791*Math.cos(a),-.052,a)
+ }
+ for(const s of [-1,1]){
+  soft([.144,1.58,.044],marine,[s*.516,1.046,-.709],foot,.02)
+  for(const y of [.41,1.674])rearScrew(p,paint,foot,s*.516,y,-.731,s*.47)
+ }
+ pack(back)
+ pack(foot)
+}
+
 function makeDial(parts,paint){
  const {group,cyl,sleeve,ring,mesh,box,soft,text,steel,chrome,gold,marine,pack}=parts
  const {navy,cream,ink,paper,tick}=paint
@@ -73,16 +109,18 @@ function makeDial(parts,paint){
  named(soft([1.98,.096,1.55],marine,[0,.048,0],foot,.041),'钟座脚板')
  named(soft([1.39,1.855,.327],navy,[0,1.0235,-.5235],foot,.054),'后支柱')
  for(const x of [-.818,.818]){
-  cyl('y',.089,.027,steel,[x,.1095,.431],foot)
+  cyl('y',.089,.027,steel,[x,.1095,.431],foot,.089,24)
   cyl('y',.052,.011,ink,[x,.1285,.431],foot,.052,6)
  }
  const dial=control(named(group([dialX,axisY,0]),'钟面'),0)
  named(cyl('z',2.295,.16,navy,[0,0,-.28],dial,2.308,144),'钟背')
+ makeBack(parts,paint,dial,foot)
  named(cyl('z',2.308,.067,gold,[0,0,-.1665],dial,2.308,144),'金边')
  named(sleeve('z',2.092,2.308,.344,navy,[0,0,.039],dial),'表壳')
- named(ring('z',2.249,.041,gold,[0,0,.252],dial,144),'外圈')
+ named(ring('z',2.249,.041,gold,[0,0,.252],dial,120),'外圈')
  named(sleeve('z',2.088,2.12,.054,marine,[0,0,.238],dial),'内圈')
  named(cyl('z',2.086,.173,cream,[0,0,-.0465],dial,2.086,144),'表盘')
+ const hourBlank=new T.CylinderGeometry(.186,.193,.019,32)
  for(let j=0;j<12;j++){
   const a=tau*j/12
   cyl('z',.036,.014,chrome,polar(2.162,a,.218),dial,.036,12)
@@ -90,24 +128,30 @@ function makeDial(parts,paint){
   // The outer minute bands and inner hour buttons are different hit
   // targets. Their labels remain upright and clear of the sweep area.
   const button=control(named(group(polar(1.605,a,.04),dial),'小时键'+hours[j]),0,j)
-  cyl('z',.193,.019,j%3?paper:paint.butter,[0,0,.0095],button)
+  mesh(hourBlank,j%3?paper:paint.butter,[0,0,.0095],button).rotation.x=Math.PI/2
   text(String(hours[j]),.344,.344,[0,0,.022],button,'#113860')
   const band=control(named(group(polar(1.95,a,.04),dial),'分钟键'+minutes[j]),1,j)
-  const arc=new T.RingGeometry(1.812,2.082,12,1,Math.PI/2-a-tau/24,tau/12)
+  const start=Math.PI/2-a-tau/24+.002,end=start+tau/12-.004
+  const sector=new T.Shape()
+  sector.absarc(0,0,2.082,start,end,false)
+  sector.absarc(0,0,1.812,end,start,true)
+  sector.closePath()
+  const arc=new T.ExtrudeGeometry(sector,{depth:.014,bevelEnabled:false,curveSegments:6})
   arc.translate(-band.position.x,-band.position.y,0)
-  mesh(arc,j%2?marine:navy,[0,0,.001],band)
-  text(two(minutes[j]),.329,.229,[0,0,.006],band,'#eafffa')
+  mesh(arc,j%2?marine:navy,[0,0,0],band)
+  text(two(minutes[j]),.329,.229,[0,0,.017],band,'#eafffa')
  }
+ const scale=named(group([0,0,0],dial),'分度圈')
  for(let j=0;j<60;j++){
   const major=j%5===0,h=major?.159:.088
-  const mark=named(box([major?.052:.023,h,.014],major?ink:tick,polar(1.389-h/2,tau*j/60,.047),dial),'分度'+j)
+  const mark=named(box([major?.052:.023,h,.014],major?ink:tick,polar(1.389-h/2,tau*j/60,.047),scale),'分度'+j)
   mark.rotation.z=-tau*j/60
   if(major)control(mark,1,j/5)
  }
- named(cyl('z',.202,.019,steel,[0,0,.0495],dial),'轴座')
- named(cyl('z',.051,.245,chrome,[0,0,.1815],dial),'表轴')
- named(cyl('z',.135,.059,navy,[0,0,.3335],dial,.115),'轴帽')
- named(cyl('z',.088,.018,gold,[0,0,.372],dial,.079),'轴钮')
+ named(cyl('z',.202,.019,steel,[0,0,.0495],dial,.202,36),'轴座')
+ named(cyl('z',.051,.245,chrome,[0,0,.1815],dial,.051,32),'表轴')
+ named(cyl('z',.135,.059,navy,[0,0,.3335],dial,.115,36),'轴帽')
+ named(cyl('z',.088,.018,gold,[0,0,.372],dial,.079,32),'轴钮')
  box([.099,.018,.004],ink,[0,0,.383],dial)
  pack(dial)
  return dial
@@ -116,7 +160,7 @@ function makeDial(parts,paint){
 // Extrude the hands on separate axial planes. The bore, counterweight,
 // neck and pointer belong to one contiguous piece on each plane.
 function makeHands(parts,dial){
- const {group,shape,box,mat,basic}=parts
+ const {group,shape,box,mat,basic,mesh,steel,chrome,cyl}=parts
  return names.map((name,i)=>{
   const z=[.102,.184,.257][i],depth=[.056,.044,.028][i]
   const hand=control(named(group([0,0,z],dial),name),i)
@@ -131,10 +175,18 @@ function makeHands(parts,dial){
   const enamel=mat(handColors[i],1,.18,.28)
   enamel.emissive.set(handColors[i]);enamel.emissiveIntensity=.12
   named(shape(outline,depth,enamel,[0,0,0],hand,0),name+'针身')
+  // Flanged bushings register each hand on its own axial plane. The bore
+  // clears the spindle at every angle, including the faceted inner edges.
+  const h=depth/2
+  const section=[[.052,-h-.006],[.091,-h-.006],[.091,-h],[.055,-h],
+   [.055,h],[.091,h],[.091,h+.006],[.052,h+.006],[.052,-h-.006]]
+  const bearing=new T.LatheGeometry(section.map(v=>new T.Vector2(...v)),40)
+  const mount=named(mesh(bearing,steel,[0,0,0],hand),name+'轴套')
+  mount.rotation.x=Math.PI/2
   if(i<2){
    const trim=basic(i?'#b5ffe8':'#a8d6ff')
    for(const side of [-1,1])box([.013,L-.52,.006],trim,[side*w*.73,L/2,depth/2+.003],hand)
-  }
+  }else named(cyl('z',.033,.012,chrome,[0,-.407,h+.006],hand,.029,18),'秒针尾配重')
   return hand
  })
 }
@@ -155,7 +207,7 @@ function digital(parts,panel,paint){
    return named(bar,'abcdefg'[s])
   })
  })
- for(const x of [-.415,.415])for(const y of [-.084,.084])cyl('z',.028,.012,on,[x,y,.049],digits)
+ for(const x of [-.415,.415])for(const y of [-.084,.084])cyl('z',.028,.012,on,[x,y,.049],digits,.028,16)
  let prev
  return now=>{
   const whole=Math.floor(now+1e-10)
@@ -179,6 +231,20 @@ function makePanel(parts,paint,values,{start,end,elapsed}){
  for(const side of [-1,1])cyl('y',.144,.192,steel,[side*1.13,-2.232,-.208],panel)
  named(soft([3.387,4.282,.491],navy,[0,.005,-.2455],panel,.098),'面板背壳')
  named(soft([3.266,4.154,.115],marine,[0,.005,.0575],panel,.056),'面板前框')
+ const hatch=named(group([0,.005,-.491],panel),'面板后盖')
+ soft([2.946,3.753,.054],marine,[0,0,-.027],hatch,.025)
+ soft([2.833,3.636,.029],navy,[0,0,-.0685],hatch,.014)
+ for(const x of [-1.254,1.254])for(const y of [-1.664,1.664])rearScrew(parts,paint,hatch,x,y,-.083,x*y)
+ for(let i=0;i<5;i++){
+  const y=1.532-.136*i
+  box([1.641,.081,.022],ink,[0,y,-.094],hatch)
+  box([1.694,.036,.057],marine,[0,y+.0585,-.1115],hatch)
+ }
+ // A shallow recessed insert marks the lower service panel.
+ soft([1.995,1.158,.04],marine,[0,-.799,-.103],hatch,.019)
+ soft([1.891,1.052,.026],ink,[0,-.799,-.136],hatch,.012)
+ for(const x of [-.079,0,.079])box([.026,.224,.012],steel,[x,-.41,-.155],hatch)
+ pack(hatch)
  for(const [s,y,t] of [['开始',1.629,start],['结束',.253,end]]){
   const row=named(group([0,y,.115],panel),s)
   row.userData.time=stamp(t)
@@ -194,11 +260,12 @@ function makePanel(parts,paint,values,{start,end,elapsed}){
  const x=i=>2.584*(i/(lengths.length-1)-.5)
  named(box([2.841,.064,.051],steel,[0,-.006,.0725],drive),'调节轨')
  for(let i=0;i<lengths.length;i++){
-  const tick=control(named(group([x(i),-.142,.047],drive),'档位'+i),3,i)
-  box([.036,.115,.023],i===values[3]?bright:dim,[0,0,.0115],tick)
+  const active=i===values[3]
+  const tick=control(named(group([x(i),-.24,.047],drive),'档位'+i),3,i)
+  box([active?.061:.036,.093,.023],active?bright:dim,[0,0,.0115],tick)
  }
  for(const [i,s] of [[0,'停'],[5,'5 分'],[10,'1 时']]){
-  const caption=text(s,.447,.198,[x(i),-.382,.052],drive)
+  const caption=text(s,.447,.198,[x(i),-.416,.052],drive)
   if(caption)control(caption,3,i)
  }
  drive.updateWorldMatrix(true,false)
@@ -211,7 +278,7 @@ function makePanel(parts,paint,values,{start,end,elapsed}){
   const button=control(named(group([i?.762:-.762,-1.665,.115],panel),s),4,i)
   soft([1.431,.484,.104],i===values[4]?bright:navy,[0,0,.052],button,.051)
   text(s,.714,.26,[.065,0,.108],button,i===values[4]?'#193550':'#edfffb')
-  cyl('z',.059,.017,i===values[4]?ink:chrome,[-.47,0,.1125],button)
+  cyl('z',.059,.017,i===values[4]?ink:chrome,[-.47,0,.1125],button,.059,24)
  }
  pack(panel)
  return {display,stops}
@@ -220,6 +287,14 @@ function makePanel(parts,paint,values,{start,end,elapsed}){
 function create(values){
  const data=measure(values),{start,end,elapsed,duration}=data
  const k=makeKit(),{root}=k,parts=workshop(k)
+ // One bevel subdivision suffices on the thin switch and display inserts.
+ const shapes=new Map(),regular=parts.soft
+ parts.soft=(size,m,pos,parent,r=.055)=>{
+  if(r>.052)return regular(size,m,pos,parent,r)
+  const key=size.join()+'@'+r
+  if(!shapes.has(key))shapes.set(key,new RoundedBoxGeometry(...size,1,r))
+  return parts.mesh(shapes.get(key),m,pos,parent)
+ }
  const {group,box,soft,mat,basic,cyl,marine,rubber,text,pack}=parts
  const paint={
   navy:mat('#143450',1,.27,.29),ink:basic('#0f2845'),cream:mat('#fff5d8',1,.02,.56),
@@ -228,7 +303,7 @@ function create(values){
  const {navy,ink}=paint
  const frame=group()
  named(soft([8.59,.497,1.974],navy,[0,deck-.2485,0],frame,.066),'底座')
- for(const x of [-3.915,3.915])for(const z of [-.671,.671])cyl('y',.134,.082,rubber,[x,deck-.538,z],frame)
+ for(const x of [-3.915,3.915])for(const z of [-.671,.671])cyl('y',.134,.082,rubber,[x,deck-.538,z],frame,.134,24)
  pack(frame)
  const tints=['#8fc7ff','#75ffe4','#ff938a','#ffdc82','#fff9df']
  for(const [i,{name,options}] of slots.entries()){
@@ -239,6 +314,9 @@ function create(values){
   text(options[values[i]],1.213,.269,[.045,0,.085],key,tints[i])
  }
  const dial=makeDial(parts,paint)
+ // The graduated scale is stationary. Batch the major and minor marks
+ // before adding the independently moving hands and the live readout.
+ batchRigidParts(k,dial.getObjectByName('分度圈'))
  const hands=makeHands(parts,dial)
  const {display,stops}=makePanel(parts,paint,values,data)
  function update(t){

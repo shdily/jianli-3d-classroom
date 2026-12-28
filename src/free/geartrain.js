@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {workshop,named,tau} from '../instrument-parts.js'
 
@@ -85,13 +87,76 @@ const shaft=.105,bore=.107
 function create(values){
  const {counts,amounts,sense}=measure(values)
  const k=makeKit(),{root}=k
- const {group,box,soft,mat,basic,steel,chrome,gold,white,rubber,cyl,ring,sleeve,shape,bolt,text,pack}=workshop(k)
+ const {group,box,soft,mat,basic,steel,chrome,gold,white,rubber,cyl,shape,bolt,text,pack}=workshop(k)
  const tag=(o,i)=>{o.userData.slot=i;return o}
  const navy=mat('#173651',1,.4,.3),marine=mat('#126782',1,.32,.28),ink=mat('#0a1d36')
  const tints=['#ff8128','#9965ec','#00b79d']
  const enamel=tints.map(c=>mat(c,1,.28,.31))
  const light=['#ffbe68','#d2acff','#66ffe5','#c5edff','#fff3cb']
  const bright=light.map(c=>basic(c)),lamp=basic('#fffbd2')
+ // Use the same angular subdivisions as the shaft. Profiles shared by
+ // multiple wheels can keep independent rotations and picking groups.
+ const profiles=new Map()
+ function fitted(key,build,color,p,parent){
+  if(!profiles.has(key))profiles.set(key,build())
+  return k.mesh(profiles.get(key),color,p,parent)
+ }
+ function sleeve(ri,ro,h,color,p,parent){
+  const points=[[ri,-h/2],[ro,-h/2],[ro,h/2],[ri,h/2],[ri,-h/2]]
+  return fitted([ri,ro,h].join(),()=>new T.LatheGeometry(points.map(a=>new T.Vector2(...a)),48).rotateX(Math.PI/2),color,p,parent)
+ }
+ function ring(r,w,color,face,parent){
+  const segments=r<.2?48:r<.95?72:96
+  const center=face+Math.sign(face)*w*Math.cos(Math.PI/6)
+  return fitted('ring'+r,()=>new T.TorusGeometry(r,w,6,segments),color,[0,0,center],parent)
+ }
+ // Reuse a single coloured bezel for all five keys and a second,
+ // two-sided version for the direction markers. Picking stays local.
+ const finish=mat('#ffffff',1,.27,.29)
+ finish.vertexColors=true
+ function bezel(parent,double=false){
+  fitted(double?'direction':'key',()=>{
+   const layers=[]
+   function add(w,h,d,depth,color){
+    const g=new RoundedBoxGeometry(w,h,d,1,d/2).translate(0,0,depth)
+    const data=new Float32Array(g.attributes.position.count*3)
+    for(let i=0;i<data.length;i+=3)color.color.toArray(data,i)
+    g.setAttribute('color',new T.BufferAttribute(data,3))
+    layers.push(g)
+   }
+   if(double)for(const s of [-1,1]){
+    const p=s>0?0:-.384
+    add(1.209,.486,.052,p+s*.026,marine)
+    add(1.142,.421,.022,p+s*.063,ink)
+   }
+   else{
+    add(1.43,.455,.058,.029,marine)
+    add(1.376,.394,.024,.07,ink)
+   }
+   const result=mergeGeometries(layers)
+   for(const layer of layers)layer.dispose()
+   return result
+  },finish,[0,0,0],parent)
+ }
+ // A recessed hexagonal socket with a flat floor and a bevel on its lip.
+ const socket=()=>{
+  const wall=new T.Shape(),hole=new T.Path()
+  for(let j=0;j<6;j++){
+   const a=tau*j/6
+   const p=polar(.139,a),q=polar(.055,-a)
+   if(j){wall.lineTo(p.x,p.y);hole.lineTo(q.x,q.y)}
+   else{wall.moveTo(p.x,p.y);hole.moveTo(q.x,q.y)}
+  }
+  wall.closePath();hole.closePath();wall.holes.push(hole)
+  return new T.ExtrudeGeometry(wall,{depth:.049,bevelEnabled:true,bevelSegments:1,bevelSize:.005,bevelThickness:.005}).translate(0,0,.005)
+ }
+ function cap(rotor,front,i){
+  const sign=front?1:-1,base=front?.254:-.766-z
+  const nut=fitted('nut',socket,chrome,[0,0,base],rotor)
+  if(!front)nut.rotation.y=Math.PI
+  named(nut,(front?'螺帽':'轴尾螺帽')+i)
+  cyl('z',.049,.025,ink,[0,0,base+sign*.0125],rotor,.049,6).rotateY(Math.PI/6)
+ }
  const frame=group()
  named(soft([7.86,.54,1.93],navy,[0,deck-.31,0],frame,.083),'底座')
  named(soft([7.8,.04,1.88],marine,[0,deck-.02,0],frame,.02),'台面')
@@ -103,6 +168,10 @@ function create(values){
   soft([.294,top-bottom,.352],marine,[s*3.60,(bottom+top)/2,-.51],frame,.035)
   box([.065,top-bottom-.16,.018],steel,[s*3.60,(bottom+top)/2,-.325],frame)
   bolt([s*3.60,beam,-.318],frame,.085)
+  const rear=group([s*3.60,beam,-.702],frame)
+  rear.rotation.y=Math.PI
+  bolt([0,0,0],rear,.085)
+  box([.098,top-bottom-.16,.018],steel,[s*3.60,(bottom+top)/2,-.695],frame)
   bolt([s*3.562,deck,.623],frame,.072,'y')
  }
  pack(frame)
@@ -110,8 +179,7 @@ function create(values){
  captions.push(directions[values[3]],turns(laps[values[4]]))
  for(const [i,label] of captions.entries()){
   const key=tag(named(group([(i-2)*1.52,deck-.31,.965]),slots[i].name),i)
-  soft([1.43,.455,.058],marine,[0,0,.029],key,.028)
-  soft([1.376,.394,.024],ink,[0,0,.07],key,.012)
+  bezel(key)
   box([.057,.232,.014],bright[i],[-.57,0,.089],key)
   text(label,1.001,.294,[.054,0,.087],key,light[i])
  }
@@ -120,10 +188,19 @@ function create(values){
  // even when a tooth on one wheel faces a gap on its neighbour.
  function arrow(x,i){
   const panel=tag(named(group([x,beam,-.318]),'转向牌'+i),3)
-  soft([1.209,.486,.052],marine,[0,0,.026],panel,.026)
-  soft([1.142,.421,.022],ink,[0,0,.063],panel,.011)
+  const rear=group([0,0,-.384],panel)
+  bezel(panel,true)
+  // A stationary index projects from underneath the beam, clear of
+  // the largest tooth tip. It lines up with the moving light at zero.
+  box([.125,.048,.839],steel,[0,-.3225,.3015],panel)
+  const index=new T.Shape([[-.081,0],[.081,0],[0,-.097]].map(p=>new T.Vector2(...p)))
+  named(shape(index,.052,bright[i],[0,-.3465,.695],panel,0),'零位标'+i)
   if(!amounts[i]){
-   for(const s of [-1,1])box([.072,.234,.018],bright[i],[s*.083,0,.083],panel)
+   for(const s of [-1,1]){
+    box([.072,.234,.018],bright[i],[s*.083,0,.083],panel)
+    box([.072,.234,.018],bright[i],[s*.083,0,-.083],rear)
+   }
+   pack(panel)
    return
   }
   const arc=new T.Shape()
@@ -137,6 +214,11 @@ function create(values){
   arc.closePath()
   const marker=named(shape(arc,.017,bright[i],[0,0,.0825],panel,0),'转向箭头'+i)
   if(sense[i])marker.rotation.y=Math.PI
+  const back=marker.clone()
+  back.name='背面箭头'+i
+  back.position.z=-.0825
+  rear.add(back)
+  pack(panel)
  }
 
  function mount(x,i){
@@ -144,11 +226,32 @@ function create(values){
   const bottom=deck+.115-axle
   soft([.986,.17,.572],marine,[0,bottom+.085,-.51],post,.03)
   for(const s of [-1,1])bolt([s*.379,bottom+.17,-.51],post,.06,'y')
-  soft([.568,.286-bottom-.17,.35],navy,[0,(.286+bottom+.17)/2,-.51],post,.047)
+  const foot=bottom+.17
+  const upright=new T.Shape(),passage=new T.Path()
+  upright.moveTo(-.284,foot);upright.lineTo(.284,foot)
+  upright.lineTo(.284,-.332);upright.lineTo(.314,-.223)
+  upright.absarc(0,0,.314,0,Math.PI,false)
+  upright.lineTo(-.314,-.223);upright.lineTo(-.284,-.332);upright.closePath()
+  passage.absarc(0,0,bore,0,tau,true);upright.holes.push(passage)
+  named(fitted('post',()=>new T.ExtrudeGeometry(upright,{depth:.35,curveSegments:24,bevelEnabled:false}).translate(0,0,-.175),
+   navy,[0,0,-.51],post),'贯通轴座'+i)
   box([.192,-bottom-.54,.026],enamel[i],[0,bottom/2-.06,-.322],post)
-  named(sleeve('z',bore,.314,.092,steel,[0,0,-.289],post),'轴承座'+i)
-  named(sleeve('z',bore,.267,.174,marine,[0,0,-.156],post),'轴承'+i)
-  named(sleeve('z',bore,.212,.038,gold,[0,0,-.05],post),'轴承盖'+i)
+  named(sleeve(bore,.314,.092,steel,[0,0,-.289],post),'轴承座'+i)
+  named(sleeve(bore,.267,.174,marine,[0,0,-.156],post),'轴承'+i)
+  named(sleeve(bore,.212,.038,gold,[0,0,-.05],post),'轴承盖'+i)
+  named(sleeve(bore,.274,.044,steel,[0,0,-.707],post),'后轴承座'+i)
+  named(sleeve(bore,.17,.015,gold,[0,0,-.7365],post),'后轴承盖'+i)
+  const rear=group([0,0,-.729],post)
+  rear.rotation.y=Math.PI
+  for(let j=0;j<4;j++){
+   const p=polar(.224,(j+.5)*tau/4)
+   cyl('z',.026,.019,ink,[p.x,p.y,.0095],rear,.026,6)
+   cyl('z',.013,.003,steel,[p.x,p.y,.0205],rear,.013,6)
+  }
+  for(const s of [-1,1]){
+   box([.042,-foot-.326,.063],marine,[s*.186,(foot-.326)/2,-.7165],post)
+   box([.12,.061,.089],steel,[s*.379,bottom+.0305,-.8405],post)
+  }
   pack(post)
  }
 
@@ -173,18 +276,27 @@ function create(values){
    const p=polar(radius,j*tau/6)
    cut(p.x,p.y,holeR)
   }
-  named(shape(profile,thick,enamel[i],[0,0,0],rotor,0),'齿盘'+i)
-  // The shaft runs from the back of the bearing to the face of the nut.
+  named(fitted('plate'+n+'-'+phase,()=>new T.ExtrudeGeometry(profile,{depth:thick,curveSegments:20,bevelEnabled:false})
+   .translate(0,0,-thick/2),enamel[i],[0,0,0],rotor),'齿盘'+i)
+  // The rear extension runs through the bored pedestal, ending behind
+  // a thrust washer. Both retaining sockets turn with the same shaft.
   named(cyl('z',shaft,.869,chrome,[0,0,.0995-z],rotor),'轮轴'+i)
-  named(sleeve('z',shaft,.163,.151,gold,[0,0,.0445-z],rotor),'轴肩'+i)
-  named(sleeve('z',shaft,.207,.063,navy,[0,0,.1915],rotor),'轮毂盖'+i)
-  ring('z',.177,.014,steel,[0,0,.237],rotor)
-  named(sleeve('z',shaft,.144,.031,gold,[0,0,.2385],rotor),'压套'+i)
-  named(cyl('z',.144,.059,chrome,[0,0,.2835],rotor,.132,6),'螺帽'+i)
-  cyl('z',.058,.006,ink,[0,0,.316],rotor,.058,6)
+  named(cyl('z',shaft,.431,chrome,[0,0,-.5505-z],rotor),'轴尾'+i)
+  named(sleeve(shaft,.151,.021,enamel[i],[0,0,-.7555-z],rotor),'后压套'+i)
+  named(sleeve(shaft,.163,.151,gold,[0,0,.0445-z],rotor),'轴肩'+i)
+  named(sleeve(shaft,.207,.063,navy,[0,0,.1915],rotor),'轮毂盖'+i)
+  ring(.177,.014,steel,.223,rotor)
+  named(sleeve(shaft,.144,.031,gold,[0,0,.2385],rotor),'压套'+i)
+  cap(rotor,true,i);cap(rotor,false,i)
   for(const s of [-1,1]){
-   sleeve('z',rootR-.076,rootR-.029,.017,navy,[0,0,s*.1685],rotor)
-   ring('z',rootR-.052,.009,bright[i],[0,0,s*.186],rotor,96)
+   sleeve(rootR-.076,rootR-.029,.017,navy,[0,0,s*.1685],rotor)
+   ring(rootR-.052,.009,bright[i],s*.177,rotor)
+   // Radial witnesses are keyed to the tooth centres, including the
+   // alternate half-pitch used by an idler.
+   for(let j=0;j<n;j++){
+    const a=phase+j*tau/n,p=polar(rootR-.017,a)
+    box([.017,.028,.004],bright[i],[p.x,p.y,s*.162],rotor).rotation.z=a
+   }
   }
   const dot=rootR-.169,length=dot-.21-.081
   const trace=tag(named(group([0,0,thick/2],rotor),'示踪标'+i),4)

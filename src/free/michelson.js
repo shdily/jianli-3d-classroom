@@ -59,7 +59,7 @@ export const lab={
 
 const back=-.479
 function monitor(parts,values,end,control){
- const {soft,mesh,box,cyl,sleeve,ball,face,basic,ink,steel,marine,gold,shape,pack}=parts
+ const {soft,mesh,box,cyl,sleeve,face,basic,ink,steel,marine,gold,shape,pack}=parts
  const panel=control(1,'观察仪',[2.695,0,0])
  soft([2.28,4.245,.415],marine,[0,0,back+.2075],panel,.086)
  soft([2.19,4.15,.064],ink,[0,0,-.032],panel,.032)
@@ -94,7 +94,7 @@ function monitor(parts,values,end,control){
   named(mesh(new T.TubeGeometry(path,360,.014,6),basic(end.lambda?color:'#92adbe'),[0,0,0],panel),'中心光强曲线')
  }
  const cursor=named(box([.018,height+.124,.008],yellow,[0,(bottom+top)/2,.052],panel),'位移游标')
- const dot=named(ball(.055,yellow,[0,0,.111],panel),'中心光强点')
+ const dot=named(mesh(new T.SphereGeometry(.055,16,10),yellow,[0,0,.111],panel),'中心光强点')
  const labels=face(2,2,()=>{},[0,-1.02,.01],panel,0,0,0,196)
  if(labels)labels.name='实时表计'
  pack(panel)
@@ -142,8 +142,8 @@ function controls(parts,values,end,control){
  const light=panel(0,-3.002,-1.362,1.573,end.lambda?'λ  '+nm(end.lambda):'熄灭')
  for(let i=1;i<=4;i++){
   const button=key(light,i,(i-2.5)*.347)
-  cyl('z',.154,.049,i===values[0]?selected:marine,[0,0,.0245],button)
-  cyl('z',.115,.061,basic(colors[i]),[0,0,.0795],button)
+  cyl('z',.154,.049,i===values[0]?selected:marine,[0,0,.0245],button,.154,28)
+  cyl('z',.115,.061,basic(colors[i]),[0,0,.0795],button,.115,28)
  }
  for(const slot of [2,3]){
   const moving=slot===2
@@ -160,16 +160,87 @@ function controls(parts,values,end,control){
  const track=group([0,-.215,-.056],drive)
  box([1.978,.078,.036],steel,[0,0,.018],track)
  for(let j=0;j<=6;j++)box([.019,.086,.012],selected,[1.732*(j/6-.5),.102,.006],track)
- const stops=travel.map(d=>new T.Vector3(.28+1.732*(d/1500-.5),-1.577,.094))
+ // A raised grip clears the moving mirror in the overhead view. The shoe
+ // stays on the rail and its index reads the graduations at the panel.
+ const gripZ=.834,shoeZ=.04
+ const stops=travel.map(d=>new T.Vector3(.28+1.732*(d/1500-.5),-1.577,gripZ))
  const handle=control(1,'目标滑块',stops[values[1]])
  handle.userData.slide=true
+ box([.184,.174,.06],steel,[0,0,shoeZ-.03-gripZ],handle)
+ box([.023,.038,.01],selected,[0,.068,shoeZ+.005-gripZ],handle)
+ cyl('z',.047,gripZ-.114-shoeZ,steel,[0,0,(shoeZ-gripZ-.114)/2],handle,.047,16)
  named(soft([.216,.331,.228],warm,[0,0,0],handle,.039),'滑块握把')
  box([.035,.205,.012],selected,[0,0,.12],handle)
- pack(drive)
+ pack(handle);pack(drive)
  return stops
 }
 
 const X=-1.53,Z=.22,arm=1.64,gate=.854
+// Display units only. The enlarged carriage travel and screw lead share the
+// same scale. Neither enters the optical path calculation.
+const lead=.042,railX=.569,seatX=.1845,feedY=.097,feedZ=.2075
+function assembly(group,name,note){
+ group.userData.assembly={name,note}
+ return named(group,name)
+}
+function race(parts,x,z,length,width,depth,bore,m,parent){
+ const w=width/2,d=depth/2
+ const body=new T.Shape([[-d,-w],[d,-w],[d,w],[-d,w]].map(p=>new T.Vector2(...p)))
+ const cut=new T.Path()
+ cut.absarc(0,feedY,bore,0,tau,true)
+ body.holes.push(cut)
+ const seat=parts.shape(body,length,m,[x,0,z],parent,0)
+ seat.rotation.y=Math.PI/2
+ return seat
+}
+function thread(parts,holder,nut){
+ // Two inclined flanks meet at each crest. The inward facing follower
+ // rides half a lead from the screw ridge, clear of the shaft itself.
+ const turns=nut?3:26,count=turns*16,positions=[],indices=[]
+ const root=nut?.0415:.023,crest=nut?.027:.037
+ for(let j=0;j<=count;j++){
+  const x=lead*(j/16-turns/2)
+  const angle=tau*(x+(nut?0:railX-seatX))/lead+(nut?Math.PI:0)
+  const c=Math.cos(angle),s=Math.sin(angle),r=j&&j<count?crest:root
+  positions.push(x-.01,root*c,root*s,x,r*c,r*s,x+.01,root*c,root*s)
+  if(j)for(let k=j*3-3;k<j*3-1;k++)indices.push(k,k+3,k+1,k+1,k+3,k+4)
+ }
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ geometry.setIndex(nut?indices.reverse():indices)
+ geometry.computeVertexNormals()
+ return parts.mesh(geometry,parts.brass,[0,0,0],holder)
+}
+function drive(parts,rail,moving,dark){
+ const {box,cyl,group,fluted,brass,steel,pack}=parts
+ for(const side of [-1,1]){
+  race(parts,side*.605,feedZ,.074,.37,.173,.029,dark,rail)
+  box([1.32,.064,.039],parts.marine,[0,side*.241,.1405],rail)
+ }
+ const shaft=assembly(group([0,feedY,feedZ],rail),'动镜微调丝杠','手轮带动丝杠转动，滑座沿光轴移动。螺距和行程按演示比例放大。')
+ cyl('x',.024,1.296,steel,[-.001,0,0],shaft,.024,24)
+ thread(parts,shaft,false)
+ cyl('x',.051,.037,brass,[-.6675,0,0],shaft,.051,20)
+ fluted('x',.071,.07,steel,[.682,0,0],shaft,16,brass)
+ box([.005,.042,.009],dark,[.7195,.03,0],shaft)
+ const scale=assembly(group([seatX-railX,-.505,0],rail),'动镜行程尺','大刻度每格对应动镜位移 250 nm，小刻度每格对应 125 nm。下方目标滑块指示终点。')
+ box([1.052,.202,.157],dark,[.42,0,.0785],scale)
+ for(let i=0;i<=12;i++){
+  const h=i%2?.04:.078
+  box([i%2?.009:.015,h,.008],i%2?steel:brass,[.07*i,-h/2,.161],scale)
+ }
+ const pointer=assembly(group([seatX,0,back+.19-Z],moving),'动镜位移指针','指针随滑座从零位前进。指示的是动镜位移，往返光程差的增量是它的两倍。')
+ box([.042,.244,.024],parts.gold,[0,-.3175,0],pointer)
+ parts.shape(new T.Shape([new T.Vector2(-.055,-.4395),new T.Vector2(0,-.505),new T.Vector2(.055,-.4395)]),
+  .024,parts.gold,[0,0,0],pointer,0)
+ pack(scale);pack(shaft);pack(rail)
+ const nut=assembly(group([seatX,feedY,back+feedZ-Z],moving),'动镜传动螺母','内螺纹与丝杠配合，螺母跟随镜座平移，镜面保持垂直于光轴。')
+ const profile=[[.04,-.078],[.058,-.078],[.058,.078],[.04,.078],[.04,-.078]]
+ const liner=parts.mesh(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),40),brass,[0,0,0],nut)
+ liner.rotation.z=-Math.PI/2
+ thread(parts,nut,true)
+ return shaft
+}
 function optics(parts,control,values){
  const {soft,group,box,cyl,mat,basic,shape,pack,steel,chrome,marine,ink,brass,white,gold}=parts
  const dark=mat('#122943'),orange=mat('#ed8b2a',1,.32,.3)
@@ -179,7 +250,7 @@ function optics(parts,control,values){
  soft([.595,.66,.66],white,[-.622,0,0],emitter,.073)
  soft([.387,.165,.034],dark,[-.622,0,.347],emitter,.016)
  box([.288,.068,.011],light,[-.622,0,.3695],emitter)
- const tube=(a,b,r,m)=>cyl('x',r,b-a,m,[(a+b)/2,0,0],emitter)
+ const tube=(a,b,r,m)=>cyl('x',r,b-a,m,[(a+b)/2,0,0],emitter,r,36)
  tube(-1.038,-.9195,.316,dark)
  tube(-1.103,-1.038,.293,brass)
  for(let i=0;i<4;i++)tube(-.3245+.045*i,-.3245+.045*(i+1),i%2?.304:.321,i%2?steel:dark)
@@ -190,7 +261,7 @@ function optics(parts,control,values){
 
  const optic=named(group([X,0,Z]),'分光器')
  soft([.83,.83,.401],marine,[0,0,-.4985],optic,.042)
- for(const x of [-.344,.344])for(const y of [-.344,.344])cyl('z',.039,.037,brass,[x,y,-.2795],optic)
+ for(const x of [-.344,.344])for(const y of [-.344,.344])cyl('z',.039,.037,brass,[x,y,-.2795],optic,.039,16)
  // The reflecting plane x=y sends the +x ray up, and the returning
  // -x ray down. Two triangular prisms meet the sides of the coating.
  const edge=.298,gap=.029,glass=mat('#64cefa',.258,.26,.17)
@@ -201,7 +272,9 @@ function optics(parts,control,values){
  pack(optic)
 
  const eye=named(group([X,-1.372,Z]),'探测器')
- cyl('y',.275,.046,dark,[0,-.023,0],eye)
+ cyl('y',.15,.046,ink,[0,-.023,0],eye,.15,32)
+ const guard=[[.15,0],[.15,-.046],[.275,-.046],[.275,-.021],[.256,0],[.15,0]]
+ parts.mesh(new T.LatheGeometry(guard.map(p=>new T.Vector2(...p)),32),dark,[0,0,0],eye)
  cyl('y',.326,.073,brass,[0,-.0825,0],eye)
  cyl('y',.353,.077,steel,[0,-.1575,0],eye)
  soft([.893,.453,.76],marine,[0,-.4225,0],eye,.071)
@@ -211,19 +284,20 @@ function optics(parts,control,values){
  pack(eye)
 
  const fixed=control(3,'定镜',[X,arm,Z]),moving=control(1,'动镜',[X+arm,0,Z])
- const rail=control(1,'动镜导轨',[X+arm+.569,0,back])
+ const rail=control(1,'动镜导轨',[X+arm+railX,0,back])
  named(soft([1.425,.703,.121],steel,[0,0,.0605],rail,.042),'导轨台面')
- for(const y of [-.241,.241])box([1.32,.064,.039],marine,[0,y,.1405],rail)
+ const shaft=drive(parts,rail,moving,dark)
  for(const mirror of [fixed,moving]){
   const isFixed=mirror===fixed,color=isFixed?marine:orange
   if(isFixed)mirror.rotation.z=Math.PI/2
-  const depth=isFixed?.294:.173
-  named(box([.156,.391,depth],dark,[.1845,0,-.405-depth/2],mirror),mirror.name+'滑座')
+  const seat=isFixed?box([.156,.391,.294],dark,[seatX,0,-.552],mirror):
+   race(parts,seatX,back+feedZ-Z,.156,.391,.173,.058,dark,mirror)
+  named(seat,mirror.name+'滑座')
   named(cyl('x',.381,.042,chrome,[.021,0,0],mirror),mirror.name+'反射面')
   cyl('x',.411,.056,gold,[.07,0,0],mirror)
   soft([.173,.86,.81],color,[.1845,0,0],mirror,.041)
   for(const y of [-.306,0,.306]){
-   cyl('z',.064,.049,steel,[.1845,y,.4295],mirror)
+   cyl('z',.064,.049,steel,[.1845,y,.4295],mirror,.064,20)
    cyl('z',.031,.008,ink,[.1845,y,.458],mirror,.031,6)
   }
   pack(mirror)
@@ -238,34 +312,47 @@ function optics(parts,control,values){
   frame.holes.push(aperture)
   box([.186,.59,.39],marine,[0,0,-.504],filter)
   named(shape(frame,.16,slot===2?orange:marine,[0,0,0],filter,0),name+'通光孔').rotation.y=Math.PI/2
-  if(values[slot]<2)named(cyl('x',.187,.045,values[slot]?mat('#808eb3',.56):dark,[0,0,0],filter),name+'滤片')
+  if(values[slot]<2){
+   named(cyl('x',.187,.045,values[slot]?mat('#808eb3',.56):dark,[0,0,0],filter),name+'滤片')
+   // Use the same 40 angular divisions as the aperture. Retaining lips
+   // meet the two faces of the insert without entering the beam.
+   const profile=[[.171,-.024],[.188,-.024],[.188,.024],[.171,.024],[.171,-.024]]
+   const ring=new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),40)
+   const cell=assembly(group([0,0,0],filter),name+'滤片压圈','两侧压圈夹住滤片边缘，中间留出通光孔。回光振幅由滤片设置决定。')
+   for(const side of [-1,1])parts.mesh(ring,brass,[side*.0465,0,0],cell).rotation.z=-Math.PI/2
+   pack(cell)
+  }
   const lamp=basic(['#ff6663','#ffd255','#70fddc'][values[slot]])
-  for(const y of [-.229,.229])cyl('z',.055,.034,lamp,[0,y,.326],filter)
+  for(const y of [-.229,.229])cyl('z',.055,.034,lamp,[0,y,.326],filter,.055,16)
   pack(filter)
  }
- return moving
+ return {moving,shaft}
 }
 
 function beams(parts,values,end){
  if(!end.lambda)return ()=>{}
- const {group,cyl,basic,shape}=parts
+ const {group,mesh,basic}=parts
  const color=colors[values[0]],core=basic(color),halo=basic(color,.15)
  const outward=basic('#f6ffff'),inward=basic('#ffda66')
  const head=new T.Shape([[-.062,-.068],[.083,0],[-.062,.068]].map(p=>new T.Vector2(...p)))
+ const arrow=new T.ExtrudeGeometry(head,{depth:.019,bevelEnabled:false}).translate(0,0,-.0095)
+ const tube=new T.CylinderGeometry(1,1,1,20).rotateZ(-Math.PI/2)
  const moves=[]
  function ray(name,angle,start,stop,returns=false,extend=false){
   const g=named(group([X,0,Z]),name)
   g.rotation.z=angle
-  const beams=[cyl('x',.030,1,core,[0,0,0],g),cyl('x',.081,1,halo,[0,0,0],g)]
+  const beams=[mesh(tube,core,[0,0,0],g),mesh(tube,halo,[0,0,0],g)]
+  beams[0].scale.set(1,.030,.030)
+  beams[1].scale.set(1,.081,.081)
   const arrows=(returns?[1,-1]:[1]).map(dir=>{
-   const pointer=shape(head,.019,dir===1?outward:inward,[0,dir*.127,0],g,0)
+   const pointer=mesh(arrow,dir===1?outward:inward,[0,dir*.127,0],g)
    if(dir<0)pointer.rotation.z=Math.PI
    return pointer
   })
   moves.push((time,shift)=>{
    const right=stop+(extend?shift:0),length=right-start
    for(const beam of beams){
-    beam.scale.y=length
+    beam.scale.x=length
     beam.position.x=start+length/2
    }
    const a=start===0?.401:start+.171,b=stop===0?-.401:right-.171
@@ -301,7 +388,15 @@ function create(values){
  soft([7.90,4.51,.052],marine,[0,0,-.553],board,.026)
  named(soft([7.78,4.39,.048],ink,[0,0,-.503],board,.024),'光学台')
  for(const x of [-3.226,3.226])soft([.697,.137,1.466],rubber,[x,-2.3635,-.246],board,.056)
- const mirror=optics(parts,control,values)
+ const cover=assembly(group([2.695,0,-.861],board),'观察仪背盖','背盖固定在观察仪背面，保护显示组件。背面的散热筋与台面上的光路分开。')
+ soft([2.236,4.058,.064],marine,[0,0,-.032],cover,.032)
+ for(const x of [-.981,.981])for(const y of [-1.886,1.886]){
+  parts.cyl('z',.056,.018,parts.steel,[x,y,-.073],cover,.056,16)
+  parts.cyl('z',.026,.003,ink,[x,y,-.0835],cover,.026,6)
+ }
+ for(let j=-4;j<=4;j++)parts.box([.066,.91,.045],navy,[j*.183,-1.045,-.0865],cover)
+ parts.pack(cover);parts.pack(board)
+ const {moving:mirror,shaft}=optics(parts,control,values)
  const stops=controls(parts,values,end,control)
  const shine=beams(parts,values,end)
  function update(time){
@@ -309,6 +404,7 @@ function create(values){
   const t=trace(values,duration?time/duration:1)
   const shift=.84*t.d/1500
   mirror.position.x=X+arm+shift
+  shaft.rotation.x=-tau*shift/lead
   shine(time,shift)
   display(t)
  }
