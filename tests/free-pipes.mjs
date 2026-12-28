@@ -65,6 +65,7 @@ for(const values of cases){
  root.updateMatrixWorld(true)
  const closed=values[5],choice=values[6]
  const air=root.getObjectByName('air')
+ const active=root.getObjectByName('slot-'+(choice-1))
  assert.equal(Boolean(air),Boolean(frequency))
  assert.equal(duration,frequency?Infinity:0)
  let last
@@ -113,6 +114,14 @@ for(const values of cases){
    assert.ok(prev-row.position.y>2*.043)
    if(closed)assert.ok(row.position.y-.043>-L)
    else assert.ok(1.8+row.position.y-.043>-1.96)
+   // Check the actual front view, ignoring the tap-only layer. Both
+   // extremes and the midpoint must expose all three dots of every row.
+   if(fraction===0||fraction===.25||fraction===.5)for(const x of [-.145,0,.145]){
+    const start=row.localToWorld(new T.Vector3(x,0,2))
+    const ray=new T.Raycaster(start,new T.Vector3(0,0,-1))
+    const hit=ray.intersectObject(active)[0]?.object
+    assert.ok(hit?.parent===row,`挡住空气标记 ${values} 第 ${j} 排 x=${x} 周期 ${fraction}`)
+   }
    prev=row.position.y
   }
  }

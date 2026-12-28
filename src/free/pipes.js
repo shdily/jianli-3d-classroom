@@ -54,6 +54,22 @@ function create(values){
   return mesh(new T.LatheGeometry(profile,cut?32:64,cut?tau/4:0,cut?tau/2:tau),material,origin,parent)
  }
  const side=[-1,1]
+ // Continue the active cutaway through both collars. The top and bottom
+ // air rows travel past these rims on each cycle. Finish the cut in brass
+ // and keep the original front touch area on the pick-only layer.
+ function collar(parent,active,sections){
+  for(const [material,profile] of sections)shell(profile,material,parent,active)
+  if(!active)return
+  const contour=sections.flatMap(([,points],i)=>i?points.slice(1):points)
+  for(const sign of side){
+   const cut=new T.Shape(contour.map(([r,y])=>new T.Vector2(sign*r,y)))
+   mesh(new T.ShapeGeometry(cut),trim,origin,parent)
+  }
+  const heights=contour.map(([,y])=>y)
+  const lo=Math.min(...heights),hi=Math.max(...heights)
+  const arc=new T.CylinderGeometry(outer,outer,hi-lo,32,1,true,-tau/4,tau/2)
+  named(mesh(arc,cream,[0,(lo+hi)/2,0],parent),'collar-pick').layers.set(1)
+ }
  soft([7.58,.38,1.94],navy,[0,deck-.23,0],rack,.084)
  soft([7.45,.04,1.81],wood,[0,deck-.02,0],rack,.02)
  face(7.38,1.74,(c,w,h)=>{
@@ -121,12 +137,7 @@ function create(values){
   shell([[outer,low],[outer,high]],paint,tube,active)
   shell([[inner,high],[inner,low]],ink,tube,active)
   if(active){
-   for(const sign of side)k.box([outer-inner,high-low,.009],trim,[sign*(outer+inner)/2,(low+high)/2,.0045],tube)
-   for(const y of [high,low]){
-    const lip=mesh(new T.RingGeometry(inner,outer,32,1,0,Math.PI),cream,[0,y,0],tube)
-    lip.rotation.x=Math.PI/2
-    if(y===low)lip.rotation.y=Math.PI
-   }
+   for(const sign of side)mesh(new T.PlaneGeometry(outer-inner,high-low),trim,[sign*(outer+inner)/2,(low+high)/2,0],tube)
    vibrate(tube,L,cm)
   }else{
    for(let d=5;d<cm;d+=5){
@@ -142,21 +153,25 @@ function create(values){
   const target=named(mesh(new T.CircleGeometry(inner,32),cream,origin,top),'opening')
   target.rotation.x=-Math.PI/2
   target.layers.set(1)
-  shell([[outer,high],[.44,-.164]],paint,top)
-  shell([[.44,-.164],[.451,-.159],[.451,-.144],[.442,-.139]],cream,top)
-  shell([[.442,-.139],[.445,-.088]],paint,top)
-  shell([[.445,-.088],[.458,-.083],[.458,-.064],[.445,-.059]],trim,top)
-  shell([[.445,-.059],[.426,-.014],[.406,0],[.348,0],[inner,-.017]],paint,top)
-  shell([[inner,-.017],[inner,high]],ink,top)
+  collar(top,active,[
+   [paint,[[outer,high],[.44,-.164]]],
+   [cream,[[.44,-.164],[.451,-.159],[.451,-.144],[.442,-.139]]],
+   [paint,[[.442,-.139],[.445,-.088]]],
+   [trim,[[.445,-.088],[.458,-.083],[.458,-.064],[.445,-.059]]],
+   [paint,[[.445,-.059],[.426,-.014],[.406,0],[.348,0],[inner,-.017]]],
+   [ink,[[inner,-.017],[inner,high]]]
+  ])
   if(active)for(let j=0;j<2;j++){
    const wave=named(ring('y',.44,.021,basic('#008c8b',.8),origin,top),'wave-'+j)
    circles.push(wave)
   }
   const foot=named(group([0,-L,0],slot),'foot-'+i)
   foot.userData={slot:5,value:1-closed}
-  shell([[inner,.135],[inner,.012],[inner+.015,0],[outer,0],[.431,.023],[.431,.07]],navy,foot)
-  shell([[.431,.07],[.444,.076],[.444,.09],[.431,.096]],trim,foot)
-  shell([[.431,.096],[.431,.115],[outer,.135]],navy,foot)
+  collar(foot,active,[
+   [navy,[[inner,.135],[inner,.012],[inner+.015,0],[outer,0],[.431,.023],[.431,.07]]],
+   [trim,[[.431,.07],[.444,.076],[.444,.09],[.431,.096]]],
+   [navy,[[.431,.096],[.431,.115],[outer,.135]]]
+  ])
   if(closed){
    named(cyl('y',.436,.103,trim,[0,-.0515,0],foot,.431),'stop')
    cyl('y',.325,.043,navy,[0,-.1245,0],foot,.365)
@@ -172,7 +187,7 @@ function create(values){
   for(const {row,y,amplitude} of markers)row.position.y=y+wave*amplitude
   for(const [i,c] of circles.entries()){
    const u=(phase+i*.5)%1
-   c.position.y=.156+.216*u
+   c.position.y=.218+.161*u
    c.scale.setScalar(.94+.42*u)
    c.material.opacity=.87*(1-u)
   }
