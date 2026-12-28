@@ -33,6 +33,22 @@ export const benches={
  polar:{level:'u',title:'偏振光实验',pose:[.42,.32],load:()=>Promise.all([
   import(/* webpackChunkName: "free-polar" */ './free/polar.js'),
   import(/* webpackChunkName: "free-polar" */ './free/polar-lessons.js')
+ ])},
+ shadow:{level:'p',title:'光影剧场',pose:[-.68,.24],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-shadow" */ './free/shadow.js'),
+  import(/* webpackChunkName: "free-shadow" */ './free/shadow-lessons.js')
+ ])},
+ hoist:{level:'m',title:'滑轮与提升',pose:[.14,.105],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-hoist" */ './free/hoist.js'),
+  import(/* webpackChunkName: "free-hoist" */ './free/hoist-lessons.js')
+ ])},
+ fringe:{level:'h',title:'双缝干涉',pose:[.34,.18],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-fringe" */ './free/fringe.js'),
+  import(/* webpackChunkName: "free-fringe" */ './free/fringe-lessons.js')
+ ])},
+ transient:{level:'u',title:'RC 暂态与示波测量',pose:[.15,.22],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-transient" */ './free/transient.js'),
+  import(/* webpackChunkName: "free-transient" */ './free/transient-lessons.js')
  ])}
 }
 export async function loadBench(key){
