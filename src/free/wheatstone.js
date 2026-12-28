@@ -108,9 +108,18 @@ function controls(p,paint,values){
  text('Rₓ',.768,.255,[-2.05,.146,.392],g,'#ffce70')
  text(slots[4].options[values[4]],.986,.285,[-2.05,-.136,.392],g)
  named(box([4,.088,.072],steel,[.553,.123,.423],g),'轨道')
+ // The narrow raised key runs between the two lips of the carriage.
+ const rise=.043
+ box([4,.048,rise],steel,[.553,.123,.459+rise/2],g)
+ // The bearing foot ends on the flat panel before the corner radius.
+ // The upper shoulder flares out to support the full screw head.
+ const stopProfile=new T.Shape([[0,.387],[.04,.387],[.04,.417],[.076,.453],
+  [.076,.508],[.068,.516],[0,.516]].map(pt=>new T.Vector2(...pt)))
+ const stopGeometry=new T.ExtrudeGeometry(stopProfile,{depth:.19,bevelEnabled:false})
+  .translate(0,0,-.095).rotateX(Math.PI/2)
  for(const s of [-1,1]){
-  box([.076,.19,.099],marine,[.553+s*2.038,.123,.4365],g)
-  cyl('z',.024,.01,steel,[.553+s*2.038,.123,.491],g,.024,6)
+  p.mesh(stopGeometry,marine,[.553+s*2,.123,0],g).scale.x=s
+  cyl('z',.024,.01,steel,[.553+s*2.038,.123,.521],g,.024,6)
  }
  const stops=variable.map((r,i)=>{
   const x=.553+.361*(i-5),tick=control(named(group([x,-.042,.387],g),'阻值刻线'+i),4,i)
@@ -124,8 +133,9 @@ function controls(p,paint,values){
  })
  const handle=control(named(group(stops[values[4]]),'调零手柄'),4)
  handle.userData.slide=true
- const neck=gripZ-.157-(back+lift+.459)
+ const neck=gripZ-.157-(back+lift+.459+rise)
  box([.17,.088,neck],marine,[0,0,-.157-neck/2],handle)
+ for(const s of [-1,1])box([.17,.016,rise],marine,[0,s*.036,-.157-neck-rise/2],handle)
  box([.186,.184,.048],steel,[0,0,-.133],handle)
  soft([.29,.349,.218],orange,[0,0,0],handle,.052)
  for(const x of [-.067,0,.067])box([.021,.173,.013],white,[x,0,.1155],handle)

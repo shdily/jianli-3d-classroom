@@ -138,6 +138,7 @@ function graph(node,yAt,endX){
 const layouts=lab.presets.map(p=>p.values)
 for(let i=0;i<9;i++)layouts.push([1+i%3,i%6,i%4,i%5,i])
 layouts.push([0,5,3,4,8],[1,5,3,4,8],[2,0,3,4,8],[2,5,0,4,8],[3,0,0,0,8])
+layouts.push([3,5,0,4,8])
 for(const values of layouts){
  const {end,x,y,total,first,back,reflection,span}=reference(values)
  const {root,duration,update,stops}=lab.create(values)
@@ -184,6 +185,35 @@ for(const values of layouts){
   assert.equal(reflected.visible,!!reflection&&time>total/2-span/2+1e-9)
   graph(string,u=>1.14+.072*y(time,(u+3.48)*2),1.52)
   graph(history,u=>-.78+.06*y(total*(u+3.48)/5),-3.48+5*f)
+  if(f>0){
+   // Sight along the trace just inside each end. Both ends must close
+   // at the current sample, including after a backwards time jump.
+   for(const [x0,y0,side] of [[-3.48,-.78,-1],[world(pen).x,world(pen).y,1]]){
+    const ray=new T.Raycaster(new T.Vector3(x0+side*.002,y0+.004,.156),new T.Vector3(-side,0,0))
+    const stop=ray.intersectObject(history)[0]
+    assert(stop,'位移记录端面未封口')
+    near(stop.distance,.002)
+   }
+  }
+  if(end===1){
+   const rings=string.geometry.attributes.position
+   for(let i=rings.count-8;i<rings.count;i++){
+    const ray=new T.Raycaster(new T.Vector3(rings.getX(i),rings.getY(i),0),new T.Vector3(0,0,1))
+    const contacts=ray.intersectObject(get('右端标记'))
+    assert(contacts.some(h=>h.distance<rings.getZ(i))&&contacts.some(h=>h.distance>rings.getZ(i)),'绳端露出固定夹')
+   }
+  }
+  if(end===3){
+   // The continuation must fit the actual end section on a steep flank
+   // as well as on the flat line. Sample both sides of its upper edge.
+   const rings=string.geometry.attributes.position,center=world(get('右端标记'))
+   const radius=rings.getY(rings.count-8)-center.y
+   for(const scale of [.94,1.06]){
+    const origin=center.clone().add(new T.Vector3(-.002,radius*scale,.001))
+    const ray=new T.Raycaster(origin,new T.Vector3(1,0,0),0,.003)
+    assert.equal(ray.intersectObject(get('右端标记')).length>0,scale<1,'无反射端截面脱节')
+   }
+  }
   assert(bounds(get('测点定位线')).max.z<bounds(string).min.z)
   assert(bounds(string).max.z<bounds(probe).min.z)
   assert(bounds(history).max.z<bounds(pen).min.z)

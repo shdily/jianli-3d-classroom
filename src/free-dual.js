@@ -7,6 +7,15 @@ export function dualView(view,frame,lab){
  const {renderer,scene}=view
  const captionHeight=28
  let fixed,setup,region
+ // Time drives the mechanism, while rotation and zoom only move the
+ // camera. A shorter run in a comparison can also finish before its peer.
+ const drawnAt=new WeakMap()
+ function update(model,time){
+  const t=Math.min(time,model.duration??Infinity)
+  if(drawnAt.get(model)===t)return
+  model.update(t)
+  drawnAt.set(model,t)
+ }
  function close(){
   if(!fixed)return
   scene.remove(fixed.root)
@@ -40,7 +49,7 @@ export function dualView(view,frame,lab){
   const current=view.k,full=view.dimensions,camera=view.camera
   if(!full)return
   const [width,height,dpr]=full
-  current.update(Math.min(time,current.duration??Infinity))
+  update(current,time)
   if(!fixed){
    camera.aspect=width/height
    view.draw()
@@ -51,7 +60,7 @@ export function dualView(view,frame,lab){
   const h=(stack?Math.floor(height/2):height)-captionHeight
   if(w<=0||h<=0)return
   region={left:stack?0:width-w,top:height-h,w,h}
-  fixed.update(Math.min(time,fixed.duration??Infinity))
+  update(fixed,time)
   view.dimensions=[w,h,dpr]
   camera.aspect=w/h
   renderer.clear()

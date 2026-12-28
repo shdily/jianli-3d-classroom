@@ -166,6 +166,12 @@ function create(values){
   for(const y of [-1.929,-1.251])screw(0,y,0,rear)
  }
  pack(base)
+ // The flared mouth leads to a short throat. The enlarged wire end
+ // seats behind the shoulder, so tension cannot pull it out of the jaw.
+ const shoulder=.0265,seat=.0475,headRadius=.047
+ const profile=[[.047,0],[.082,0],[.091,.011],[.091,seat],[headRadius,seat],
+  [headRadius,shoulder],[.029,shoulder],[.029,.014],[.047,0]]
+ const colletShape=new T.LatheGeometry(profile.map(v=>new T.Vector2(...v)),32)
  for(const s of sides){
   const jaw=select(named(group([s*length/2,axis,0]),s<0?'左弦枕':'张紧器'),s<0?0:2)
   const at=(x,y=0,z=0)=>[s*x,y,z]
@@ -185,11 +191,12 @@ function create(values){
   // The string terminates in the bore, flush with the inner reading
   // face. The collet steps up to a brass shoulder at the spindle block.
   cyl('x',.14,.083,brass,at(.089),jaw,.14,32)
-  const profile=[[.029,0],[.082,0],[.091,.011],[.091,.0475],[.029,.0475],[.029,0]]
-  const collet=named(mesh(new T.LatheGeometry(profile.map(v=>new T.Vector2(...v)),32),
-   chrome,at(0),jaw),'夹弦套')
+  const collet=named(mesh(colletShape,chrome,at(0),jaw),'夹弦套')
   collet.rotation.z=-s*Math.PI/2
-  if(q)cyl('x',.028,.0475,gold,at(.02375),jaw,.028,16)
+  if(q){
+   cyl('x',.028,shoulder,gold,at(shoulder/2),jaw,.028,16)
+   cyl('x',headRadius,seat-shoulder,gold,at((seat+shoulder)/2),jaw,headRadius,32)
+  }
   box([.033,.012,.004],rubber,at(.029,0,.093),jaw)
   cyl('x',.121,.091,chrome,at(.599),jaw)
   cyl('x',.177,.11,gold,at(.6995),jaw)

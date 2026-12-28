@@ -130,7 +130,43 @@ function controls(root,get,v,stops){
  }
 }
 
+function traceEnds(node){
+ const {parameters,attributes:{position}}=node.geometry
+ const {path,tubularSegments:n,radialSegments:sides}=parameters
+ const vertex=i=>new T.Vector3().fromBufferAttribute(position,i)
+ for(const end of [0,1]){
+  const p=path.getPointAt(end),normal=path.getTangentAt(end).multiplyScalar(end?1:-1)
+  const start=end*n*(sides+1)
+  // Cast through each sector from just outside, not through the tube wall.
+  for(let i=0;i<sides;i++){
+   const mid=vertex(start+i).lerp(vertex(start+i+1),.5)
+   const target=p.clone().lerp(mid,.64).addScaledVector(normal,.008)
+   const ray=new T.Raycaster(node.localToWorld(target),normal.clone().negate(),0,.009)
+   const hit=ray.intersectObject(node)[0]
+   assert(hit&&hit.face.normal.dot(normal)>.999,'波形端面开口或背向 '+node.name)
+   near(hit.distance,.008)
+  }
+ }
+}
+function sourceSeat(source){
+ const sign=source.children.find(o=>o.geometry?.isTubeGeometry||o.geometry?.type==='TubeGeometry')
+ traceEnds(sign)
+ const disk=source.children.find(o=>o.geometry?.parameters.radiusTop===.218)
+ const face=bounds(disk).max.z
+ const {parameters:{tubularSegments:n,radialSegments:sides},attributes:{position}}=sign.geometry
+ for(let i=0;i<=n;i++){
+  const feet=[]
+  for(let j=0;j<sides;j++){
+   const p=sign.localToWorld(new T.Vector3().fromBufferAttribute(position,i*(sides+1)+j))
+   assert(p.z>=face-1e-7)
+   if(Math.abs(p.z-face)<1e-7)feet.push(p)
+  }
+  assert(feet.some(p=>feet.some(q=>p.distanceTo(q)>.024)),'交流源正弦标记没有贴合底面')
+ }
+}
 function geometry(root,get,v,m){
+ sourceSeat(get('交流源'))
+ if(m.assembled)for(const channel of ['电压','电流'])traceEnds(get(channel+'波形'))
  const b=name=>bounds(get(name))
  const housing=b('仪表外壳'),center=b('响应表外壳'),base=b('底座'),back=b('背板')
  near(base.max.y,back.min.y)

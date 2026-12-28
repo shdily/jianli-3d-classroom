@@ -139,6 +139,38 @@ function checkMotion({root,update,duration},{light,card,d,h,s}){
  animations++
 }
 
+function checkLampSeat(head){
+ // Check the actual two arc edges in the lamp frame, including after
+ // the rest of the chrome hardware has been packed into one mesh.
+ const points=o=>{
+  const p=o.geometry.attributes.position
+  return Array.from({length:p.count},(_,i)=>new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(o.matrix))
+ }
+ const seat=head.children.find(o=>o.geometry?.type==='ExtrudeGeometry')
+ const barrel=head.children.find(o=>o.geometry?.parameters?.height===.55)
+ const support=head.children.find(o=>o.geometry?.type==='BoxGeometry')
+ assert(seat&&barrel&&support)
+ const vertices=points(seat),bounds=new T.Box3().setFromPoints(vertices)
+ const r=barrel.geometry.parameters.radiusTop
+ const arc=points(barrel).filter(v=>v.y<0&&Math.abs(v.z)<=-v.y+1e-7)
+ const contacts=new Set()
+ for(const p of vertices){
+  const radius=Math.hypot(p.y,p.z)
+  assert(radius>=r-1e-6,'弧托穿入灯筒')
+  if(Math.abs(radius-r)<1e-6){
+   assert(arc.some(v=>Math.hypot(v.y-p.y,v.z-p.z)<1e-6))
+   contacts.add([p.x,p.z].map(n=>n.toFixed(5)).join())
+  }
+ }
+ assert.equal(contacts.size,2*(barrel.geometry.parameters.radialSegments/4+1))
+ const fixed=head.children.filter(o=>o.geometry?.type==='BufferGeometry').flatMap(points)
+ const post=fixed.filter(p=>p.x>bounds.min.x&&p.x<bounds.max.x)
+ const fins=fixed.filter(p=>p.x<bounds.min.x)
+ assert(!!post.length&&!!fins.length)
+ near(Math.min(...post.map(p=>p.y)),Math.max(...points(support).map(p=>p.y)))
+ near(Math.max(...post.map(p=>p.y)),bounds.min.y)
+ assert(bounds.min.x-Math.max(...fins.map(p=>p.x))>.007,'弧托碰到最后一片散热片')
+}
 function verify(values){
  const [l,card,dist,offset,screen]=values
  const light=[null,0,6,-6][l],d=[15,20,30][dist],h=[0,4,-4,10][offset],s=[null,40,50,60][screen]
@@ -170,6 +202,7 @@ function verify(values){
  assert.equal(!!lamp,!!l);assert.equal(!!mask,!!card);assert.equal(!!surface,!!s)
  near(root.getObjectByName('灯到片滑座').position.x,x0+d*cm)
  if(lamp){near(lamp.position.x,x0);near(lamp.position.y,y0+light*cm)}
+ if(lamp)checkLampSeat(lamp)
  if(mask){
   near(mask.position.x,x0+d*cm);near(mask.position.y,y0+h*cm)
   const shape=mask.children[0].geometry

@@ -172,8 +172,19 @@ function create(values){
  const card=part('遮光片夹座',[0,0,screenZ+cardZ*cm],6)
  soft([1.33,.12,.274],black,[0,-1.63,0],card,.038)
  soft([1.2,.065,.178],gold,[0,-1.5375,0],card,.021)
+ // A pair of flared lips seats even the widest card along its entire
+ // bottom edge. The V closes on the optical plane, below all incident rays.
+ const bottom=-1.505,span=widths.at(-1)*cm+.03
+ const lip=new T.Shape()
+ lip.moveTo(0,0);lip.lineTo(.009,.059)
+ lip.quadraticCurveTo(.011,.071,.025,.071)
+ lip.lineTo(.041,.071);lip.quadraticCurveTo(.055,.071,.059,.057)
+ lip.lineTo(.074,0);lip.closePath()
+ const jaw=new T.ExtrudeGeometry(lip,{depth:span,curveSegments:6,bevelEnabled:false})
+ jaw.translate(0,0,-span/2)
+ for(const side of both)mesh(jaw,steel,[0,bottom,0],card).rotation.y=side*Math.PI/2
  if(w){
-  const top=screenY+cardTop*cm,bottom=-1.505
+  const top=screenY+cardTop*cm
   const mask=named(mesh(new T.PlaneGeometry(w*cm,top-bottom),basic('#263a53'),[0,(top+bottom)/2,0],card),'挡光面')
   for(const s of both){
    box([w*cm,.029,.002],cream,[0,(top-bottom)/2-.0145,s*.001],mask)

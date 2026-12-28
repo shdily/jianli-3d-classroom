@@ -188,7 +188,7 @@ function rail(p,c,index){
 
 // A sequence of circular sections in the yz planes keeps x single valued
 // even where the vertically magnified pulse bends tightly at the crest.
-function strand(p,name,material,segments,radius){
+function strand(p,name,material,segments,radius,closeEnds=false){
  const sides=8,n=(segments+1)*sides
  const positions=new T.BufferAttribute(new Float32Array(3*n),3).setUsage(T.DynamicDrawUsage)
  const geometry=new T.BufferGeometry(),indices=[]
@@ -207,21 +207,33 @@ function strand(p,name,material,segments,radius){
  // The front moves over the entire scale. Its bounds never depend on the
  // previous frame, including when the user jumps backwards in time.
  geometry.boundingSphere=new T.Sphere(new T.Vector3(-.98,0,.15),3.3)
+ if(closeEnds){
+  // The unused rings below coincide with the moving tip. Reusing the
+  // last one closes the trace without updating a second vertex buffer.
+  const caps=new T.BufferGeometry(),faces=[],tip=n-sides
+  for(let j=1;j<sides-1;j++)faces.push(0,j+1,j,tip,tip+j,tip+j+1)
+  caps.setAttribute('position',positions)
+  caps.setIndex(faces)
+  caps.boundingSphere=geometry.boundingSphere
+  p.mesh(caps,material,[0,0,0],line)
+ }
  const y=new Float64Array(segments+1)
  return function plot(sample,fraction=1){
   const last=Math.ceil(segments*fraction)
   line.visible=last>0
   geometry.setDrawRange(0,last*6*sides)
   for(let i=0;i<=last;i++)y[i]=sample(i===last?fraction:i/segments)
+  let stretch=1
   for(let i=0;i<=segments;i++){
    const k=Math.min(i,last)
    const x=left+5*(k===last?fraction:k/segments)
    // Thicken the steep parts in projection to keep a narrow pulse legible.
    const slope=(y[Math.min(k+1,last)]-y[Math.max(0,k-1)])*segments/10
-   const stretch=Math.min(2.45,Math.hypot(1,slope))
+   stretch=Math.min(2.45,Math.hypot(1,slope))
    for(let j=0;j<sides;j++)positions.setXYZ(i*sides+j,x,y[k]+dy[j]*stretch,.15+dz[j])
   }
   positions.needsUpdate=true
+  return stretch
  }
 }
 
@@ -236,7 +248,7 @@ function termination(p,c,end){
   // retaining stud. The cord still ends exactly at the 10 m mark.
   box([.168,.085,.041],c.navy,[.126,0,.038],joint)
   cyl('z',.032,.014,chrome,[.169,0,.0655],joint,.029,6)
-  cyl('z',.066,.06,c.coral,[0,0,.008],joint)
+  cyl('z',.066,.068,c.coral,[0,0,.004],joint)
   cyl('z',.029,.012,steel,[0,0,.044],joint,.023,20)
  }else if(end===2){
   // The ring travels freely on the polished guide, allowing a nonzero y
@@ -254,13 +266,18 @@ function termination(p,c,end){
   cyl('z',.023,.012,steel,[0,0,.0405],joint,.019,16)
  }else{
   // Two open chevrons show a continuation rather than a reflecting wall.
-  cyl('x',.026,.034,c.mint,[.017,0,0],joint,.026,8)
   for(const x of [.079,.204])for(const side of [-1,1])
    box([.105,.035,.026],c.mint,[x,side*.037,0],joint).rotation.z=-side*.775
  }
  pack(joint)
  pack(unit)
- return y=>{joint.position.y=.072*y}
+ // Only the continuation follows the cord's changing terminal section.
+ // Its local x is vertical after the cylinder is turned onto the x axis.
+ const extension=end===3?cyl('x',.026,.034,c.mint,[.017,0,0],joint,.026,8):null
+ return (y,stretch)=>{
+  joint.position.y=.072*y
+  if(extension)extension.scale.x=stretch
+ }
 }
 
 function marker(p,c,x,y,name){
@@ -305,15 +322,15 @@ function create(values){
  const pen=marker(p,c,left,record,'记录点')
  const incident=arrow(p,c,true),reflected=arrow(p,c,false)
  const cord=strand(p,'绳形',c.mint,300,.026)
- const history=strand(p,'位移记录',c.amber,480,.022)
+ const history=strand(p,'位移记录',c.amber,480,.022,true)
  const read=f=>record+.06*w.at(w.x,f*w.time)
  function update(seconds){
   const fraction=T.MathUtils.clamp(seconds/duration,0,1),t=w.time*fraction
   const y=w.at(w.x,t)
   probe.position.y=axis+.072*y
   pen.position.set(left+5*fraction,record+.06*y,.26)
-  moveEnd(w.at(10,t))
-  cord(f=>axis+.072*w.at(10*f,t))
+  const endStretch=cord(f=>axis+.072*w.at(10*f,t))
+  moveEnd(w.at(10,t),endStretch)
   history(read,fraction)
   // Separate lanes keep both directions visible while the pulses overlap.
   const incoming=2+16*fraction,outgoing=20-incoming

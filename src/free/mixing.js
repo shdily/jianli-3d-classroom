@@ -208,10 +208,28 @@ function column(p,colors,side,values){
  }
 }
 
+// Flat face for the ticks, curved back following the 96 glass facets.
+// Leave a hairline clearance on the transparent wall to avoid flicker.
+const bottleR=r+.041,glassH=1.654,collarH=.057,stripZ=r+.045
+function scaleGeometry(){
+ const outline=new T.Shape()
+ outline.moveTo(-.277,-.008)
+ outline.lineTo(.277,-.008)
+ outline.lineTo(.281,-.004)
+ for(let i=5;i>=-5;i--){
+  const a=i*2*Math.PI/96
+  outline.lineTo(bottleR*Math.sin(a),stripZ-bottleR*Math.cos(a)-.001)
+ }
+ outline.lineTo(-.281,-.004)
+ outline.closePath()
+ const geo=new T.ExtrudeGeometry(outline,{depth:glassH-collarH,bevelEnabled:false})
+ return geo.rotateX(-Math.PI/2)
+}
+
 // The seats and collars have open bores. A disk only closes the seat
 // while its valve is shut. The moving tail clears the disk from below.
 const bore=.247,outlet=.264
-function reservoir(p,colors,side,temp){
+function reservoir(p,colors,side,temp,scaleGeo){
  const {group,box,cyl,sleeve,ring,shape,basic,mat,steel,chrome,marine,bolt,text,pack,mesh}=p
  const {shell,glass,ink}=colors
  const slot=side<0?0:2,id=side<0?'甲':'乙'
@@ -244,9 +262,9 @@ function reservoir(p,colors,side,temp){
  }
  for(const x of [-.768,.768])for(const z of [-.748,.748])bolt([x,bottom+.006,z],unitGroup,.045,'y')
  for(const sign of [-1,1])box([1.564,.04,.013],marine,[0,bottom-.068,sign*.8855],unitGroup)
- named(sleeve('y',r+.002,r+.041,1.654,glass,[0,bottom+.827,0],unitGroup),id+'玻璃壁')
- sleeve('y',r+.041,r+.071,.057,steel,[0,bottom+.0285,0],unitGroup)
- const lid=control(named(group([0,bottom+1.654,0],unitGroup),id+'温度盖'),slot+1)
+ named(sleeve('y',r+.002,bottleR,glassH,glass,[0,bottom+glassH/2,0],unitGroup),id+'玻璃壁')
+ sleeve('y',bottleR,r+.071,collarH,steel,[0,bottom+collarH/2,0],unitGroup)
+ const lid=control(named(group([0,bottom+glassH,0],unitGroup),id+'温度盖'),slot+1)
  named(cyl('y',.872,.122,marine,[0,.061,0],lid,.855,96),id+'瓶盖')
  cyl('y',.779,.041,steel,[0,.1425,0],lid,.729,96)
  cyl('y',.494,.027,shell,[0,.1765,0],lid,.484,64)
@@ -258,9 +276,9 @@ function reservoir(p,colors,side,temp){
  const water=named(mesh(new T.CylinderGeometry(r,r,1,96,1,true),liquid,[0,0,0],unitGroup),id+'余水')
  const surface=named(mesh(new T.CircleGeometry(r,96),basic(color),[0,0,0],unitGroup),id+'液面')
  surface.rotation.x=-Math.PI/2
- // Ticks and numbers are tangent to the outside of each cylinder.
- const strip=named(group([0,bottom,r+.045],unitGroup),id+'水量尺')
- box([.562,stroke+.086,.012],ink,[0,stroke/2+.045,.002],strip)
+ // Seat the backing between the lower collar and the underside of the cap.
+ const strip=named(group([0,bottom,stripZ],unitGroup),id+'水量尺')
+ mesh(scaleGeo,ink,[0,collarH,0],strip)
  for(let i=1;i<=6;i++){
   const key=control(named(group([0,i*stroke/6,0],strip),id+'刻线'+i),slot,i)
   box([.128,.022,.018],chrome,[-.202,0,.017],key)
@@ -367,7 +385,8 @@ function create(values){
  }
  const stops=consoleBase(p,colors,values[4])
  const volume=column(p,colors,-1,values),temperature=column(p,colors,1,values)
- const A=reservoir(p,colors,-1,ta),B=reservoir(p,colors,1,tb),cup=receiver(p,colors)
+ const scaleGeo=scaleGeometry()
+ const A=reservoir(p,colors,-1,ta,scaleGeo),B=reservoir(p,colors,1,tb,scaleGeo),cup=receiver(p,colors)
  function update(seconds){
   const time=Math.max(0,Math.min(duration,seconds))
   const s=root.userData.state=sample(values,time)

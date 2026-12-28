@@ -91,7 +91,7 @@ function create(values){
  panel.rotation.set(-.22,.17,0,'YXZ')
  const brass=mat('#ebb464',1,.64,.24),steel=mat('#c5d7da',1,.58,.25)
  const light=k.basic('#ffed87'),animations=[],discs=new Map()
- let marker,thread
+ let marker,thread,collar
  function disc(parent,x,y,z,r,h,m){
   const key=r+'/'+h
   if(!discs.has(key))discs.set(key,new T.CylinderGeometry(r,r,h,r<.1?18:32))
@@ -244,10 +244,27 @@ function create(values){
  function bulb(g,power,d){
   const level=Math.sqrt(power/(4.5**2/10))
   for(const s of [-1,1])soft([d-.39,.101,.052],brass,[s*(d/2+.075),0,.168],g,.018)
-  disc(g,0,-.013,.214,.284,.146,ink)
+  const base=.218
+  disc(g,0,-.013,(.141+base)/2,.284,base-.141,ink)
   const socket=group([0,-.06,.313],g)
   socket.rotation.x=1.12
-  cyl(.191,.211,.055,ink,[0,.029,0],socket)
+  // Loft the shoulder between the flat mounting disc and the tilted
+  // threaded shell. The top rim matches the shell's 64-sided footprint.
+  if(!collar){
+   socket.updateMatrix()
+   const fromPanel=socket.matrix.clone().invert(),p=new T.Vector3()
+   collar=new T.CylinderGeometry(.191,.245,1,64,2)
+   const pos=collar.attributes.position
+   for(let i=0;i<pos.count;i++){
+    p.fromBufferAttribute(pos,i)
+    if(p.y<0)p.set(p.x,-.013-p.z,base).applyMatrix4(fromPanel)
+    else if(p.y===0)p.multiplyScalar(.201/.218).setY(.046)
+    else p.y=.0565
+    pos.setXYZ(i,p.x,p.y,p.z)
+   }
+   collar.computeVertexNormals()
+  }
+  mesh(collar,ink,undefined,socket)
   cyl(.182,.191,.2245,brass,[0,.16875,0],socket)
   // One helical thread follows the taper, clear of the bulb envelope.
   if(!thread){

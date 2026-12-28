@@ -179,6 +179,17 @@ function band(p,parent,name,inner,outer,start,span,z,material){
  return named(p.mesh(geometry,material,[0,0,z],parent),name)
 }
 
+// Physical sectors use the same angular sampling as the printed arcs.
+function sector(inner,outer,start,span){
+ const n=Math.max(8,Math.ceil(span*32)),outline=[]
+ for(let j=0;j<=n;j++){
+  const a=start+span*j/n,x=Math.cos(a),y=Math.sin(a)
+  outline.push(new T.Vector2(outer*x,outer*y))
+  outline.unshift(new T.Vector2(inner*x,inner*y))
+ }
+ return new T.Shape(outline)
+}
+
 function protractor(p,colors,d){
  const {group,box,cyl,mesh,sleeve,bolt,pack,face,text,marine,steel}=p
  const {navy,dark,grid,ice,amber,mint}=colors
@@ -238,7 +249,7 @@ function protractor(p,colors,d){
   const margin=3*rad
   const [start,span]=[null,[margin,Math.PI/2-margin],[-Math.PI/2,Math.PI/2-margin],[-margin,2*margin]][d.sensor]
   const detector=control(named(group([0,0,0],dial),'方向探测器'),4)
-  band(p,detector,'探测范围',1.972,2.029,start,span,.022,amber)
+  named(p.shape(sector(1.972,2.029,start,span),.0035,amber,[0,0,.02025],detector,0),'探测范围')
   for(const a of [start,start+span])box([.066,.039,.019],amber,point(2.001,a,.0315),detector).rotation.z=a
  }
  return dial
@@ -247,7 +258,12 @@ function protractor(p,colors,d){
 function laser(p,colors,d,dial){
  const {group,shape,mesh,soft,cyl,marine,chrome,steel}=p
  const {navy,amber,light}=colors
- band(p,dial,'光源弧轨',1.348,1.546,84*rad,92*rad,.014,colors.dark)
+ // Bridge the raised normal at 90° without burying its dashed markings.
+ const rail=(inner,outer)=>sector(inner,outer,84*rad,92*rad)
+ named(shape([sector(1.349,1.545,84*rad,5.5*rad),sector(1.349,1.545,90.5*rad,85.5*rad)],
+  .0095,marine,[0,0,.00675],dial,0),'弧轨支座')
+ named(shape(rail(1.348,1.546),.0025,colors.dark,[0,0,.01275],dial,0),'光源弧轨')
+ named(shape([rail(1.348,1.359),rail(1.532,1.546)],.018,steel,[0,0,.023],dial,0),'弧轨挡边')
  const source=control(named(group([0,0,0],dial),'准直光源'),3)
  source.rotation.z=d.i*rad
  named(soft([.176,.16,.036],marine,[0,1.444,.032],source,.017),'弧轨滑靴')
@@ -343,6 +359,11 @@ function rays(p,colors,d,dial){
  if(d.r!==null)outgoing.push(ray('折射线',d.r*rad-Math.PI/2,rim))
  const marker=d.hit?named(cyl('z',.045,.025,main,
   point(2.001,d.sensor===1?Math.PI/2-d.i*rad:d.r*rad-Math.PI/2,.061),dial),'探测亮点'):null
+ if(marker){
+  // At normal incidence the receiver sits on the raised end stop.
+  const seat=d.i===0?.041:.022
+  named(cyl('y',.018,.0485-seat,p.marine,[0,(seat+.0485)/2-.061,0],marker,.023,24),'探测亮点座')
+ }
  return fraction=>{
   const cycle=fraction*sweep,t=cycle===sweep?1:cycle%1
   incoming(t<=split,Math.min(1,t/split))

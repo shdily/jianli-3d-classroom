@@ -130,13 +130,14 @@ function create(values){
  outline.closePath()
  const socket=new T.ExtrudeGeometry(outline,{depth:.226,bevelEnabled:false})
  socket.rotateX(Math.PI/2)
+ const seat=-.64
  for(const [i,color] of enamel.entries()){
   const x=(i-2)*1.28,cm=lengths[values[i]],L=cm*scale
   const active=pipe===i+1,paint=mat(color,1,.28,.27)
   const slot=named(group([x,mouth,0]),'slot-'+i)
   slot.userData.slot=i
   // The rear saddle supports the pipe without crossing its interior.
-  shell([[outer,-.92],[.49,-.92],[.49,-.64],[outer,-.64],[outer,-.92]],navy,slot,true)
+  shell([[outer,-.92],[.49,-.92],[.49,seat],[outer,seat],[outer,-.92]],navy,slot,true)
   named(mesh(socket,teal,[0,-.667,0],slot),'管托接座'+i)
   cyl('z',.092,.022,trim,[0,-.78,-.801],slot,.092,24)
   cyl('z',.054,.027,ink,[0,-.78,-.8255],slot,.054,6)
@@ -160,10 +161,18 @@ function create(values){
   }
   const tube=named(group(origin,slot),'pipe-'+i)
   const high=-.19,low=-L+.135
-  shell([[outer,low],[outer,high]],paint,tube,active)
+  // The shoulder seats on the top of the saddle. Its underside is flat,
+  // while the upper bevel runs back into the pipe without narrowing the bore.
+  const wall=[[outer,low],[outer,seat],[.463,seat],[.469,seat+.008],
+   [.469,seat+.035],[outer,seat+.066],[outer,high]]
+  shell(wall,paint,tube,active)
   shell([[inner,high],[inner,low]],ink,tube,active)
   if(active){
-   for(const sign of side)mesh(new T.PlaneGeometry(outer-inner,high-low),trim,[sign*(outer+inner)/2,(low+high)/2,0],tube)
+   const section=[...wall,[inner,high],[inner,low]]
+   for(const sign of side){
+    const outline=new T.Shape(section.map(([r,y])=>new T.Vector2(sign*r,y)))
+    mesh(new T.ShapeGeometry(outline),trim,origin,tube)
+   }
    vibrate(tube,L,cm)
   }else{
    for(let d=5;d<cm;d+=5){

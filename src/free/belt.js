@@ -177,6 +177,28 @@ function create(values){
   text(label,1.014,.24,[0,0,.08],plate,i===1?'#82ffe7':i===0?'#ffbf79':'#edf6fb')
  }
  const post=pedestal()
+ // The bearing foot carries the index across the underside of the belt.
+ // Bend up behind the ruler, beyond the front face of the largest wheel.
+ const profile=new T.Shape()
+ profile.moveTo(-.19,.148)
+ profile.lineTo(.494,.148)
+ profile.quadraticCurveTo(.546,.148,.546,.18)
+ profile.lineTo(.546,.228)
+ profile.quadraticCurveTo(.546,.244,.562,.244)
+ profile.lineTo(.652,.244)
+ profile.quadraticCurveTo(.658,.244,.658,.238)
+ profile.lineTo(.658,.206)
+ profile.lineTo(.672,.206)
+ profile.lineTo(.672,.244)
+ profile.quadraticCurveTo(.672,.266,.65,.266)
+ profile.lineTo(.54,.266)
+ profile.quadraticCurveTo(.506,.266,.506,.232)
+ profile.lineTo(.506,.216)
+ profile.quadraticCurveTo(.506,.202,.492,.202)
+ profile.lineTo(-.19,.202)
+ profile.closePath()
+ const indexArm=new T.ExtrudeGeometry(profile,{depth:.098,bevelEnabled:false,curveSegments:4})
+ indexArm.translate(0,0,-.049);indexArm.rotateY(-Math.PI/2)
  // Keep the 96-sided surfaces for the belt and the spoke interfaces.
  // Half as many facets suffice for the small shaft and bearing seats.
  function bush(inner,outer,z0,z1,material,parent,y=axisY){
@@ -192,6 +214,7 @@ function create(values){
   const fixture=tag(group([x,0,0]),4)
   const pointer=new T.Shape([new T.Vector2(-.069,.09),new T.Vector2(0,.026),new T.Vector2(.069,.09)])
   named(shape(pointer,.014,accent,[0,deck+.116,.665],fixture,0),prefix+'轴距指针')
+  named(mesh(indexArm,steel,[0,deck,0],fixture),prefix+'指针连臂')
   mesh(post,navy,[0,0,postZ],fixture)
   soft([.995,.166,.57],marine,[0,deck+.197,-.475],fixture,.032)
   for(const s of [-1,1])bolt([s*.419,deck+.286,-.475],fixture,.048,'y')

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit,texture} from '../primitives.js'
 import {workshop} from '../instrument-parts.js'
 
@@ -183,6 +184,31 @@ function create(values){
   const obj=ring(r,t,m,[x,0,0],parent)
   obj.rotation.set(0,Math.PI/2,0)
  }
+ // Cut the bearing cheeks to the chords of the actual barrel. The outer
+ // corners must stay inside the round pedestal and clear the bezel bevels.
+ function bearing(radius,facets,width,reach){
+  const outline=new T.Shape()
+  for(let i=1;;i++){
+   const angle=2*Math.PI*i/facets
+   const z=radius*Math.sin(angle),rise=radius*(1-Math.cos(angle))
+   if(z>=reach){
+    const p=outline.currentPoint
+    outline.lineTo(reach,p.y+(rise-p.y)*(reach-p.x)/(z-p.x))
+    break
+   }
+   outline.lineTo(z,rise)
+  }
+  outline.lineTo(reach,0)
+  const shape=new T.ExtrudeGeometry(outline,{depth:width,bevelEnabled:false})
+  shape.translate(0,0,-width/2)
+  const cheek=mergeVertices(shape)
+  shape.dispose()
+  return (parent,material)=>{
+   for(const s of [-1,1])mesh(cheek,material,[0,-radius,0],parent).rotation.y=s*Math.PI/2
+  }
+ }
+ const lampSeat=bearing(.434,64,.148,.106)
+ const filterSeat=values.some((p,i)=>i%2&&p)&&bearing(.708,80,.108,.09)
  // 空心镜框保留完整通光孔。前后压圈与可旋转的透振轴或快轴共用中心。
  function filter(parent,kind,angle){
   const accent=basic(colors[kind])
@@ -238,6 +264,7 @@ function create(values){
   if(kind){
    rod([0,-.937,0],[0,-.769,0],.063,steel,mount).name='镜杆'
    cyl(.112,.112,.061,brass,[0,-.7385,0],mount).name='压座'
+   filterSeat(mount,brass)
    filter(mount,kind,angle)
   }else{
    cyl(.106,.106,.012,ink,[0,-.931,0],mount)
@@ -282,6 +309,7 @@ function create(values){
   rod([0,-.9775,0],[0,bottom-.073,0],.087,steel,g)
   cyl(.134,.134,.073,ink,[0,bottom-.0365,0],g).name='固定鞍座'
  }
+ lampSeat(lamp,ink)
  let edge=-.41
  for(let i=0;i<4;i++){
   const center=-.38+.069*i

@@ -121,6 +121,38 @@ function checkFraming(root){
  })
 }
 
+// Recover the two seating faces from the actual extruded section. Check
+// the occupied area, not the bounding rectangle of the cross.
+function checkPostFeet(get,pitch,posts,outside,tileWidth,deckY){
+ for(const [label,anchors] of [['外圈',posts.slice(0,outside)],['内圈',posts.slice(outside)]]){
+  if(!anchors.length)continue
+  const [foot]=get(label+'柱脚阵列').children
+  const g=foot.geometry,p=g.attributes.position
+  g.computeBoundingBox()
+  let area=0,halfWeb=0
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
+  for(let i=0;i<p.count;i+=3){
+   a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1);c.fromBufferAttribute(p,i+2)
+   for(const v of [a,b,c])halfWeb=Math.max(halfWeb,Math.min(Math.abs(v.x),Math.abs(v.z)))
+   if(Math.max(Math.abs(a.y),Math.abs(b.y),Math.abs(c.y))<1e-7)
+    area+=b.sub(a).cross(c.sub(a)).length()/2
+  }
+  assert((pitch-tileWidth)/2-halfWeb*pitch>.0024*pitch,'柱脚与砖坯之间保留装配间隙')
+  for(const [i,anchor] of anchors.entries()){
+   const m=new T.Matrix4()
+   foot.getMatrixAt(i,m);m.premultiply(foot.matrixWorld)
+   const socket=g.boundingBox.clone().applyMatrix4(m),post=bounds(anchor)
+   near(socket.min.y,deckY)
+   near(socket.max.y,post.min.y)
+   near(socket.getCenter(a).x,post.getCenter(b).x)
+   near(socket.getCenter(a).z,post.getCenter(b).z)
+   assert(socket.min.x>post.min.x&&socket.max.x<post.max.x&&socket.min.z>post.min.z&&socket.max.z<post.max.z)
+   const size=post.getSize(c)
+   assert(area*pitch*pitch/(size.x*size.z)>.27,'柱心应通过十字脚支承在花台底板上')
+  }
+ }
+}
+
 function checkGarden(get,v,slabs,posts,rails){
  const {x,y,a,b}=expected(v),yard=get('铺砖网格')
  const pitch=yard.userData.pitch
@@ -150,6 +182,7 @@ function checkGarden(get,v,slabs,posts,rails){
  }
  // Check loop closure, orientation, contact with exactly one tile, and
  // the physical span between consecutive posts, including the last join.
+ if(posts.length)checkPostFeet(get,pitch,posts,a,bounds(slabs[0]).getSize(new T.Vector3()).x,field.max.y)
  const seen=new Set()
  for(const [index,rail] of rails.entries()){
   const outer=index<a,n=outer?a:b,base=outer?0:a
@@ -257,6 +290,7 @@ for(const v of layouts.values()){
   checkCopies(get('地砖阵列'),visibleTiles,[.155*pitch/2,.155*pitch+.004])
   for(const [name,start,end] of [['外圈',0,a],['内圈',a,a+b]]){
    checkCopies(get(name+'柱阵列'),t>endPaving+1e-8?posts.slice(start,end):[],[.111,.2395])
+   checkCopies(get(name+'柱脚阵列'),t>endPaving+1e-8?posts.slice(start,end):[],[0])
    checkCopies(get(name+'栏阵列'),rails.slice(start,Math.min(end,railLimit)),[.156,.208,.051])
   }
   for(const [index,tile] of slabs.entries()){

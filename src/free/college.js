@@ -161,7 +161,8 @@ function create(values){
   }
   for(const z of [-.22,.22])cyl(.06,.06,.045,steel,[0,.3195+.113*values[i],z],car)
   soft([.59,.14,.03],ink,[0,.01,.527],car,.015)
-  for(let j=0;j<=values[i];j++)box([.065,.083,.01],basic(lights[i]),[(j-values[i]/2)*.118,.01,.547],car)
+  const light=basic(lights[i])
+  for(let j=0;j<=values[i];j++)box([.065,.083,.01],light,[(j-values[i]/2)*.118,.01,.547],car)
   // 指针对准下方固定刻度。
   cyl(.063,0,.14,color,[0,-.295,.73],car).name='位移指针'
   rod([0,-.155,.51],[0,-.189,.73],.035,color,car)
@@ -179,16 +180,38 @@ function create(values){
   pack(ruler)
  }
 
+ // A wire ends tangent to its circular seat. A short lug takes the flat
+ // cut end on its Z face and bears on the seat with its full X face.
+ let lug
  const links=[motion.k,motion.g,motion.h].map((k,i)=>{
   if(!k)return null
   const link=part(i+2,'弹簧'+i,[0,axle,track])
   // Even a fully compressed centre link (> .53) retains clearance
   // between the shallow first turn and its nearest neighbour.
   const stretch=coilWire(kit,link,i===1?brass:steel,.022+.004*values[i+2])
+  if(!lug){
+   const tab=new T.Shape()
+   tab.moveTo(0,.052);tab.lineTo(.017,.052)
+   tab.lineTo(.055,.102);tab.lineTo(.055,.155)
+   tab.quadraticCurveTo(.055,.178,.032,.178)
+   tab.lineTo(.015,.178);tab.lineTo(0,.169);tab.closePath()
+   lug=new T.ExtrudeGeometry(tab,{depth:.032,bevelEnabled:false,curveSegments:6})
+   lug.translate(0,0,-.032)
+  }
+  const clips=new T.InstancedMesh(lug,i===1?steel:brass,2)
+  clips.name='簧端固定片'+i
+  const turn=new T.Matrix4().makeRotationY(Math.PI)
+  clips.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  link.add(clips)
   return (from,to)=>{
    link.position.x=from
    link.scale.x=(to-from)/1.35
    stretch(to-from)
+   // Only the wire extends. Keep both mounting faces rigid on every seek.
+   clips.scale.x=1/link.scale.x
+   clips.setMatrixAt(1,turn.setPosition(to-from,0,0))
+   clips.instanceMatrix.needsUpdate=true
+   clips.boundingBox=clips.boundingSphere=null
   }
  })
 

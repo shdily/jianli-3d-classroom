@@ -171,6 +171,25 @@ for(let i=0;i<lab.slots[0].options.length;i++)remember(lab.slots.map(s=>i%s.opti
 const bounds=new T.Box3(new T.Vector3(-4,-2.45,-2.1),new T.Vector3(4,2.45,2.1))
 function geometry(root,values){
  root.updateMatrixWorld(true)
+ // The readout and legends must keep their calibrated front face, close
+ // both side edges and reach the panel without a gap below the image.
+ for(const name of ['波形','逐点读数','信号源','峰值','初相','低通','采样率','量化']){
+  const tile=root.getObjectByName(name),{width,height}=tile.geometry.parameters
+  const center=tile.getWorldPosition(new T.Vector3()),b=new T.Box3().setFromObject(tile,true)
+  near(b.max.z,center.z,1e-7)
+  const ray=new T.Raycaster(center.clone().setZ(.846),new T.Vector3(0,0,-1))
+  const base=ray.intersectObject(root,true).find(h=>h.object!==tile&&h.point.z<center.z)
+  near(b.min.z,base.point.z,1e-7)
+  for(const s of [-1,1]){
+   ray.set(center.clone().add(new T.Vector3(s*(width/2+.01),height*.13,-.002)),new T.Vector3(-s,0,0))
+   near(ray.intersectObject(tile)[0].distance,.01,1e-6)
+  }
+  const {position,normal,uv}=tile.geometry.attributes
+  for(let i=0;i<position.count;i++)if(normal.getZ(i)===1){
+   near(uv.getX(i),.5+position.getX(i)/width,1e-7)
+   near(uv.getY(i),.5+position.getY(i)/height,1e-7)
+  }
+ }
  const parts=[]
  root.traverse(o=>{
   if(!o.isMesh)return

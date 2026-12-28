@@ -49,6 +49,30 @@ export const lab={
 
 const axisX=-1.62,axisY=-1,unit=2.5,deck=-1.15
 const polar=(r,a,y=0)=>[r*Math.cos(a),y,-r*Math.sin(a)]
+const puckRadius=.17,puckSides=48
+
+// Seat the flared eye against the actual facets of the puck. Both edges
+// of the annular end face cross the first facet seam at the same vertex
+// index, so no triangle bridges the bend in the cylinder wall.
+function puckEye(){
+ const section=[[.023,-.036],[.029,-.036],[.032,-.033],[.032,.016],
+  [.041,.023],[.041,.036],[.023,.036],[.023,-.036]]
+ const step=tau/puckSides,seam=puckRadius*Math.sin(step)
+ const eye=new T.LatheGeometry(section.map(p=>new T.Vector2(...p)),64)
+ const pos=eye.attributes.position
+ for(let j=0;j<section.length;j++){
+  const [r,x]=section[j],corner=Math.acos(seam/r)
+  for(let i=0;i<=64;i++){
+   const q=Math.floor(i/16),t=q%2?16-i%16:i%16
+   const a=t<=6?corner*t/6:corner+(Math.PI/2-corner)*(t-6)/10
+   const z=(q===1||q===2?-1:1)*r*Math.cos(a),d=Math.abs(z)
+   const depth=Math.min(d,seam)*Math.tan(step/2)+Math.max(0,d-seam)*Math.tan(1.5*step)
+   pos.setXYZ(i*section.length+j,(q>=2&&q<=3?-1:1)*r*Math.sin(a),x+(x===.036?depth:0),z)
+  }
+ }
+ eye.computeVertexNormals()
+ return eye.rotateZ(-Math.PI/2)
+}
 function control(obj,slot,value){
  obj.userData.slot=slot
  if(value!==undefined)obj.userData.value=value
@@ -107,10 +131,10 @@ function makeOrbit(p,paint,data,parent,scope=false){
   for(const side of [-1,1])mesh(race,steel,[0,.044*side,0],carrier)
   const sleeve=bush(.023,.032,.036,24).rotateZ(-Math.PI/2)
   named(mesh(sleeve,chrome,[.155,0,0],carrier),'轴端绳眼')
-  named(mesh(sleeve,chrome,[-.206,0,0],puck),'滑块绳眼')
+  named(mesh(puckEye(),chrome,[-puckRadius-.036,0,0],puck),'滑块绳眼')
   named(cyl('y',.143,.027,chrome,[0,-.1285,0],puck),'滑块气垫')
   cyl('y',.17,.035,ink,[0,-.0975,0],puck)
-  named(cyl('y',.17,.16,orange,[0,0,0],puck),'橙色滑块')
+  named(cyl('y',puckRadius,.16,orange,[0,0,0],puck,puckRadius,puckSides),'橙色滑块')
   cyl('y',.17,.022,amber,[0,.091,0],puck,.155)
   cyl('y',.154,.036,orange,[0,.12,0],puck,.134)
   cyl('y',.087,.011,ink,[0,.1435,0],puck)

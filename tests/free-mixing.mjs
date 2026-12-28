@@ -149,6 +149,20 @@ function checkStatic(root,get,v,stops){
   // The outlet must have a continuous open channel through all three
   // fittings. A solid cylinder would conceal the flow at oblique angles.
   const x=pos(get(id+'余水')).x
+  const plate=get(id+'水量尺').children.find(o=>o.isMesh)
+  const ends=bounds(plate)
+  close(ends.min.y,seat.max.y+.057)
+  close(ends.max.y,glass.max.y)
+  // Sample both margins and the middle of the saddle, where a flat
+  // backing would either float clear of the glass or enter the bottle.
+  for(const dx of [-.25,-.14,0,.14,.25]){
+   const y=seat.max.y+.63
+   ray.set(new T.Vector3(x+dx,y,1.2),new T.Vector3(0,0,-1))
+   const wallZ=ray.intersectObject(get(id+'玻璃壁'))[0].point.z
+   close(ray.intersectObject(plate)[0].point.z,.846)
+   ray.set(new T.Vector3(x+dx,y,0),new T.Vector3(0,0,1))
+   close(ray.intersectObject(plate)[0].point.z-wallZ,.001)
+  }
   for(const part of ['环形底座','阀座','出水嘴']){
    for(let j=0;j<8;j++){
     const a=j*Math.PI/4

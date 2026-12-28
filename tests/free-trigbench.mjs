@@ -127,6 +127,27 @@ for(const values of models.values()){
   if(i)assert(p.x>stops[i-1].x)
   assert.equal(get('截面键'+i).userData.value,i)
  }
+ // Sample the whole annular bearing face, not just the post centre.
+ // The ferrules must sit flat on both beams, even at the rear corners.
+ for(const name of ['左立柱','右立柱']){
+  const post=at(name),r=get(name).geometry.parameters.radiusTop
+  const screen=box('正视面')
+  assert.ok(screen.distanceToPoint(post)>r+.001)
+  for(const [id,sign] of [['底座',-1],['顶梁',1]]){
+   const beam=get(id),surface=sign<0?bounds(beam).max.y:bounds(beam).min.y
+   near(sign<0?box(name).min.y:box(name).max.y,surface)
+   const dir=new T.Vector3(0,sign,0)
+   for(let j=0;j<16;j++){
+    const a=2*pi*j/16
+    const p=new T.Vector3(post.x+(r+.006)*Math.sin(a),surface,post.z+(r+.006)*Math.cos(a))
+    const face=new T.Raycaster(p.clone().addScaledVector(dir,-.2),dir).intersectObject(beam,false)[0]
+    const lip=new T.Raycaster(p.clone().addScaledVector(dir,.04),dir.clone().negate()).intersectObject(get('台架'))[0]
+    assert.ok(face&&lip&&lip.object!==beam)
+    near(face.point.y,surface)
+    near(lip.point.y,surface)
+   }
+  }
+ }
  if(!A){assert(!get('动点'));dispose(root);continue}
  const origin=at('原点'),endX=at('终点').x,span=endX-origin.x
  const unit=at('正弦刻1').y-origin.y

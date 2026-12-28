@@ -178,6 +178,41 @@ class Coil extends T.Curve{
  getTangentAt(t,p=new T.Vector3()){return this.evaluate(t,p,true)}
 }
 
+// The scope traces and raised AC emblem end in free space, unlike a wire
+// seated against a terminal. Close the actual tilted rings in the same draw.
+function trace(path,n,r,sides,seat){
+ const tube=new T.TubeGeometry(path,n,r,sides)
+ const {position,normal,uv}=tube.attributes
+ if(seat!==undefined){
+  // Flatten the two back facets of the emblem onto the source face.
+  for(let i=0;i<position.count;i++)if(position.getZ(i)<seat+.25*r)position.setZ(i,seat)
+ }
+ const verts=position.count,extra=2*(sides+1)
+ for(const attr of [position,normal,uv]){
+  const data=new Float32Array((verts+extra)*attr.itemSize)
+  data.set(attr.array)
+  attr.array=data
+  attr.count=verts+extra
+ }
+ const index=Array.from(tube.index.array)
+ for(const end of [0,1]){
+  const row=end*n*(sides+1),center=verts+end*(sides+1)
+  const p=path.getPointAt(end),d=tube.tangents[end*n].clone().multiplyScalar(end?1:-1)
+  position.setXYZ(center,p.x,p.y,p.z)
+  normal.setXYZ(center,d.x,d.y,d.z)
+  uv.setXY(center,.5,.5)
+  for(let i=0;i<sides;i++){
+   const a=center+1+i,b=center+1+(i+1)%sides,angle=tau*i/sides
+   position.copyAt(a,position,row+i)
+   normal.setXYZ(a,d.x,d.y,d.z)
+   uv.setXY(a,.5+.5*Math.cos(angle),.5+.5*Math.sin(angle))
+   index.push(center,end?b:a,end?a:b)
+  }
+ }
+ tube.setIndex(index)
+ return tube
+}
+
 function circuit(parts,values,paint){
  const {group,soft,box,cyl,mesh,text,shape,mat,chrome,steel,brass,marine,ink,pack}=parts
  const {navy,gold,teal,orange}=paint
@@ -263,7 +298,7 @@ function circuit(parts,values,paint){
  cyl('z',.218,.021,ink,[0,0,.2675],source)
  const sine=new T.Curve()
  sine.getPoint=(t,p=new T.Vector3())=>p.set(.349*(t-.5),.084*Math.sin(tau*t),.299)
- mesh(new T.TubeGeometry(sine,48,.021,10),values[3]?orange:steel,[0,0,0],source)
+ mesh(trace(sine,48,.021,10,.278),values[3]?orange:steel,[0,0,0],source)
  pack(circuit)
  return q=>{
   for(const [sy,arrow] of direction){
@@ -392,7 +427,7 @@ function instrument(parts,m,paint){
    const path=new T.Curve()
    path.getPointAt=path.getPoint=(p,v=new T.Vector3())=>v.set(width*(p-.5),height*level(p),.024)
    path.getTangentAt=path.getTangent
-   named(mesh(new T.TubeGeometry(path,400,.012,6),tone,[0,0,0],row),name+'波形')
+   named(mesh(trace(path,400,.012,6),tone,[0,0,0],row),name+'波形')
   }
   const cursor=named(box([.017,.507,.009],paint.grid,[0,0,.044],row),name+'游标')
   const dot=named(cyl('z',.045,.018,paint.gold,[0,0,.0575],row),name+'光点')

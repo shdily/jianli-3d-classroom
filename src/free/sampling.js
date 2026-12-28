@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit,texture} from '../primitives.js'
 
 const frequencies=[0,1,2,3,4,5,6,7,8,9,10,12,14,16]
@@ -158,6 +159,7 @@ function create(values){
   part.rotation.x=Math.PI/2
   return part
  }
+ const plates=new Map()
  function display(name,parent,pos,w,h,W,H,paint){
   const m=basic(navy)
   let ctx
@@ -165,7 +167,16 @@ function create(values){
    m.color.set('#ffffff');m.toneMapped=false
    m.map=texture(W,H,g=>{ctx=g;paint(g)})
   }
-  const face=mesh(new T.PlaneGeometry(w,h),m,pos,parent)
+  // Leave the calibrated face at its original depth. The rim reaches
+  // the panel, with the dark margin wrapping around the four edges.
+  const key=w+'x'+h
+  if(!plates.has(key)){
+   const plate=new T.BoxGeometry(w,h,.004).translate(0,0,-.002)
+   const {normal,uv}=plate.attributes
+   for(let i=0;i<uv.count;i++)if(normal.getZ(i)!==1)uv.setXY(i,.005,.995)
+   plates.set(key,plate)
+  }
+  const face=mesh(plates.get(key),m,pos,parent)
   face.name=name
   return draw=>{if(ctx){draw(ctx);m.map.needsUpdate=true}}
  }
@@ -190,10 +201,14 @@ function create(values){
  }
  const lid=grille(1.334,.098).rotateX(-Math.PI/2)
  const rear=grille(1.834,.104).rotateY(Math.PI)
+ const feet=new T.InstancedMesh(new RoundedBoxGeometry(.75,.22,.51,2,.061),rubber,4)
+ const matrix=new T.Matrix4()
+ let foot=0
+ root.add(feet)
  for(const s of [-1,1]){
   soft([.235,4.12,1.91],rubber,[s*3.7975,.045,-.26],root,.1)
   soft([.025,3.55,.37],graphite,[s*3.9275,.045,-.24],root,.012)
-  for(const z of [-.84,.22])soft([.75,.22,.51],rubber,[s*2.88,-2.185,z],root,.061)
+  for(const z of [-.84,.22])feet.setMatrixAt(foot++,matrix.makeTranslation(s*2.88,-2.185,z))
   for(const y of [-1.71,1.8]){
    front(s*3.25,y,-1.275,.079,.03,steel)
    box([.099,.019,.006],dark,[s*3.25,y,-1.293])
@@ -244,11 +259,13 @@ function create(values){
  const lens=new T.LatheGeometry([[0,0],[.071,0],[.071,.017],[.058,.024],
   [.058,.055],[.043,.072],[.023,.081],[0,.084]].map(p=>new T.Vector2(...p)),24)
  lens.rotateX(-Math.PI/2)
+ const marks=new T.InstancedMesh(new T.BoxGeometry(1,.024,.016),ivory,8)
+ root.add(marks)
  const lights=Array.from({length:8},(_,i)=>{
   const y=1.766-i*.38
   const led=mesh(lens,off,[0,y,-1.26])
   const w=i%4===3?.238:.116
-  box([w,.024,.016],ivory,[.127+w/2,y,-1.268])
+  marks.setMatrixAt(i,matrix.makeScale(w,1,1).setPosition(.127+w/2,y,-1.268))
   led.name='量化码位'+(7-i)
   return led
  })

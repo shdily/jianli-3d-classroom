@@ -222,6 +222,22 @@ function makeRoof(k,p,paint,data){
 
 // Both tanks share the same conversion from geometric volume to litres.
 // The second tank is shorter so that the spillway has a downhill outlet.
+// Cut the saddle to the same facets as the freeboard. The overflow opening
+// changes the angle of each facet, even on the front of the main tank.
+function gaugeSaddle(neck,center,back){
+ const {attributes,parameters}=neck.geometry,ring=attributes.position,front=[]
+ for(let i=0;i<=parameters.radialSegments;i++)if(ring.getZ(i)>0)
+  front.push(new T.Vector2(ring.getX(i),ring.getZ(i)))
+ front.sort((a,b)=>a.x-b.x)
+ const left=center-.139/2,right=center+.139/2
+ function edge(x){
+  const i=front.findIndex(v=>v.x>=x),a=front[i-1],b=front[i]
+  return new T.Vector2(x,T.MathUtils.lerp(a.y,b.y,(x-a.x)/(b.x-a.x)))
+ }
+ return new T.Shape([edge(left),...front.filter(v=>v.x>left&&v.x<right),edge(right),
+  new T.Vector2(right,back),new T.Vector2(left,back)])
+}
+
 function makeTank(k,p,paint,capacity,secondary=false){
  const {group,cyl,mesh,box,ring,sleeve,text,steel,marine,pack}=p
  const {navy,amber,glass,ripple,water}=paint
@@ -258,11 +274,11 @@ function makeTank(k,p,paint,capacity,secondary=false){
  // A clear bridge carries the ticks to the number strip. Keep its front
  // face just behind the tick faces so it does not mask the meniscus.
  box([.284,height+.065,.009],glass,[x+start-.118,zero+height/2,r+.0065],gauge)
- box([.324,height+.193,.034],paint.ivory,[x+start+.181,zero+height/2,r+.011],gauge)
  const supportX=x+start+.181
+ const strip=box([.324,height+.193,.034],paint.ivory,[supportX,zero+height/2,r+.011],gauge)
  box([.132,.054,.084],navy,[supportX,zero-.093,r+.011],gauge)
- const topZ=Math.sqrt(Math.max(0,r*r-(start+.181)**2))
- box([.139,.043,r+.026-topZ],steel,[supportX,full+.066,(topZ+r+.026)/2],gauge)
+ const saddle=gaugeSaddle(neck,supportX-x,strip.position.z-strip.geometry.parameters.depth/2)
+ named(p.shape(saddle,.043,steel,[x,full+.066,0],gauge,0),name+'尺架').rotation.x=Math.PI/2
  // An actual horizontal meniscus locates the level. The open-sided liquid
  // cylinder meets it at the rim, without a second coplanar top surface.
  const volume=control(named(mesh(new T.CylinderGeometry(r-.006,r-.006,1,96,1,true),water,[x,zero,0]),name+'水柱'),slot)

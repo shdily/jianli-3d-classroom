@@ -158,12 +158,17 @@ function consolePanel(p,paint,values){
  const screen=face(3.23,1.47,()=>{},[0,0,.115],display,0,0,0,205)
  const scale=control(named(group([0,.176,.247],panel),'周期刻度'),4)
  text('t / T',.512,.227,[-1.366,0,.007],scale)
- box([2.56,.049,.021],ink,[.307,.032,.0105],scale)
+ // Leave bearing surface under the entire cursor at either limit. The
+ // calibrated interval is still the distance between the end tick centres.
+ const span=2.56
+ named(box([span+.158,.049,.021],ink,[.307,.032,.0105],scale),'周期滑轨')
+ for(const s of [-1,1])p.cyl('z',.023,.021,steel,[.307+s*(span/2+.048),.032,.0315],scale,.023,20)
  for(let j=0;j<=16;j++){
   const h=j%4?.058:.108
-  box([.018,h,.013],j%4?steel:ice,[.307+2.56*(j/16-.5),-.014-h/2,.0065],scale)
+  box([.018,h,.013],j%4?steel:ice,[.307+span*(j/16-.5),-.014-h/2,.0065],scale)
  }
  const hand=named(box([.043,.184,.026],amber,[0,.032,.034],scale),'周期游标')
+ pack(scale)
  for(const [slot,label,list] of [
   [0,'天体',['卸下','地球','月球','火星']],
   [1,'a / Mm',axes.map(a=>String(a/1000))],
@@ -188,7 +193,7 @@ function consolePanel(p,paint,values){
  pack(panel)
  let previous
  return (point,fraction)=>{
-  hand.position.x=.307+2.56*(fraction-.5)
+  hand.position.x=.307+span*(fraction-.5)
   if(previous===fraction)return
   previous=fraction
   const labels=display.userData.labels=point?[ (point.time/3600).toFixed(3),
@@ -316,6 +321,7 @@ function track(p,paint,data,body,plate){
  const d=start.r*unit
  for(let i=0;i<12;i++)box([(d-.058)/23,.013,.007],ice,[(i+.5)*(d-.058)/12,0,0],initial)
  named(cyl('z',.058,.009,ice,[d,0,.004],initial),'起始标记')
+ p.pack(initial)
  const radius=control(named(group([focus,0,.035],plate),'动态矢径'),3)
  const spoke=named(box([1,.027,.006],amber,[0,0,0],radius),'矢径线')
  const satellite=control(named(group([0,0,.113],plate),'卫星标记'),3)

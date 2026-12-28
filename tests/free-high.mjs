@@ -52,6 +52,28 @@ const layout=[
  [2,1,2,5,3,5,6],[6,6,6,6,6,6,6],[1,1,1,1,1,1,1],
  [2,5,5,5,5,5,5],[1,6,2,3,6,1,6],[1,0,3,0,3,0,6],[1,4,0,0,0,0,6]
 ]
+// Probe each side of the saddle from inside the barrel and from below.
+// A flat seat can meet the cylinder at z=0 and leave both flanks unsupported.
+function checkSaddle(station,bounds){
+ const seat=station.getObjectByName('镜架鞍座')
+ const base=bounds(seat),post=bounds(station.getObjectByName('升降杆'))
+ near(base.min.y,post.max.y)
+ for(const axis of ['x','z']){
+  assert.ok(base.min[axis]<post.min[axis]&&base.max[axis]>post.max[axis])
+ }
+ const centre=post.getCenter(new T.Vector3())
+ for(const dx of [-.027,.027])for(const dz of [-.109,-.06,-.018,.018,.06,.109]){
+  const point=new T.Vector3(centre.x+dx,base.max.y,centre.z+dz)
+  const probe=sign=>{
+   const up=new T.Vector3(0,sign,0)
+   return new T.Raycaster(point.clone().addScaledVector(up,-.04),up,0,.08)
+    .intersectObject(station).find(hit=>(hit.object.material===seat.material)===(sign<0))
+  }
+  const barrel=probe(1),cheek=probe(-1)
+  assert.ok(barrel&&cheek,station.name+' 鞍座未承托两侧')
+  near(cheek.point.y,barrel.point.y)
+ }
+}
 for(const values of layout){
  const {root,update}=lab.create(values)
  root.updateMatrixWorld(true)
@@ -67,6 +89,7 @@ for(const values of layout){
   const box=bounds(station)
   if(previous)assert.ok(previous.max.x<box.min.x)
   previous=box
+  if(p)checkSaddle(station,bounds)
   if(![1,2].includes(p))continue
   const rays=root.getObjectByName('rays-'+i)
   const stop=values.findIndex((q,j)=>j>i&&[1,2,6].includes(q))

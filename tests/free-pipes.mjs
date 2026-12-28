@@ -80,6 +80,19 @@ for(const values of cases){
   const pipe=slot.getObjectByName('pipe-'+i)
   assert.equal(Boolean(pipe),Boolean(L))
   if(!L)continue
+  // Check the actual load path on the rear half, including cutaway pipes.
+  // Coincident cylindrical walls alone cannot seat a pipe vertically.
+  const support=slot.children.filter(c=>c!==pipe)
+  for(const angle of [-Math.PI/4,0,Math.PI/4]){
+   const x=.442*Math.sin(angle),z=-.442*Math.cos(angle)
+   const ray=(y,dy)=>new T.Raycaster(slot.localToWorld(new T.Vector3(x,y,z)),new T.Vector3(0,dy,0))
+   const seat=ray(-.5,-1).intersectObjects(support)[0]
+   const shoulder=ray(-.78,1).intersectObject(pipe)[0]
+   assert.ok(seat&&shoulder,'管托上方应有能承重的管肩')
+   near(shoulder.point.y,seat.point.y)
+   near(shoulder.face.normal.y,-1)
+   near(seat.face.normal.y,1)
+  }
   assert.deepEqual(pick(root,slot,[0,0,0]),{slot:6,value:i+1})
   assert.deepEqual(pick(root,slot,[0,-L+.055,.43]),{slot:5,value:1-closed})
   const foot=slot.getObjectByName('foot-'+i)

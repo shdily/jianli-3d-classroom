@@ -170,8 +170,21 @@ function create(values){
   const head=actor('点光源',0,x0,y)
   // The lamp is cantilevered backward so only the emitter reaches x0.
   soft([.492,.094,.208],navy,[-.142,-.417,0],head,.034)
-  cyl('y',.037,.138,chrome,[-.326,-.301,0],head)
-  cyl('x',.232,.55,marine,[-.486,0,0],head)
+  // Match the bottom quarter of the barrel facet for facet. The flat
+  // heel meets the post between the last cooling fin and the reflector.
+  const barrelR=.232,facets=48,seatX=-.316,seatWidth=.134
+  const cradle=new T.Shape()
+  const arcPoint=(i,r)=>[r*Math.sin(i*2*Math.PI/facets),-r*Math.cos(i*2*Math.PI/facets)]
+  cradle.moveTo(...arcPoint(-6,barrelR))
+  for(let i=-5;i<=6;i++)cradle.lineTo(...arcPoint(i,barrelR))
+  for(let i=6;i>=2;i--)cradle.lineTo(...arcPoint(i,.268))
+  cradle.lineTo(.061,-.278);cradle.lineTo(-.061,-.278)
+  for(let i=-2;i>=-6;i--)cradle.lineTo(...arcPoint(i,.268))
+  cradle.closePath()
+  const saddle=new T.ExtrudeGeometry(cradle,{depth:seatWidth,bevelEnabled:false})
+  mesh(saddle.translate(0,0,-seatWidth/2),navy,[seatX,0,0],head).rotation.y=Math.PI/2
+  cyl('y',.037,.092,chrome,[seatX,-.324,0],head,.051)
+  cyl('x',barrelR,.55,marine,[-.486,0,0],head,barrelR,facets)
   cyl('x',.172,.062,navy,[-.792,0,0],head)
   for(let i=0;i<5;i++)sleeve('x',.232,.267,.033,chrome,[-.711+.076*i,0,0],head)
   cyl('x',.232,.146,gold,[-.138,0,0],head,.349)

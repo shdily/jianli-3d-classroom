@@ -63,6 +63,37 @@ camera.position.set(5,4,11)
 camera.lookAt(0,0,0)
 camera.updateMatrixWorld()
 const powers=new Map()
+// The mounting disc is parallel to the panel but the screw shell is
+// inclined. Test the annular seats on both sides in their own frames.
+function checkLampMount(slot,bulb){
+ const socket=bulb.parent
+ const disc=slot.children.find(o=>o.geometry?.parameters?.radiusTop===.284)
+ const shoulder=socket.children.find(o=>o.geometry?.parameters?.radiusTop===.191)
+ const shell=socket.children.find(o=>o.geometry?.parameters?.radiusTop===.182)
+ const p=new T.Vector3(),pos=shoulder.geometry.attributes.position
+ const top=disc.position.z+disc.geometry.parameters.height/2
+ const bottom=shell.position.y-shell.geometry.parameters.height/2
+ for(let i=0;i<pos.count;i++){
+  p.fromBufferAttribute(pos,i).applyMatrix4(shoulder.matrix)
+  assert(p.y<=bottom+1e-6)
+  assert(p.applyMatrix4(socket.matrix).z>=top-1e-6)
+ }
+ const direction=new T.Vector3(0,0,1).transformDirection(slot.matrixWorld)
+ const axis=new T.Vector3(0,1,0).transformDirection(socket.matrixWorld)
+ const seat=(node,point,normal)=>{
+  const ray=new T.Raycaster(point.clone().add(normal),normal.clone().negate())
+  near(ray.intersectObject(node)[0]?.distance,1,1e-6)
+ }
+ for(let j=0;j<32;j++){
+  const a=2*Math.PI*(j+.213)/32,x=Math.sin(a),z=Math.cos(a)
+  const base=slot.localToWorld(new T.Vector3(.24*x,disc.position.y-.24*z,top))
+  const rim=socket.localToWorld(new T.Vector3(.188*x,bottom,.188*z))
+  seat(disc,base,direction)
+  seat(shoulder,base,direction.clone().negate())
+  seat(shoulder,rim,axis)
+  seat(shell,rim,axis.clone().negate())
+ }
+}
 const cases=[...lab.presets.map(p=>p.values),open,short,twoWires,[1,2,5,4,5],[3,2,1,2,2]]
 for(const values of cases){
  const {root,update}=lab.create(values)
@@ -96,6 +127,7 @@ for(const values of cases){
   assert.equal(node.userData.slot,id)
   const bulb=g.getObjectByName('灯泡')
   if(!bulb)continue
+  checkLampMount(g,bulb)
   const amps=[total,ia,ib][id-2]
   near(bulb.userData.watts,amps**2*resistance[values[id]],.004)
   powers.set(bulb.userData.watts,bulb.material.emissiveIntensity)

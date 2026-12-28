@@ -341,8 +341,10 @@ function create(values){
  for(const x of [-.073,0,.073])box([.023,.102,.009],ice,[1.062+x,0,.2535],blade)
 
  // The halfway mark on the 0–1.2 A scale is the simulated rating.
- const pivot=-.269,arc=1.02
- soft([1.135,.745,.063],ink,[0,.078,.1425],dial,.031)
+ // Keep the spindle and both end ticks on the flat dial land, clear
+ // of the side terminals and the separate digital reading below.
+ const pivot=-.23,arc=1.02
+ soft([1.156,.772,.063],ink,[0,.067,.1425],dial,.008)
  for(let j=0;j<=24;j++){
   const a=arc*(j/12-1),h=j%4?.063:.112
   const tick=box([j%4?.016:.032,h,.016],j>12?warning:j===12?light:mint,
@@ -351,9 +353,13 @@ function create(values){
  }
  const pivotGroup=named(group([0,pivot,.208],dial),'电流指针')
  pivotGroup.rotation.z=arc*(1-current/rating)
- const pointer=new T.Shape([new T.Vector2(-.037,0),new T.Vector2(0,.572),new T.Vector2(.037,0)])
+ // A round heel turns on the pin between the spindle and its cap.
+ const pointer=new T.Shape()
+ pointer.moveTo(0,.572)
+ pointer.absarc(0,0,.067,2*Math.PI/3,7*Math.PI/3,false).closePath()
+ pointer.holes.push(new T.Path().absarc(0,0,.033,0,tau,true))
  shape(pointer,.019,current>rating?warning:light,[0,0,0],pivotGroup,0)
- // The needle sits between the spindle and its cap.
+ cyl('z',.032,.019,chrome,[0,pivot,.208],dial)
  named(cyl('z',.069,.0245,chrome,[0,pivot,.18625],dial),'表轴')
  named(cyl('z',.069,.0285,chrome,[0,pivot,.23175],dial),'表轴帽')
  for(const [s,idx] of [[-1,0],[1,3]]){

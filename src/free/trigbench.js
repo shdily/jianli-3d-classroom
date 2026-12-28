@@ -110,14 +110,15 @@ function controls(k,p,values,state){
  const {navy,face,teal,gold,pink,white}=p
  const {A,omega,phi,end,mode}=state
  const frame=named(group(),'台架')
- named(soft([8.258,.523,.265],navy,[0,2.321,-1.849],frame,.069),'顶梁')
+ named(soft([8.258,.523,.265],navy,[0,2.321,-1.849],frame,.033),'顶梁')
  for(const s of [-1,1]){
-  const x=s*4.046
-  named(cyl('y',.073,3.5015,steel,[x,.30875,-1.849],frame),s<0?'左立柱':'右立柱')
-  // Both retaining collars clear the corners of the upright screen.
-  k.sleeve('y',.073,.112,.108,marine,[x,-1.388,-1.849],frame)
-  k.sleeve('y',.073,.112,.138,marine,[x,1.98,-1.849],frame)
-  bolt([s*3.999,2.321,-1.7105],frame,.042)
+  // Centre the posts under the bolt heads and behind the screen edge.
+  // Each tapered ferrule bears on the flat, inside the rounded corners.
+  const x=s*3.999,z=-1.866
+  named(cyl('y',.073,3.5015,steel,[x,.30875,z],frame),s<0?'左立柱':'右立柱')
+  k.sleeve('y',.073,.081,.108,marine,[x,-1.388,z],frame,.112)
+  k.sleeve('y',.073,.112,.1485,marine,[x,1.98525,z],frame,.081)
+  bolt([x,2.321,-1.7105],frame,.042)
  }
  const labels=[A?'A = '+A:'选振幅','ω = '+omega,'φ = '+angle(phi),'[0, '+angle(end)+']',modes[mode]]
  const centers=[-3.24,-1.958,-.564,1.093,2.948],sizes=[1.232,1.231,1.423,1.787,1.812]
@@ -129,7 +130,7 @@ function controls(k,p,values,state){
   box([.038,.167,.01],[teal,gold,white,teal,pink][i],[.123-w/2,0,.1],key)
   text(name,w-.256,.245,[.054,0,.101],key)
  }
- named(soft([8.26,.126,3.361],navy,[0,-1.505,-.3105],frame,.047),'底座')
+ named(soft([8.26,.126,3.361],navy,[0,-1.505,-.3105],frame,.042),'底座')
  for(const s of [-1,1]){
   soft([.267,.122,.158],marine,[s*3.018,-1.381,-1.757],frame,.021)
   const profile=new T.Shape([[1.21,-1.568],[1.32,-1.568],[1.505,-1.664],[1.7,-1.859],[1.64,-1.919],[1.21,-1.687]]

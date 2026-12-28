@@ -342,8 +342,16 @@ function makeGarden(p,paint,data){
  })
 
  const pillars=[],rails=[]
- let shaft,cap,pickets
+ let shaft,cap,pickets,foot
  if(mode&&outside.length){
+  // The post centre sits over the grout joint, not the glazed face.
+  // Give it a cross-shaped tenon. Its .016-wide webs fit the .021 joint
+  // even at inside corners, and the common post transform seats it on
+  // the base only when the post has finished descending.
+  const a=.049,b=.008
+  const cross=new T.Shape([[-b,-a],[b,-a],[b,-b],[a,-b],[a,b],[b,b],
+   [b,a],[-b,a],[-b,b],[-a,b],[-a,-b],[-b,-b]].map(([x,z])=>new T.Vector2(x,z)))
+  foot=new T.ExtrudeGeometry(cross,{depth:level/pitch,bevelEnabled:false}).rotateX(Math.PI/2)
   shaft=postSection([[0,0],[0,.103],[.022,.103],[.028,.096],[.035,.103],
    [.068,.103],[.075,.083],[.104,.083],[.111,.103],[.222,.103],[.222,0]],.111)
   cap=postSection([[.222,0],[.222,.103],[.236,.103],[.25,.083],[.257,.042],[.257,0]],.2395)
@@ -376,6 +384,7 @@ function makeGarden(p,paint,data){
    mesh(shaft,tint,[0,.111,0],o)
    mesh(cap,lamp,[0,.2395,0],o)
   })
+  repeat(label+'柱脚',pillars.slice(start),o=>mesh(foot,tint,[0,0,0],o))
   repeat(label+'栏',rails.slice(start),o=>{
    mesh(pickets,tint,[0,.156,0],o)
    box([.897,.017,.058],lamp,[0,.208,0],o)

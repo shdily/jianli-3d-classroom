@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit,texture} from '../primitives.js'
 import {named,workshop} from '../instrument-parts.js'
 
@@ -208,19 +209,41 @@ function create(values){
 
  // Gantry supported behind the vessel, with two independently driven drums.
  const beam=part('升降架',[main,2.48,0],4)
- for(const side of both){
-  const x=side*1.633
-  soft([.148,4.2,.169],steel,[x,-2.1,-1.176],beam,.032)
-  soft([.324,.211,.397],navy,[x,-4.0945,-1.176],beam,.042)
-  soft([.214,.214,1.44],marine,[x,0,-.565],beam,.038)
-  bolt([x,.108,-1.176],beam,.062,'y')
+ const postX=1.633,footHeight=.211,armWidth=.214
+ const postBase=floor-beam.position.y+footHeight,postTop=-armWidth/2
+ const station=2.5*cm,caseHalf=.572/2,seat=.054,span=postX-armWidth/2
+ // The rail terminates on both sides of each housing. The narrow end of
+ // each ferrule seats entirely on the flat between the rounded edges.
+ const ferrule=new T.BoxGeometry(seat,.214,.30),vertices=ferrule.attributes.position
+ for(let j=0;j<vertices.count;j++)if(vertices.getX(j)<0){
+  vertices.setY(j,Math.sign(vertices.getY(j))*.070)
+  vertices.setZ(j,Math.sign(vertices.getZ(j))*.135)
  }
- soft([3.052,.202,.284],navy,[0,0,0],beam,.051)
+ ferrule.computeVertexNormals()
+ const outer=station+caseHalf+seat
+ // Identical left/right members share the same fixed picking parent.
+ function pair(name,size,material,x,y,z,radius){
+  const parts=new T.InstancedMesh(new RoundedBoxGeometry(...size,2,radius),material,2)
+  both.forEach((side,i)=>parts.setMatrixAt(i,new T.Matrix4().makeTranslation(side*x,y,z)))
+  beam.add(named(parts,name))
+ }
+ pair('立柱',[.148,postTop-postBase,.169],steel,postX,(postBase+postTop)/2,-1.176,.032)
+ pair('柱脚',[.324,footHeight,.397],navy,postX,postBase-footHeight/2,-1.176,.042)
+ pair('顶臂',[armWidth,armWidth,1.44],marine,postX,0,-.565,.038)
+ pair('横梁外段',[span-outer,.202,.284],navy,(span+outer)/2,0,0,.051)
+ named(soft([2*(station-caseHalf-seat),.202,.284],navy,[0,0,0],beam,.051),'横梁中段')
+ for(const side of both){
+  bolt([side*postX,.108,-1.176],beam,.062,'y')
+  for(const sign of both){
+   const end=mesh(ferrule,steel,[side*station+sign*(caseHalf+seat/2),0,0],beam)
+   if(sign<0)end.rotation.y=Math.PI
+  }
+ }
  pack(beam)
  const bodies=objects.map((p,i)=>{
   const x=(i-.5)*5*cm,side=i?'右':'左',finish=mat(colors[i],1,.09,.36)
   const drum=part(side+'绕线轮',[x,0,0],2+i,beam)
-  soft([.572,.238,.375],teal,[0,0,0],drum,.047)
+  named(soft([2*caseHalf,.238,.375],teal,[0,0,0],drum,.047),'轮壳')
   cyl('z',.156,.062,steel,[0,0,.2185],drum)
   cyl('z',.132,.02,navy,[0,0,.26],drum)
   const dial=named(group([0,0,.27],drum),'卷线指针')

@@ -113,6 +113,31 @@ function inspect(v){
  assert(box('上半介质片').min.z>box('量角盘背板').max.z)
  near(box('上半介质片').min.y,box('下半介质片').max.y)
  assert(box('分度圈').min.z>box('上半介质片').max.z)
+ // The rail bridges the normal markings. Both sides of the shoe must
+ // stay supported and clear of the lips at every incidence setting.
+ const down=xy=>new T.Raycaster(xy.setZ(1),new T.Vector3(0,0,-1))
+ const foot=box('弧轨支座'),rail=box('光源弧轨'),shoe=box('弧轨滑靴')
+ near(foot.min.z,box('上半介质片').max.z)
+ near(foot.max.z,rail.min.z)
+ near(rail.max.z,shoe.min.z)
+ near(rail.max.z,box('弧轨挡边').min.z)
+ assert(box('弧轨挡边').max.z<box('光源弧托').min.z)
+ const probe=(name,x,y)=>down(get(name).localToWorld(new T.Vector3(x,y,0)))
+ for(const x of [-.04,.04]){
+  const ray=probe('弧轨滑靴',x,0)
+  near(ray.intersectObject(get('弧轨支座'))[0].point.z,rail.min.z)
+  near(ray.intersectObject(get('光源弧轨'))[0].point.z,shoe.min.z)
+ }
+ const origin=world(get('光学量角盘'))
+ const points=get('弧轨滑靴').geometry.attributes.position
+ for(let k=0;k<points.count;k++){
+  const vertex=get('弧轨滑靴').localToWorld(new T.Vector3().fromBufferAttribute(points,k)).sub(origin)
+  const radius=Math.hypot(vertex.x,vertex.y)
+  assert(radius>1.359&&radius<1.532*Math.cos(Math.PI/180))
+ }
+ const dashed=probe('光学量角盘',0,1.435)
+ assert.equal(dashed.intersectObject(get('弧轨支座')).length,0)
+ assert(dashed.intersectObject(get('角度尺'))[0].point.z<rail.min.z)
  const keys=[]
  for(const [slot,{name,options}] of slots.entries()){
   for(const k of options.keys()){
@@ -161,6 +186,11 @@ function inspect(v){
   if(reflected!==null)checkRay('反射线',Math.sin(i*rad),Math.cos(i*rad),i?1.78:1.27,!i)
   if(r!==null)checkRay('折射线',Math.sin(r*rad),-Math.cos(r*rad),1.78)
   if(hit){
+   const lamp=get('探测亮点'),mount=box('探测亮点座')
+   const face=down(world(lamp)).intersectObject(get('方向探测器'))[0]
+   near(mount.min.z,face.point.z)
+   near(mount.max.z,world(lamp).z-lamp.geometry.parameters.height/2)
+   near(box('探测范围').min.z,.0185)
    const dir=world(get('探测亮点')).sub(O).setZ(0)
    near(dir.length(),2.001)
    const ray=get(sensor===1?'反射线':'折射线')

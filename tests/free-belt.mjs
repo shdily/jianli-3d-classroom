@@ -73,6 +73,28 @@ function checkAssembly(root,prefix){
  const scale=box(face),pointer=box(ptr),x=rotor.position.x
  near(pointer.min.z,scale.max.z)
  near((pointer.min.x+pointer.max.x)/2,x)
+ // Trace the physical link from the bearing slide to the pointer. The
+ // section below the belt and the bend over the scale need separate gaps.
+ const arm=get(prefix+'指针连臂')
+ assert.equal(arm.parent,ptr.parent)
+ near(box(arm).getCenter(new T.Vector3()).x,x)
+ const front=box(arm).min.z
+ const towardsBase=new T.Raycaster(new T.Vector3(x,scale.min.y+.17,front+.05),new T.Vector3(0,0,-1))
+ near(towardsBase.intersectObject(ptr.parent,true)[0].point.z,front)
+ const underside=(y,z)=>new T.Raycaster(new T.Vector3(x,y,z),new T.Vector3(0,1,0)).intersectObject(arm)[0].point.y
+ near(underside(pointer.max.y-.01,ptr.position.z),pointer.max.y)
+ near(underside(scale.max.y,face.parent.position.z)-scale.max.y,.012)
+ const band=get('开口皮带')
+ if(band){
+  const envelope=box(band),low=envelope.min.y
+  const ray=new T.Raycaster(new T.Vector3(x,low,rotor.position.z),new T.Vector3(0,-1,0))
+  assert(ray.intersectObject(arm)[0].distance>.052,'皮带擦碰轴距连臂')
+  const attr=arm.geometry.attributes.position,v=new T.Vector3()
+  for(let i=0;i<attr.count;i++){
+   v.fromBufferAttribute(attr,i).applyMatrix4(arm.matrixWorld)
+   assert(v.y<low-.052||v.z>envelope.max.z+.12)
+  }
+ }
  const [yaw,pitch]=benches.belt.pose
  const eye=new T.Vector3().setFromSphericalCoords(16,Math.PI/2-pitch,yaw)
  // Aim through the actual scale and pointer in front and default views.

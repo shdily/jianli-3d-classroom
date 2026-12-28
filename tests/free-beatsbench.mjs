@@ -107,6 +107,17 @@ function assembly(root,get,values,stops){
  contact(body.min.z,bounds(get('后面板')).max.z)
  contact(body.max.y,bounds(get('提手')).min.y)
  for(const foot of root.getObjectsByProperty('name','机脚'))contact(body.min.y,bounds(foot).max.y)
+ // A matching box height can still leave gaps where the chassis rolls
+ // into the front or back wall. Sample the full flat top of each plate.
+ for(const foot of root.getObjectsByProperty('name','机脚')){
+  for(const x of [-.35,0,.35])for(const z of [-.165,0,.165]){
+   const ray=dy=>new T.Raycaster(pos(foot).add(new T.Vector3(x,-dy*.07,z)),new T.Vector3(0,dy,0))
+   const bottom=ray(1).intersectObject(get('机壳'))[0]
+   const plate=ray(-1).intersectObject(foot)[0]
+   assert(bottom&&plate,'机脚安装面应完全落在机壳下方')
+   contact(bottom.point.y,plate.point.y)
+  }
+ }
  contact(body.min.x,bounds(get('左护套')).max.x)
  contact(body.max.x,bounds(get('右护套')).min.x)
  assert(plot.max.x<bank.min.x)

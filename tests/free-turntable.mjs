@@ -237,6 +237,21 @@ function checkMotion(root,get,ref,t){
  near(monitor.distanceTo(new T.Vector3(cos,sin,0).multiplyScalar(.518*scale*r)),0)
  const thread=world(get('细绳')).sub(axis)
  near(thread.clone().normalize().dot(radial),1)
+ // Probe the two mating faces on both sides of the first cylinder seam.
+ // Use the moving body's coordinates, including after a rewind.
+ const body=get('橙色滑块'),eye=get('滑块绳眼')
+ for(const z of [-.027,-.0224,-.019,.013,.0221,.026]){
+  const y=Math.sqrt(.028**2-z**2)
+  const towardBody=body.localToWorld(new T.Vector3(-.25,y,z))
+  const towardEye=body.localToWorld(new T.Vector3(-.15,y,z))
+  const seat=new T.Raycaster(towardEye,radial.clone().negate()).intersectObject(eye,false)[0]
+  const skin=new T.Raycaster(towardBody,radial).intersectObject(body,false)[0]
+  assert(seat&&skin)
+  near(seat.point.distanceTo(skin.point),0)
+ }
+ const bore=new T.Raycaster(world(eye),new T.Vector3(0,1,.37).normalize().transformDirection(eye.matrixWorld))
+ const inner=bore.intersectObject(eye,false)[0]
+ assert(inner&&inner.distance>get('细绳').geometry.parameters.radiusTop+.001)
  checkLights(get,ref,t,'')
  checkLights(get,ref,t,'俯视')
  if(!v)return

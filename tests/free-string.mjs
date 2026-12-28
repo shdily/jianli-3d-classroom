@@ -145,6 +145,27 @@ function scene(values){
  const {root,update,duration}=lab.create(values),q=stringMode(values)
  const get=s=>root.getObjectByName(s),context=s=>get(s).material.map.image.getContext('2d')
  controls(root)
+ for(const s of [-1,1]){
+  const jaw=get(s<0?'左弦枕':'张紧器'),collet=jaw.getObjectByName('夹弦套')
+  const ray=(x,y,z,dx,dz)=>new T.Raycaster(jaw.localToWorld(new T.Vector3(s*x,y,z)),new T.Vector3(s*dx,0,dz))
+  // The lead-in opens towards the vibrating span. Behind the narrow
+  // throat, the enlarged end must bear on both walls of the recess.
+  const entry=ray(-.1,.036,0,1,0).intersectObject(collet)[0].distance
+  assert(entry>.101&&entry<.114,'夹弦套缺少导入斜面')
+  // Offset both sight lines from the seam of the turned surfaces.
+  const throat=ray(.02,.003,0,0,1).intersectObject(collet)[0].distance
+  const recess=ray(.033,.003,0,0,1).intersectObject(collet)[0].distance
+  const stop=ray(.039,.038,0,-1,0).intersectObject(collet)[0]
+  assert(stop,'弦头缺少止挡')
+  const shoulder=.039-stop.distance
+  assert(throat>.028&&throat<.038&&recess>.038&&shoulder>.02&&shoulder<.033)
+  const head=ray(.033,.003,.06,0,-1).intersectObject(jaw).find(h=>h.object!==collet&&h.distance<.06)
+  assert.equal(!!head,!!q)
+  if(head){
+   near(.06-head.distance,recess,1e-7)
+   near(.018+ray(.018,.038,0,1,0).intersectObject(head.object)[0].distance,shoulder,1e-7)
+  }
+ }
  const rail=bounds(get('导轨')),panel=bounds(get('背板'))
  const left=bounds(get('左弦枕')),right=bounds(get('张紧器'))
  for(const jaw of [left,right]){

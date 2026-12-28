@@ -119,6 +119,38 @@ for(const v of layouts.values()){
  for(let n=1;n<stops.length;n++)assert(stops[n].y<stops[n-1].y)
  const deck=box('底座'),board=box('背板')
  near(deck.max.y,board.min.y)
+ const shaft=box('镜面转轴'),bush=box('镜轴衬套'),hub=pos('镜面转轴')
+ near(shaft.max.z,box('前轴承').min.z)
+ near(shaft.min.z,box('后轴盖').max.z)
+ near(bush.min.z,board.min.z)
+ near(bush.max.z,board.max.z)
+ near(box('后轴座圈').max.z,board.min.z)
+ for(const name of ['前轴承','后轴盖','镜轴衬套','后轴座圈','入射点']){
+  near(pos(name).setZ(hub.z).distanceTo(hub),0)
+ }
+ for(const name of ['镜面转轴','后轴盖']){
+  const along=new T.Vector3(1,0,0).transformDirection(get(name).matrixWorld)
+  near(along.distanceTo(vector(turns[j]+90)),0)
+ }
+ // Probe the actual bore, bush and rotating shaft, including intermediate
+ // facets where comparing bounding boxes would miss interference.
+ for(const sign of [-1,1]){
+  const axial=new T.Raycaster(hub.clone().setZ(sign),new T.Vector3(0,0,-sign))
+  assert.equal(axial.intersectObject(get('背板')).length,0)
+  axial.ray.origin.x+=.17
+  near(axial.intersectObject(get('背板'))[0].point.z,sign>0?board.max.z:board.min.z)
+ }
+ for(let n=0;n<13;n++){
+  const side=vector(360*n/13+.7)
+  const outer=new T.Raycaster(hub.clone(),side)
+  const inner=new T.Raycaster(hub.clone().addScaledVector(side,.5),side.clone().negate())
+  const inside=name=>outer.intersectObject(get(name))[0].distance
+  const outside=name=>.5-inner.intersectObject(get(name))[0].distance
+  near(inside('背板'),outside('镜轴衬套'))
+  near(inside('镜轴衬套')-outside('镜面转轴'),.003,.0001)
+  outer.ray.origin.z=inner.ray.origin.z=board.min.z-.013
+  assert(inside('后轴座圈')-outside('后轴盖')>.0048)
+ }
  for(const part of ['方位尺','平面镜','量角尺','光源头','灯轨','转镜手柄']){
   assert(box(part).min.y>deck.max.y,part+'与底座相交')
  }

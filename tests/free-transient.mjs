@@ -148,9 +148,40 @@ function pick(root,name,offset,index){
  while(o&&o.userData.slot===undefined)o=o.parent
  assert.equal(o?.userData.slot,index,name)
 }
+function solderPads(root){
+ const tracks=root.getObjectByName('铜箔')
+ const ray=new T.Raycaster(),up=new T.Vector3(0,1,0),down=new T.Vector3(0,-1,0)
+ // Opposed rays check the actual mating surfaces, including the fillet
+ // on the source and the narrow side of each circular terminal.
+ function contact(part,x,z){
+  ray.set(new T.Vector3(x,-1,z),down)
+  const land=ray.intersectObject(tracks)[0]
+  ray.set(new T.Vector3(x,-2,z),up)
+  const foot=ray.intersectObject(part)[0]
+  assert(land&&foot,'缺少铜箔接触面 '+part.name)
+  near(land.point.y,foot.point.y,1e-7)
+ }
+ for(const [name,count] of [['串联电阻',2],['输出电容',2],['探头座',1]]){
+  const terminals=root.getObjectByName(name).children.filter(o=>{
+   const p=o.geometry?.parameters
+   return p?.radiusBottom&&Math.abs(o.position.y-p.height/2-.01)<1e-7
+  })
+  assert.equal(terminals.length,count)
+  for(const terminal of terminals){
+   const {x,z}=terminal.getWorldPosition(new T.Vector3()),r=.997*terminal.geometry.parameters.radiusBottom
+   for(let i=0;i<72;i++)contact(terminal,x+r*Math.sin(i*Math.PI/36),z+r*Math.cos(i*Math.PI/36))
+  }
+ }
+ const source=root.getObjectByName('信号源'),{x,z}=source.position
+ for(const d of [-.04,.04]){
+  for(const dx of [.465,.52])contact(source,x+dx,z+d)
+  for(const dz of [.38,.417])contact(source,x+d,z+dz)
+ }
+}
 function checkModel(values){
  const q=circuit(values),{root,update,duration}=lab.create(values)
  clearances(root)
+ solderPads(root)
  pick(root,'信号源',[0,0,0],0)
  pick(root,'串联电阻',values[1]?[0,.48,0]:[.82,.114,0],1)
  pick(root,'输出电容',values[2]?[0,.535,0]:[.31,.114,0],2)

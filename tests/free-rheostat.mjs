@@ -168,6 +168,31 @@ function checkSlider(get,stops,index){
  assert(box(get('滑片指针')).max.y<box(get('刻度板')).min.y)
 }
 
+// The face must support the actual spindle perimeter and extreme ticks,
+// not just the centre of each part on a rounded rectangular panel.
+function checkMeter(get){
+ const dial=get('电流表'),needle=get('电流指针'),spindle=get('表轴')
+ const plate=dial.children.find(o=>o.geometry?.type==='BoxGeometry'&&o.position.z===.1425)
+ const pivot=world(needle),base=pivot.clone().setZ(box(spindle).min.z),normal=new T.Vector3(0,0,1)
+ for(let i=0;i<48;i++){
+  const a=Math.PI*2*(i+.25)/48
+  flush(plate,base.clone().add(new T.Vector3(.068*Math.sin(a),.068*Math.cos(a),0)),normal)
+ }
+ for(const a of [-1.02,0,1.02])for(const side of [-.016,.016]){
+  const x=.655*Math.sin(a)+side*Math.cos(a),y=.655*Math.cos(a)-side*Math.sin(a)
+  flush(plate,base.clone().add(new T.Vector3(x,y,0)),normal)
+ }
+ // Probe the bore and the metal pin at every dial angle in the layouts.
+ for(let j=0;j<8;j++){
+  const a=Math.PI*2*(j+.317)/8,d=new T.Vector3(Math.cos(a),Math.sin(a),0)
+  const inside=new T.Raycaster(pivot,d,0,.05).intersectObject(needle,true)[0]
+  const outside=new T.Raycaster(pivot.clone().addScaledVector(d,.055),d.clone().negate(),0,.05)
+   .intersectObject(dial,true).find(hit=>hit.object.parent===dial)
+  assert(inside&&outside)
+  const gap=inside.distance+outside.distance-.055
+  assert(gap>.00085&&gap<.0011)
+ }
+}
 function checkCircuit(get,v){
  const [closed,w]=v,{current}=reference(v)
  const modules=['直流电源','刀开关','定值负载','电流表'].map(get)
@@ -303,6 +328,7 @@ for(const v of layouts.values()){
  assert(new T.Box3(new T.Vector3(-4,-2.5,-1),new T.Vector3(4,2.4,1)).containsBox(box(root)))
  checkWinding(get,stops,v)
  checkSlider(get,stops,v[2])
+ checkMeter(get)
  const cables=checkCircuit(get,v)
  checkPicks(root,get)
  checkMotion(model,cables,reference(v).current)

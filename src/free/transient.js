@@ -239,13 +239,29 @@ function create(values){
  }
  const Z=.48,tracks=group()
  tracks.name='铜箔'
- function track(x,z,X,Z2){
-  box([Math.abs(x-X)||.048,.01,Math.abs(z-Z2)||.048],brass,[(x+X)/2,-1.455,(z+Z2)/2],tracks)
+ // Cut each pad and its .048-wide trace from a single copper outline.
+ // The arc leaves exactly one chord for the trace, without a buried seam.
+ const foil=shape=>mesh(new T.ExtrudeGeometry(shape,{depth:.01,bevelEnabled:false,curveSegments:32}),
+  brass,[0,-1.45,0],tracks).rotation.x=Math.PI/2
+ function pad(x,heading,r=.144,path=new T.Shape()){
+  const a=Math.asin(.024/r)
+  return path.absarc(x,Z,r,heading+a,heading+2*Math.PI-a,false)
  }
- track(-2.47,Z,-1.82,Z)
- track(-.18,Z,.6,Z)
- track(.16,Z-.024,.16,-.014);track(.136,-.038,2.854,-.038);track(2.83,-.014,2.83,Z)
- track(-2.99,.915,-2.99,1.11);track(-3.014,1.134,1.244,1.134);track(1.22,Z,1.22,1.11)
+ const input=pad(-1.82,Math.PI)
+ input.lineTo(-2.41,Z+.024).lineTo(-2.44,Z+.054).lineTo(-2.536,Z+.054)
+  .lineTo(-2.536,Z-.054).lineTo(-2.44,Z-.054).lineTo(-2.41,Z-.024)
+ foil(input)
+ const output=pad(-.18,0)
+ output.lineTo(.136,Z-.024).lineTo(.136,-.014).lineTo(.184,-.014).lineTo(.184,Z-.024)
+ foil(pad(.6,Math.PI,.144,output))
+ box([2.718,.01,.048],brass,[1.495,-1.455,-.038],tracks)
+ foil(pad(2.83,-Math.PI/2,.231).lineTo(2.806,-.014).lineTo(2.854,-.014))
+ const ground=new T.Shape()
+ ground.moveTo(-3.014,1.11).lineTo(-3.014,.96).lineTo(-3.044,.93).lineTo(-3.044,.849)
+  .lineTo(-2.936,.849).lineTo(-2.936,.93).lineTo(-2.966,.96).lineTo(-2.966,1.11)
+ foil(ground)
+ box([4.258,.01,.048],brass,[-.885,-1.455,1.134],tracks)
+ foil(pad(1.22,Math.PI/2).lineTo(1.244,1.11).lineTo(1.196,1.11))
  const xx=[-2.99,-1,.91,2.83]
  for(const [i,x] of xx.entries()){
   // The upper PCB and the lower tray have different front edges. Seat
@@ -258,7 +274,9 @@ function create(values){
   panelText(tag,[0,0,0],1.65,.302,label,i===0?gold:i===3?teal:'#e6effd')
  }
  const gen=control('信号源',0,[xx[0],-1.09,Z])
- box([1.02,.01,.84],ink,[0,-.365,0],gen)
+ // Both widened contacts meet the flat underside, inside the corner fillet
+ // and clear of the insulating mounting pad.
+ box([.88,.01,.71],ink,[0,-.365,0],gen)
  soft([1.19,.72,.99],pearl,[0,0,0],gen,.06)
  soft([1.04,.55,.04],ink,[0,0,.515],gen,.019)
  front(.261,0,.59,.192,.11,blue,gen)

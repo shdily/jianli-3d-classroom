@@ -119,6 +119,22 @@ function verify(values){
  const guide=new T.Box3().setFromObject(root.getObjectByName('液位标导轨'))
  const pane=new T.Box3().setFromObject(root.getObjectByName('前槽壁'))
  near(guide.min.z,pane.max.z)
+ if(preset){
+  // Probe both contact faces at the lower fitting, post and upper fitting.
+  const frame=root.getObjectByName('槽架')
+  const cornerHit=(p,d)=>{
+   ray.set(root.localToWorld(p),d)
+   const hit=ray.intersectObject(frame,true).find(h=>!h.object.material.transparent)
+   assert(hit,'槽角缺少支承')
+   return root.worldToLocal(hit.point)
+  }
+  for(const s of [-1,1])for(const t of [-1,1])for(const y of [-1.23,0,1.78]){
+   const end=cornerHit(new T.Vector3(-.55+s*3.119,y,t*1.4),new T.Vector3(0,0,t))
+   const side=cornerHit(new T.Vector3(-.55+s*2.99,y,t*1.619),new T.Vector3(s,0,0))
+   near(t*end.z,1.647,1e-6)
+   near(s*(side.x+.55),3.147,1e-6)
+  }
+ }
  assert.equal(pointer.visible,!!l)
  // Measure the actual support under the centre, including the tank offset.
  ray.set(body.localToWorld(new T.Vector3(0,1.1,0)),new T.Vector3(0,-1,0))

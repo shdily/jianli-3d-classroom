@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {named,rad,workshop} from '../instrument-parts.js'
 
@@ -61,13 +62,40 @@ function control(node,slot,value){
  return node
 }
 
+function makeBackplate(k,frame,navy){
+ const depth=.37,corner=.093,width=8.446,height=4.708,bore=.164
+ const board=named(k.soft([width,height,depth],navy,[0,deck+height/2,back-depth/2],frame,corner),'背板')
+ // Replace only the two flat faces. Keep the original rounded perimeter
+ // and give the bore the same 96 facets and phase as its stationary bush.
+ const x=width/2-corner,y=height/2-corner,cy=oy-board.position.y
+ const face=new T.Shape([[-x,-y],[x,-y],[x,y],[-x,y]].map(v=>new T.Vector2(...v)))
+ face.holes.push(new T.Path(Array.from({length:96},(_,j)=>{
+  const a=j*Math.PI/48
+  return new T.Vector2(ox+bore*Math.sin(a),cy-bore*Math.cos(a))
+ })))
+ const insert=new T.ExtrudeGeometry(face,{depth,bevelEnabled:false}).translate(0,0,-depth/2)
+ const select=(geometry,keep)=>{
+  const p=geometry.attributes.position,indices=[]
+  for(let j=0;j<p.count;j+=3){
+   const flat=p.getZ(j)===p.getZ(j+1)&&p.getZ(j)===p.getZ(j+2)
+   if(keep(flat,p,j))indices.push(j,j+1,j+2)
+  }
+  return new T.BufferGeometry().copy(geometry).setIndex(indices)
+ }
+ const edge=select(board.geometry,(flat,p,j)=>!flat||Math.abs(p.getZ(j))<depth/2-1e-6)
+ const core=select(insert,(flat,p,j)=>flat||Math.hypot(p.getX(j)-ox,p.getY(j)-cy)<bore+1e-6)
+ board.geometry=mergeGeometries([edge,core])
+ named(k.sleeve('z',.128,bore,depth,k.steel,[ox,oy,back-depth/2],frame),'镜轴衬套')
+ named(k.sleeve('z',.32,.357,.026,k.steel,[ox,oy,back-depth-.013],frame,.366),'后轴座圈')
+}
+
 function makeControls(k,paints,state,values){
  const {group,soft,cyl,text,box,bolt,chrome,rubber,marine,pack}=k
  const {navy,dark,amber,aqua,blue,paper,orange,red}=paints
  const {light,source,turn,target,half,error}=state
  const frame=named(group(),'机座')
  named(soft([8.57,.51,1.78],navy,[0,deck-.255,0],frame,.078),'底座')
- named(soft([8.446,4.708,.37],navy,[0,deck+2.354,back-.185],frame,.093),'背板')
+ makeBackplate(k,frame,navy)
  for(const s of [-1,1])for(const t of [-1,1]){
   cyl('y',.132,.076,rubber,[s*3.897,deck-.548,t*.607],frame)
   bolt([s*(t<0?2.53:1.411),t<0?-1.872:2.507,back+.006],frame,.054)
@@ -228,6 +256,7 @@ function makeScales(k,paints,table,state){
  const brace=named(shape(yoke,.046,marine,[0,0,-.116],rotor,0),'角尺联动架')
  brace.userData.assembly={name:brace.name,note:'联动架把镜托和内圈角尺固定在同一根轴上，转镜时法线和内尺一起转动。'}
  named(cyl('z',.263,.079,steel,[0,0,back+.0395],rotor),'前轴承')
+ named(cyl('z',.125,.37,chrome,[0,0,back-.185],rotor,.125,96),'镜面转轴')
  const cap=named(group([0,0,back-.37],rotor),'后轴盖')
  cap.userData.assembly={name:cap.name,note:'背面的轴盖与镜轴同心。金色刻线和正面的镜面方向平行。'}
  cyl('z',.315,.046,marine,[0,0,-.023],cap,.315,40)

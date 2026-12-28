@@ -101,7 +101,8 @@ function cabinet(k,p){
   soft([.022,4.4,1.42],p.shell,[sign*.121,0,0],side,.01)
   for(let j=-8;j<=8;j++)box([.018,.073,1.12],p.vent,[sign*.141,j*.216,0],side)
   pack(side)
-  for(const z of [-.8,.45]){
+  // Keep both mounting plates inside the flat underside between the fillets.
+  for(const z of [-.715,.365]){
    const foot=named(group([sign*3.34,-2.44,z],chassis),'机脚')
    soft([.788,.052,.388],steel,[0,-.026,0],foot,.025)
    soft([.763,.146,.367],rubber,[0,-.125,0],foot,.043)

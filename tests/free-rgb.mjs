@@ -121,6 +121,35 @@ function checkScreen(root,plan,v){
  for(let j=-60;j<60;j++)row.push(pixel((j+.5)/2,0))
  return row
 }
+function checkCardSlot(root,plate){
+ const holder=root.getObjectByName('遮光片夹座')
+ const jaws=holder.children.filter(o=>o.geometry?.type==='ExtrudeGeometry')
+ assert.equal(jaws.length,2)
+ assert.equal(jaws[0].geometry,jaws[1].geometry)
+ const padTop=Math.max(...holder.children.filter(o=>o.geometry?.type==='BoxGeometry')
+  .map(o=>new T.Box3().setFromObject(o,true).max.y))
+ const jawBoxes=jaws.map(o=>new T.Box3().setFromObject(o,true)).sort((a,b)=>a.min.z-b.min.z)
+ const centre=holder.getWorldPosition(new T.Vector3()).z
+ near(jawBoxes[0].max.z,centre);near(jawBoxes[1].min.z,centre)
+ const edge=plate&&new T.Box3().setFromObject(plate,true)
+ for(const [j,o] of jaws.entries()){
+  const p=o.geometry.attributes.position,v=new T.Vector3(),ends=[]
+  for(let i=0;i<p.count;i++){
+   v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld)
+   if(Math.abs(v.z-centre)<1e-6){
+    near(v.y,padTop)
+    ends.push(v.x)
+   }
+  }
+  assert(ends.length>=2)
+  if(edge){
+   near(edge.min.y,padTop)
+   assert(Math.min(...ends)<edge.min.x&&Math.max(...ends)>edge.max.x,'夹口未托住整个片底')
+  }
+  assert(jawBoxes[j].max.y>padTop+.05)
+ }
+ return root.worldToLocal(jawBoxes[0].max.clone()).y
+}
 function verify(v){
  const plan=optics(v),model=lab.create(v),{root}=model
  root.updateMatrixWorld(true)
@@ -128,6 +157,7 @@ function verify(v){
  const bounds=new T.Box3(new T.Vector3(-4,-2.45,-2.1),new T.Vector3(4,2.45,2.1))
  assert(bounds.containsBox(new T.Box3().setFromObject(root)))
  const plate=root.getObjectByName('挡光面')
+ const jawTop=checkCardSlot(root,plate)
  assert.equal(!!plate,!!v[6])
  if(plate){
   near(plate.position.y+plate.geometry.parameters.height/2,.34)
@@ -161,6 +191,7 @@ function verify(v){
    near(rod.position.distanceTo(lamp.position.clone().lerp(end,.5)),0)
    const delta=rod.geometry.parameters.height*axis.z/2
    assert(rod.position.z-delta<lamp.position.z&&rod.position.z+delta>end.z,'光线越过端面')
+   assert(Math.min(lamp.position.y,end.y)-rod.geometry.parameters.radiusTop>jawTop,'光线碰到夹口')
    if(!(j%2)){
     const dot=dots[j/2]
     rays.push({dot,start:lamp.position,end,initial:dot.position.clone(),min:1,max:0})
@@ -176,6 +207,7 @@ function verify(v){
    near(start.clone().lerp(end,t).distanceTo(p),0)
    assert.equal(dot.visible,r>0)
    assert(p.z+r<=start.z+1e-8&&p.z-r>=end.z-1e-8,'光点穿过端面')
+   assert(p.y-r>jawTop,'光点碰到夹口')
    if(plate){
     const d=Math.hypot(Math.max(0,Math.abs(p.x)-plan.width/20),Math.max(0,p.y-.34),p.z+.875)
     assert(r<=d+1e-8,'光点穿过遮光片')

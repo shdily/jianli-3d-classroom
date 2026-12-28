@@ -94,6 +94,22 @@ const scenes=[...lab.presets.map(x=>x.values),...investigations.flatMap(x=>[x.a,
 const limits=new T.Box3(new T.Vector3(-4,-2.45,-2.1),new T.Vector3(4,2.45,2.1))
 const bounds=o=>new T.Box3().setFromObject(o,true)
 const flush=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,'装配接触面存在重叠或间隙 '+(a-b))
+// Probe the actual bearing faces at the centre and near both outer corners.
+// Measuring bounding boxes alone misses the gap under a round barrel.
+function bearing(parent,name,x,z){
+ const seat=parent.getObjectByName(name),base=bounds(seat)
+ const centre=base.getCenter(new T.Vector3())
+ for(const dx of [-x,0,x])for(const dz of [-z,-.03,.03,z]){
+  const p=new T.Vector3(centre.x+dx,base.max.y,centre.z+dz)
+  assert.ok(Math.hypot(dx,dz)<base.max.x-centre.x)
+  const lower=new T.Raycaster(p.clone().setY(p.y+.03),new T.Vector3(0,-1,0),0,.06)
+   .intersectObject(parent).find(hit=>hit.object.material===seat.material)
+  const upper=new T.Raycaster(p.clone().setY(p.y-.03),new T.Vector3(0,1,0),0,.06)
+   .intersectObject(parent).find(hit=>hit.object.material!==seat.material)
+  assert.ok(lower&&upper,parent.name+' 承托面缺失')
+  flush(upper.point.y,lower.point.y)
+ }
+}
 for(const values of scenes){
  values.forEach((v,i)=>assert.ok(lab.slots[i].options[v]))
  const path=trace(values)
@@ -102,6 +118,7 @@ for(const values of scenes){
  assert.equal(pick(root,'光源'),0)
  // Probe the aperture itself, ignoring the separate translucent beam.
  const lamp=root.getObjectByName('光源'),emitter=lamp.getObjectByName('出光面')
+ bearing(lamp,'固定鞍座',.071,.103)
  const mask=lamp.getObjectByName('光源遮光面')
  flush(bounds(mask).max.x,bounds(emitter).min.x)
  flush(bounds(emitter).max.x,bounds(root.getObjectByName('光束0')).min.x)
@@ -129,6 +146,7 @@ for(const values of scenes){
   near(knob.children[2].rotation.z,angles[values[2*i]])
   assert.equal(pick(root,'旋钮'+i),2*i)
   if(axis){
+   bearing(mount,'压座',.05,.087)
    near(axis.rotation.x,angles[values[2*i]])
    assert.equal(pick(root,'镜座'+i),2*i-1)
   }

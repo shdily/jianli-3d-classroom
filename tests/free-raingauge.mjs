@@ -101,6 +101,23 @@ function checkBounds(root){
   }
  })
 }
+function checkSaddle(get,name){
+ const neck=get(name).children.find(o=>o.geometry?.parameters?.height===.176)
+ const strip=get(name+'刻度').children.find(o=>o.geometry?.parameters?.width===.324)
+ const saddle=get(name+'尺架'),box=bounds(saddle),mid=box.getCenter(new T.Vector3())
+ near(mid.x,pos(strip).x)
+ near(box.max.x-box.min.x,.139)
+ near(box.max.z,bounds(strip).min.z)
+ // Use the actual glass facets, including the shifted seam on the main
+ // tank. A rectangular support only meets the curved wall at one point.
+ for(let j=-8;j<=8;j++){
+  const x=mid.x+j*.0085
+  const face=(o,d)=>new T.Raycaster(new T.Vector3(x,mid.y,-4*d),new T.Vector3(0,0,d))
+   .intersectObject(o,false)[0].point.z
+  near(face(saddle,1),face(neck,-1))
+  near(face(saddle,-1),face(strip,1))
+ }
+}
 function mechanics(get,area,capacity){
  const plate=get('接雨面'),{width,depth}=plate.geometry.parameters
  const projected=width*Math.cos(plate.parent.rotation.z)*depth
@@ -116,6 +133,7 @@ function mechanics(get,area,capacity){
  const volume=o=>o.geometry.parameters.radiusTop**2*o.geometry.parameters.height*Math.PI
  near(volume(main)/volume(recovery),capacity/100)
  for(const [name,limit,step] of [['主桶',capacity,5],['回收桶',100,10]]){
+  checkSaddle(get,name)
   const zone=bounds(get(name+'透明壁'))
   for(let i=0;i<=limit/step;i++)near(pos(get(name+'刻度'+i)).y,zone.min.y+(zone.max.y-zone.min.y)*i*step/limit)
  }

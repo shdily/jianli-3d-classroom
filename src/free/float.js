@@ -132,6 +132,20 @@ function create(values){
 
  // The tank has four clear panes, a metal edge and a perforated support.
  const glass=mat('#a3deeb',.073,.18,.12)
+ // Cut out the inner quarter of both the post and its end fittings.
+ // The two flat faces seat against the outside of the glass corner.
+ function cornerSection(r,h,m){
+  const arc=new T.CylinderGeometry(r,r,h,48,1,false,-Math.PI/2,1.5*Math.PI)
+  const flat=new T.PlaneGeometry(r,h)
+  return (post,y)=>{
+   mesh(arc,m,[0,y,0],post)
+   mesh(flat,m,[-r/2,y,0],post).rotation.y=Math.PI
+   mesh(flat,m,[0,y,-r/2],post).rotation.y=-Math.PI/2
+  }
+ }
+ const lo=floor+.066+.117/2,hi=rim-.117/2,cuffH=.13
+ const shaft=cornerSection(.061,hi-lo-2*cuffH,chrome)
+ const cuff=cornerSection(.094,cuffH,navy)
  for(const s of sides){
   named(box([W,wallH,.047],glass,[0,mid,s*(D/2+.0235)],tank),s>0?'前槽壁':'后槽壁')
   box([.047,wallH,D+.094],glass,[s*(W/2+.0235),mid,0],tank)
@@ -141,10 +155,12 @@ function create(values){
    box([W+.19,.024,.014],chrome,[0,y+.012,s*(D/2+.135)],tank)
   }
   for(const t of sides){
-   const x=s*(W/2+.05),z=t*(D/2+.05)
-   cyl('y',.061,wallH-.12,chrome,[x,mid,z],tank)
-   for(const y of [floor+.20,rim-.095])cyl('y',.094,.13,navy,[x,y,z],tank)
-   bolt([x,rim+.061,z],tank,.061,'y')
+   const x=s*(W/2+.047),z=t*(D/2+.047)
+   const post=group([x,0,z],tank)
+   post.rotation.y=Math.atan2(s,t)-Math.PI/4
+   shaft(post,(lo+hi)/2)
+   for(const y of [lo+cuffH/2,hi-cuffH/2])cuff(post,y)
+   bolt([x,rim+.117/2+.006,z],tank,.061,'y')
   }
  }
  for(const s of sides){

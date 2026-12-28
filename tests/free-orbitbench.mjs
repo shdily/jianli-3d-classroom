@@ -145,12 +145,33 @@ function checkSector(fan,point){
  // Chords with eccentric-anomaly steps up to 2π/384 approximate the sector.
  near(total,point.area*unit**2,5e-5*Math.PI*point.a*point.b*unit**2)
 }
+// Check the actual contact plane, including the two metal end stops in
+// the packed scale mesh. The cursor may reach an end tick but never run
+// past the track or enter either stop.
+function checkPeriodGuide(find){
+ const cursor=find('周期游标'),rail=find('周期滑轨')
+ const pad=bounds(cursor),bed=bounds(rail)
+ near(pad.min.z,bed.max.z,1e-7)
+ assert(pad.min.x-bed.min.x>.057&&bed.max.x-pad.max.x>.057)
+ const hardware=rail.parent.children.filter(o=>o.isMesh&&o!==cursor&&o!==rail)
+ const p=pad.getCenter(vec())
+ for(const sign of [-1,1]){
+  const ray=new T.Raycaster(p,vec(sign,0,0))
+  const hit=ray.intersectObjects(hardware,false)[0]
+  assert(hit)
+  const edge=sign<0?pad.min.x:pad.max.x
+  const clearance=sign*(hit.point.x-edge)
+  assert(clearance>.0034)
+  near(Math.abs(hit.point.x-bed.getCenter(vec()).x),1.305,1e-6)
+ }
+}
 function frame(model,values,u){
  const {root,duration}=model
  model.update(u*duration)
  root.updateMatrixWorld(true)
  const find=name=>root.getObjectByName(name)
  const globe=find('中心天体球面'),sat=find('卫星标记'),display=find('实时读数')
+ checkPeriodGuide(find)
  const [body]=values
  root.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite)))
  if(!body){

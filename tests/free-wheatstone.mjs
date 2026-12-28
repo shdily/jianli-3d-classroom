@@ -114,6 +114,37 @@ for(const values of layouts.values()){
  assert.equal(stops.length,11)
  near(stops[values[4]].distanceTo(pos(get('调零手柄'))),0)
  touch(get('轨道'),get('调零手柄'),'z')
+ // The centre of the carriage bears on the key, the two lips on the
+ // shoulders. A single flat block would touch the rail but have no guide.
+ const guide=get('调零滑轨'),rail=bounds(get('轨道')),handle=get('调零手柄')
+ const at=pos(handle)
+ for(const dy of [-.036,0,.036]){
+  const p=new T.Vector3(at.x+.031,at.y+dy,0)
+  ray.set(p.clone().setZ(.48),new T.Vector3(0,0,-1))
+  const support=ray.intersectObject(guide,true)[0].point.z
+  near(support,rail.max.z+(dy?0:.043))
+  ray.set(p.clone().setZ(.31),new T.Vector3(0,0,1))
+  near(ray.intersectObject(handle,true)[0].point.z,support)
+ }
+ // On the right the panel curves away before the outer screw head.
+ // Test the entire flat foot, including the corners of its actual mesh.
+ for(const side of [-1,1]){
+  const edge=side>0?rail.max.x:rail.min.x
+  ray.set(new T.Vector3(edge+side*.019,at.y,rail.min.z-.01),new T.Vector3(0,0,1))
+  const stop=ray.intersectObject(guide,true)[0].object
+  const vertices=stop.geometry.attributes.position
+  let footprint=0
+  for(let j=0;j<vertices.count;j++){
+   const p=stop.localToWorld(new T.Vector3().fromBufferAttribute(vertices,j))
+   if(Math.abs(p.z-rail.min.z)>1e-6)continue
+   ray.set(p.clone().setZ(.45),new T.Vector3(0,0,-1))
+   const panel=ray.intersectObject(guide,true).find(h=>h.object!==stop&&h.point.z<=rail.min.z+1e-6)
+   near(panel.point.z,p.z)
+   footprint++
+  }
+  assert(footprint>=4)
+  assert(side>0?bounds(handle).max.x<edge:bounds(handle).min.x>edge)
+ }
  for(const [i,v] of stops.entries()){
   near(pos(get('阻值刻线'+i)).x,v.x)
   near((v.x-stops[0].x)/(stops[10].x-stops[0].x),(variable[i]-100)/500)

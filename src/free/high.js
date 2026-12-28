@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {workshop} from '../instrument-parts.js'
 
@@ -196,6 +197,31 @@ function create(v){
   }
   barrel(r,.016,ceramic,0,0,0,head).name='screen'
  }
+ // Keep the seat's centre tangent to the barrel. Two cheek pieces follow
+ // its actual 64-sided section, including the flats between adjacent ribs.
+ const cradles=new Map()
+ function saddle(p,radius,x,top,parent){
+  const neck=isSource(p)?.059:p===6?.075:.092
+  if(!cradles.has(radius)){
+   const step=2*Math.PI/64,n=Math.ceil(.108/(step*radius))
+   const reach=radius*Math.sin(n*step)
+   // Flare below the lamp fins so the entire 0.106-wide post bears on metal.
+   const base=new T.BoxGeometry(.132,.073,2*reach,1,2,1)
+   const pos=base.attributes.position
+   for(let i=0;i<pos.count;i++)if(pos.getY(i)>=0)pos.setX(i,Math.sign(pos.getX(i))*neck/2)
+   base.computeVertexNormals()
+   const outline=new T.Shape()
+   for(let j=1;j<=n;j++)outline.lineTo(radius*Math.sin(j*step),radius*(1-Math.cos(j*step)))
+   outline.lineTo(reach,0)
+   const shape=new T.ExtrudeGeometry(outline,{depth:neck,bevelEnabled:false})
+   shape.translate(0,0,-neck/2)
+   cradles.set(radius,{base,cheek:mergeVertices(shape)})
+   shape.dispose()
+  }
+  const {base,cheek}=cradles.get(radius)
+  mesh(base,brass,[x,top-.0365,0],parent).name='镜架鞍座'
+  for(const s of [-1,1])mesh(cheek,brass,[x,top,0],parent).rotation.y=s*Math.PI/2
+ }
  const stations=slots.map((slot,i)=>{
   const p=v[i],g=group([X(i*10),0,0])
   g.userData.slot=i
@@ -220,9 +246,7 @@ function create(v){
   const top=Y-bottom
   rod([postX,-.725,0],[postX,top-.073,0],.053,steel,g).name='升降杆'
   barrel(.095,.19,navy,postX,-.82,0,g,'y')
-  // The saddle fits between the cooling fins instead of entering the lamp.
-  const neck=isSource(p)?.059:.092
-  box([neck,.073,.142],brass,[postX,top-.0365,0],g).name='镜架鞍座'
+  saddle(p,bottom,postX,top,g)
   barrel(.065,.068,brass,postX,-.818,.129,g,'z')
   barrel(.077,.051,ink,postX,-.818,.1885,g,'z')
   barrel(.04,.014,steel,postX,-.818,-.102,g,'z')

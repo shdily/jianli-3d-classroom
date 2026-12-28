@@ -55,6 +55,40 @@ function picking(root){
   assert.equal(slotIndex,i,slot.name+' 无法点选')
  }
 }
+function checkGantry(beam){
+ const bounds=node=>new T.Box3().setFromObject(node,true)
+ const middle=bounds(beam.getObjectByName('横梁中段'))
+ for(const side of [-1,1]){
+  function member(name){
+   const pair=beam.getObjectByName(name),matrix=new T.Matrix4()
+   assert.equal(pair.count,2)
+   pair.getMatrixAt(side<0?0:1,matrix)
+   pair.geometry.computeBoundingBox()
+   return pair.geometry.boundingBox.clone().applyMatrix4(matrix.premultiply(pair.matrixWorld))
+  }
+  const post=member('立柱'),arm=member('顶臂'),foot=member('柱脚')
+  near(post.min.y,foot.max.y)
+  near(post.max.y,arm.min.y)
+  for(const seat of [foot,arm])for(const axis of ['x','z']){
+   assert(post.min[axis]>seat.min[axis]&&post.max[axis]<seat.max[axis])
+  }
+  const outer=member('横梁外段')
+  near(side<0?outer.min.x:outer.max.x,side<0?arm.max.x:arm.min.x)
+  const drum=beam.getObjectByName((side<0?'左':'右')+'绕线轮')
+  const housing=bounds(drum.getObjectByName('轮壳'))
+  // Probe both ends of each joint. The two rail sections must stop
+  // outside the housing, with solid fittings spanning the entire gap.
+  for(const dir of [-1,1]){
+   const rail=dir===side?outer:middle
+   const start=dir<0?housing.min.x:housing.max.x,end=dir<0?rail.max.x:rail.min.x
+   assert((end-start)*dir>0)
+   for(const [from,sign,expected] of [[housing,dir,start],[rail,-dir,end]]){
+    const ray=new T.Raycaster(from.getCenter(new T.Vector3()),new T.Vector3(sign,0,0))
+    near(ray.intersectObjects(beam.children,false)[0].point.x,expected)
+   }
+  }
+ }
+}
 function verify(v){
  const [cup,start,a,b,order,scale]=v
  const initial=water[start],area=areas[cup],cap=capacity[cup],step=[10,20,50][scale]
@@ -63,6 +97,7 @@ function verify(v){
  const find=name=>root.getObjectByName(name)
  root.updateMatrixWorld(true)
  root.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite)))
+ checkGantry(find('升降架'))
  const bounds=new T.Box3(new T.Vector3(-4,-2.45,-2.1),new T.Vector3(4,2.45,2.1))
  assert(bounds.containsBox(new T.Box3().setFromObject(root)))
  if(lab.presets.some(p=>p.values.join()===v.join()))picking(root)

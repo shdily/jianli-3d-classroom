@@ -56,6 +56,44 @@ for(const row of all){
 }
 
 const scenes=[...lab.presets.map(p=>p.values),[0,0,0,0,0,0],[0,0,3,3,3,4],[0,3,3,3,1,4],[3,0,0,1,3,5],[3,3,3,3,3,6]]
+// This mass ratio and release bring the thick centre spring close to
+// its minimum possible span at 23.321 s.
+scenes.push([3,0,2,3,0,4])
+let shortest=Infinity
+function checkClips(link,index,from,to,seats){
+ const clips=link.getObjectByName('簧端固定片'+index),wire=link.children[0]
+ const position=wire.geometry.attributes.position
+ const point=j=>new T.Vector3().fromBufferAttribute(position,j).applyMatrix4(wire.matrixWorld)
+ clips.geometry.computeBoundingBox()
+ const boxes=[]
+ for(const i of [0,1]){
+  const transform=new T.Matrix4()
+  clips.getMatrixAt(i,transform)
+  const world=transform.premultiply(clips.matrixWorld)
+  const b=clips.geometry.boundingBox.clone().applyMatrix4(world)
+  boxes.push(b)
+  const d=i?-1:1,x=i?to:from
+  near(i?b.max.x:b.min.x,x,3e-7)
+  near(b.max.x-b.min.x,.055,3e-7)
+  // Both the tangent cut end and a patch of the round mounting plate
+  // must bear on the lug, including after a seek back to the beginning.
+  const base=new T.Vector3(.012,.11,-.016).applyMatrix4(world)
+  const contact=new T.Raycaster(base,new T.Vector3(-d,0,0)).intersectObject(seats[i],true)[0]
+  near(contact.point.x,x,3e-7)
+  const n=i?position.count-12:0,centre=point(n).lerp(point(n+6),.5)
+  const endRay=new T.Raycaster(centre.clone().add(new T.Vector3(0,-.002,d*.008)),new T.Vector3(0,0,-d))
+  near(endRay.intersectObject(clips)[0].point.z,centre.z,3e-7)
+ }
+ // Conservative bounds for every segment except those touching a lug.
+ const last=new T.Box3(),v=new T.Vector3()
+ for(let j=1;j<position.count/12-1;j++){
+  const ring=new T.Box3()
+  for(let l=0;l<12;l++)ring.expandByPoint(v.fromBufferAttribute(position,j*12+l).applyMatrix4(wire.matrixWorld))
+  if(j>1)for(const b of boxes)assert(!b.intersectsBox(last.clone().union(ring)),'相邻簧圈擦到固定片')
+  last.copy(ring)
+ }
+ if(index===1)shortest=Math.min(shortest,to-from)
+}
 for(const values of scenes){
  const {root,update}=lab.create(values),{at}=modes(values)
  const left=root.getObjectByName('左车'),right=root.getObjectByName('右车')
@@ -63,6 +101,8 @@ for(const values of scenes){
  const dots=screen.children.filter(o=>o.geometry?.type==='SphereGeometry')
  assert.equal(dots.length,2)
  const slots=new Set()
+ const supports=root.children.filter(o=>o.name==='端簧座')
+ const seats=[[supports[0],left],[left,right],[right,supports[1]]]
  root.traverse(o=>{if(o.userData.slot!==undefined)slots.add(o.userData.slot)})
  assert.deepEqual(slots,new Set([0,1,2,3,4,5]))
  for(const t of [0,.61,4.28,10,16,1300.2,0]){
@@ -78,10 +118,16 @@ for(const values of scenes){
    if(!spring)return
    assert.equal(spring.userData.slot,i+2)
    near(spring.position.x,from);near(spring.position.x+1.35*spring.scale.x,to)
+   root.updateMatrixWorld(true)
+   checkClips(spring,i,from,to,seats[i])
   })
   const bounds=new T.Box3().setFromObject(root,true)
   assert.ok(new T.Box3(new T.Vector3(-4,-2.45,-2.1),new T.Vector3(4,2.45,2.1)).containsBox(bounds))
  }
+ update(23.321);root.updateMatrixWorld(true)
+ const link=root.getObjectByName('弹簧1')
+ if(link)checkClips(link,1,left.position.x+.52,right.position.x-.52,seats[1])
  dispose(root)
 }
+assert(shortest>.53&&shortest<.539)
 console.log('大学耦合振子通过',all.length,'组动力学校验，',scenes.length,'种三维装配与回放校验')
