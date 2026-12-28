@@ -427,23 +427,31 @@ function magnitude(k,[a,b],step){
 
 
 function geowind(k,[dp,lat],step){
+ k.grounded=true
  k.view(-.16,.69,1.03)
  const speed=geoSpeed(dp,lat),F=.151*dp,v=.175*speed,start=-v/2
- studyPart([k.soft([6.6,.28,4.03],midnight,[0,-.59,0],undefined,.13),
-  k.soft([6.35,.08,3.87],gold,[0,-.443,0])],'等高面图板','图板代表同一高度的水平面。沿南北方向比较相距 500 千米的两点气压。')
- const pressures=[],lines=[]
+ const board=[k.soft([6.6,.28,4.03],midnight,[0,-.59,0],undefined,.13),
+  k.soft([6.35,.08,3.87],gold,[0,-.443,0])]
+ for(const s of [-1,1])board.push(k.soft([.116,.073,3.646],slate,[s*3.107,-.374,0],undefined,.023))
+ studyPart(board,'等高面图板','图板代表同一高度的水平面。沿南北方向比较相距 500 千米的两点气压。')
+ const lines=[],lugs=[]
+ const pressures=repeat(k,new T.BoxGeometry(6.2,.065,.15),0xffffff,
+  Array.from({length:24},(_,i)=>[[0,-.39,-1.725+.15*i]]),k.root)
  for(let j=0;j<24;j++){
   const c=new T.Color('#256dce').lerp(new T.Color('#eb8749'),j/23)
-  pressures.push(k.box([6.2,.065,.15],c,[0,-.39,-1.725+.15*j]))
+  pressures.setColorAt(j,c)
  }
  studyPart(pressures,'气压分布色带','由南向北气压均匀降低，色带从暖色过渡到冷色。这里的颜色表示相对气压。')
  for(let i=0;i<=dp;i++){
   const z=lerp(-1.74,1.74,i/dp)
-  const line=named(k.rod([-3,-.33,z],[3,-.33,z],i===dp/2?.027:.015,k.basic(i===dp/2?cream:'#cbe6f5')),'isobar-'+i)
+  const r=i===dp/2?.027:.015,y=-.3575+r
+  const line=named(k.rod([-3,y,z],[3,y,z],r,k.basic(i===dp/2?cream:'#cbe6f5')),'isobar-'+i)
   lines.push(line)
   k.bind(line,0,cycle(dp,2,10,2))
-  for(const side of [-1,1])lines.push(k.ball(.041,cream,[3*side,-.33,z]))
+  for(const side of [-1,1])lugs.push([[3*side,-.33,z]])
  }
+ lines.push(repeat(k,new T.SphereGeometry(.041,14,10),cream,lugs,k.root),
+  repeat(k,new T.CylinderGeometry(.051,.056,.032,16).translate(0,-.014,0),midnight,lugs,k.root))
  studyPart(lines,'等压线','相邻两线的气压差为 1 hPa。点选改变南北气压差，线越密，水平气压梯度越大。')
  const pivot=[start,.273,0]
  studyPart(k.ball(.115,midnight,pivot),'空气运动参考点','三支箭头共用这个起点。比较两种力时可看箭长，风速箭头另用一套比例尺。')
@@ -456,13 +464,13 @@ function geowind(k,[dp,lat],step){
   else studyPart(arrow,'地转偏向力','北半球向东运动的空气受到向南的水平偏向力。地转平衡时它与气压梯度力等大反向。')
   k.bind(arrow,0,cycle(dp,2,10,2))
  }
- const rows=[]
+ const rows=[],arrowInk=k.basic(cream)
  for(let j=0;j<7;j++){
   const z=-1.42+j*.469
   const row=k.group([0,-.22,z]);rows.push(row)
   for(let i=0;i<3;i++){
    const dashX=i*1.74
-   k.arrow([dashX-.185,0,0],[dashX+.185,0,0],k.basic(cream),.019,row)
+   k.arrow([dashX-.185,0,0],[dashX+.185,0,0],arrowInk,.019,row)
   }
  }
  studyPart(rows,'气流方向标','成排移动的箭头标出气流沿等压线前进的方向。观察风速改变时它们移动的快慢。')
@@ -482,23 +490,28 @@ function pine(k,pos,h=.55){
  return tree
 }
 function dryparcel(k,[t,h],step){
+ k.grounded=true
  k.view(.23,.17,1.056)
  const floor=-1.565,x=.49,y=h=>floor+.35+.000903*h,temperature=parcelTemperature(t,h)
- const ground=[k.soft([5.95,.24,1.94],midnight,[0,floor-.12,0],undefined,.12),
-  k.soft([5.72,.078,1.76],'#8fc34a',[0,floor,0])],peaks=[]
+ const soil=floor-.07
+ const ground=[k.soft([5.95,.24,1.94],midnight,[0,soil-.12,0],undefined,.12),
+  k.soft([5.72,.078,1.76],'#8fc34a',[0,soil,0])],peaks=[]
  for(const [cx,z,r,H] of [[-2.02,.18,.754,1.53],[-1.27,-.315,1.05,2.66],[-.725,.37,.586,1.24]]){
-  const cone=(frac,c)=>k.mesh(new T.ConeGeometry(r*frac,H*frac,7),c,[cx,floor+H*(1-frac/2),z])
-  peaks.push(cone(1,'#516d88'))
-  const top=cone(.258,'#eaf6ff');top.scale.set(1.025,1.004,1.025)
-  peaks.push(top)
+  // The snow cap and the rock share one perimeter, with no duplicate slope.
+  const depth=Math.min(1,(.85-Math.abs(z))/r),height=H+floor-soil
+  const foot=k.mesh(new T.CylinderGeometry(r*.258,r,height*.742,7,1,true),'#516d88',[cx,soil+height*.371,z])
+  const top=k.mesh(new T.ConeGeometry(r*.258,height*.258,7,1,true),'#eaf6ff',[cx,soil+height*.871,z])
+  foot.scale.z=top.scale.z=depth
+  peaks.push(foot,top)
  }
- for(const [cx,z] of [[-2.4,.59],[-2.12,.747],[-1.625,.68],[-.195,.64],[1.19,-.412]])ground.push(pine(k,[cx,floor+.023,z],.52+.07*sin(cx*17)))
+ for(const [cx,z] of [[-2.67,.582],[-2.12,.747],[-1.625,.68],[-.195,.64],[1.19,-.412]])ground.push(pine(k,[cx,soil+.023,z],.52+.07*sin(cx*17)))
  studyPart(ground,'山脚林地','林地标出近地面环境。抬升高度从气块的起点算起，读数以高度尺零刻度为准。')
  studyPart(peaks,'山地高度参照','借山坡对照气块上升的高度。山顶积雪只表示地形背景，气块始终未发生凝结。')
- const axis=-.11
- const heights=[k.rod([axis,floor,-.24],[axis,y(3100),-.24],.027,slate)]
+ const axis=-.11,railZ=-.472
+ const heights=[k.rod([axis,soil+.04,railZ],[axis,y(3100),railZ],.027,slate),
+  k.cyl(.069,.102,.064,midnight,[axis,soil+.065,railZ])]
  for(let i=0;i<7;i++){
-  const a=k.rod([axis,y(i*500),-.24],[axis+(i%2?.108:.174),y(i*500),-.24],.025,i*500===h?red:midnight)
+  const a=k.rod([axis,y(i*500),railZ],[axis+(i%2?.108:.174),y(i*500),railZ],.025,i*500===h?red:midnight)
   heights.push(a)
   if(i)k.bind(a,1,i*500)
  }
@@ -508,16 +521,20 @@ function dryparcel(k,[t,h],step){
  const surface=k.mat(red,.67,.04,.32)
  k.ball(.356,surface,[0,0,0],parcel)
  k.ring(.413,.027,gold,[0,0,0],parcel).rotation.x=-1.35
- for(let i=0;i<13;i++)k.ball(.027,i%2?cream:gold,polar(.207,i*2.35,sin(i)*.16),parcel)
+ const speck=new T.SphereGeometry(.027,12,8)
+ for(let i=0;i<13;i++)k.mesh(speck,i%2?cream:gold,polar(.207,i*2.35,sin(i)*.16),parcel)
  k.dragXY(parcel,(_,Y)=>({1:clamp(Math.round((Y-y(0))/.4515)*500,500,3000)}))
  const tempY=value=>floor+.27+(value+20)*.056
- const scale=[k.soft([.86,3.23,.236],midnight,[2.078,.046,0])]
+ const scale=[k.soft([.86,3.23,.236],midnight,[2.078,.046,0]),
+  k.soft([1.044,.106,.578],slate,[2.078,soil+.086,0],undefined,.037),
+  k.soft([.347,2.989,.049],slate,[1.978,.083,-.127],undefined,.018),
+  k.box([.025,2.826,.044],slate,[2.146,tempY(5),.135])]
  const meter=named(k.cyl(.108,.108,1,red,[1.978,0,.16]),'temperature')
- studyPart([meter,k.ball(.18,red,[1.978,tempY(-20),.16])],'气块温度柱','柱顶指示气块此刻的温度。点选柱身改初温，比较同一抬升高度下的降温量。')
+ studyPart([meter,k.ball(.154,red,[1.978,tempY(-20)-.061,.16])],'气块温度柱','柱顶指示气块此刻的温度。点选柱身改初温，比较同一抬升高度下的降温量。')
  k.bind(meter,0,cycle(t,12,30,6))
  for(let j=-20;j<=30;j+=2)scale.push(k.rod([2.146,tempY(j),.146],[j%10?2.243:2.351,tempY(j),.146],.015,j===0?gold:cream))
  studyPart(scale,'摄氏温标','金色刻度为 0 °C，相邻小格相差 2 °C。气块降到零度以下仍可继续冷却。')
- studyPart(k.ring(.31,.014,teal,[x,y(h),.005]),'抬升终点环','圆环位于预设的终点高度。气块中心到达圆环时，读出温度柱显示的末温。')
+ studyPart(k.ring(.56,.014,teal,[x,y(h),0]),'抬升终点环','圆环位于预设的终点高度。气块中心到达圆环时，读出温度柱显示的末温。')
  const tag=label(k,'',[0,.298,0],teal,19,-41,parcel)
  const reading=label(k,'',[0,.5,0],red,67,-12,meter)
  tick(k,u=>{
@@ -527,7 +544,7 @@ function dryparcel(k,[t,h],step){
   meter.scale.y=Y-tempY(-20);meter.position.y=(Y+tempY(-20))/2
   tag.text=Math.round(height)+' m';reading.text=round(temp)+' °C'
  })
- label(k,step>1?'终点约 '+round(temperature)+' °C':'抬升 '+h+' m',[axis,y(h),-.24],gold,-85,-37)
+ label(k,step>1?'终点约 '+round(temperature)+' °C':'抬升 '+h+' m',[axis,y(h),railZ],gold,-85,-37)
 }
 
 // Joined strips share the same arc-length samples. The channel slants
@@ -545,6 +562,7 @@ function strip(k,a,b,color,parent){
  return k.mesh(g,m,[0,0,0],parent)
 }
 function rivergrade(k,[drop,len],step){
+ k.grounded=true
  k.view(-.27,.442,1.023)
  const L=4.06+.024*len,H=.0092*drop,base=-.735,N=88
  const arc=[0],plan=Array.from({length:N+1},(_,i)=>[(i/N-.5)*L,.655*sin(4*PI*i/N)])
@@ -560,8 +578,14 @@ function rivergrade(k,[drop,len],step){
   const outer=plan.map(([x],i)=>[x,level(i)+.106,border])
   banks.push(strip(k,line(0,s*.213),line(.106,s*.312),'#facb75'))
   valley.push(strip(k,line(.106,s*.312),outer,s===1?'#87bf57':'#60ab58'))
-  sections.push(strip(k,outer,outer.map(([x])=>[x,-1.064,border]),'#c18450'))
-  for(const dy of [.128,.212])sections.push(strip(k,outer.map(([x,y,z])=>[x,y-dy,z]),outer.map(([x,y,z])=>[x,y-dy-.027,z]),'#e6b461'))
+  // Adjacent strata replace decals on the same plane. Join their sampled
+  // edges so both faces of the valley stay legible at grazing angles.
+  let edge=outer
+  for(const dy of [.128,.155,.212,.239,null]){
+   const next=outer.map(([x,y,z])=>[x,dy===null?-1.064:y-dy,z])
+   sections.push(strip(k,edge,next,dy===.155||dy===.239?'#e6b461':'#c18450'))
+   edge=next
+  }
   for(const end of [0,N]){
    sections.push(strip(k,[at(end),at(end,0,s*.213),at(end,.106,s*.312),outer[end]],[[plan[end][0],-1.064,0],[plan[end][0],-1.064,s*.213],[plan[end][0],-1.064,s*.312],[plan[end][0],-1.064,border]],'#be884d'))
   }
@@ -576,17 +600,23 @@ function rivergrade(k,[drop,len],step){
  studyPart(valley,'两岸林地','沿岸地形随河道逐渐降低。求河段落差要比较两端河床的高程，林地表面另有高度。')
  const markers=[]
  for(const i of [0,N]){
-  const pos=at(i)
+  // Offset the posts onto the outer banks. Their tops still use the
+  // respective endpoint elevations as their reference.
+  const d=i?1:-1,pos=at(i,0,d*.429)
+  pos[0]-=d*.117
   const pole=k.group(pos)
   if(i)studyPart(pole,'下游高程标','下端河床高程固定为 100 米。点选这根标杆调节沿河长度，比较平均纵比降。')
   else studyPart(pole,'上游高程标','上端高程减去下端高程就是河段落差。点选这根标杆改变落差。')
   k.cyl(.073,.088,.729,cream,[0,.344,0],pole)
+  k.cyl(.096,.11,.139,slate,[0,.121,0],pole)
+  for(const y of [.246,.338,.43])k.cyl(.084,.084,.024,i?teal:red,[0,y,0],pole)
   k.ball(.115,i?teal:red,[0,.712,0],pole)
   k.soft([.367,.203,.044],i?teal:red,[i?-.21:.21,.568,0],pole)
   k.bind(pole,i?1:0,i?cycle(len,20,100,20):cycle(drop,40,200,40))
   label(k,(i?100:100+drop)+' m',[0,.73,0],i?teal:red,i?45:-51,-37,pole)
  }
- for(let j=0;j<7;j++)markers.push(k.ball(.059,j?cream:gold,[0,0,0]))
+ const tracer=new T.SphereGeometry(.059,18,12)
+ for(let j=0;j<7;j++)markers.push(k.mesh(tracer,j?cream:gold))
  studyPart(markers,'河道示踪点','移动的点沿河道中心线经过每个弯道，提示量距路径。移动快慢不代表实际流速。')
  if(step===1||step===2)studyPart(dash(k,at(0,.26),at(N,.26),20,slate),'端点直线对照','虚线连接上下游两端上方的点。它的水平投影跳过了弯道，误用这个长度会高估纵比降。')
  tick(k,u=>{
@@ -595,13 +625,14 @@ function rivergrade(k,[drop,len],step){
    let i=1
    while(arc[i]<d&&i<N)i++
    const f=(d-arc[i-1])/(arc[i]-arc[i-1])
-   m.position.fromArray(at(i-1,.044).map((v,id)=>lerp(v,at(i,.044)[id],f)))
+   m.position.set(lerp(plan[i-1][0],plan[i][0],f),lerp(level(i-1),level(i),f)+.075,lerp(plan[i-1][1],plan[i][1],f))
   })
  })
  label(k,step===3?'纵比降 '+round(riverSlope(drop,len))+'‰':'沿河 '+len+' km',at(54),azure,-36,55)
 }
 
 function tideline(k,[height,slope],step){
+ k.grounded=true
  k.view(-.28,.323,.912)
  const x0=-1.962,scale=.094,W=coastShift(height,slope)*scale,dydx=.0048*slope/scale,y0=-.298
  const xmax=3.1,xmin=-3.1,crest=Math.min(xmax,x0+(1.136-y0)/dydx)
@@ -630,18 +661,27 @@ function tideline(k,[height,slope],step){
  const end=x0+W,endY=y(end)
  studyPart(k.rod([x0,y0,Z+.056],[x0,endY,Z+.056],.022,red),'水位升幅','三角形的竖直边表示本次设定的总水位差，按米计算。')
  studyPart(k.rod([x0,endY,Z+.056],[end,endY,Z+.056],.021,teal),'水边水平位移','水平边表示涨潮结束时的平移量。用水位差除以写成小数的坡度，就能求出边长。')
- studyPart(k.rod([x0,y0,Z+.056],[end,endY,Z+.056],.022,gold),'滩面斜边','斜边贴着滩面，从原水边连到最终水边。沿斜坡量出的长度大于所求的水平距离。')
+ const side=[k.rod([x0,y0,Z+.056],[end,endY,Z+.056],.022,gold)]
+ for(const [x,Y] of [[x0,y0],[end,endY]])side.push(k.rod([x,Y,Z-.015],[x,Y,Z+.074],.03,gold))
+ studyPart(side,'滩面斜边','斜边贴着滩面，从原水边连到最终水边。沿斜坡量出的长度大于所求的水平距离。')
  const b=k.group([xmax-.313,y(Math.min(crest,xmax-.313)),-.51])
  studyPart(b,'坡度调节伞','点选遮阳伞改变滩面坡度。保持水位升幅相同，比较缓滩和陡滩的水边位移。')
  k.rod([0,-.1,0],[0,.839,0],.032,slate,b)
+ k.cyl(.053,.072,.067,midnight,[0,.52,0],b)
+ k.cyl(.061,.085,.075,slate,[0,.03,0],b)
+ const cloth=new T.CylinderGeometry(.037,.488,.24,1,1,true,0,PI/4)
+ const fabric=[red,cream].map(color=>{const m=k.mat(color);m.side=T.DoubleSide;return m})
  for(let i=0;i<8;i++){
-  const sector=new T.CylinderGeometry(.037,.488,.24,1,1,true,i*PI/4,PI/4)
-  const mat=k.mat(i%2?cream:red);mat.side=T.DoubleSide
-  k.mesh(sector,mat,[0,.728,0],b)
+  const a=i*PI/4
+  k.mesh(cloth,fabric[i%2],[0,.728,0],b).rotation.y=a
+  const p=(r,y)=>[r*sin(a),y,r*cos(a)]
+  k.rod(p(.031,.836),p(.486,.597),.011,slate,b)
+  k.rod(p(.041,.527),p(.282,.704),.012,slate,b)
  }
- k.ball(.066,red,[0,.853,0],b);k.bind(b,1,cycle(slope,5,20,5))
+ k.mesh(new T.SphereGeometry(.066,16,10),red,[0,.853,0],b);k.bind(b,1,cycle(slope,5,20,5))
+ const stones=[.069,.087,.105].map(r=>new T.DodecahedronGeometry(r))
  for(let j=0;j<5;j++){
-  const pebble=k.mesh(new T.DodecahedronGeometry(.069+.018*(j%3)),j%2?gold:cream,[xmax-.25,y(Math.min(crest,xmax-.25))+.027,.254+j*.171])
+  const pebble=k.mesh(stones[j%3],j%2?gold:cream,[xmax-.25,y(Math.min(crest,xmax-.25))+.027,.254+j*.206])
   pebble.scale.y=.68
   land.push(pebble)
  }
@@ -662,15 +702,24 @@ function tideline(k,[height,slope],step){
 
 
 function runlength(k,[w,n],step){
+ k.grounded=true
  k.view(.079,.227,1.086)
  const data=runData(w,n),pitch=Math.min(.648,6.612/data.length),gap=6.518/n
  const palette=[mint,'#fa6849']
- studyPart(k.soft([7.16,.997,.341],midnight,[0,1,-.27],undefined,.119),'原始像素行','上排按原顺序摆放一行像素。每个位置都要独立保存一个颜色索引。')
- studyPart(k.soft([7.16,1.311,.385],slate,[0,-.95,-.295],undefined,.14),'编码记录行','下排按扫描顺序排列各段记录。每段只占两个字节，整行字节数等于段数的两倍。')
+ const upper=[k.soft([7.16,.997,.341],midnight,[0,1,-.27],undefined,.119),
+  k.soft([6.954,.082,.167],slate,[0,1.401,-.036],undefined,.021)]
+ const lower=[k.soft([7.16,1.311,.385],slate,[0,-.95,-.295],undefined,.14)]
+ for(const d of [-1,1]){
+  lower.push(k.soft([.164,1.542,.162],midnight,[d*3.302,.102,-.382],undefined,.029),
+   k.soft([.917,.121,.989],midnight,[d*2.746,-1.633,-.042],undefined,.049))
+ }
+ studyPart(upper,'原始像素行','上排按原顺序摆放一行像素。每个位置都要独立保存一个颜色索引。')
+ studyPart(lower,'编码记录行','下排按扫描顺序排列各段记录。每段只占两个字节，整行字节数等于段数的两倍。')
  const scan=named(k.group(),'scanner')
  studyPart(scan,'扫描指针','从左向右逐个读像素。同色就继续计数，遇到新颜色时结束上一段并重新计数。')
- k.soft([.078,.88,.092],gold,[0,0,.362],scan)
- k.mesh(new T.ConeGeometry(.147,.19,6),gold,[0,.49,.362],scan).rotation.z=PI
+ k.soft([.078,.568,.092],gold,[0,.14,.362],scan,.025)
+ k.soft([.145,.119,.322],slate,[0,.407,.183],scan,.025)
+ k.mesh(new T.ConeGeometry(Math.min(.147,pitch*.47),.19,6),gold,[0,.49,.362],scan).rotation.z=PI
  const x=i=>(i-(data.length-1)/2)*pitch
  for(const [i,p] of data.entries()){
   const pixel=named(k.soft([pitch*.927,.529,.396],palette[p],[x(i),1,.067],undefined,.031),'pixel-'+i)
@@ -680,18 +729,28 @@ function runlength(k,[w,n],step){
  const pips=[[],[[0,0]],[[-1,1],[1,-1]],[[-1,1],[0,0],[1,-1]],[[-1,1],[-1,-1],[1,1],[1,-1]],[[-1,1],[-1,-1],[0,0],[1,1],[1,-1]],[[-1,1],[-1,0],[-1,-1],[1,1],[1,0],[1,-1]]][w]
  const groups=[]
  const dots=new T.SphereGeometry(.036,10,8)
+ const bead=new T.SphereGeometry(.056,16,10)
  for(let j=0;j<n;j++){
   const cx=gap*(j-(n-1)/2),pos=x(j*w+(w-1)/2),c=palette[j%2]
   const pair=named(k.group([cx,-.93,0]),'pair-'+j)
-  studyPart(k.soft([.993,.922,.252],midnight,[0,0,0],pair),'游程记录卡','每张卡把长度和颜色配成一对，代表一段连续同色像素。点选记录卡可调段数。')
+  const card=k.soft([.993,.922,.252],midnight,[0,0,0],pair)
+  studyPart(card,'游程记录卡','每张卡把长度和颜色配成一对，代表一段连续同色像素。点选记录卡可调段数。')
+  // The sliding tail stays engaged in the lower board at both detents.
+  k.soft([.682,.548,.235],midnight,[0,0,-.226],card,.04)
   const count=[k.soft([.482,.603,.224],cream,[-.209,0,.134],pair)]
   studyPart(k.soft([.329,.603,.224],c,[.241,0,.134],pair),'颜色索引牌','右牌用一个字节记录该段的颜色索引。解码时按左牌给出的次数重复这一颜色。')
   for(const [i,l] of pips)count.push(named(k.mesh(dots,midnight,[-.215+.119*i,.145*l,.236],pair),'pip-'+j))
   studyPart(count,'游程长度牌','左牌的点数表示连续同色的像素个数。无论显示几个点，计数值都只占一个字节。')
   k.bind(pair,1,cycle(n,2,6))
-  const line=k.tube([[pos,.675,.122],[pos,.326,.12],[cx,.033,.126],[cx,-.521,.126]],.024,c)
-  studyPart(line,'游程对应线','每条线连接一段连续同色像素和一张记录卡。相同颜色若被别的颜色隔开，要分段记录。')
-  const packet=k.ball(.077,gold,[0,0,0])
+  // The same interpolation weights preserve the left-to-right order of
+  // runs, including even lengths with centres between two pixels.
+  const path=new T.CubicBezierCurve3(new T.Vector3(pos,.712,.328),new T.Vector3(pos,.307,.344),
+   new T.Vector3(cx,-.118,.368),new T.Vector3(cx,-.541,.388))
+  const line=k.mesh(new T.TubeGeometry(path,20,.024,8),c)
+  studyPart([line,k.rod([pos-.411*w*pitch,.766,.26],[pos+.411*w*pitch,.766,.26],.014,c),
+   k.rod([pos,.766,.26],[pos,.712,.328],.024,c),k.rod([cx,-.541,.11],[cx,-.541,.388],.032,c)],
+   '游程对应线','每条线连接一段连续同色像素和一张记录卡。相同颜色若被别的颜色隔开，要分段记录。')
+  const packet=k.mesh(bead,gold)
   studyPart(packet,'当前编码标记','光点沿对应线移向正在处理的记录卡。沿线向上看，可以找到它所代表的像素段。')
   groups.push({line,packet,pair})
  }
@@ -702,7 +761,7 @@ function runlength(k,[w,n],step){
    const progress=clamp(u*n-i)
    pair.position.z=active===i?.186:.008
    packet.visible=active===i
-   packet.position.copy(line.geometry.parameters.path.getPointAt(progress))
+   line.geometry.parameters.path.getPointAt(progress,packet.position)
   })
  })
  label(k,'原始 '+data.length+' B',[-2.234,1.212,.114],mint,-64,-31)

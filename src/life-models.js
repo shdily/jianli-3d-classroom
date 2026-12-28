@@ -134,6 +134,14 @@ function root(k,[n],s){
  const colors=['#ffac35','#aa5dcb','#0ab79e','#5cba38']
  const sections=[[-1.99,-1.41],[-1.41,-.7],[-.7,.42],[.42,1.98]]
  const stem=k.group([-.13,0,0])
+ // The sides follow two radial planes. Rectangular blocks intersect on
+ // the inside of a ring but leave wide openings around its outside.
+ const cell=new T.BoxGeometry(1,1,1,4,1,1),vertices=cell.attributes.position
+ for(let i=0;i<vertices.count;i++){
+  const a=vertices.getX(i)*(tau/14-.012),r=.542+.12*vertices.getZ(i)
+  vertices.setX(i,r*sin(a));vertices.setZ(i,r*cos(a)-.542)
+ }
+ cell.computeVertexNormals()
  const notes=['根冠覆盖根的最前端，保护后面的分生组织。','这里的细胞排列紧密，能通过分裂产生新细胞。','细胞沿根的长轴明显伸长，推动幼根伸长。','许多表皮细胞向外伸出根毛，增大吸收水和无机盐的表面积。']
  for(const [j,[bottom,top]] of sections.entries()){
   const section=part(k.group([0,0,0],stem),rootParts[j],notes[j])
@@ -154,20 +162,29 @@ function root(k,[n],s){
    const rows=[0,5,2,3][j],cells=[]
    for(let l=0;l<rows;l++)for(let i=0;i<14;i++){
     const a=tau*i/14,h=(top-bottom)/rows
-    cells.push([[.535*sin(a),bottom+(l+.5)*h,.535*cos(a)],[.227,h-.016,.137],[0,a,0]])
+    cells.push([[.542*sin(a),bottom+(l+.5)*h,.542*cos(a)],[1,h-.016,1],[0,a,0]])
    }
-   batch(k,new T.BoxGeometry(),m,cells,section)
-   k.cyl(.486,.486,top-bottom,ink,[0,(top+bottom)/2,0],section)
+   batch(k,cell,m,cells,section)
+   k.cyl(.486,.486,top-bottom-.002,ink,[0,(top+bottom)/2,0],section)
    k.ring(.586,.021,k.basic(ivory),[0,bottom,0],section)
   }
-  if(j===3)for(let l=0;l<30;l++){
-   const a=l*2.4,y=.55+(l%9)*.158
-   const length=.8+.64*(sin(13*l)+1)/2
-   const hair=arc(8,t=>{
-    const r=.579+length*t
-    return [r*sin(a),y+.112*sin(t*PI*1.74+l)*t+.148*t,r*cos(a)]
-   })
-   k.tube(hair,.024,m,section)
+  if(j===3){
+   const ends=[],bases=[]
+   for(let row=0;row<3;row++){
+    const hairs=[]
+    const path=new T.CatmullRomCurve3(arc(8,t=>new T.Vector3(0,.112*sin(t*PI*1.74+row)*t+.148*t,t)))
+    for(let i=0;i<10;i++){
+     // The narrow end of each hair starts inside a single epidermal cell.
+     const a=(Math.floor(i*1.4)+row*3)*tau/14,y=bottom+.52*(row+.5)+.128*sin(i*4.8)
+     const length=.8+.32*(sin(13*(10*row+i))+1)
+     const point=(r,h)=>[r*sin(a),y+h,r*cos(a)]
+     hairs.push([point(.579,0),[1,1,length],[0,a,0]])
+     bases.push([point(.597,0),[.054,.048,.054]])
+     ends.push([point(.579+length,path.points.at(-1).y),.024])
+    }
+    batch(k,new T.TubeGeometry(path,16,.024,8),m,hairs,section)
+   }
+   specks(k,[...bases,...ends],m,section)
   }
   k.bind?.(section,0,j+1)
   k.label((j+1)+' '+rootParts[j],[j%2?.56:-.56,(bottom+top)/2,.33],n===j+1?gold:colors[j],stem)
@@ -396,7 +413,8 @@ function mixture(k,[n],s){
  const board=part(k.group(),'分子计数板','上、下两排各有五格，每格放一对原子，代表一个分子。')
  k.soft([6.63,3.11,.54],k.mat('#1c424a',1,.51,.21),[0,0,-.53],board,.174)
  k.soft([6.54,3.02,.09],k.mat('#00595f',1,.37,.19),[0,0,-.215],board)
- const trays=[]
+ const trays=[],backing=[]
+ const atom=new T.SphereGeometry(.245,24,16),bezel=new T.TorusGeometry(.56,.016,8,56)
  for(let i=0;i<10;i++){
   const x=(i%5-2)*1.246,y=i<5?.663:-.663
   trays.push([[x,y,-.16],[1.194,1.246,.13]])
@@ -405,9 +423,9 @@ function mixture(k,[n],s){
   part(g,i<n?'氮分子':'氧分子',i<n?'一对蓝球表示一个氮分子，这里共有 '+n+' 个。':'一对红球表示一个氧分子，这里共有 '+(10-n)+' 个。')
   k.bind?.(g,0,i+1)
   const body=k.mat(i<n?'#007bff':'#f22539',1,.24,.214)
-  for(const sign of [-1,1])k.ball(.245,body,[sign*.245,0,0],g)
-  const label=k.ring(.56,.016,k.basic(i<n?'#2ba6fe':'#ff8c78'),[x,y,-.045],board)
-  label.rotation.x=0
+  for(const sign of [-1,1])k.mesh(atom,body,[sign*.245,0,0],g)
+  const label=k.mesh(bezel,k.basic(i<n?'#2ba6fe':'#ff8c78'),[x,y,-.084],board)
+  backing.push([[x,y,-.096],[.529,.019,.529],[PI/2,0,0]])
   k.tick(t=>{
    g.rotation.z=.753*cos(i*4.1)+.28*sin(t*tau+i)
    g.rotation.y=.3*sin(i*.3+t*tau)
@@ -417,6 +435,9 @@ function mixture(k,[n],s){
   })
  }
  batch(k,new T.BoxGeometry(),k.mat('#143340'),trays,board)
+ batch(k,new T.CylinderGeometry(1,1,1,40),k.mat('#12313c'),backing,board)
+ // Two load-bearing ribs on the back follow the rows of five recesses.
+ for(const y of [-.663,.663])k.soft([6.14,.171,.118],'#00595f',[0,y,-.836],board,.038)
  k.label('氮分子 '+n+' 个',[-2.91,1.36,-.06],cyan)
  k.label('氧分子 '+(10-n)+' 个',[2.91,-1.36,-.06],coral)
 }
@@ -442,15 +463,33 @@ function solute(k,[s,w],step){
   })
   start+=A
  }
- const ticks=arc(100,t=>[[1.805*cos(t*tau),1.805*sin(t*tau),.048],[Math.round(t*100)%5?.049:.128,.021,.011],[0,0,t*tau]]).slice(0,-1)
- part(batch(k,new T.BoxGeometry(),k.basic('#457a75'),ticks,group),'百分刻度','圆周被分成 100 个小格，每小格表示总质量的 1%。')
+ // Keep both sets of graduation marks beyond the moving sector's full stroke.
+ const scale=part(k.group([0,0,0],group),'百分刻度','圆周被分成 100 个小格，每小格表示总质量的 1%。')
+ const track=new T.Shape(),hole=new T.Path()
+ track.absarc(0,0,1.923,0,tau,false);hole.absarc(0,0,1.785,0,tau,true)
+ track.holes.push(hole)
+ k.mesh(new T.ExtrudeGeometry(track,{depth:.072,curveSegments:56,bevelEnabled:false}),ink,[0,0,-.036],scale)
+ const ticks=[]
+ for(let i=0;i<100;i++)for(const z of [-.04,.04]){
+  const a=tau*i/100
+  ticks.push([[1.854*cos(a),1.854*sin(a),z],[i%5?.049:.118,.021,.011],[0,0,a]])
+ }
+ batch(k,new T.BoxGeometry(),k.basic('#83bab2'),ticks,scale)
+ // Bevel the edges of the five-gram blocks without leaving air gaps.
+ const block=new T.BoxGeometry(1,1,1,1,3,1),points=block.attributes.position
+ for(let i=0;i<points.count;i++){
+  const x=points.getX(i),y=points.getY(i),z=points.getZ(i)
+  if(Math.abs(y)>.4)points.setXYZ(i,.975*x,y,.975*z)
+  else points.setY(i,Math.sign(y)*.427)
+ }
+ block.computeVertexNormals()
  for(const [j,[mass,c]] of sectors.entries()){
   const baseX=1.04+j*1.39,baseY=-1.49,qty=mass/5,H=.152
   const column={name:(j?'水':'蔗糖')+'的质量柱',note:'每一块代表 5 g，共有 '+qty+' 块，总质量为 '+mass+' g。'}
-  k.soft([1.16,.139,1],ink,[baseX,baseY-.07,0]).userData.assembly=column
-  const blocks=arc(qty-1,t=>[[baseX,baseY+H*(t*(qty-1)+.5),0],[.966,H-.014,.86]])
-  batch(k,new T.BoxGeometry(),luminous(k,c,.11,.34),blocks).userData.assembly=column
-  const handle=k.soft([1.044,.111,.94],k.mat('#293b45',1,.58,.2),[baseX,baseY+qty*H+.063,0])
+  k.soft([1.16,.14,1],ink,[baseX,baseY-.07,0]).userData.assembly=column
+  const blocks=arc(qty-1,t=>[[baseX,baseY+H*(t*(qty-1)+.5),0],[.966,H,.86]])
+  batch(k,block,luminous(k,c,.11,.34),blocks).userData.assembly=column
+  const handle=k.soft([1.044,.126,.94],k.mat('#293b45',1,.58,.2),[baseX,baseY+qty*H+.063,0])
   handle.userData.assembly=column
   k.rod([baseX-.31,baseY+qty*H+.064,.473],[baseX+.31,baseY+qty*H+.064,.473],.018,k.basic(c)).userData.assembly=column
   const project=(_,y)=>({[j]:j?clamp(Math.round((y-baseY-.063)/H/2)*10,40,100):clamp(Math.round((y-baseY-.063)/H)*5,5,30)})
@@ -469,12 +508,14 @@ function solute(k,[s,w],step){
 function isotopes(k,[n],step){
  k.view([.21,-.14,.06,.33][step],[.23,.25,.06,.17][step],1.04)
  const center=k.group([-1.81,.18,0]),N=n+8
+ const particles=new T.SphereGeometry(.374,26,18)
+ const nucleons=[luminous(k,coral,.19),luminous(k,cyan,.19)]
  for(let j=0;j<N;j++){
   const h=2*(j+.5)/N-1,w=sqrt(1-h*h),a=j*2.399963
   const proton=j%2===0&&j<16
   const p=[1.035*w*cos(a),1.035*h,1.035*w*sin(a)]
   // Oxygen-18 has the closest pair of centres (just over .752 apart).
-  const particle=k.ball(.374,luminous(k,proton?coral:cyan,.19),p,center)
+  const particle=k.mesh(particles,nucleons[proton?0:1],p,center)
   particle.name=proton?'proton':'neutron'
   part(particle,proton?'质子':'中子',proton?'氧的原子核里始终有 8 个质子。':'该氧原子核含有 '+n+' 个中子。中子数变化，质量数随之变化。')
  }
@@ -482,25 +523,37 @@ function isotopes(k,[n],step){
  focus.userData.helper=true
  focus.rotation.x=-.91
  k.tick(t=>center.rotation.y=(step+t)*PI/2)
- const positions=[],board=part(k.group(),'核内粒子计数板','上排数质子，下排数中子。这两排球和左侧球团表示同一个原子核。')
+ const positions=[],seats=[],board=part(k.group(),'核内粒子计数板','上排数质子，下排数中子。这两排球和左侧球团表示同一个原子核。')
+ const counter=new T.SphereGeometry(.141,18,12)
+ const counterMats=[luminous(k,coral,.28),luminous(k,cyan,.28),k.mat('#698389',.25)]
+ // Each row shares a rail on the reverse. The lower half of each counter
+ // rests in a shallow circular socket rather than floating above its tile.
+ for(const [y,n] of [[.635,8],[-.391,10]]){
+  k.soft([.319*n,.409,.126],'#335b64',[.637+.319*(n-1)/2,y,-.326],board,.05)
+ }
  for(let j=0;j<10;j++){
   const x=.637+j*.319
   for(const line of [0,1]){
    const y=line===0?.635:-.391
    if(line===0&&j>=8)continue
    positions.push([[x,y,-.149],[.29,.352,.27]])
+   seats.push([[x,y,-.013]])
    const shown=line?j<n:true
-   const o=k.ball(.141,shown?luminous(k,line?cyan:coral,.28):k.mat('#698389',.25),[x,y,.13],board)
+   const o=k.mesh(counter,counterMats[shown?line:2],[x,y,.083],board)
    if(line&&j>=7)k.bind?.(o,0,j+1)
   }
  }
  batch(k,new T.BoxGeometry(),k.mat(ink,1,.32,.39),positions,board)
+ batch(k,new T.TorusGeometry(.115,.013,6,28),k.mat('#628e91'),seats,board)
  const menu=part(k.group(),'同位素选择键','从左到右依次为氧 16、氧 17、氧 18。')
+ k.soft([3.065,.48,.124],ink,[1.991,-1.41,-.303],menu)
+ const dots=[]
  for(let i=0;i<3;i++){
   const x=.975+i*1.016,button=k.soft([.934,.43,.536],i===n-8?cyan:ink,[x,-1.41,0],menu)
   k.bind?.(button,0,i+8)
-  for(let j=0;j<=i;j++)k.ball(.063,k.basic(ivory),[x+(j-i/2)*.223,-1.41,.279],menu)
+  for(let j=0;j<=i;j++)dots.push([[x+(j-i/2)*.223,-1.41,.279],.063])
  }
+ specks(k,dots,k.basic(ivory),menu)
  k.label(isoNames[n-8],[-1.77,1.52,0],gold)
  k.label('质子 8 个',[1.66,.645,.259],coral)
  k.label('中子 '+n+' 个',[.637+(n-1)*.16,-.391,.259],cyan)
@@ -508,34 +561,47 @@ function isotopes(k,[n],step){
 function ions(k,[z],s){
  k.view([.21,0,-.15,.11][s],[.26,.15,.18,.24][s],1.037)
  const positive=[],negative=[]
+ const charge=new T.SphereGeometry(.244,22,16)
+ const signs=[[[1,-4],[1,-1],[4,-1],[4,1],[1,1],[1,4],[-1,4],[-1,1],[-4,1],[-4,-1],[-1,-1],[-1,-4]],
+  [[-4,-1],[4,-1],[4,1],[-4,1]]].map(path=>{
+  const shape=new T.Shape(path.map(([x,y])=>new T.Vector2(.028*x,.028*y)))
+  return new T.ExtrudeGeometry(shape,{depth:.048,bevelSize:.004,bevelThickness:.004,bevelSegments:1})
+ })
+ const symbol=k.basic(ivory),ring=new T.TorusGeometry(.26,.009,8,48)
  for(const [row,num,c] of [[0,z,coral],[1,10,cyan]]){
   const y=row?-.275:.951
+  const material=luminous(k,c,.23)
   for(let i=0;i<num;i++){
    const x=-3.03+.551*i
    const tile=k.group([x,y,0])
    tile.name=row?'electron':'proton'
    part(tile,row?'电子':'质子',row?'本课所选粒子都有 10 个电子，每个电子带一个单位的负电荷。':'当前粒子有 '+z+' 个质子，每个质子带一个单位的正电荷。')
-   k.ball(.244,luminous(k,c,.23),[0,0,0],tile)
-   k.rod([-.113,0,.25],[.113,0,.25],.033,k.basic(ivory),tile)
-   if(!row)k.rod([0,-.113,.25],[0,.113,.25],.033,k.basic(ivory),tile)
+   k.mesh(charge,material,[0,0,0],tile)
+   batch(k,signs[row],symbol,[[[0,0,.205]],[[0,0,-.205],1,[0,PI,0]]],tile)
    if(i<Math.min(z,10)){
     if(!row)positive.push([[x,.339,-.084],[.082,1.04,.071]])
    }else{
-    const r=k.ring(.287,.026,luminous(k,gold),[0,0,0],tile)
-    r.rotation.x=0
+    const r=k.mesh(ring,luminous(k,gold),[0,0,0],tile)
     negative.push(r)
    }
   }
  }
  part(batch(k,new T.BoxGeometry(),k.mat('#3e9088',.76),positive),'正负电荷配对线','连线把一个正电荷和一个负电荷配成一对，剩下的电荷决定净电荷。')
  const menu=part(k.group(),'粒子选择键','合拢后切换粒子，观察质子数怎样变化。')
+ k.soft([5.197,.517,.115],'#335b64',[0,-1.477,-.264],menu)
+ const dots=[[],[]]
  for(let i=0;i<5;i++){
   const x=(i-2)*1.037
   const tab=k.soft([.944,.451,.449],i===z-8?luminous(k,ink):k.mat('#65958e',1,.3,.16),[x,-1.477,0],menu)
   k.bind?.(tab,0,i+8)
-  for(let j=0;j<=i;j++)k.ball(.047,k.basic(i===z-8?gold:ivory),[x+(j-i/2)*.161,-1.479,.256],menu)
+  for(let j=0;j<=i;j++)dots[i===z-8?1:0].push([[x+(j-i/2)*.161,-1.479,.249],.047])
  }
- k.tick(t=>negative.forEach(o=>o.scale.setScalar(1+.084*sin(tau*t))))
+ dots.forEach((row,i)=>specks(k,row,k.basic(i?gold:ivory),menu))
+ // Keep both pulsing rims between the sphere and half the row pitch.
+ k.tick(t=>negative.forEach(o=>{
+  o.scale.setScalar(1+.012*sin(tau*t))
+  o.material.emissiveIntensity=.46+.32*sin(tau*t)
+ }))
  if(!negative.length){
   const light=beacon(k,[-3.03,.34,0],mint)
   light.userData.helper=true
@@ -551,6 +617,8 @@ function ecosystem(k,[a,b],s){
  k.view([.15,-.21,.19,.03][s],[.23,.19,.27,.13][s],1.055)
  const colors=[lime,gold,mint],energy=[10000,100*a,a*b],levels=['生产者','初级消费者','次级消费者']
  const platforms=[]
+ const silhouette=new T.SphereGeometry(1,20,14)
+ const form=(p,r,c,parent)=>{const o=k.mesh(silhouette,c,p,parent);o.scale.set(...r);return o}
  for(let j=0;j<3;j++){
   const x=(j-1)*2.43,y=-1.306+.692*j,g=k.group([x,y,0])
   platforms.push(g)
@@ -587,13 +655,16 @@ function ecosystem(k,[a,b],s){
   const rail=k.group([x,y-.606,.478],k.root)
   part(rail,'第'+j+'段效率调节器','这一段的传递效率为 '+rate+'%，将上一级的能量乘以该比例得到本级能量。')
   k.soft([1.75,.289,.253],ink,[0,0,0],rail)
+  for(const dx of [-.506,.506])k.rod([dx,.12,-.049],[dx,.367,-.131],.043,ink,rail)
+  const marks=[[],[]]
   for(let i=1;i<=4;i++){
    const q=5*i,dx=.413*(i-2.5)
    const notch=k.soft([.357,.21,.133],q===rate?colors[j]:'#4b7471',[dx,0,.151],rail)
    k.bind?.(notch,j-1,q)
-   for(let n=0;n<i;n++)k.ball(.022,k.basic(q===rate?ink:ivory),[dx+.068*(n-(i-1)/2),0,.221],rail)
+   for(let n=0;n<i;n++)marks[q===rate?1:0].push([[dx+.068*(n-(i-1)/2),0,.221],.022])
   }
-  const pointer=k.cyl(.081,0,.152,luminous(k,colors[j],.15),[(rate/5-2.5)*.413,.222,.128],rail)
+  marks.forEach((row,i)=>specks(k,row,k.basic(i?ink:ivory),rail))
+  const pointer=k.cyl(.081,0,.152,luminous(k,colors[j],.15),[(rate/5-2.5)*.413,.207,.117],rail)
   const project=u=>({[j-1]:5*clamp(Math.round((u-x)/.413+2.5),1,4)})
   project.planeZ=rail.position.z+pointer.position.z
   k.dragXY?.(pointer,project)
@@ -601,21 +672,23 @@ function ecosystem(k,[a,b],s){
  }
  // Broad leaves with raised midribs.
  const stem=platforms[0],plant=k.group([0,.045,0],stem)
- k.tube([[0,0,0],[.04,.713,0],[-.079,1.473,0]],.042,'#33823d',plant)
+ const axis=k.tube([[0,0,0],[.04,.713,0],[-.079,1.473,0]],.042,'#33823d',plant)
+ const rib=new T.CatmullRomCurve3(arc(12,t=>new T.Vector3(0,.407-.43*cos(PI*t),.082*sin(PI*t))))
+ const ribShape=new T.TubeGeometry(rib,18,.013,7),vein=k.mat('#cef167')
  for(let i=0;i<7;i++){
-  const y=.234+.187*i,x=.024-.024*i,ang=i%2?.556:-.626
-  const stalk=k.group([x,y,0],plant)
+  const ang=i%2?.556:-.626
+  const stalk=k.group(axis.geometry.parameters.path.getPointAt((.234+.187*i)/1.473),plant)
   stalk.rotation.set(0,.4*cos(i*2),ang*(1.89-.1*i))
-  const leaf=egg(k,[0,.407,0],[.249-i*.009,.438,.082],i%2?'#28af56':'#75c32d',stalk)
+  const leaf=form([0,.407,0],[.249-i*.009,.438,.082],i%2?'#28af56':'#75c32d',stalk)
   leaf.rotation.y=.184
-  k.tube([[0,0,0],[0,.424,.088],[0,.829,0]],.016,'#cef167',stalk)
+  batch(k,ribShape,vein,[[[0,0,0],1,[0,.184,0]],[[0,0,0],1,[0,PI+.184,0]]],stalk)
  }
  k.tick(t=>plant.rotation.z=.045*sin(tau*t))
  // A leaf-feeding larva, followed by an insect-eating bird.
  const larva=platforms[1],feet=[]
  for(let j=0;j<7;j++){
   const x=(j-3)*.187,y=.376+.193*cos((j-3)*1.08)
-  const seg=egg(k,[x,.384+(j===0?.147:y*.366),0],[.199,.221,.237],j===0?gold:j%2?'#77c42a':'#20ac60',larva)
+  const seg=form([x,.384+(j===0?.147:y*.366),0],[.199,.221,.237],j===0?gold:j%2?'#77c42a':'#20ac60',larva)
   const rest=seg.position.y
   k.tick(t=>seg.position.y=rest+.058*sin(j*.868+tau*t))
   if(j===0)for(const z of [-1,1]){
@@ -624,7 +697,15 @@ function ecosystem(k,[a,b],s){
   }
   if(j>0)for(const z of [-1,1]){
    const foot=[x-.033,.085,z*.23]
-   k.rod([x,.46,z*.096],foot,.039,'#743f22',larva)
+   const origin=from(foot),axis=new T.Vector3(0,1,0),direction=new T.Vector3()
+   const leg=k.rod(foot,[x,rest-.068,z*.126],.039,'#743f22',larva)
+   const length=leg.geometry.parameters.height
+   k.tick(()=>{
+    direction.set(x,seg.position.y-.068,z*.126).sub(origin)
+    leg.position.copy(origin).addScaledVector(direction,.5)
+    leg.scale.y=direction.length()/length
+    leg.quaternion.setFromUnitVectors(axis,direction.normalize())
+   })
    feet.push([foot,[.065,.04,.051]])
   }
  }
@@ -636,7 +717,7 @@ function ecosystem(k,[a,b],s){
   k.rod([-.291,.075,z*.165],[.026,.075,z*.165],.03,'#d27d31',bird).name='bird-foot'
   k.rod(heel,[-.252,.068,z*.258],.023,'#d27d31',bird)
  }
- const chest=egg(k,[0,0,0],[.528,.436,.366],gold,body)
+ const chest=form([0,0,0],[.528,.436,.366],gold,body)
  chest.rotation.z=-.56
  const head=k.group([-.312,.327,0],body)
  k.ball(.336,'#007f8f',[0,0,0],head)
@@ -645,10 +726,11 @@ function ecosystem(k,[a,b],s){
   k.ball(.101,ivory,[-.134,.073,.276*q],head)
   k.ball(.065,ink,[-.159,.069,.346*q],head)
   k.ball(.017,k.basic(ivory),[-.18,.099,.399*q],head)
-  egg(k,[.112,.027,.285*q],[.457,.212,.103],'#007c98',body).rotation.z=-.234
-  for(let i=0;i<3;i++)egg(k,[.173+.078*i,.095-.045*i,.359*q],[.186,.033,.042],mint,body).rotation.z=-.32
+  form([.112,.027,.285*q],[.457,.212,.103],'#007c98',body).rotation.z=-.234
+  const feathers=arc(2,t=>[[.173+.156*t,.095-.09*t,.359*q],[.186,.033,.042],[0,0,-.32]])
+  batch(k,new T.SphereGeometry(1,14,8),k.mat(mint),feathers,body)
  }
- for(let i=-1;i<=1;i++)egg(k,[.568,-.158,.087*i],[.421,.063,.081],i?'#166f7b':ink,body).rotation.z=.23+i*.103
+ for(let i=-1;i<=1;i++)form([.568,-.158,.087*i],[.421,.063,.081],i?'#166f7b':ink,body).rotation.z=.23+i*.103
  k.tick(t=>head.rotation.z=.147*sin(tau*t))
 }
 
@@ -665,6 +747,25 @@ function carbon(k,[i],s){
  k.bind?.(net,0,3-i)
  const light=luminous(k,'#00b78b',.17,.36),core=luminous(k,gold,.21,.29)
  const atom=k.mat('#416271',1,.37,.27),metal=k.mat('#78969d',1,.57,.24)
+ const outer=new T.SphereGeometry(diamond?.196:.191,20,14)
+ const inner=new T.SphereGeometry(diamond?.286:.218,28,18)
+ // A single continuous shaft with two tapered seats. Their positions
+ // depend on the radii at the two ends, not on a fixed fraction of length.
+ const shafts=new Map(),axis=new T.Vector3(0,1,0)
+ function shaft(r,a,b){
+  const key=[r,a,b].join()
+  if(shafts.has(key))return shafts.get(key)
+  const geo=new T.CylinderGeometry(r,r,length,12,7,true),p=geo.attributes.position
+  const distances=[0,a-.038,a+.01,a+.042,length-b-.042,length-b-.01,length-b+.038,length]
+  for(let i=0;i<p.count;i++){
+   const j=Math.round((p.getY(i)/length+.5)*7)
+   const factor=[1,1.49,1.28,1,1,1.28,1.49,1][j]
+   p.setXYZ(i,p.getX(i)*factor,distances[j]-length/2,p.getZ(i)*factor)
+  }
+  geo.computeVertexNormals()
+  shafts.set(key,geo)
+  return geo
+ }
  for(let layer=0;layer<(diamond?1:2);layer++){
   const points=[new T.Vector3(diamond?0:layer?-.447:.447,diamond?0:layer?-1.043:1.043,0)],depth=[0],links=[]
   for(let h=0;h<points.length;h++){
@@ -679,10 +780,12 @@ function carbon(k,[i],s){
     if(end>h)links.push([h,end])
    }
   }
+  const radii=[]
   for(let j=0;j<points.length;j++){
    const selected=layer===0&&depth[j]<2
    const m=selected?(j===0?core:light):atom
-   const ball=k.ball(diamond?selected?.286:.196:selected?.218:.191,m,points[j],net)
+   const ball=k.mesh(selected?inner:outer,m,points[j],net)
+   radii.push(ball.geometry.parameters.radius)
    ball.name=selected?j?'near-carbon':'focus-carbon':'outer-carbon'
    if(!selected)part(ball,'其余碳原子','外围只画出晶体的一小段，边缘的原子仍可与图外的碳原子相连。')
    else if(j)part(ball,'相邻碳原子',diamond?'四个直接相连的邻居位于正四面体的四个顶点。':'三个直接相连的邻居和中心碳原子位于同一层。')
@@ -691,14 +794,13 @@ function carbon(k,[i],s){
   }
   for(const [u,v] of links){
    const on=!layer&&u===0
-   const bond=k.rod(points[u],points[v],on?.069:.048,on?core:metal,net)
+   const bond=k.mesh(shaft(on?.069:.048,radii[u],radii[v]),on?core:metal,points[u].clone().lerp(points[v],.5),net)
+   bond.quaternion.setFromUnitVectors(axis,points[v].clone().sub(points[u]).normalize())
    bond.name=on?'focus-bond':'bond'
    part(bond,on?'中心碳的化学键':'其余化学键',diamond?'这些键沿不同的空间方向延伸，形成三维网络。':'图中的连线表示层内连接，相邻两层之间没有画这样的键。')
    if(on){
-    const d=diamond?.286:.218
-    // Read the bond between the two surfaces. Keep the marker outside both
-    // atoms instead of sending it through the centres of the opaque spheres.
-    const ends=[d+.099,length-d-.099].map(distance=>points[u].clone().lerp(points[v],distance/length).toArray())
+    // The cursor's outer torus extends 1.52 radii from its centre.
+    const ends=[radii[u]+.17,length-radii[v]-.17].map(distance=>points[u].clone().lerp(points[v],distance/length).toArray())
     measure(k,ends,{color:mint,radius:.079})
    }
   }

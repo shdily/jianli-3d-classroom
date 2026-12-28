@@ -34,6 +34,7 @@ function facet(k,points,c,parent){
  return k.mesh(g,m,[0,0,0],parent)
 }
 function contour(k,[h],s){
+ k.grounded=true
  k.view([.35,0,-.21,0][s],[.37,1.55,.24,.035][s],s===0?.918:1.09)
  // Horizontal slices of an oblique cone. Cut the front half off in the
  // section view. Each profile edge is an actual intersection of two planes.
@@ -43,9 +44,10 @@ function contour(k,[h],s){
   return [.9*f+3*(1-f)*cos(a),-1.24+2.91*f,1.7*(1-f)*sin(a)]
  }
  const pts=n=>range(65).map(i=>pt(n,(cut?PI:0)+(cut?PI:tau)*i/64))
- const base=k.soft([6.58,.22,3.78],ink,[0,-1.36,0])
+ const base=named(k.soft([6.58,.22,3.78],ink,[0,-1.35,0]),'terrain-base')
  part(base,'地形底座','底座托住山脚。读剖面时以山脚所在的水平面为海拔零米。')
- if(cut){base.scale.z=.51;base.position.z=-.91}
+ if(cut){base.scale.z=.51;base.position.z=-.876}
+ const junction=cut?new T.SphereGeometry(.068,12,8):null
  const bands=['#288b85','#42b592','#9dc974','#e3cc79','#db9253','#fff2c5']
  for(const n of range(6)){
   const stripe=[],a=pts(n),b=pts(n+1)
@@ -60,7 +62,8 @@ function contour(k,[h],s){
   }
   if(n){
    const active=n*100===h,c=active?led(k,amber,.64):ink
-   const line=named(k.tube(a,active?.045:.026,c),'level-'+n)
+   const route=new T.CatmullRomCurve3((cut?a:a.slice(0,-1)).map(v=>new T.Vector3(...v)),!cut)
+   const line=named(k.mesh(new T.TubeGeometry(route,64,active?.045:.026,8,!cut),c),'level-'+n)
    part(line,active?'选中等高线':'参照等高线',active?'整条线上海拔相同。点选另一条线，比较它离山顶还有多高。':'相邻等高线相差一百米。俯视时西坡线疏，东坡线密。')
    k.bind(line,0,100*n)
    if(cut){
@@ -68,7 +71,7 @@ function contour(k,[h],s){
     part(span,'水平截线','沿同一高度横穿剖面，连接两侧山坡上等高的两个点。')
     k.bind(span,0,n*100)
     for(const p of [a[0],a[64]]){
-     const hit=k.ball(.068,c,p)
+     const hit=k.mesh(junction,c,p)
      part(hit,'坡面交点','每条水平截线的两个端点，标出这条等高线与剖面相交的位置。')
      k.bind(hit,0,n*100)
     }
@@ -78,9 +81,15 @@ function contour(k,[h],s){
  const peak=pt(6,0),datum=pt(h/100,0)[1]
  const marker=named(light(k,peak,.096,amber),'tracer')
  part(marker,'等高示踪点',cut?'沿选中高度横穿剖面，观察它到达两侧坡面时海拔是否改变。':'沿选中的等高线绕山移动，方向一直在变，海拔保持不变。')
- k.tick(t=>marker.position.fromArray(cut?lerp(pt(h/100,PI),pt(h/100,0),t):pt(h/100,tau*t+PI/2)))
+ k.tick(t=>{
+  const p=cut?lerp(pt(h/100,PI),pt(h/100,0),t):pt(h/100,tau*t+PI/2)
+  if(cut)p[2]=.185
+  marker.position.fromArray(p)
+ })
  if(s===3){
-  part(k.rod([peak[0],datum,.04],[peak[0],peak[1],.04],.03,led(k,amber)),'高差标尺','从选中高度竖直到山顶，长度表示六百米减去选中海拔所得的高差。')
+  const ruler=part(named(k.group([peak[0],datum,.057]),'height-scale'),'高差标尺','从选中高度竖直到山顶，长度表示六百米减去选中海拔所得的高差。')
+  k.box([.047,peak[1]-datum,.024],led(k,amber),[0,(peak[1]-datum)/2,0],ruler)
+  for(let i=h/100;i<=6;i++)k.box([.115,.02,.018],cream,[0,pt(i,0)[1]-datum,.021],ruler)
   k.label('高差 '+(600-h)+' m',[peak[0],(datum+peak[1])/2,.04],amber)
  }
  part(k.ball(.08,sand,peak),'山顶标志','山顶海拔六百米，位于最内圈等高线上方，可作比较两坡的共同终点。')
@@ -95,29 +104,44 @@ const globePt=(r,a,b)=>[r*cos(a*rad)*sin(b*rad),r*sin(a*rad),r*cos(a*rad)*cos(b*
 function graticule(k,[lat,lon],s){
  k.view(0,0,1.045)
  const R=1.87,rm=R+.057
- const base=k.ball(R-.012,'#165361',[0,0,0])
+ const base=named(k.mesh(new T.SphereGeometry(R,72,48),'#165361'),'globe')
  part(base,'地球球面','用球面表示地表。在这个模型上，一组经纬度就能确定浮标的位置。')
  base.material.roughness=.51
  part(k.rod([0,-2.02,0],[0,2.05,0],.046,ink),'地轴','地轴穿过地心和南北两极，所有纬线所在的平面都与它垂直。')
- for(const a of [-1,1])part(k.ball(.091,a>0?orange:fog,[0,a*1.99,0]),'南北极标记','上端指示北极，下端指示南极。每条经线都连接这两极。')
+ for(const a of [-1,1]){
+  const cap=k.group([0,a*R,0])
+  if(a<0)cap.rotation.z=PI
+  k.cyl(.072,.11,.064,steel,[0,.029,0],cap)
+  k.ball(.091,a>0?orange:fog,[0,.12,0],cap)
+  part(cap,'南北极标记','上端指示北极，下端指示南极。每条经线都连接这两极。')
+ }
  for(const i of range(11)){
   const a=(i-5)*15,x=a*rad,active=a===lat
-  const ring=named(k.ring(R*cos(x),active?.031:a===0?.022:.009,active?k.basic(ice):a===0?sand:steel,[0,R*sin(x),0]),'parallel-'+a)
+  const geo=new T.TorusGeometry(R*cos(x),active?.031:a===0?.022:.009,6,84).rotateX(-PI/2)
+  const ring=named(k.mesh(geo,active?k.basic(ice):a===0?sand:steel,[0,R*sin(x),0]),'parallel-'+a)
   if(!a)part(ring,'赤道','赤道是零度纬线，将地球分成南北两个半球，也是最长的纬线。')
   else part(ring,active?'浮标所在纬线':'纬线网',active?'浮标沿这条线向东或向西移动时，经度改变，纬度保持不变。':'模型每隔十五度绘一条纬线。离赤道越远，纬线圈越小。')
  }
+ const arcs=new Map()
  for(const i of range(24)){
   const a=(i-12)*15,active=a===lon
-  const arc=named(k.tube(range(25).map(j=>globePt(R,-90+7.5*j,a)),active?.032:a===0?.022:.009,active?k.basic(amber):a===0?sand:steel),'meridian-'+a)
+  const width=active?.032:a===0?.022:.009
+  if(!arcs.has(width))arcs.set(width,new T.TorusGeometry(R,width,6,48,PI).rotateZ(-PI/2).rotateY(-PI/2))
+  const arc=named(k.mesh(arcs.get(width),active?k.basic(amber):a===0?sand:steel),'meridian-'+a)
+  arc.rotation.y=a*rad
   if(!a)part(arc,'本初子午线','从这条零度经线起，向东量东经，向西量西经，各到一百八十度。')
   else part(arc,active?'浮标所在经线':'经线网',active?'沿这条经线向北或向南移动浮标，纬度改变，经度保持不变。':'模型每隔十五度绘一条经线。相邻经线间的地面距离越靠近两极越小。')
  }
  const p=globePt(rm,lat,lon)
  const buoy=named(k.group(p),'buoy')
  part(buoy,'定位浮标','浮标标出经线和纬线的交点。拖动它，观察两项坐标怎样一起确定位置。')
- k.ball(.165,orange,[0,0,0],buoy)
- const halo=rim(k,.206,.023,k.basic(cream),[0,0,0],buoy)
- halo.lookAt(new T.Vector3(...p).multiplyScalar(2))
+ // A short radial socket keeps the cap above both crossing grid lines.
+ buoy.lookAt(new T.Vector3(...p).multiplyScalar(2))
+ disk(k,.092,.062,ink,[0,0,-.031],buoy)
+ disk(k,.149,.034,steel,[0,0,.017],buoy)
+ const cap=k.mesh(new T.SphereGeometry(.135,24,8,0,tau,0,PI/2).rotateX(PI/2),orange,[0,0,.034],buoy)
+ cap.scale.z=.67
+ const halo=k.mesh(new T.TorusGeometry(.206,.023,8,48),k.basic(cream),[0,0,.021],buoy)
  // Intersect the initial camera ray through the drag plane z=0 with the
  // visible sphere, then round both angles independently to the nearest grid.
  k.dragXY(buoy,(x,y)=>{
@@ -127,11 +151,11 @@ function graticule(k,[lat,lon],s){
   const snap=(v,max)=>clamp(Math.round(v/rad/15)*15,-max,max)||0
   return {0:snap(a,60),1:snap(b,75)}
  })
- const follow=light(k,p,.069,s===1?amber:ice)
+ const follow=named(light(k,p,.069,s===1?amber:ice),'grid-tracer')
  part(follow,s===1?'经线示踪点':'纬线示踪点',s===1?'从南极沿浮标所在的经线移向北极，观察它依次经过的纬线。':'沿浮标所在的纬线从西向东移动，观察它依次经过的经线。')
  k.tick(t=>{
   halo.scale.setScalar(1.08+.1*sin(tau*t*2))
-  follow.position.fromArray(s===1?globePt(R,-90+180*t,lon):globePt(R,lat,-90+180*t))
+  follow.position.fromArray(s===1?globePt(R+.043,-90+180*t,lon):globePt(R+.043,lat,-90+180*t))
  })
  k.label(latitude(lat),globePt(R,lat,lon>=0?-50:50),ice)
  k.label(longitude(lon),globePt(R,lat>=0?-27:27,lon),amber)
@@ -146,19 +170,28 @@ function seasons(k,[idx],s){
  const R=2.7,r=.535,tilt=23.5*rad
  const orbital=a=>[-R*sin(a),0,-R*cos(a)]
  const axis=[sin(tilt),cos(tilt),0]
- part(k.ring(R,.017,steel,[0,0,0]),'公转轨道','圆环近似表示地球绕太阳一年的路径。四个球是同一地球在四个节气的位置。')
+ // Stop the displayed orbit at the globe skins. The moving point starts
+ // and finishes just outside them instead of vanishing inside a planet.
+ const gap=2*Math.asin(r/(2*R)),stop=2*Math.asin((r+.072)/(2*R))
+ const track=part(k.group(),'公转轨道','圆环近似表示地球绕太阳一年的路径。四个球是同一地球在四个节气的位置。')
+ const arcShape=new T.TorusGeometry(R,.017,6,32,PI/2-2*gap).rotateX(-PI/2)
+ for(const i of range(4))k.mesh(arcShape,steel,undefined,track).rotation.y=i*PI/2+gap
  const sun=light(k,[0,0,0],.645,amber)
  part(sun,'太阳光源','太阳照亮地球朝向它的一面。这里把太阳和地球放大，不能据此测量日地距离。')
+ const solarRing=new T.TorusGeometry(.652,.009,6,60),solarEdge=k.basic(orange)
  for(const i of range(3)){
-  const arc=k.ring(.66,.009,k.basic(orange),[0,0,0],sun)
+  const arc=k.mesh(solarRing,solarEdge,undefined,sun)
   arc.rotation.set(i*PI/3,.35*i,.7)
  }
- const cursor=light(k,[0,0,0],.071,orange)
+ const cursor=named(light(k,[0,0,0],.071,orange),'orbit-tracer')
  part(cursor,'公转示踪点','从所选节气沿轨道移向下一节气，帮助判断一年中四个位置的先后次序。')
  k.tick(t=>{
-  cursor.position.fromArray(orbital((idx-1+t)*PI/2))
+  cursor.position.fromArray(orbital((idx-1)*PI/2+stop+t*(PI/2-2*stop)))
   sun.rotation.y=t*tau
  })
+ const guide=new T.TorusGeometry(r,.016,6,64).rotateX(-PI/2)
+ const tropic=new T.TorusGeometry(r*cos(tilt),.008,6,64).rotateX(-PI/2)
+ const capShape=new T.SphereGeometry(.063,16,10)
  for(const j of range(4)){
   const a=j*PI/2,p=orbital(a),active=idx===j+1
   const o=named(k.group(p),'orbit-'+(j+1))
@@ -174,14 +207,14 @@ function seasons(k,[idx],s){
   part(k.mesh(geo,new T.MeshBasicMaterial({vertexColors:true}),[0,0,0],o),'地球昼夜面','亮面朝向太阳，暗面背向太阳。比较四个位置上北极附近受到的光照。')
   const pole=axis.map(v=>v*.77)
   part(k.rod(pole.map(v=>-v),pole,.026,steel,o),'倾斜地轴','地轴相对轨道面的垂线倾斜约 23.5°，公转过程中指向近似不变。')
-  part(named(k.ball(.063,orange,pole,o),'north'),'北极指向标','标出地轴的北端。夏至时北极一端倾向太阳，冬至时背向太阳。')
+  part(named(k.mesh(capShape,orange,pole,o),'north'),'北极指向标','标出地轴的北端。夏至时北极一端倾向太阳，冬至时背向太阳。')
   const equator=k.group([0,0,0],o);equator.rotation.z=-tilt
-  part(k.ring(r,.016,k.basic(cream),[0,0,0],equator),'地球赤道','赤道平面垂直于地轴。春分和秋分时，太阳直射点都落在赤道上。')
-  for(const sign of [-1,1])part(k.ring(r*cos(tilt),.008,k.basic('#59d4c1'),[0,sign*r*sin(tilt),0],equator),'南北回归线','两条回归线标出太阳直射点移动的南北界限，夏至到北界，冬至到南界。')
+  part(k.mesh(guide,k.basic(cream),undefined,equator),'地球赤道','赤道平面垂直于地轴。春分和秋分时，太阳直射点都落在赤道上。')
+  for(const sign of [-1,1])part(k.mesh(tropic,k.basic('#59d4c1'),[0,sign*r*sin(tilt),0],equator),'南北回归线','两条回归线标出太阳直射点移动的南北界限，夏至到北界，冬至到南界。')
   const foot=toward.clone().multiplyScalar(r).toArray()
   part(named(light(k,foot,.069,amber,o),'subsolar'),'太阳直射点','太阳光垂直照到地表的位置。比较它在四个节气分别落在哪条纬线上。')
   if(active){
-   part(k.rod(foot,toward.clone().multiplyScalar(R-.66),.022,k.basic(orange),o),'直射光线','这束光沿太阳和地心的连线照到地球，落点处的太阳在头顶正上方。')
+   part(k.rod(foot,toward.clone().multiplyScalar(R-.645),.022,k.basic(orange),o),'直射光线','这束光沿太阳和地心的连线照到地球，落点处的太阳在头顶正上方。')
    const halo=k.ring(.69,.034,led(k,amber),[0,-.17,0],o)
    part(halo,'节气定位环','圈出当前选中的公转位置。点选另一位置，追踪太阳直射纬度的变化。')
    k.tick(t=>halo.scale.setScalar(1+.055*sin(t*tau*2)))
@@ -275,21 +308,31 @@ function timezone(k,[h,z],s){
 }
 
 function shadow(k,[h,a],s){
+ k.grounded=true
  k.view([.19,-.32,.02,0][s],[.21,.22,.07,.095][s],1.085)
  const unit=.81,l=shadowLength(h,a),L=l*unit
  const x=-.51-.45*L,y=-1.24,H=h*unit
  const top=[x,y+H,0],tip=[x+L,y,0],sun=[x-.747*cos(rad*a),y+H+.747*sin(rad*a),0]
  const left=-3.37,right=3.37
- part([k.soft([right-left,.21,1.49],ink,[0,y-.126,0]),k.soft([right-left-.08,.055,1.39],'#6c958b',[0,y-.034,0])],'水平测影台','把地面看成平面，沿着地面从杆脚量到影尖，就能读出影长。')
+ part([k.soft([right-left,.21,1.49],ink,[0,y-.16,0]),named(k.soft([right-left-.08,.055,1.39],'#6c958b',[0,y-.0275,0]),'shadow-table')],'水平测影台','把地面看成平面，沿着地面从杆脚量到影尖，就能读出影长。')
+ const scale=part(k.group(),'影长刻度','从杆脚正前方的零刻度开始，每小格表示半米，两条相邻长刻线相隔一米。')
+ const marks=[]
  for(let i=0;i<=10;i++){
   const xx=x+unit*i/2
   if(xx>right-.1)break
-  part(k.box([.026,.019,i%2?.12:.24],k.basic(cream),[xx,y,.499],undefined),'影长刻度','从杆脚正前方的零刻度开始，每小格表示半米，两条相邻长刻线相隔一米。')
+  for(const sign of [-1,1])marks.push(new T.BoxGeometry(.026,.008,i%2?.12:.24).translate(xx,y+.004,sign*.499))
  }
+ k.mesh(mergeGeometries(marks),k.basic(cream),undefined,scale)
  const rod=named(k.cyl(.061,.061,H,led(k,teal),[x,y+H/2,0]),'rod')
  part(rod,'竖直标杆','点选标杆改变高度。保持太阳高度角不变，比较高杆和矮杆的影长。')
  k.bind(rod,0,h%3+1)
- part(k.cyl(.173,.205,.089,steel,[x,y+.045,0]),'杆脚底座','底座固定标杆。杆的中心线与地面相交的位置是量影长的起点。')
+ const foot=part(k.group([x,y,0]),'杆脚底座','底座固定标杆。杆的中心线与地面相交的位置是量影长的起点。')
+ const seat=new T.Shape()
+ seat.absarc(0,0,.171,PI/2,PI*1.5,false)
+ seat.lineTo(0,-.061);seat.absarc(0,0,.061,PI*1.5,PI/2,true);seat.closePath()
+ const support=k.mesh(plate(seat,.069),steel,[0,.0345,0],foot)
+ support.rotation.x=-PI/2
+ for(const sign of [-1,1])k.cyl(.024,.024,.017,ink,[-.085,.0775,sign*.081],foot)
  part(k.ball(.094,led(k,amber),top),'杆顶标记','标出杆的最高点。沿着刚好擦过杆顶的光线看下去，就能找到影尖。')
  const b=named(light(k,sun,.224,amber),'sun')
  part(b,'太阳位置标记','点选太阳改变阳光照来的角度。图中太阳只指示方向，实际距离要远得多。')
@@ -297,17 +340,20 @@ function shadow(k,[h,a],s){
  const rays=rim(k,.301,.014,led(k,orange),[0,0,0],b)
  for(const i of range(12)){
   const p=i*tau/12
-  k.rod([.34*sin(p),.34*cos(p),0],[.41*sin(p),.41*cos(p),0],.021,orange,rays)
+  k.rod([.314*sin(p),.314*cos(p),0],[.41*sin(p),.41*cos(p),0],.021,orange,rays)
  }
  part(k.rod(sun,tip,.024,k.basic(orange)),'杆顶光线','这条光线沿直线经过杆顶，落在地面上，标出了影子能伸到多远。')
- part(named(k.box([L,.023,.129],k.basic(ink),[x+L/2,y+.009,0]),'shadow'),'杆影','标杆挡住阳光，在地上留下影子。杆高不变时，太阳越高，影子越短。')
- part(named(k.ball(.069,led(k,amber),tip),'tip'),'影尖','影尖是量影长的终点。改变角度，看它在地面上向杆脚靠近还是远离。')
- const radius=Math.min(.485,L*.73)
+ part(named(k.box([L,.004,.121],k.basic(ink),[x+L/2,y+.002,0]),'shadow'),'杆影','标杆挡住阳光，在地上留下影子。杆高不变时，太阳越高，影子越短。')
+ const end=part(named(k.group(tip),'tip'),'影尖','影尖是量影长的终点。改变角度，看它在地面上向杆脚靠近还是远离。')
+ k.mesh(new T.SphereGeometry(.068,20,8,0,tau,0,PI/2),led(k,amber),[0,.004,0],end)
+ for(const sign of [-1,1])k.box([.024,.008,.305],amber,[0,.004,sign*.221],end)
+ const radius=Math.min(.485,L*.55)
  part(k.tube(range(19).map(i=>[tip[0]-radius*cos(a*rad*i/18),y+radius*sin(a*rad*i/18),0]),.021,orange),'太阳高度角','图中小弧线画在影尖处，表示太阳光线与水平地面的夹角，也就是太阳高度角。')
  if(s===2){
-  part(facet(k,[[x+.16,y,0],[x+.16,y+.16,0],[x,y+.16,0],[x+.16,y,0],[x,y+.16,0],[x,y,0]],teal),'直角标记','小方角表示杆与地面垂直。杆、杆影和经过杆顶的光线围成直角三角形。')
+  const u=Math.min(.16,L*.37)
+  part(facet(k,[[x+u,y,.069],[x+u,y+u,.069],[x,y+u,.069],[x+u,y,.069],[x,y+u,.069],[x,y,.069]],teal),'直角标记','小方角表示杆与地面垂直。杆、杆影和经过杆顶的光线围成直角三角形。')
  }
- const photon=light(k,sun,.068,amber)
+ const photon=named(light(k,sun,.068,amber),'sun-tracer')
  part(photon,'光路示踪点','光点沿阳光照来的方向，先经过杆顶再到达影尖。移动快慢只作演示。')
  k.tick(t=>{
   rays.rotation.z=t*PI
@@ -319,97 +365,129 @@ function shadow(k,[h,a],s){
 }
 
 function rainfall(k,[h,a],s){
+ k.grounded=true
  k.view([.32,.56,-.31,.16][s],[.16,.54,.27,.26][s],a===4&&s===1?.95:1.06)
  const d=1.29,w=a*d,y=-1.29,H=.043*h,wall=1.18
  const box=named(k.group([0,y,0]),'tray')
  part(box,'集雨盘框架','框架围出接雨的开口。点选集雨盘改变开口面积，观察相同降雨量下能收多少水。')
  k.bind(box,1,a%4+1)
- part([k.soft([w+.24,.195,d+.24],ink,[0,-.124,0],box),k.box([w,.065,d],steel,[0,-.0325,0],box)],'水平盘底','盘底平整，接到的水均匀铺开。量水深时要从盘底的上表面量起。')
- part(named(k.box([w,H,d],k.mat('#159aa6',.8,.08,.22),[0,H/2,0],box),'water'),'积水层','每平方米积一毫米深的水就是一升。把每格收集到的水加起来，得到总水量。')
- part(k.box([w,.023,d],k.mat('#47d7cb',.9),[0,H,0],box),'水面','水面到盘底的高度表示降雨量。图中放大了水深，读数要看毫米刻度。')
+ part([k.soft([w+.24,.195,d+.24],ink,[0,-.1625,0],box),named(k.box([w+.152,.065,d+.152],steel,[0,-.0325,0],box),'tray-floor')],'水平盘底','盘底平整，接到的水均匀铺开。量水深时要从盘底的上表面量起。')
+ // Let one surface define the exact depth. Keep just the four vertical
+ // faces of the water volume, removing coincident transparent end caps.
+ const volume=new T.BoxGeometry(w,H,d),sides=volume.index.array
+ volume.setIndex([...sides.slice(0,12),...sides.slice(24)]);volume.clearGroups()
+ part(named(k.mesh(volume,k.mat('#159aa6',.8,.08,.22),[0,H/2,0],box),'water'),'积水层','每平方米积一毫米深的水就是一升。把每格收集到的水加起来，得到总水量。')
+ const top=k.mesh(new T.PlaneGeometry(w,d),k.mat('#47d7cb',.9),[0,H,0],box)
+ top.rotation.x=-PI/2
+ part(named(top,'water-surface'),'水面','水面到盘底的高度表示降雨量。图中放大了水深，读数要看毫米刻度。')
  const pane=k.mat('#a5ede7',.122,.2,.13)
  for(const b of [-1,1]){
-  part([k.box([w,wall,.021],pane,[0,wall/2,b*d/2],box),k.box([.021,wall,d],pane,[b*w/2,wall/2,0],box)],'透明盘壁','竖直盘壁让开口和盘底面积相同。透过侧壁可以比较水面和刻度的位置。')
-  for(const j of [0,1]){
-   k.box([w+.05,.044,.052],steel,[0,wall*j,b*d/2],box)
-   k.box([.052,.044,d],steel,[b*w/2,wall*j,0],box)
+  part([k.box([w+.004,wall-.044,.021],pane,[0,wall/2,b*(d/2+.0125)],box),k.box([.021,wall-.044,d+.046],pane,[b*(w/2+.0125),wall/2,0],box)],'透明盘壁','竖直盘壁让开口和盘底面积相同。透过侧壁可以比较水面和刻度的位置。')
+  for(const j of [.011,wall-.011]){
+   k.box([w+.144,.022,.072],steel,[0,j,b*(d/2+.036)],box)
+   k.box([.072,.022,d],steel,[b*(w/2+.036),j,0],box)
   }
  }
  for(const i of range(a+1)){
   const x=-w/2+d*i
-  for(const b of [-1,1])k.rod([x,0,b*d/2],[x,wall,b*d/2],i===0||i===a?.043:.021,ink,box)
-  part(k.rod([x,wall,-d/2],[x,wall,d/2],.022,steel,box),'面积分格线','相邻两根横杆之间的开口面积是一平方米。数一数有几格，就知道接雨面积。')
+  for(const b of [-1,1])k.box([i===0||i===a?.067:.038,wall-.044,.044],ink,[x,wall/2,b*(d/2+.045)],box)
+  part(k.rod([x,wall+.022,-d/2-.036],[x,wall+.022,d/2+.036],.022,steel,box),'面积分格线','相邻两根横杆之间的开口面积是一平方米。数一数有几格，就知道接雨面积。')
  }
- for(const n of range(5))part(k.box([.21,.025,.032],(n+1)*5===h?k.basic(amber):steel,[w/2-.112,(n+1)*.215,d/2+.025],box),'水深刻度','从盘底向上，每格表示五毫米。看水面与哪条刻线齐平，读出降雨量。')
+ for(const n of range(5))part(k.box([.21,.025,.016],(n+1)*5===h?k.basic(amber):steel,[w/2-.139,(n+1)*.215,d/2+.031],box),'水深刻度','从盘底向上，每格表示五毫米。看水面与哪条刻线齐平，读出降雨量。')
  const cloud=k.group([0,1.22,0])
  part(cloud,'雨云','点选雨云改变降雨量。保持接雨面积不变，比较水深和总水量怎样一起变化。')
  k.bind(cloud,0,h===25?5:h+5)
  const c=k.mat('#a7c2cc',1,.08,.65)
+ const puff=new T.SphereGeometry(1,18,12)
  for(const i of range(2*a+1)){
   const x=-w/2+i*d/2,r=i%2?.536:.36
-  k.ball(r,c,[x,i%2?.12:0,-.10],cloud)
-  k.ball(r*.76,c,[x*.85,-.058,.264],cloud)
+  k.mesh(puff,c,[x,i%2?.12:0,-.10],cloud).scale.setScalar(r)
+  k.mesh(puff,c,[x*.85,-.058,.264],cloud).scale.setScalar(r*.76)
  }
  const rain=k.group(),count=a*9+h/5
  part(rain,'下落雨滴','雨滴演示雨水落进盘里的过程。降雨量要量积水的深度，不能靠数图里的雨滴。')
- const drops=range(count).map(i=>{
-  const x=(((i*.618+.121)%1)-.5)*w,z=(((i*.374+.581)%1)-.5)*d
-  const drop=k.cyl(.012,.031,.168,led(k,'#16a7bd'),[x,0,z],rain)
-  return drop
+ const drops=named(new T.InstancedMesh(new T.CylinderGeometry(.012,.031,.168,9),led(k,'#16a7bd'),count),'drops')
+ drops.frustumCulled=false
+ rain.add(drops)
+ const paths=range(count).map(i=>{
+  const x=-w/2+d*(i%a+.09+.82*((i*.618+.121)%1))
+  const z=(((i*.374+.581)%1)-.5)*d*.8
+  return new T.Matrix4().setPosition(x,0,z)
  })
- k.tick(t=>drops.forEach((o,i)=>o.position.y=.96-(.87-y-H)*((t*2+i*.2618)%1)))
+ k.tick(t=>{
+  paths.forEach((m,i)=>{
+   m.elements[13]=.96-(.96-y-H-.084)*((t*2+i*.2618)%1)
+   drops.setMatrixAt(i,m)
+  })
+  drops.instanceMatrix.needsUpdate=true
+ })
  k.label(h+' mm',[w/2,y+H,d/2],amber)
  k.label(a+' m²',[0,y+wall,-d/2],cream)
  k.label('共 '+h*a+' L',[-w/2,y+H/2,d/2],ice)
 }
 
 function seismic(k,[d],s){
+ k.grounded=true
  k.view([-.31,.15,.22,.03][s],[.24,.1,.14,.21][s],1.08)
  const {p,delta}=arrivals(d)
- const z=.776,y=.64,a=[-2.42,-.91,z],b=[2.32,y,z]
+ const z=.8,y=.64,a=[-2.42,-.91,z],b=[2.32,y,z]
  // A section of one homogeneous solid. The two coloured tracks have
  // identical lengths and are translated vertically to keep them legible.
- part(k.soft([6.28,2.15,1.5],'#9e7055',[0,y-1.075,0],undefined,.067),'均匀固体剖面','把地下看成均匀固体，两种波各自以恒定速度沿直线传播。')
- part(k.soft([6.4,.17,1.62],ink,[0,y-2.175,0]),'剖面底座','底座标出展示范围的下沿。这里只研究震源到台站的直达波，不计反射波。')
- part(k.soft([6.3,.102,1.5],'#6a9861',[0,y-.051,0]),'地表','台站位于地表，震源在地下。计算用的距离是两者的直线距离。')
+ part(named(k.soft([6.28,2.048,1.5],'#9e7055',[0,y-1.126,0],undefined,.041),'seismic-rock'),'均匀固体剖面','把地下看成均匀固体，两种波各自以恒定速度沿直线传播。')
+ part(named(k.soft([6.4,.17,1.62],ink,[0,y-2.235,0]),'seismic-base'),'剖面底座','底座标出展示范围的下沿。这里只研究震源到台站的直达波，不计反射波。')
+ part(named(k.soft([6.3,.102,1.5],'#6a9861',[0,y-.051,0]),'surface'),'地表','台站位于地表，震源在地下。计算用的距离是两者的直线距离。')
+ const seams=[]
  for(const i of range(32)){
   const x=((i*.382)%1-.5)*5.86,h=((i*.717)%1)*1.81-1.32
   const r=.031+.027*(i%3)
-  part(k.rod([x,h,.747],[x+r,h-.03,.747],.012,i%2?clay:sand),'岩体纹理','短纹提示波穿过地下岩体。这里忽略岩性差异对波速的影响。')
+  seams.push(new T.BoxGeometry(Math.hypot(r,.03),.023,.007).rotateZ(Math.atan2(-.03,r)).translate(x+r/2,h-.015,.7535))
  }
- const post=named(k.group([b[0],y,.42]),'station')
+ const grain=part(k.group(),'岩体纹理','短纹提示波穿过地下岩体。这里忽略岩性差异对波速的影响。')
+ for(const i of [0,1]){
+  const geo=mergeGeometries(seams.filter((_,j)=>j%2===i))
+  k.mesh(geo,i?clay:sand,undefined,grain)
+  k.mesh(geo,i?clay:sand,undefined,grain).rotation.y=PI
+ }
+ const post=named(k.group([b[0],y,.312]),'station')
  part(post,'地震台站','台站记录两种波先后到达的时刻。点选台站改变路程，模型随之调整比例。')
  k.bind(post,0,d===72?12:d+12)
- k.soft([1.04,.145,.82],ink,[0,.07,0],post)
- k.soft([.811,.47,.63],fog,[0,.358,0],post)
- k.soft([.586,.278,.062],ink,[0,.357,.329],post)
- k.cyl(.16,.267,.149,steel,[0,.663,0],post)
- k.cyl(.02,.044,.284,ink,[0,.856,0],post)
- k.ball(.063,orange,[0,1.016,0],post)
+ named(k.soft([1.04,.145,.82],ink,[0,.0725,0],post),'station-foot')
+ named(k.soft([.811,.47,.63],fog,[0,.38,0],post),'station-body')
+ k.soft([.586,.278,.062],ink,[0,.38,.346],post)
+ k.cyl(.16,.267,.149,steel,[0,.6895,0],post)
+ k.cyl(.02,.044,.284,ink,[0,.906,0],post)
+ k.ball(.063,orange,[0,1.102,0],post)
+ for(const sign of [-1,1]){
+  k.box([.053,.286,.019],steel,[sign*.28,.38,-.3245],post)
+  disk(k,.102,.016,steel,[sign*.134,.38,.385],post)
+ }
+ k.box([.46,.272,.026],ink,[0,.38,-.328],post)
+ for(const i of range(4))k.box([.313,.021,.011],steel,[0,.29+i*.06,-.3465],post)
  k.label('台站 · '+d+' km',[0,.6,.24],sand,post)
- part([disk(k,.17,.078,ink,a),light(k,[a[0],a[1],z+.064],.093,orange)],'震源','地下发出地震波的位置。两种波在同一时刻从这里出发，便于比较传播用时。')
+ part([disk(k,.18,.05,ink,[a[0],a[1],.775]),light(k,a,.078,orange)],'震源','地下发出地震波的位置。两种波在同一时刻从这里出发，便于比较传播用时。')
  k.label(s===3?'到时差 '+delta+' s':'震源',a,amber)
  for(const i of range(2)){
   const c=i?amber:ice,name=i?'S':'P',time=i?arrivals(d).s:p
-  const shifted=([x,y,z])=>[x,y+(i?-.107:.107),z+.037]
+  const shifted=([x,y,z])=>[x,y+(i?-.107:.107),z+.052]
   const start=shifted(a),end=shifted(b)
   const track=k.rod(start,end,.045,ink)
   const path=k.rod(start,end,.029,k.basic(c))
-  path.position.z+=.035
+  path.position.z+=.057
   part([track,path],name+' 波路径',i?'下方的线表示横波传播路径。两条线只为看清先后而错开，路程相同。':'上方的线表示纵波的直达路径。用传播距离除以每秒六千米，得到它的用时。')
   const pulse=named(light(k,start,.095,c),'front-'+name)
   part(pulse,name+' 波前沿',i?'横波在模型中的速度为每秒四千米。纵波到站后，横波还要继续前进。':'纵波在模型中的速度是横波的 1.5 倍，因此先到台站。')
-  const lamp=disk(k,.078,.046,k.basic(c),[i?.134:-.134,.358,.383],post)
+  const lamp=named(disk(k,.078,.046,k.basic(c),[i?.134:-.134,.38,.416],post),'lamp-'+name)
   part(lamp,name+' 波到达灯',i?'横波到达时右灯亮。用这次到达的时刻减去左灯亮起的时刻，就得到时差。':'纵波到达时左灯先亮。从此时开始计时，直到右灯亮起。')
   k.label(name+' 波 '+time+' s',lerp(start,end,i?.68:.31),c)
   k.tick(t=>{
    const u=Math.min(1,t*(i?1:1.5))
    pulse.position.fromArray(lerp(start,end,u))
+   pulse.position.z+=.107
    lamp.material.color.set(u===1?c:'#61777a')
   })
  }
  for(const i of range(3)){
-  const o=rim(k,.278,.016,k.basic(amber,.7),[a[0],a[1],z+.025])
+  const o=k.mesh(new T.TorusGeometry(.278,.016,6,48),k.basic(amber,.7),[a[0],a[1],z-.012])
   part(o,'震源波纹','扩散的圆环提示振动从震源向外传播。判断到时要看两条路径上的波前。')
   k.tick(t=>{
    const u=(i/3+t)%1
@@ -420,38 +498,42 @@ function seismic(k,[d],s){
 }
 
 function plates(k,[m,v],s){
+ k.grounded=true
  const along=m===3
  k.view(along?-.33:.18,[.51,.746,.46,.62][s],along?.873:.945)
  k.root.position.y=.34
  const base=-.82,depth=3.32,top=.27
  // Fixed section through a schematic crust. Only the marker motion is used
  // to measure displacement, so rock blocks never pass through one another.
- part([k.soft([6.34,.39,depth+.08],'#b95631',[0,base-.22,0]),k.soft([6.4,.132,depth+.14],ink,[0,base-.459,0])],'剖面底座','底座托住两侧岩块。模型把岩层剖面固定，只放大地表标记的移动来比较位移。')
- part(k.box([.24,1,depth-.02],m===1?led(k,orange):ink,[0,-.321,0]),boundaries[m-1]+'型边界',[
+ const edge=m===1?.18:.047,boundaryTop=m===1?.159:top
+ part([named(k.soft([6.34,.39,depth+.08],'#b95631',[0,base-.195,0]),'rock-seat'),k.soft([6.4,.132,depth+.14],ink,[0,base-.456,0])],'剖面底座','底座托住两侧岩块。模型把岩层剖面固定，只放大地表标记的移动来比较位移。')
+ part(named(k.box([2*edge,boundaryTop-base,depth-.02],m===1?led(k,orange):ink,[0,(base+boundaryTop)/2,0]),'boundary'),boundaries[m-1]+'型边界',[
   '两侧板块朝远离边界的方向移动。沿垂直于边界的方向量，标记间距增大。',
   '两侧板块朝边界靠近。沿垂直于边界的方向量，标记间距减小。',
   '两侧板块沿边界反向平移。沿着边界量错开的距离，就能比较相对位移。'
  ][m-1])
- const edge=m===1?.18:.047
  for(const i of range(2)){
   const sign=i?1:-1,c=i?amber:ice,x=sign*(1.54+edge/2)
-  const g=k.group([x,0,0])
+  const g=named(k.group([x,0,0]),'rock-'+i)
   part(g,i?'右侧板块':'左侧板块',i?'以左侧为参照，右侧相对移动的速率等于两侧速率之和。':'点选岩块可切换边界类型。试着把左侧的标记当作参照，看右侧相对它怎样移动。')
   k.bind(g,0,m%3+1)
-  for(const [h,y,col] of [[.343,-.65,'#724e45'],[.362,-.303,'#aa7254'],[.248,0,'#d99e68'],[.151,.196,i?'#956144':'#186661']]){
-   k.soft([3.08-edge,h,depth],k.mat(col,1,.04,.7),[0,y,0],g,.031)
+  let floor=base
+  for(const [h,col] of [[.34,'#724e45'],[.36,'#aa7254'],[.24,'#d99e68'],[.15,i?'#956144':'#186661']]){
+   k.soft([3.08-edge,h,depth],k.mat(col,1,.04,.7),[0,floor+h/2,0],g,.026)
+   floor+=h
   }
   const direction=along?[0,0,sign]:[sign*(m===2?-1:1),0,0]
   const at=(d,y)=>[x+d*direction[0],y,d*direction[2]]
   const len=.57+v*.085
-  const shaft=named(k.arrow(at(-len,top+.166),at(len,top+.166),led(k,c,.43),.086),'arrow-'+i)
+  const shaft=named(k.arrow(at(-len,top+.25),at(len,top+.25),led(k,c,.43),.086),'arrow-'+i)
   part(shaft,'板块速度箭头','在同一参照下，两支箭头指向相反。读旁边的数字，得到每一侧的移动速率。')
   k.bind(shaft,0,m%3+1)
   const mark=named(k.group(),'marker-'+i)
   part(mark,'地表位移标记','跟踪标记从起点到终点的移动。每侧十年的位移大小是相对位移的一半。')
-  k.cyl(.143,.143,.073,ink,[0,.036,0],mark)
-  k.cyl(.03,.036,.411,ink,[0,.249,0],mark)
-  light(k,[0,.453,0],.105,c,mark)
+  k.cyl(.143,.143,.073,ink,[0,.0365,0],mark)
+  k.cyl(.073,.092,.052,steel,[0,.099,0],mark)
+  k.cyl(.03,.036,.261,ink,[0,.2555,0],mark)
+  light(k,[0,.486,0],.105,c,mark)
   const side=along?[-.49*sign,0,0]:[0,0,.55]
   k.tick(t=>mark.position.fromArray(at((t-.5)*.25*v,top).map((q,j)=>q+side[j])))
   k.label(v+' cm/年',at(len,top+.24),c)
@@ -459,20 +541,29 @@ function plates(k,[m,v],s){
  k.label(boundaries[m-1]+'型边界',[0,.251,-1.42],cream)
  k.label('10 年 · '+20*v+' cm',[0,-.497,1.66],sand)
  if(m===1){
+  const bubble=new T.SphereGeometry(.052,12,8),magma=led(k,amber)
   for(const i of range(8)){
-   const p=k.ball(.052,led(k,amber),[0,0,(i-3.5)*.377])
+   const p=k.mesh(bubble,magma,[0,0,(i-3.5)*.377])
    part(p,'岩浆上升示意','在洋中脊等离散型边界，岩浆可沿裂隙上升，冷却后形成新的洋壳。')
    k.tick(t=>p.position.y=.22+.18*sin(PI*((i/8+t*2)%1)))
   }
  }else if(m===2){
-  for(const i of range(9)){
-   const r=.21+.029*(i%4)
-   const peak=k.cyl(.052,r,.32+.122*(i%3),i%2?clay:sand,[0,.34,(i-4)*.361])
-   part(peak,'挤压隆起山脉','大陆板块相互挤压时，地壳可能隆起形成山脉。山峰只提示长期作用的结果。')
-   peak.scale.x=1.38
+  // Adjacent peaks share their saddle edge. Both flanks terminate at
+  // the rock surface rather than hiding intersecting cones in the slabs.
+  const faces=[[],[]],width=i=>.248+.028*(i%4)
+  const section=i=>{
+   const z=(i-4.5)*.355
+   return [[-width(i),top,z],[0,top+(i===0||i===9?0:.102),z],[width(i),top,z]]
   }
+  for(const i of range(9)){
+   const [l,u,r]=section(i),[L,U,R]=section(i+1)
+   const summit=[.039*(i%2?1:-1),top+.205+.113*(i%3),(i-4)*.355]
+   faces[0].push(l,u,summit,l,summit,L,L,summit,U)
+   faces[1].push(r,summit,u,r,R,summit,R,U,summit)
+  }
+  part([facet(k,faces[0],clay),facet(k,faces[1],sand)],'挤压隆起山脉','大陆板块相互挤压时，地壳可能隆起形成山脉。山峰只提示长期作用的结果。')
  }else{
-  for(const i of range(8))part(k.box([.058,.026,.237],sand,[0,.268,(i-3.5)*.396]),'错动参照线','虚线沿转换型边界延伸。对照它看两侧标记沿着边界向相反方向滑过。')
+  for(const i of range(8))part(k.box([.058,.026,.237],sand,[0,top+.013,(i-3.5)*.396]),'错动参照线','虚线沿转换型边界延伸。对照它看两侧标记沿着边界向相反方向滑过。')
  }
 }
 

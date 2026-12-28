@@ -117,11 +117,20 @@ function verify(k,id,values,step,parts){
   const theta=octa?(n===5?180:90):[180,120,Math.acos(-1/3)*180/Math.PI,90,90][n-2]
   near(u.angleTo(v)*180/Math.PI,theta)
   const bead=one('夹角指示点'),path=group(octa?'B—M—B 夹角尺':'电子域夹角尺')
-  const ticks=path.nodes.filter(o=>o.geometry.type==='CylinderGeometry')
-  assert.equal(ticks.length,Math.ceil(theta/10)+1)
-  for(const [i,tick] of ticks.entries())near(u.angleTo(point(tick).sub(center))*180/Math.PI,Math.min(theta,10*i))
-  const sample=point(bead).sub(center)
-  near(sample.length(),octa?.733:.682)
+  // The ruler now sits on two standoffs parallel to the bond plane.
+  // Compare the batched graduations in world space around its own origin.
+  const ticks=path.nodes.find(o=>o.isInstancedMesh&&o.geometry.type==='CylinderGeometry')
+  const origin=point(bead.parent),lift=origin.clone().sub(center)
+  near(lift.length(),.143)
+  near(lift.dot(u),0);near(lift.dot(v),0)
+  assert.equal(ticks.count,Math.ceil(theta/10)+1)
+  for(let i=0;i<ticks.count;i++){
+   const ray=new Vector3().fromArray(ticks.instanceMatrix.array,16*i+12).applyMatrix4(ticks.matrixWorld).sub(origin)
+   near(u.angleTo(ray)*180/Math.PI,Math.min(theta,10*i))
+   near(v.angleTo(ray)*180/Math.PI,Math.max(0,theta-10*i))
+  }
+  const sample=point(bead).sub(origin)
+  near(sample.length(),octa?.733:.633)
   near(sample.angleTo(u)*180/Math.PI,theta*.347)
   near(sample.angleTo(v)*180/Math.PI,theta*.653)
   if(octa){

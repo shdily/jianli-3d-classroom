@@ -70,44 +70,52 @@ function wing(k,g,side,hind){
   shape.bezierCurveTo(1.415,1.106,1.423,.413,1.166,.118)
   shape.bezierCurveTo(.897,-.091,.326,-.064,0,.083)
  }
- const w=k.group([0,0,hind?0:.08],g)
+ const w=k.group([0,0,hind?0:.112],g)
  if(hind)studyPart(w,'后翅','靠近腹部的一对是后翅。把它和前翅一起数一数，一只成虫共有两对翅。')
  else studyPart(w,'前翅','靠近头部的一对是前翅。沿着翅上的深色翅脉找一找，翅的根部连在胸部。')
  w.scale.x=side
  const edge=k.mat('#202327',1,.06,.53)
  const surface=k.mesh(new T.ExtrudeGeometry(shape,{depth:.043,curveSegments:26,bevelEnabled:false}),edge,[0,0,0],w)
  surface.material.side=T.DoubleSide
- for(const z of [-.004,.047]){
-  const geo=new T.ShapeGeometry(shape,26),points=geo.attributes.position
-  const colors=[]
-  for(let j=0;j<points.count;j++){
-   const c=new T.Color(hind?'#ed540e':'#d5420a')
-   const f=clamp(.307*points.getX(j)+Math.abs(points.getY(j))*.627,0,1)
-   c.lerp(new T.Color(hind?'#fc9914':'#ffc038'),f)
-   colors.push(c.r,c.g,c.b)
-  }
-  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  const o=k.mesh(geo,k.mat('#ffffff',1,.067,.425),[.031,hind?0:.01,z],w)
-  o.material.vertexColors=true
-  o.material.side=T.DoubleSide
+ const geo=new T.ShapeGeometry(shape,26),points=geo.attributes.position
+ const colors=[],scales=k.mat('#ffffff',1,.067,.425)
+ for(let j=0;j<points.count;j++){
+  const c=new T.Color(hind?'#ed540e':'#d5420a')
+  const f=clamp(.307*points.getX(j)+Math.abs(points.getY(j))*.627,0,1)
+  c.lerp(new T.Color(hind?'#fc9914':'#ffc038'),f)
+  colors.push(c.r,c.g,c.b)
+ }
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ scales.vertexColors=true
+ scales.side=T.DoubleSide
+ for(const z of [-.002,.045]){
+  const o=k.mesh(geo,scales,[.031,hind?0:.01,z],w)
   o.scale.set(.849,.898,1)
  }
- const rays=hind?[[.421,-.743],[.698,-.677],[.96,-.431],[1.118,-.079]]:[[.746,.985],[1.048,1.13],[1.316,.976],[1.346,.683],[1.231,.303],[1.077,.075]]
- for(const [x,y] of rays){
-  k.tube([[0,.107,.05],[.543*x,.463*y+.085,.052],[x,y,.051]],.016,edge,w)
-  sphere(k,.031,k.basic(ivory),[x*.968,y*.959,.056],w)
+ const vein=path=>{
+  const curve=new T.CatmullRomCurve3(path.map(([x,y])=>vec([x,y,0])))
+  batch(k,new T.TubeGeometry(curve,path.length*4,.012,6),edge,[[[0,0,.045]],[[0,0,-.002]]],w)
  }
+ const rays=hind?[[.421,-.743],[.698,-.677],[.96,-.431],[1.118,-.079]]:[[.746,.985],[1.048,1.13],[1.316,.976],[1.346,.683],[1.231,.303],[1.077,.075]]
+ const highlights=[]
+ for(const [x,y] of rays){
+  vein([[.023,.09],[.543*x,.463*y+.085],[x*.982,y*.98]])
+  for(const z of [.045,-.002])highlights.push([[x*.968,y*.959,z],[.031,.031,.009]])
+ }
+ specks(k,highlights,k.basic(ivory),w)
  const flecks=[]
  const path=shape.getSpacedPoints(92)
  for(let j=0;j<path.length;j++){
   const p=path[j]
   if(p.x<.464||hind&&p.y>-.138||!hind&&p.y<.203)continue
-  flecks.push([[.97*p.x,.96*p.y,.047],j%3===1?.019:.014])
-  if(j%3===1)flecks.push([[.926*p.x,.919*p.y,.048],.016])
+  for(const z of [.045,-.002]){
+   const r=j%3===1?.019:.014
+   flecks.push([[.97*p.x,.96*p.y,z],[r,r,.008]])
+   if(j%3===1)flecks.push([[.926*p.x,.919*p.y,z],[.016,.016,.008]])
+  }
  }
  specks(k,flecks,k.mat('#fff3bd'),w)
- const veins=hind?[[.16,.012,.071],[.489,-.232,.067],[.683,-.158,.063],[.849,.031,.064]]:[[.117,.164,.063],[.499,.571,.063],[.732,.474,.063],[.687,.222,.063],[.12,.102,.063]]
- k.tube(veins,.013,edge,w)
+ vein(hind?[[.16,.012],[.489,-.232],[.683,-.158],[.849,.031]]:[[.117,.164],[.499,.571],[.732,.474],[.687,.222],[.12,.102]])
  k.tick(t=>w.rotation.y=side*(.244+.407*sin(tau*3*t)))
 }
 function butterfly(k,[n],s){
@@ -142,18 +150,33 @@ function butterfly(k,[n],s){
  }),.01,ivory,egg)
  leaves.push(oval(k,[0,-.308,0],[.672,.077,.299],'#0ea965',larva))
  studyPart(leaves,'植物叶片','许多蝴蝶把卵产在适合幼虫取食的植物上。刚孵出的毛毛虫身边就有食物。')
+ const pads=[]
  for(let i=0;i<8;i++){
   const x=(i-3.5)*.131,rest=.053+.097*cos(1.17*i)
   const seg=sphere(k,.159,i===7?ink:i%2?gold:lime,[x,rest,0],larva)
+  k.tick(t=>seg.position.y=rest+.045*sin(tau*t-i*.59))
   if(i<7){
    k.ring(.154,.021,ink,[0,0,0],seg).rotation.z=PI/2
-   k.rod([0,-.11,0],[.018,-rest-.212,.042],.025,'#6d5223',seg)
+   // Plant the foot on the actual ellipsoid. Only the upper joint rides
+   // with the segment as the wave travels from head to tail.
+   const foot=[x+.018,-.308+.077*sqrt(1-((x+.018)/.672)**2-(.042/.299)**2)+.004,.042]
+   pads.push([foot,[.038,.014,.031]])
+   const limb=k.rod([0,0,0],[0,1,0],.025,'#6d5223',larva)
+   const tip=vec(foot),delta=new T.Vector3()
+   const pose=()=>{
+    delta.copy(tip).sub(seg.position)
+    limb.position.copy(seg.position).lerp(tip,.5)
+    limb.scale.y=delta.length()
+    limb.quaternion.setFromUnitVectors(axes[5],delta.normalize())
+   }
+   pose()
+   k.tick(pose)
   }else for(const v of [-1,1]){
    sphere(k,.033,ivory,[.104,.039,.112*v],seg)
    k.tube([[0,.135,.08*v],[.023,.257,.112*v],[.1,.297,.117*v]],.015,ink,seg)
   }
-  k.tick(t=>seg.position.y=rest+.045*sin(tau*t-i*.59))
  }
+ batch(k,new T.SphereGeometry(1,12,8),k.mat('#6d5223'),pads,larva)
  studyPart(k.tube([[-.451,.753,0],[0,.691,0],[.481,.749,0]],.052,'#7b4b27',pupa),'悬蛹的枝条','这根枝条托住下方的蛹。比较一下，幼虫会爬动，图中的蛹却一直挂在同一处。')
  const cocoon=k.group([0,.677,0],pupa)
  const outline=[[0,-1.213],[.211,-1.111],[.298,-.798],[.229,-.576],[.168,-.24],[.028,-.067],[0,0]]
@@ -409,17 +432,29 @@ function bondRod(k,a,b,ra,rb,r,color,g,offset=0){
  return k.rod(start,end,r,color,g)
 }
 function directionGauge(k,g,a,b,r,color,name,note){
- const scale=moleculePart(k.group([0,0,0],g),name,note)
  const theta=a.angleTo(b),normal=a.clone().cross(b)
- if(normal.lengthSq()<1e-9)normal.set(0,0,a.x?1:-1)
+ // For opposite octahedral sites use the gap between the two equatorial
+ // axes. A semicircle in the XY plane runs straight through a third bond.
+ if(normal.lengthSq()<1e-9)normal.set(...(a.x?[0,0,1]:[1,0,-1]))
  normal.normalize()
+ const lift=normal.clone().multiplyScalar(normal.z<0||normal.z===0&&normal.y<0?-.143:.143)
+ const scale=moleculePart(k.group(lift,g),name,note)
+ // The ruler is parallel to the plane of the measured angle, supported
+ // at both rays. This keeps the moving pointer clear of the bond shafts.
+ for(const u of [a,b]){
+  const end=u.clone().multiplyScalar(r+.082)
+  k.rod(end.clone().sub(lift),end,.014,color,scale)
+ }
  const at=t=>a.clone().applyAxisAngle(normal,t*theta)
  k.tube(arc(48,t=>at(t).multiplyScalar(r)),.022,luminous(k,color,.09),scale)
- const marks=Math.ceil(theta*18/PI-1e-8)
+ const marks=Math.ceil(theta*18/PI-1e-8),ticks=[]
  for(let i=0;i<=marks;i++){
   const v=at(Math.min(1,i*PI/(18*theta))),major=i%3===0||i===marks
-  k.rod(v.clone().multiplyScalar(r-.012),v.multiplyScalar(r+(major?.097:.056)),major?.013:.009,color,scale)
+  const {x,y,z}=new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(axes[5],v))
+  const width=major?.013:.009,len=major?.098:.064
+  ticks.push([v.multiplyScalar(r-.012+len/2).toArray(),[width,len,width],[x,y,z]])
  }
+ batch(k,new T.CylinderGeometry(1,1,1,10),k.mat(color),ticks,scale)
  const bead=beacon(k,at(0).multiplyScalar(r),color,scale,.061)
  bead.name='夹角指示点'
  k.tick(t=>bead.position.copy(at(t)).multiplyScalar(r))
@@ -463,9 +498,17 @@ function molarmass(k,[i],s){
  }
  k.bind(g,0,i%4+1)
  const unit=.081,base=.167
+ const ticks=[]
+ for(let mark=0;mark<=32;mark++)for(const side of [-1,1]){
+  const h=mark%4===0?.063:.032
+  ticks.push([[base+mark*unit,.036-h/2,side*.398],[mark%4===0?.014:.009,h,.008]])
+ }
+ const division=new T.BoxGeometry(),scaleInk=k.mat(ivory)
  for(const [j,[e,q]] of Object.entries(counts).entries()){
   const y=.927-j*1.024
-  moleculePart(k.soft([2.938,.082,.792],ink,[1.551,y-.263,0]),'质量条底座','两行质量条从同一位置开始。比较彩色部分的长度，就能看出哪种元素对总数的贡献更大。')
+  const rail=moleculePart(k.group([0,y-.273,0]),'质量条底座','两行质量条从同一位置开始。底座每小格对应的相对质量为 1，每四格一道长线。比较彩色部分的长度，就能看出哪种元素对总数的贡献更大。')
+  k.soft([2.938,.082,.792],ink,[1.551,0,0],rail,.009)
+  batch(k,division,scaleInk,ticks,rail)
   const sep=.009
   for(let r=0;r<q;r++){
    const bar=k.soft([unit*masses[e]-sep,.464,.661],luminous(k,colors[e],.15),[base+unit*masses[e]*(r+.5),y,0],k.root,.025)
@@ -667,10 +710,10 @@ function vsepr(k,[n],s){
   else moleculePart(o,geometries[n-2][0]+'电子域','这些球标出 '+n+' 个电子域的方向。以中心为顶点，能找到的夹角有 '+geometries[n-2][1]+'。')
   moleculePart(bondRod(k,center.position,dirs[i],.291,.235,.054,'#157187',g),'成键方向','每根粗杆标出一个成键方向。单键、双键和三键都只占一个成键电子域。')
   for(let j=0;j<i;j++){
-   if(n>2&&sites[i].dot(sites[j])>-.99)moleculePart(k.rod(dirs[i],dirs[j],.013,'#6b9f9e',g),'构型轮廓','细线依次连接相邻的顶点，只用来辨认'+geometries[n-2][0]+'的外形。判断成键方向时只数中心伸出的粗杆。')
+   if(n>2&&sites[i].dot(sites[j])>-.99)moleculePart(bondRod(k,dirs[i],dirs[j],.235,.235,.013,'#6b9f9e',g),'构型轮廓','细线依次连接相邻的顶点，只用来辨认'+geometries[n-2][0]+'的外形。判断成键方向时只数中心伸出的粗杆。')
   }
  }
- directionGauge(k,g,sites[0],sites[n===5?2:1],.682,gold,'电子域夹角尺',
+ directionGauge(k,g,sites[0],sites[n===5?2:1],.633,gold,'电子域夹角尺',
   '金色弧线从一个成键方向转向另一个，每 10° 一道刻度。'+(n===5?'这里从轴向转到赤道方向，正好转过 90°。':n===6?'这里选的是相邻方向，夹角为 90°。相对方向成 180°。':'两方向的夹角为 '+geometries[n-2][1]+'。'))
  k.label(geometries[n-2][0],[0,.241,0],mint,g)
  k.label(geometries[n-2][1],dirs[n===5?2:0],gold,g)
@@ -713,17 +756,27 @@ function isomers(k,[i],s){
    moleculePart(bondRod(k,pos,end,.253,.157,.04,hLink,g),'C—H 单键','五个碳一共可提供 20 个成键位置。四条碳碳单键占去 8 个位置，余下的 12 个各连一个氢。')
   }
  }
+ // Carbon links have a common span. Widen both ends into the two
+ // sockets without adding any apparent extra bonds to a branch point.
+ const reach=1.303/2-sqrt(.253**2-.089**2)+.005
+ const link=new T.LatheGeometry([[-reach,.089],[-.362,.074],[.362,.074],[reach,.089]]
+  .map(([y,r])=>new T.Vector2(r,y)),12)
+ const finish=luminous(k,'#118980',.103)
  for(const [u,v] of bonds){
-  const o=bondRod(k,coords[u],coords[v],.253,.253,.074,luminous(k,'#118980',.103),g)
+  const o=k.mesh(link,finish,coords[u].clone().lerp(coords[v],.5),g)
+  o.quaternion.setFromUnitVectors(axes[5],coords[v].clone().sub(coords[u]).normalize())
   o.name='pentane-link';o.userData.vertices=[u,v]
   if(longest.includes(u)&&longest.includes(v))moleculePart(o,'主链 C—C 单键','选一条不重复经过任何碳的最长路径。沿 '+(longest.length-1)+' 条碳碳单键走过 '+longest.length+' 个碳，别忘了出发的那个碳。')
   else moleculePart(o,'支链 C—C 单键','从选定的主链伸出 '+(5-longest.length)+' 条碳碳单键，每条都在主链上接了一个甲基。')
  }
- const marker=moleculePart(beacon(k,coords[longest[0]],gold,g,.084),'最长链指示点','从一个端位碳出发，沿选定的主链移动。经过的碳依次计数，到另一个端位碳时共计 '+longest.length+' 个。')
+ const [p,q,r]=longest.map(j=>coords[j])
+ const normal=q.clone().sub(p).cross(r.clone().sub(q)).normalize()
+ const offset=normal.multiplyScalar(normal.z<0?-.364:.364)
+ const marker=moleculePart(beacon(k,p.clone().add(offset),gold,g,.084),'最长链指示点','从一个端位碳出发，沿选定的主链移动。经过的碳依次计数，到另一个端位碳时共计 '+longest.length+' 个。')
  k.tick(t=>{
   const v=t*(longest.length-1),pair=Math.min(Math.floor(v),longest.length-2)
   marker.position.lerpVectors(coords[longest[pair]],coords[longest[pair+1]],v-pair)
-  marker.position.z+=.263
+  marker.position.add(offset)
  })
  k.label(pentanes[i-1][0],coords[longest[0]],mint,g)
  k.label('最长碳链 '+longest.length+' 个碳',coords[longest.at(-1)],gold,g)
@@ -849,7 +902,7 @@ function ethane(k,[a],s){
  sleeve.color.set('#93b4bf')
  k.rod([0,0,-centerZ+.313],[0,0,centerZ-.313],.112,metal,axis).name='C—C 键杆'
  for(const side of [1,-1]){
-  const z=side*(centerZ-.294)
+  const z=side*(centerZ-.283)
   k.rod([0,0,z],[0,0,z-side*.117],.128,sleeve,axis)
   k.rod([0,0,z-side*.064],[0,0,z-side*.088],.133,side===1?cobalt:amber,axis)
  }
@@ -857,18 +910,17 @@ function ethane(k,[a],s){
   '两只金环标出用来读角的一对键。每小格为 10°，现在是 '+a+'°，属于'+torsionState(a)+'。拖动橙色端点可看完一个 120° 周期。')
  // Thin track extends beyond all front and rear spokes. Read the marked end
  // to distinguish torsion 0° from a full equivalent 120° turn.
- const track=arc(64,t=>[1.67*cos(polar+tau/3*t),1.67*sin(polar+tau/3*t),.111])
- const rail=k.tube(track,.024,slate,dial)
+ const rail=k.mesh(new T.TorusGeometry(1.67,.024,8,72,tau/3),slate,[0,0,.111],dial)
+ rail.rotation.z=polar
  const setAngle=(x,y)=>{
   const u=Math.atan2(y-.031,x-1.839)
   return {0:clamp(Math.round((u-polar)*18/PI)*10,0,120)}
  }
- k.dragXY(rail,Object.assign((x,y)=>setAngle(x,y),{planeZ:track[0][2]}))
+ k.dragXY(rail,Object.assign((x,y)=>setAngle(x,y),{planeZ:rail.position.z}))
  // Mark only the swept part of the scale. The two gold rings identify
  // which pair of otherwise equivalent bonds defines the displayed angle.
  if(a>0){
-  const sweep=arc(Math.ceil(a/2),t=>[1.585*cos(polar+rad*t),1.585*sin(polar+rad*t),.071])
-  k.tube(sweep,.023,luminous(k,gold),dial)
+  k.mesh(new T.TorusGeometry(1.585,.023,8,a/2,rad),luminous(k,gold),[0,0,.071],dial).rotation.z=polar
  }
  for(let j=0;j<=12;j++){
   const angle=polar+j*PI/18
@@ -881,6 +933,7 @@ function ethane(k,[a],s){
  const circle=moleculePart(k.ring(.501,.044,slate,[0,0,0],chart),backView,backNote)
  circle.rotation.x=0
  moleculePart(k.ball(.126,metal,[0,0,.102],chart),frontView,frontNote)
+ const joint=new T.CylinderGeometry(.067,.087,ch*.096,16)
  for(const side of [1,-1]){
   const front=side===1,Z=side*centerZ,tone=front?cobalt:amber
   const end=front?'前端':'后端',color=front?'青色':'橙色'
@@ -900,7 +953,8 @@ function ethane(k,[a],s){
    H.userData.index=i
    const along=t=>[ux*t,uy*t,Z+(uz-Z)*t]
    k.rod(along(.307),along(.825),.064,tone,sticks).name=end+'键杆'+(i+1)
-   k.rod(along(.309),along(.389),.078,sleeve,sticks)
+   const collar=k.mesh(joint,sleeve,along(.341),sticks)
+   collar.quaternion.setFromUnitVectors(axes[5],vec([ux,uy,uz-Z]).normalize())
    if(i===0)k.rod(along(.725),along(.771),.082,luminous(k,gold),sticks)
    const L=front?1.083:i===0?1.467:1.361
    const bond=k.rod([front?0:x*.491,front?0:y*.491,0],[x*L,y*L,0],.054,tone,projection)
@@ -908,6 +962,10 @@ function ethane(k,[a],s){
    o.name=front?'front-end':'rear-end'
    o.userData.index=i
    if(!front&&i===0){
+    // Join the selected rear endpoint to the scale in front of the gold
+    // arc. Its tip sweeps exactly above the tick at the selected angle.
+    k.rod([0,0,.104],[0,0,.238],.023,tone,o)
+    k.rod([0,0,.238],[x*(1.67-L),y*(1.67-L),.238],.023,tone,o)
     k.label('后端 H · 橙色',[ux,uy,uz],gold,scene)
     setAngle.planeZ=projection.position.z
     k.dragXY(o,setAngle);k.dragXY(bond,setAngle)
@@ -923,16 +981,64 @@ function ethane(k,[a],s){
  k.label('轴向投影',[0,-.533,.082],mint,chart)
 }
 
+// Keep the sphere radius exact, but put a ring of vertices on the body
+// diagonals, where an ordinary latitude grid leaves a faceted air gap.
+function contactSphere(radius,corner){
+ const span=corner?PI/2:PI,rows=corner?18:24,columns=corner?24:32
+ const geo=new T.SphereGeometry(radius,columns,rows,0,corner?PI/2:tau,0,span)
+ const {position,normal}=geo.attributes
+ for(const sign of corner?[1]:[1,-1]){
+  const y=sign/sqrt(3),row=Math.round(Math.acos(y)*rows/span)
+  for(let j=0;j<=columns;j++){
+   const i=row*(columns+1)+j,phi=j*(corner?PI/2:tau)/columns
+   const x=-cos(phi)*sqrt(2/3),z=sin(phi)*sqrt(2/3)
+   normal.setXYZ(i,x,y,z)
+   position.setXYZ(i,radius*x,radius*y,radius*z)
+  }
+ }
+ return geo
+}
+function octantCuts(octant){
+ const v=octant.attributes.position,{widthSegments:w,heightSegments:h}=octant.parameters
+ const points=[],triangles=[]
+ function face(count,vertex,reverse){
+  const center=points.length/3
+  points.push(0,0,0)
+  for(let j=0;j<=count;j++){
+   const i=vertex(j)
+   points.push(v.getX(i),v.getY(i),v.getZ(i))
+   if(j){
+    const a=center+j
+    if(reverse)triangles.push(center,a+1,a)
+    else triangles.push(center,a,a+1)
+   }
+  }
+ }
+ face(h,j=>j*(w+1),true)
+ face(w,j=>h*(w+1)+j,true)
+ face(h,j=>j*(w+1)+w,false)
+ const cuts=new T.BufferGeometry()
+ cuts.setAttribute('position',new T.Float32BufferAttribute(points,3))
+ cuts.setIndex(triangles)
+ cuts.computeVertexNormals()
+ return cuts
+}
 function bcc(k,[a],s){
  k.view([.45,.704,.324,-.469][s],[.362,.292,.421,.243][s],1.017)
  const unit=.00685,edge=a*unit,h=edge/2,r=bccRadius(a)*unit
- const center=k.ball(r,k.mat('#00ab99',s===0?.91:.561,.12,.246))
+ const center=k.mesh(contactSphere(r,false),k.mat('#00ab99',s===0?.91:.561,.12,.246))
  center.name='center'
  studyPart(center,'体心球','立方体中央的完整球属于这一个晶胞。它与八个顶点球相切，最近邻的球心距都是 2r。')
- const points=[],octant=new T.SphereGeometry(r,32,18,0,PI/2,0,PI/2)
+ const points=[],octant=contactSphere(r,true)
  const skin=lacquer('#ff941e'),slice=k.mat('#ffbb57',1,.173,.377)
  slice.side=T.DoubleSide
- const section=new T.CircleGeometry(r,36,0,PI/2)
+ const section=octantCuts(octant)
+ const exposed=skin.clone(),windowCut=slice.clone()
+ for(const m of [exposed,windowCut]){
+  m.transparent=true
+  m.opacity=.61
+  m.depthWrite=false
+ }
  for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){
   const p=[h*x,h*y,h*z]
   points.push(p)
@@ -940,11 +1046,9 @@ function bcc(k,[a],s){
   part.scale.set(x,-y,-z)
   part.name='corner'
   studyPart(part,'顶点八分之一球','每个顶点由八个晶胞共用。图中只保留球在本晶胞内的部分，八个角的份额合起来正好是一个整球。')
-  k.mesh(octant,skin,[0,0,0],part)
-  k.mesh(section,slice,[0,0,0],part).scale.x=-1
-  const face=k.mesh(section,slice,[0,0,0],part)
-  face.rotation.x=PI/2;face.scale.x=-1
-  k.mesh(section,slice,[0,0,0],part).rotation.y=-PI/2
+  const onTrace=x===y&&z===-x
+  k.mesh(octant,onTrace?exposed:skin,[0,0,0],part)
+  k.mesh(section,onTrace?windowCut:slice,[0,0,0],part)
  }
  const edges=[]
  for(let i=0;i<8;i++)for(let j=i+1;j<8;j++){
@@ -993,7 +1097,7 @@ function octa(k,[i],s){
   if(isB)moleculePart(stalk,'M—B 配位键','沿两条橙色杆从金属中心朝外看。两个 B 的方向'+(i===5?'正好相反，夹角为 180°。':'彼此垂直，夹角为 90°。'))
   else moleculePart(stalk,'M—A 配位键','四根青色杆从 M 指向 A。'+(i===5?'反式中四个 A 与 M 共面，形成一个正方形。':'顺式中有两个 A 彼此相对，另两个 A 分别与一个 B 相对。'))
   if(j<5){k.bind(o,0,j+1);k.bind(stalk,0,j+1)}
-  for(let l=0;l<j;l++)if(Math.abs(axes[j].dot(axes[l]))<1e-6)moleculePart(k.rod(p,sites[l],.016,'#639290'),'正八面体轮廓','十二条细线勾勒八个三角形面。细线连接相邻顶点，不表示配体之间存在化学键。')
+  for(let l=0;l<j;l++)if(Math.abs(axes[j].dot(axes[l]))<1e-6)moleculePart(bondRod(k,p,sites[l],.258,.258,.016,'#639290'),'正八面体轮廓','十二条细线勾勒八个三角形面。细线连接相邻顶点，不表示配体之间存在化学键。')
  }
  directionGauge(k,k.root,axes[5],axes[i-1],.733,coral,'B—M—B 夹角尺',
   '从固定配体的方向转到第二个 B 的方向。每小格 10°，走过 '+ligandAngles[i-1]/10+' 格，夹角是 '+ligandAngles[i-1]+'°。')

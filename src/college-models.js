@@ -316,14 +316,17 @@ function derivative(k,[a,h],step){
  const at=(x,y,z=0)=>[x,y-1.36,z],point=x=>at(x,x*x)
  const grid=k.basic('#5895ff',.37),axis=k.basic(ice,.72)
  const gridlines=part('函数坐标网格','网格的横纵间距各为半个单位。对照网格，读出两点之间的水平距离和竖直变化量。')
- gridlines(k.soft([5.314,3.86,.075],k.mat('#192c34',1,.36,.36),[0,.01,-.091]))
+ gridlines(k.soft([5.314,3.86,.075],k.mat('#192c34',1,.36,.36),[0,.01,-.166]))
+ for(const side of [-1,1])gridlines(k.box([.095,3.6,.042],deep,[2.47*side,.01,-.2245]))
  const ticks=[]
- for(let j=-25;j<=25;j++)ticks.push([at(j/10,0),at(j/10,j%5?.033:.083)])
+ for(let j=-25;j<=25;j++)ticks.push([at(j/10,0,-.082),at(j/10,j%5?.033:.083,-.082)])
  const axes=part('函数坐标轴','横轴记录自变量 x，每小格为 0.1。纵轴记录函数值，向上为正方向。')
  axes(ruling(k,ticks,ice,.87))
- for(let i=-5;i<=5;i++)gridlines(k.rod(at(i/2,-.5,-.03),at(i/2,3.24,-.03),.004,grid))
- for(let i=-1;i<=6;i++)gridlines(k.rod(at(-2.5,i/2,-.03),at(2.5,i/2,-.03),.004,grid))
- axes(k.arrow(at(-2.6,0),at(2.64,0),axis,.016),k.arrow(at(0,-.52),at(0,3.36),axis,.016))
+ const guides=new T.InstancedMesh(new T.CylinderGeometry(.004,.004,1,8),grid,19)
+ for(let i=-5;i<=5;i++)guides.setMatrixAt(i+5,new T.Matrix4().makeScale(1,3.74,1).setPosition(...at(i/2,1.37,-.125)))
+ for(let i=-1;i<=6;i++)guides.setMatrixAt(i+12,new T.Matrix4().makeRotationZ(PI/2).scale(new T.Vector3(1,5,1)).setPosition(...at(0,i/2,-.116)))
+ gridlines(guides);k.root.add(guides)
+ axes(k.arrow(at(-2.6,0,-.082),at(2.64,0,-.082),axis,.016),k.arrow(at(0,-.52,-.082),at(0,3.36,-.082),axis,.016))
  studyPart([k.tube(sample(100,t=>point(3.6*t-1.8)),.045,enamel(k,'#01e9ff',.47)),
   k.tube(sample(100,t=>point(3.6*t-1.8)),.09,k.basic('#248cff',.119))],
   '平方函数图像','抛物线上每一点都满足 y = x²。沿曲线从左向右，切线斜率从负值经过零变为正值。')
@@ -332,6 +335,12 @@ function derivative(k,[a,h],step){
   part('过 P 的切线','增量趋于零时，割线斜率 2a + h 趋于 2a。切线在 P 点的斜率就是这个极限。'):
   part('两点割线','直线穿过 P 和 Q。用两点的纵坐标之差除以横坐标之差，得到区间上的平均变化率。'))
  const hold=studyPart(spark(k,P,ivory,.111),'基准点 P','拖动 P 改变横坐标 a。选定位置后，求导就是求抛物线在这一点的切线斜率。')
+ // Leave the drag anchors on the mathematical plane. The markers slide
+ // on separate shallow layers even as Q approaches P to within 0.001.
+ for(const [node,z] of [[hold,.053],[Q,.139]]){
+  node.children[0].scale.z=.36
+  for(const child of node.children)child.position.z=z
+ }
  k.dragXY(hold,x=>({0:x}))
  k.dragXY(Q,x=>({1:x-a}))
  const run=segment(k,.014,ivory,k.root,part('横坐标增量','从 P 水平量到 Q 所在的竖线，得到正增量 h。计算差商时，分母 h 必须非零。'))
@@ -389,15 +398,33 @@ function disks(k,[L,n],step){
   for(let j=0;j<count;j++){
    const i=step===1?Math.ceil(n*.63):j+1,x=left+W*i/n,r=R*i/n
    const color=step===1?'#fb672f':new T.Color().setHSL(.74-.32*i/n,.98,.51)
-   const disk=k.cyl(r,r,W/n,k.mat(color,step===1?.67:step===2?.33:.115,.1,.3),[x-W/(2*n),0,0])
+   const sides=64,geometry=new T.CylinderGeometry(r,r,W/n,sides)
+   if(j){
+    // The preceding disk already owns the shared circular interface.
+    // Keep the uncovered annulus on this disk's left, with the original
+    // thickness and radius. This avoids pairs of coincident alpha faces.
+    const bottom=geometry.groups.at(-1),pos=geometry.attributes.position
+    const ids=Array.from(geometry.index.array.slice(0,bottom.start))
+    const first=geometry.index.getX(bottom.start+2),inner=R*j/n
+    for(let u=0;u<sides;u++){
+     const a=tau*u/sides,c=first+u,next=first+(u+1)%sides,outer=first+sides+u
+     pos.setXYZ(c,inner*sin(a),-W/(2*n),inner*cos(a))
+     ids.push(outer+1,outer,c,outer+1,c,next)
+    }
+    geometry.setIndex(ids);bottom.count=6*sides
+   }
+   const skin=k.mat(color,step===1?.67:step===2?.33:.115,.1,.3)
+   const disk=k.mesh(geometry,skin,[x-W/(2*n),0,0])
    disk.userData.assembly={name:'右端点截面圆盘',note:'用小区间右端点的函数值作半径，圆盘厚度为 '+L+'/'+n+'。各段体积相加得到上估计。'}
    disk.rotation.z=-PI/2
    choose(k,disk,1,cycle(n,4,30,2))
-   rims(rim(k,r,x,k.basic(step===1?amber:color,step===3?.64:.93),min(.018,W/n*.12)))
+   const hoop=new T.TorusGeometry(r,min(.018,W/n*.12),6,64)
+   const band=rims(k.mesh(hoop,k.basic(step===1?amber:color,step===3?.64:.93),[x,0,0]))
+   band.rotation.y=PI/2
    markers.push([[x,r,0],amber,12])
    if(step===1){
     studyPart(k.rod([x,0,0],[x,r,0],.024,edge),'截面半径','这条线段一端在轴上，另一端在母线上。用长度 x/2 求得截面积 πx²/4。')
-    trace(k,t=>[x+.08,r*cos(tau*t),r*sin(tau*t)])
+    trace(k,t=>[x,r*cos(tau*t),r*sin(tau*t)])
     k.label('截面半径 x/2',[x,r,0])
    }
   }
@@ -406,7 +433,11 @@ function disks(k,[L,n],step){
   k.label('L = '+L,[R+.37,0,0])
   if(step>1){
    const g=studyPart(k.group(),'移动截面','圆面沿横轴移动时，半径随横坐标连续增大。对截面积 πx²/4 积分就得到精确体积。')
-   const disk=k.cyl(1,1,.013,k.basic(amber,.32),O,g);disk.rotation.z=-PI/2
+   const marker=k.basic(amber,.32)
+   marker.forceSinglePass=true
+   const disk=k.mesh(new T.CircleGeometry(1,64),marker,O,g)
+   disk.rotation.y=PI/2
+   disk.renderOrder=1
    rim(k,1,0,k.basic('#ffdb61'),.018,g)
    k.tick(t=>{const u=.2+.8*t;g.scale.set(1,u*R,u*R);g.position.x=left+W*u})
   }
@@ -417,7 +448,9 @@ function cross(k,[degrees,b],step){
  // Right-handed frame: mathematical (x,y,z) is displayed as (x,z,-y).
  const A=[2,0,0],B=[x,0,-y],C=plus(A,B),Z=[0,area*.66,0]
  const g=k.group([-C[0]/2,step<2?-.04:-area*.33,y/2])
- studyPart(slate(k,4.55,2.86,.5,g.position.y-.055),'向量参考平面','网格与两向量所在的平面平行，俯视可对照向量的水平分量和垂直分量。')
+ const panel=studyPart(slate(k,4.55,2.86,.5,g.position.y-.151),'向量参考平面','网格与两向量所在的平面平行，俯视可对照向量的水平分量和垂直分量。')
+ for(const side of [-1,1])k.box([4.23,.041,.115],deep,[0,-.117,1.24*side],panel)
+ k.grounded=true
  k.view([.28,.07,.39,-.32][step],[.8,1.08,.51,.49][step],1.22)
  studyPart(choose(k,k.arrow(O,A,enamel(k,'#ff9824',.55),.047,g),0,cycle(degrees,30,150,5)),
   '底边向量 a','向量 a 沿 x 轴正向，长度固定为 2。以它作底边时，平行四边形的面积等于高的两倍。')
@@ -425,8 +458,10 @@ function cross(k,[degrees,b],step){
   '邻边向量 b','向量 b 与 a 从同一点出发。它垂直于底边的分量决定平行四边形的高。')
  k.glow(A,gold,.54,g);k.glow(B,mint,.56,g)
  const sector=part('两向量夹角','从正 z 轴看，光点从 a 向 b 逆时针走过 '+degrees+'°。固定两边长度，夹角为直角时面积最大。')
- sector(sheet(k,[O,...sample(24,t=>[.48*cos(angle*t),0,-.48*sin(angle*t)])],'#ff9e24',.45,g),
-  k.tube(sample(32,t=>[.48*cos(angle*t),0,-.48*sin(angle*t)]),.014,ivory,g),k.ball(.064,ivory,O,g))
+ const along=t=>[.48*cos(angle*t),.098,-.48*sin(angle*t)]
+ sector(sheet(k,[[0,.098,0],...sample(32,along)],'#ff9e24',.45,g),
+  k.tube(sample(32,along),.014,ivory,g),k.ball(.064,ivory,O,g),
+  k.cyl(.051,.086,.165,deep,[0,-.0825,0],g),k.cyl(.023,.03,.098,ivory,[0,.049,0],g))
  k.label('a',A,amber,g);k.label('b',B,ice,g)
  k.label(degrees+'°',[.51*cos(angle/2),0,-.51*sin(angle/2)],ivory,g)
  if(step>0){
@@ -435,10 +470,12 @@ function cross(k,[degrees,b],step){
   const net=[]
   for(let j=1;j<8;j++)net.push([mul(A,j/8),plus(mul(A,j/8),B)],[mul(B,j/8),plus(mul(B,j/8),A)])
   areaPatch(ruling(k,net,ice,.45,g))
-  const foot=[x,0,0]
+  // The height must still be visible at 90°, when it projects onto b.
+  const foot=[x,.179,0],head=plus(B,[0,.179,0])
   const height=part('底边上的高','从 b 的终点向底边所在直线作垂线，高为 |b| sin θ。钝角时，垂足落在底边的延长线上。')
-  if(x<0)height(k.rod(foot,O,.012,k.basic(amber,.62),g))
-  height(k.rod(foot,B,.018,k.basic(red),g),
+  if(x<0)height(k.rod(foot,[0,.179,0],.012,k.basic(amber,.62),g))
+  height(k.rod(foot,head,.018,k.basic(red),g),k.rod(B,head,.009,ivory,g),
+   k.rod([x,0,0],foot,.009,ivory,g),
    k.rod(plus(foot,[0,0,-.12]),plus(foot,[.12,0,-.12]),.011,ivory,g),
    k.rod(plus(foot,[.12,0,-.12]),plus(foot,[.12,0,0]),.011,ivory,g))
   if(step===1)k.label('高 ≈ '+round(y),plus(foot,[0,0,-y*.58]),red,g)
@@ -449,7 +486,7 @@ function cross(k,[degrees,b],step){
   k.label(step===2?'a × b  ·  +z':'面积 ≈ '+round(area),Z,red,g)
  }
  const bead=sector(spark(k,O,amber,.045,g))
- k.tick(t=>bead.position.set(.48*cos(angle*t),0,-.48*sin(angle*t)))
+ k.tick(t=>bead.position.set(...along(t)))
 }
 
 
@@ -737,25 +774,37 @@ function field(k,[q,r],step){
    void main(){if(abs(p.y)>.063&&(positive<0.||abs(p.x)>.063))discard;gl_FragColor=vec4(1.);}`
  }))
  badge.renderOrder=2
+ choose(k,badge,0,-q)
  studyPart([charge,badge],'场源电荷','中心球代表一个静止点电荷。点选它切换正负号，观察电场方向如何反转。')
  k.label((q>0?'+':'')+q+' nC',O,sign>0?red:ice)
  const shell=part('等距球面','球面上各点到电荷的距离都是 '+r+' m，场强大小相同，方向则随位置改变。')
  shell(lens(k,new T.SphereGeometry(R,72,44),'#5889ff',step===1?.84:.41,k.root,[20,10]))
- for(const angles of [[-PI/2,0,0],[0,PI/2,0],[0,0,0]]){
-  shell(k.ring(R,.011,k.basic('#8edcff',.81))).rotation.set(...angles)
- }
+ const wire=k.basic('#8edcff',.81),guide=new T.TorusGeometry(R,.011,8,80)
+ for(const angles of [[-PI/2,0,0],[0,PI/2,0],[0,0,0]])shell(k.mesh(guide,wire)).rotation.set(...angles)
  const rays=part('径向电场线','箭头给出正试探电荷的受力方向。正电荷的场线向外，负电荷的场线向内。')
  const probes=[],arrowMat=enamel(k,lead,.61,.24)
  for(const [latitude,count] of [[0,10],[.78,6],[-.78,6],[PI/2,1],[-PI/2,1]]){
   for(let j=0;j<count;j++){
    const angle=tau*(j+.5)/count
    const u=[cos(latitude)*cos(angle),sin(latitude),cos(latitude)*sin(angle)]
-   const start=mul(u,.304),end=mul(u,1.96)
-   const a=mul(u,sign>0?1.66:.638),b=mul(u,sign>0?1.96:.338)
-   rays(k.rod(start,end,.014,k.basic(color,.83)),k.arrow(a,b,arrowMat,.025))
-   probes.push(u)
+   // Tilt the sampling lattice clear of both highlighted measurement axes.
+   probes.push(new T.Vector3(...u).applyAxisAngle(new T.Vector3(1,0,0),.26).toArray())
   }
  }
+ // Terminate each shaft at the base of its arrow. A rod that ran all
+ // the way to the tip would continue through the narrow end of the cone.
+ const stemStart=sign>0?.304:1.96,neck=sign>0?1.66:.638
+ const stems=new T.InstancedMesh(new T.CylinderGeometry(.014,.014,Math.abs(neck-stemStart),12),k.basic(color,.83),probes.length)
+ const profile=[[.014,0],[.025,0],[.025,.193],[.03,.204],[.065,.204],[.065,.21],[0,.3]]
+ const tips=new T.InstancedMesh(new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),24),arrowMat,probes.length)
+ const matrix=new T.Matrix4(),rot=new T.Quaternion()
+ for(const [i,u] of probes.entries()){
+  rot.setFromUnitVectors(up,new T.Vector3(...mul(u,sign)))
+  matrix.makeRotationFromQuaternion(rot)
+  stems.setMatrixAt(i,matrix.setPosition(...mul(u,(neck+stemStart)/2)))
+  tips.setMatrixAt(i,matrix.setPosition(...mul(u,neck)))
+ }
+ k.root.add(stems,tips);rays(stems,tips)
  const P=[R,0,0]
  studyPart([k.rod(O,P,.022,gold),choose(k,spark(k,P,'#fe7007',.099),1,cycle(r,1,4))],
   '场强测量点','从场源到橙色测点的线段表示距离 r。保持电荷量不变，距离加倍，场强减至四分之一。')
@@ -932,15 +981,30 @@ function methane(k,[pairIndex,yaw],step){
   section('另两条 C—H 键','青色的键分别指向 '+rest+'。四条 C—H 键等长且等价，颜色只区分本次有没有选中它们。')
  ]
  const frame=section('正四面体辅助面和棱','六条细线连起四个氢的位置，围成四个等边三角形。它们用来检查对称性，两个氢之间没有画出新的化学键。')
+ const surface=new T.SphereGeometry(1,48,32)
  const sphere=(radius,pos,tone,edge,parent,name)=>{
-  k.mesh(new T.SphereGeometry(radius,64,36),enamel(k,tone,.11,.44),pos,parent).name=name
-  const coat=lens(k,new T.SphereGeometry(radius*1.018,64,42),edge,.97,parent)
-  coat.position.set(...pos)
+  const atom=k.mesh(surface,enamel(k,tone,.11,.44),pos,parent)
+  atom.name=name;atom.scale.setScalar(radius)
+  const coat=lens(k,surface,edge,.97,parent)
+  coat.position.set(...pos);coat.scale.setScalar(radius*1.018)
  }
  sphere(.465,O,'#14193b','#4f81ff',carbon,'atom-C')
  k.glow(O,'#158ead',1.29,carbon)
  choose(k,g,0,cycle(pairIndex,1,6))
- const metal=k.mat('#7386b9',1,.8,.16)
+ const metal=k.mat('#7386b9',1,.8,.16),length=R*sqrt(3)
+ const sleeve=profile=>new T.LatheGeometry(profile.map(([u,r])=>new T.Vector2(r,u*length)),20)
+ // Separate shoulders and inset bands end at common edges. No solid
+ // cylinders run inside the exposed central shaft or through the atoms.
+ const collars=[
+  sleeve([[.24,.096],[.251,.11],[.309,.11]]),
+  sleeve([[.309,.11],[.313,.115],[.324,.115],[.328,.11]]),
+  sleeve([[.328,.11],[.337,.11],[.346,.084]]),
+  sleeve([[.744,.084],[.752,.103]]),
+  sleeve([[.752,.103],[.756,.109],[.766,.109],[.77,.103]]),
+  sleeve([[.77,.103],[.837,.103],[.848,.092]])
+ ]
+ const frameInk=k.basic(ice,step===0?.67:.41)
+ const shaftShape=new T.CylinderGeometry(.084,.084,.398*length,20,1,true)
  for(let i=0;i<4;i++){
   const P=points[i],chosen=pair.includes(i),color=chosen?'#ffb227':'#6deaff'
   // Keep H1 to H4 in vertex order, including when the selected pair changes.
@@ -953,17 +1017,23 @@ function methane(k,[pairIndex,yaw],step){
   const shaft=enamel(k,chosen?'#ff9932':'#1ad4f3',.41,.36)
   // End the collars just inside each atom instead of carrying the
   // extracted bond through the atom centres.
-  k.rod(mul(P,.287),mul(P,.799),.084,shaft,sticks).name='C—H'+(i+1)
-  k.rod(mul(P,.24),mul(P,.346),.11,metal,sticks)
-  k.rod(mul(P,.309),mul(P,.328),.115,k.basic(color),sticks)
-  k.rod(mul(P,.744),mul(P,.848),.103,metal,sticks)
-  k.rod(mul(P,.752),mul(P,.77),.109,k.basic(color),sticks)
+  const stick=k.mesh(shaftShape,shaft,mul(P,.545),sticks)
+  stick.quaternion.setFromUnitVectors(up,new T.Vector3(...P).normalize())
+  stick.name='C—H'+(i+1)
+  const band=k.basic(color)
+  for(const [index,collar] of collars.entries()){
+   k.mesh(collar,index===1||index===4?band:metal,O,sticks).quaternion.copy(stick.quaternion)
+  }
   if(chosen){
    const sign=Math.sign(P[1])
    const hydrogen=k.label('H'+(i+1),step===3?plus(P,[0,.2*sign,0]):P,amber,g)
    if(step===3)hydrogen.pin=[0,-36*sign]
   }
-  for(let j=i+1;j<4;j++)k.rod(P,points[j],.009,k.basic(ice,step===0?.67:.41),frame)
+  for(let j=i+1;j<4;j++){
+   const start=new T.Vector3(...P),end=new T.Vector3(...points[j])
+   const offset=end.clone().sub(start).setLength(.302)
+   k.rod(start.add(offset),end.sub(offset),.009,frameInk,frame)
+  }
   sheet(k,points.filter((_,j)=>j!==i),i%2?'#7453ff':'#00baff',step===0?.116:.062,frame)
  }
  if(step===1){
@@ -978,7 +1048,8 @@ function methane(k,[pairIndex,yaw],step){
   const arc=(t,d=.89)=>a.clone().applyAxisAngle(axis,t*angle).multiplyScalar(d).toArray()
   const gauge=section('H—C—H 键角尺','扇形通过碳和选中的两颗氢。刻线每隔 10° 排一条，最后从 100° 量到约 109.47°。转动模型时，扇形的投影会变。')
   k.tube(sample(48,t=>arc(t)),.023,k.basic('#ff9970'),gauge)
-  sheet(k,[O,...sample(48,t=>arc(t))],'#ff5967',.3,gauge)
+  const film=k.mesh(new T.RingGeometry(.481,.89,48,1,0,angle),k.basic('#ff5967',.3),O,gauge)
+  film.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(a,new T.Vector3().crossVectors(axis,a),axis))
   const marks=sample(10,t=>100*t*PI/180/angle).concat(1)
   ruling(k,marks.map((t,i)=>[arc(t),arc(t,i%3&&t!==1?.95:1.01)]),ivory,.88,gauge)
   k.label('109.47°',arc(.5),red,g)
@@ -1005,17 +1076,29 @@ function surface(k,[r],step){
   else studyPart(inner,'参考细胞内部','参考球的体积为 36π μm³。每立方微米体积对应一平方微米的膜面积。')
   const grid=k.group(O,g)
   studyPart(grid,'球面比较网格','两组网格标出球面弯曲的方向，亮点帮助比较面积。这些辅助标记不代表细胞膜的真实结构。')
-  const n=Math.round(150*R*R)
-  lights(k,sample(n-1,t=>{const y=1-2*t,h=sqrt(max(0,1-y*y)),a=t*n*2.399963;return [[R*h*cos(a),R*y,R*h*sin(a)],c,5]}),grid)
+  // Uniform in height and azimuth increment. The two wire families sit
+  // outside the membrane on separate radii, meeting only at polar hubs.
+  const n=Math.round(150*R*R),latitude=R*1.019,longitude=R*1.049
+  lights(k,Array.from({length:n},(_,i)=>{
+   const y=1-2*(i+.5)/n,h=sqrt(max(0,1-y*y)),a=i*2.399963
+   return [[latitude*h*cos(a),latitude*y,latitude*h*sin(a)],c,5]
+  }),grid)
+  const ink=k.basic(side?'#a4550b':'#026e6e',.49)
+  const cut=Math.asin(.021*R/longitude)
+  const parallels=new T.InstancedMesh(new T.TorusGeometry(1,.007,6,80),ink,5)
+  const meridians=new T.InstancedMesh(new T.TorusGeometry(longitude,.005*R,6,48,PI-2*cut),ink,10)
+  const matrix=new T.Matrix4(),arc=new T.Matrix4().makeRotationZ(cut-PI/2)
   for(let i=-2;i<=2;i++){
-   const a=i*PI/6
-   k.ring(R*cos(a),.009,k.basic(side?'#a4550b':'#026e6e',.49),[0,R*sin(a),0],grid)
+   const a=i*PI/6,scale=latitude*cos(a)
+   parallels.setMatrixAt(i+2,matrix.makeRotationX(-PI/2).scale(new T.Vector3(scale,scale,scale)).setPosition(0,latitude*sin(a),0))
   }
-  for(let i=0;i<5;i++){
-   const ring=k.ring(R,.009,k.basic(side?'#a4550b':'#026e6e',.49),O,grid)
-   ring.rotation.set(0,PI*i/5,0)
-  }
-  studyPart([k.rod(O,[R,0,0],.023,c,g),k.ball(.047,c,O,g)],'两球半径','从各自的球心量到球面。参考半径是 3 μm，模型半径是 '+r+' μm，表面积与体积之比为 3/r。')
+  for(let i=0;i<10;i++)meridians.setMatrixAt(i,matrix.makeRotationY(i*tau/10).multiply(arc))
+  grid.add(parallels,meridians)
+  const pole=new T.SphereGeometry(.025*R,16,10)
+  for(const sign of [-1,1])k.mesh(pole,ink,[0,sign*longitude,0],grid)
+  const units=side?r:3
+  const ticks=ruling(k,Array.from({length:units},(_,i)=>[[scale*(i+1),-.042,0],[scale*(i+1),.042,0]]),c,.92,g)
+  studyPart([k.rod(O,[R,0,0],.023,c,g),k.ball(.047,c,O,g),ticks],'两球半径','从球心量到球面，每小格为 1 μm。参考半径是 3 μm，模型半径是 '+r+' μm，表面积与体积之比为 3/r。')
   k.label((side?'模型 ':'参考 ')+(side?r:3)+' μm',[0,R,0],c,g)
   if(step===3)k.label(side?'S/V ≈ '+round(ratio)+' μm⁻¹':'S/V = 1 μm⁻¹',[0,-R,0],c,g)
   k.tick(t=>{

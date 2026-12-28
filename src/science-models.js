@@ -361,6 +361,7 @@ function speed(k,[v,seconds],step){
 
 function optics(k,[angle],step,transmit=false){
  const {view,rod,arrow,label,mat,basic}=k
+ k.grounded=true
  const i=rad(angle),r=transmit?rad(bend(angle)):i
  const y=transmit?0:-1.02,o=[0,y,0],height=transmit?1.81:2.55
  const rayLength=Math.min(height/cos(i),2.98/sin(i))
@@ -371,10 +372,15 @@ function optics(k,[angle],step,transmit=false){
   part(k.box([6.05,1.91,1.74],shell('#008ffe',.32,.86),[0,-.955,0]),'水体','光从空气斜射入水，在界面处向法线偏折。')
   const bottom=node=>part(node,'水槽底座','底座托住水槽。沿着水中的折射光向下看，可以分清槽底和光线进入水中的位置。')
   const surface=node=>part(node,'水面边界','四条边围出空气和水的分界面。折射光从这个面上的入射点开始。')
-  bottom(k.soft([6.17,.1,1.85],mat('#0a2351',1,.66,.18),[0,-1.956,0]))
-  for(const z of [-.87,.87])bottom(rod([-3,-1.91,z],[3,-1.91,z],.019,basic('#0085ff')))
-  for(const z of [-.87,.87])surface(rod([-3,0,z],[3,0,z],.017,mint))
-  for(const x of [-3,3])surface(rod([x,0,-.87],[x,0,.87],.017,mint))
+  bottom(k.soft([6.17,.1,1.85],mat('#0a2351',1,.66,.18),[0,-1.96,0],k.root,.034))
+  const lip=mat('#7dd3ff',.4,.1,.17)
+  for(const x of [-3.025,3.025])for(const z of [-.87,.87]){
+   bottom(rod([x,-1.91,z],[x,.014,z],.032,lip))
+   surface(k.box([.075,.052,.069],mint,[x,.008,z]))
+  }
+  for(const z of [-.87,.87])bottom(rod([-3.025,-1.91,z],[3.025,-1.91,z],.019,basic('#0085ff')))
+  for(const z of [-.87,.87])surface(rod([-3.025,0,z],[3.025,0,z],.017,mint))
+  for(const x of [-3.025,3.025])surface(rod([x,0,-.87],[x,0,.87],.017,mint))
   if(step===2){
    const l=Math.min(1.78/cos(i),2.96/sin(i))
    dash(k,o,[l*sin(i),-l*cos(i),0],12,.01,gold,k.root,
@@ -382,19 +388,25 @@ function optics(k,[angle],step,transmit=false){
   }
  }else{
   const mount=node=>part(node,'镜座与边框','镜座固定平面镜，边框沿着镜面延伸。读入射角和反射角时，都要从法线量起。')
-  mount(k.soft([6.18,.19,1.63],shade,[0,y-.165,0]))
+  mount(k.soft([6.18,.19,1.63],shade,[0,y-.169,0],k.root,.033))
   part(k.box([6.07,.074,1.55],mat('#c0eefa',1,.76,.14),[0,y-.037,0]),'平面镜','镜面垂直于法线。入射光与反射光位于法线两侧。')
   for(const z of [-.8,.8])mount(rod([-3.08,y-.083,z],[3.08,y-.083,z],.027,gold))
+  // Side retainers sit below the optical plane, even at grazing incidence.
+  for(const x of [-3.06,3.06])mount(k.box([.05,.068,1.58],shade,[x,y-.054,0]))
+  for(const x of [-2.74,2.74])for(const z of [-.6,.6]){
+   mount(rod([x,y-.264,z],[x,y-.339,z],.109,slate))
+   mount(rod([x,y-.284,z],[x,y-.303,z],.114,gold))
+  }
  }
  const plane=transmit?'水面':'镜面'
- dash(k,[0,transmit?-1.97:y,0],[0,1.93,0],transmit?19:14,.014,ivory,k.root,
+ dash(k,[0,transmit?-1.9:y,0],[0,1.93,0],transmit?19:14,.014,ivory,k.root,
   node=>part(node,'法线','过入射点作一条垂直于'+plane+'的直线。用它作为量角的起始方向。'))
  // Thin luminous rays sit on a graduated scale in the plane of incidence.
  const ticks=[],scale=node=>part(node,'角度刻度','从法线开始数，每小格是 5°。')
  for(const dir of transmit?[1,-1]:[1]){
-  const f=t=>[1.43*sin(t),y+dir*1.43*cos(t),-.033]
+  const f=t=>[1.43*sin(t),y+dir*1.43*cos(t),-.114]
   const limit=PI/2
-  scale(k.tube(arc(64,t=>f((2*t-1)*limit)),.008,basic('#8cccff',.56)))
+  if(dir>0)scale(k.mesh(new T.TorusGeometry(1.43,.008,6,transmit?144:72,transmit?tau:PI),basic('#8cccff',.56),[0,y,-.114]))
   for(let j=-17;j<=17;j++)ticks.push([f(rad(5*j)),[.009,j%3?.06:.138,.014],[0,0,-dir*rad(5*j)]])
  }
  scale(batch(k,new T.BoxGeometry(),basic('#abe2ff',.95),ticks))
@@ -528,6 +540,7 @@ function lever(k,[a,b],step){
 }
 function buoyancy(k,[rho],step){
  const {box,soft,rod,basic,mat,label,view}=k
+ k.grounded=true
  const d=rho/1000,H=1.75,low=-d*H,high=low+H,center=(low+high)/2
  view([.4,.035,.18,0][step],[.29,.02,.21,.014][step],.94)
  const base=node=>part(node,'水槽底座','方块底面与槽底之间留有水。方块自由漂浮，槽底没有直接支撑它。')
@@ -536,20 +549,29 @@ function buoyancy(k,[rho],step){
  // The displaced region remains empty when the two solids are separated.
  const water=part(k.group(),'排水后的水体','水面凹口所空出的体积等于浸入水中的体积。静止时，排开水的重力等于方块所受浮力。')
  const fluid=shell('#0c89fa',.3,.7)
- const rectangle=(w,h)=>new T.Shape([[-w,-h],[w,-h],[w,h],[-w,h]].map(x=>new T.Vector2(...x)))
- const outline=rectangle(2.64,1.245)
- outline.holes.push(rectangle(1.301,.801))
- const surface=k.mesh(new T.ExtrudeGeometry(outline,{depth:-low,bevelEnabled:false}),fluid,[0,low,0],water)
- surface.rotation.x=-PI/2
- box([5.28,1.81+low,2.49],fluid,[0,(low-1.81)/2,0],water)
+ // Build just the boundary of the displaced volume. Stacking a hollow
+ // prism on a box would leave two coincident faces under the water line.
+ const rectangle=(x,y,z)=>[[-x,y,-z],[-x,y,z],[x,y,z],[x,y,-z]]
+ const floor=rectangle(2.64,-1.815,1.245),surface=rectangle(2.64,0,1.245)
+ const rim=rectangle(1.301,0,.801),bed=rectangle(1.301,low,.801)
+ const points=[],quad=(a,b,c,d)=>points.push(...a,...b,...c,...a,...c,...d)
+ for(const [a,b] of [[floor,surface],[surface,rim],[rim,bed]])for(let i=0;i<4;i++){
+  const j=(i+1)%4
+  quad(a[i],a[j],b[j],b[i])
+ }
+ quad(...floor.reverse());quad(...bed)
+ const shape=new T.BufferGeometry()
+ shape.setAttribute('position',new T.Float32BufferAttribute(points,3));shape.computeVertexNormals()
+ k.mesh(shape,fluid,[0,0,0],water)
  base(soft([5.41,.034,2.61],basic('#1cd2ff'),[0,-1.876,0]))
  part(box([2.6,-low,1.6],luminous(k,'#09d7ca',.14,.51),[0,low/2,0]),'方块浸入部分','水线下的部分占总体积的 '+rho/10+'%。长方体截面积相同，也可直接比较高度。')
  part(box([2.6,high,1.6],luminous(k,'#ff9c0b',.19,.47),[0,high/2,0]),'方块露出部分','水线以上的部分占总体积的 '+(100-rho/10)+'%。两种颜色标记同一物体的不同区域。')
  const frame=node=>part(node,'水槽边框','四根立柱和上沿标出水槽的范围。比较浸入深度时，要以槽内的水平水线为准。')
+ const post=luminous(k,'#008dff',.42),socket=mat('#84a8d5',1,.75,.16)
  for(const x of [-2.65,2.65]){
   for(const z of [-1.26,1.26]){
-   frame(rod([x,-1.82,z],[x,.51,z],.029,luminous(k,'#008dff',.42)))
-   for(const y of [-1.8,.49])frame(soft([.125,.185,.125],mat('#84a8d5',1,.75,.16),[x,y,z]))
+   frame(rod([x,-1.82,z],[x,.51,z],.029,post))
+   for(const y of [-1.8,.49])frame(soft([.125,.185,.125],socket,[x,y,z]))
   }
   frame(rod([x,.51,-1.26],[x,.51,1.26],.017,ivory))
  }
@@ -565,19 +587,23 @@ function buoyancy(k,[rho],step){
  if(step===1||step===2){
   // Uniform cross-section means center of buoyancy and gravity lie
   // along a common vertical. Offset display arrows only in depth.
-  part(k.arrow([0,center,.86],[0,center-.97,.86],peach,.039),'方块的重力','重力竖直向下。方块密度均匀，重心在整个方块的几何中心。')
-  part(k.arrow([0,low*.5,.92],[0,low*.5+.97,.92],mint,.039),'水的浮力','浮力竖直向上，通过浸入部分的几何中心。静止漂浮时，两支等长箭头表示力的大小相等。')
-  label('重力',[0,center-.97,.86],peach)
-  label('浮力',[0,low*.5+.97,.92],pale)
+  part(k.arrow([0,center,.925],[0,center-.97,.925],peach,.039),'方块的重力','重力竖直向下。方块密度均匀，重心在整个方块的几何中心。')
+  part(k.arrow([0,low*.5,1.135],[0,low*.5+.97,1.135],mint,.039),'水的浮力','浮力竖直向上，通过浸入部分的几何中心。静止漂浮时，两支等长箭头表示力的大小相等。')
+  label('重力',[0,center-.97,.925],peach)
+  label('浮力',[0,low*.5+.97,1.135],pale)
  }else{
   label('露出 '+(100-rho/10)+'%',[.62,high*.51,.8],yellow)
   label('浸入 '+(rho/10)+'%',[-.8,low*.5,.8],pale)
  }
  label('水面',[2.29,0,1.26],ivory)
- const ripple=k.ring(1.44,.015,basic(pale,.5),[0,.01,0])
+ // Round the corners outside the block instead of clipping through them.
+ const loop=new T.CurvePath()
+ const corners=[[1.23,.73],[-1.23,.73],[-1.23,-.73],[1.23,-.73]]
+ const outline=corners.flatMap(([x,z],i)=>arc(6,t=>new T.Vector3(x+.18*cos((i+t)*PI/2),0,z+.18*sin((i+t)*PI/2))))
+ for(let i=0;i<outline.length;i++)loop.add(new T.LineCurve3(outline[i],outline[(i+1)%outline.length]))
+ const ripple=k.mesh(new T.TubeGeometry(loop,128,.013,6,true),basic(pale,.5),[0,.018,0])
  ripple.userData.helper=true
- ripple.scale.z=.658
- k.tick(t=>{const f=t*2%1;ripple.scale.set(1.09+.16*f,(1.09+.16*f)*.67,1);ripple.material.opacity=.73*(1-f)})
+ k.tick(t=>{const f=t*2%1;ripple.scale.set(1+.14*f,1,1+.18*f);ripple.material.opacity=.73*(1-f)})
 }
 // In external wires positive test charges go from the left (+) terminal to
 // the right (−) terminal. Deliberately do not depict individual electrons.
@@ -785,6 +811,7 @@ function cell(k,[opacity],step,plant){
    const t=(j-2.5)/6
    strands.push([[.037*cos(j),sign*(1.507+.037*t),t*1.62],[4.12,.011,.016],[0,-.067*sin(j),0]])
    strands.push([[sign*(2.587+.044*t),.03*sin(j),t*1.51],[.014,1.968,.015],[.14*cos(j),0,0]])
+   strands.push([[0,t*2.07,sign*1.216],[4.08,.012,.013],[0,0,.041*sin(j*2)]])
   }
   part(batch(k,new T.BoxGeometry(),wallGreen,strands),'细胞壁纤维','细线表示细胞壁中的纤维素微纤维。它们帮助细胞壁承受细胞吸水后产生的压力。')
   const vacuole=shell('#199feb',.46,1.16)
@@ -803,13 +830,15 @@ function cell(k,[opacity],step,plant){
    egg([0,0,0],[.428,.2,.245],leaf,chloroplast)
    // Stylised thylakoid stacks are tucked into the chloroplast, never
    // scattered through the cytoplasm.
-   link.push([[x,y,z],[.614,.026,.036],[0,0,a]])
+   // Seat each inter-stack lamella in the facing disc rims only.
+   for(const u of [-.099,.099])link.push([[x+u*cos(a),y+u*sin(a),z],[.044,.014,.083],[0,0,a]])
    for(let i=-1;i<=1;i++)for(let j=-2;j<=2;j++){
     const tx=i*.198,ty=j*.043
     grana.push([[x+tx*cos(a)-ty*sin(a),y+tx*sin(a)+ty*cos(a),z],[.085,.021,.129],[0,0,a]])
    }
   }
-  part(batch(k,new T.CylinderGeometry(1,1,1,12),luminous(k,'#06a622',.13,.12),grana),
+  const disc=new T.LatheGeometry([[0,-.5],[.93,-.5],[1,0],[.93,.5],[0,.5]].map(p=>new T.Vector2(...p)),12)
+  part(batch(k,disc,luminous(k,'#06a622',.13,.12),grana),
    '类囊体与基粒','类囊体像小扁囊，叠成一摞称为基粒。吸收光能的叶绿素分布在类囊体膜上。').name='thylakoids'
   part(batch(k,new T.BoxGeometry(),luminous(k,'#80f729',.22),link),
    '叶绿体基质片层','基粒之间有伸展开的类囊体膜相连。图中的细带标出这些连接的位置。')
@@ -832,7 +861,15 @@ function cell(k,[opacity],step,plant){
   film.name='cytoplasm'
   part(film,'细胞质','细胞膜以内、细胞核以外的部分叫细胞质。其中有线粒体、内质网和高尔基体等细胞器。')
   // Folds around the nucleus and a curved stack of flattened Golgi sacs.
-  const rough=[]
+  const rough=[],caps=new Map()
+  const closeFold=(fold,r)=>{
+   const path=fold.geometry.parameters.path
+   if(!caps.has(fold.material))caps.set(fold.material,{ends:[],assembly:fold.userData.assembly})
+   for(const u of [0,1])caps.get(fold.material).ends.push([path.getPoint(u).multiply(fold.scale).toArray(),[r,r,r*fold.scale.z]])
+   // Reserve the swept section, including the flattened ends, before
+   // distributing the moving cytoplasmic texture.
+   for(const p of path.getPoints(32))reserve(p.x,p.y,p.z*fold.scale.z,0,r+.01,r+.01,r*fold.scale.z+.01)
+  }
   for(const j of [-1,1])for(let i=0;i<4;i++){
    const y=j*(.74+.15*i)
    const strand=arc(18,t=>[-1+t*1.38,y+j*.154*sin(t*PI),-.155+.19*sin(t*PI+.28*i)])
@@ -840,7 +877,15 @@ function cell(k,[opacity],step,plant){
    fold.name='rough-er'
    part(fold,'粗面内质网','靠近细胞核的膜结构，表面附有核糖体。许多分泌蛋白在这里开始加工。')
    fold.scale.z=1.48
-   for(let t=1;t<18;t+=2)rough.push([[strand[t][0],strand[t][1],strand[t][2]*1.48+.055],.024])
+   closeFold(fold,.05)
+   for(let t=1;t<18;t+=2){
+    const path=fold.geometry.parameters.path
+    const out=new T.Vector3(0,0,1).projectOnPlane(path.getTangent(t/18)).normalize()
+    const p=path.getPoint(t/18).addScaledVector(out,.05).multiply(fold.scale)
+    p.addScaledVector(out.divide(fold.scale).normalize(),.018)
+    rough.push([p.toArray(),.024])
+    reserve(p.x,p.y,p.z,0,.024,.024,.024)
+   }
   }
   part(specks(k,rough,k.basic('#ffc3fa')),'附着的核糖体','核糖体负责合成蛋白质。这里画出的是附在粗面内质网上的核糖体。')
   for(let j=0;j<4;j++){
@@ -849,7 +894,11 @@ function cell(k,[opacity],step,plant){
    sac.name='golgi-sac'
    part(sac,'高尔基体','这些弯曲的扁囊叠在一起。高尔基体进一步加工蛋白质，并将它们分送到不同地方。')
    sac.scale.z=1.62
+   closeFold(sac,.056)
    for(const v of [strand[0],strand[12]])sparks.push([[v[0],v[1]*1.38,v[2]*1.62],.04+.008*j])
+  }
+  for(const [material,{ends,assembly}] of caps){
+   batch(k,new T.SphereGeometry(1,10,7),material,ends).userData.assembly=assembly
   }
   k.tick(t=>{
    e.material.uniforms.power.value=1.01+(step===0?.3*sin(tau*t)**2:0)
@@ -860,6 +909,10 @@ function cell(k,[opacity],step,plant){
  }
  const mito=shell('#ff6323',.572,1.16)
  const cristae=luminous(k,'#ffe352',.28,.08)
+ const inner=shell('#ff8b31',.141,.48)
+ const innerShape=new T.SphereGeometry(1,20,14)
+ const folds=new T.TubeGeometry(new T.CatmullRomCurve3(arc(50,u=>
+  new T.Vector3(.372*(2*u-1),.09*sin(u*PI*8),.084-.011*cos(u*tau)))),96,.022,8)
  k.tick(t=>mito.uniforms.power.value=1.2+(!plant&&step===2?.52*sin(tau*t)**2:0))
  const mPlaces=plant?[[-2,-.8,.12,.76],[2.08,.64,-.46,.85]]:[[.95,.79,.47,-.43],[-1.64,-.54,.28,-.55],[1.04,-.84,.27,.41],[-1.54,.67,.19,.41]]
  mPlaces.forEach(([x,y,z,a],i)=>{
@@ -869,8 +922,9 @@ function cell(k,[opacity],step,plant){
   if(plant)g.scale.setScalar(.72)
   reserve(x,y,z,a,.455*g.scale.x,.229*g.scale.y,.215*g.scale.z)
   egg([0,0,0],[.455,.229,.215],mito,g)
-  part(tube(arc(50,u=>[-.31+.62*u,.103*sin(u*PI*8),.098-.025*cos(u*tau)]),.022,cristae,g),
+  part(k.mesh(folds,cristae,[0,0,0],g),
    '线粒体嵴','线粒体的内膜向内折叠形成嵴。褶皱增大了内膜面积，许多与有氧呼吸有关的酶分布在这里。')
+  k.mesh(innerShape,inner,[0,0,0],g).scale.set(.405,.202,.191)
   if(!plant&&i===0&&step===2)halo(k,'线粒体',[0,0,.27],yellow,.52,g).pin=[78,-34]
  })
  if(!plant&&step!==2)k.label('线粒体',[.95,.79,.72],yellow)
@@ -943,14 +997,22 @@ function lungs(k,[p],step){
  const airway=node=>part(node,'肺泡管','肺泡管与肺泡相通。吸气时空气沿着气道进入肺泡，呼气时气体沿着气道排出。')
  airway(tube(duct,.306,pink))
  airway(tube(duct,.242,lining))
- const cap=t=>[center[0]+sqrt(1.814**2-(1.602*t)**2),1.602*t,0]
+ const inlet=airway(k.mesh(new T.RingGeometry(.242,.306,24),mat('#ee9f91',.68),duct[0]))
+ inlet.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),new T.Vector3(...duct[0]).sub(new T.Vector3(...duct[1])).normalize())
+ const radius=1.814,limit=Math.asin(1.602/radius)
+ const cap=t=>[center[0]+radius*cos(limit*t),radius*sin(limit*t),0]
  const vein=arc(48,u=>cap(2*u-1))
  const vessel=node=>part(node,'毛细血管壁','毛细血管紧沿着肺泡弯曲。气体往返于肺泡和血液之间时，既要穿过肺泡壁，也要穿过血管壁。')
- vessel(tube(vein,.451,shell('#db2354',.35,1.03)))
- part(tube(vein,.398,shell('#ff817a',.125,.55)),'毛细血管内腔','血液沿管腔流过肺泡。与流入肺部时相比，流出时血液中的氧气增多，二氧化碳减少。')
- for(const t of [-1,1]){
-  const q=cap(t),angle=-Math.asin(q[1]/1.814)
-  vessel(k.ring(.437,.019,mat('#dc3957',.81),q)).rotation.set(-PI/2,0,-angle,'ZXY')
+ const lumen=new T.CatmullRomCurve3(vein.map(p=>new T.Vector3(...p)))
+ const wall=new T.TubeGeometry(lumen,64,.451,20)
+ vessel(k.mesh(wall,shell('#db2354',.35,1.03)))
+ part(k.mesh(new T.TubeGeometry(lumen,64,.398,20),shell('#ff817a',.125,.55)),'毛细血管内腔','血液沿管腔流过肺泡。与流入肺部时相比，流出时血液中的氧气增多，二氧化碳减少。')
+ const endFace=new T.RingGeometry(.398,.451,20),roll=new T.TorusGeometry(.438,.016,6,40)
+ const section=mat('#dc3957',.81)
+ for(const j of [0,64]){
+  const q=vein[j===0?0:48],basis=new T.Matrix4().makeBasis(wall.normals[j],wall.binormals[j],wall.tangents[j])
+  vessel(k.mesh(endFace,section,q)).quaternion.setFromRotationMatrix(basis)
+  vessel(k.mesh(roll,section,q)).quaternion.setFromRotationMatrix(basis)
  }
  // Posterior branches of the capillary plexus follow the outer surface.
  const capillary=mat('#c43149',.278,.11,.351)
@@ -966,17 +1028,21 @@ function lungs(k,[p],step){
   cords.push(path);network(tube(path,.027,capillary))
  }
  for(let j=1;j<36;j+=4)network(tube(cords.map((row,i)=>row[j+i%2]),.018,capillary))
+ network(tube(cords.map(row=>row.at(-1)),.018,capillary))
  const red=luminous(k,'#f22143',.31,.08)
+ const profile=[[0,.044],[.064,.052],[.145,.079],[.192,.091],[.237,.074],[.266,.031],[.27,0]]
+ const shape=[...profile,...profile.slice(0,-1).reverse().map(([x,y])=>[x,-y])].reverse()
+ const cellShape=new T.LatheGeometry(shape.map(([x,y])=>new T.Vector2(x,y)),28)
  for(let i=0;i<7;i++){
-  const g=part(k.group(cap(i/3-1)),'红细胞','红细胞随血液沿毛细血管流动。进入血液的大部分氧气会与红细胞里的血红蛋白结合。')
-  const profile=[[.001,.044],[.064,.052],[.145,.079],[.192,.091],[.237,.074],[.266,.031],[.27,0]]
-  const shape=[...profile,...profile.slice(0,-1).reverse().map(([x,y])=>[x,-y])].reverse()
-  k.mesh(new T.LatheGeometry(shape.map(([x,y])=>new T.Vector2(x,y)),28),red,[0,0,0],g)
-  k.tick(t=>{
-   const u=2*((i+t)%7)/7-1
-   g.position.set(...cap(u));g.rotation.z=Math.asin(1.602*u/1.814)
-   g.rotation.x=.59*cos(i*3.3)
-  })
+  const g=part(k.group(),'红细胞','红细胞随血液沿毛细血管流动。进入血液的大部分氧气会与红细胞里的血红蛋白结合。')
+  k.mesh(cellShape,red,[0,0,0],g)
+  // Equal arc spacing and a margin at each open end keep the whole disc
+  // inside the section. Rock about the moving local axis, not world X.
+  const slide=t=>{
+   const u=(2*((i+t)%7)/7-1)*(1-.122/limit)
+   g.position.set(...cap(u));g.rotation.set(.31*cos(i*3.3),0,u*limit,'ZXY')
+  }
+  slide(0);k.tick(slide)
  }
  const paths=[
   {from:[-.23,.319,.298],to:[1.513,.319,.298],color:'#008e8c',key:'氧气'},
@@ -1002,7 +1068,16 @@ function lungs(k,[p],step){
  label('毛细血管',[1.18,1.131,.32],'#ffbeb3')
 }
 const oxygen='#f04638',hydrogen='#fff7dd',carbon='#293440'
-function molecule(k,parent,kind,step,count,reactant=false){
+function moleculeParts(k){
+ const atoms=new Map()
+ const sleeve=(height,outer)=>new T.LatheGeometry([
+  [.96,-height],[1.02,-height],[outer,-height*.59],[outer,height*.59],
+  [1.02,height],[.96,height],[.96,-height]
+ ].map(p=>new T.Vector2(...p)),16)
+ return {atoms,collar:sleeve(.046,1.11),band:sleeve(.048,1.08),
+  metal:k.mat('#afcdec',1,.64,.2),stripe:k.basic('#8cfbff'),rim:k.mat('#0e4167',1,.54,.18)}
+}
+function molecule(k,parent,kind,step,count,parts,reactant=false){
  const O=[0,0,0],a=rad(104.5/2)
  const atom=(point,color,size,name,note)=>{
   const tint=color===oxygen?'#ff163d':color===carbon?'#172441':'#def7ff'
@@ -1028,7 +1103,8 @@ function molecule(k,parent,kind,step,count,reactant=false){
   })
   // Keep element identity available to the structural regression tests.
   m.color=new T.Color(color)
-  const sphere=part(k.mesh(new T.SphereGeometry(size,48,32),m,point,parent),name,note)
+  if(!parts.atoms.has(size))parts.atoms.set(size,new T.SphereGeometry(size,40,28))
+  const sphere=part(k.mesh(parts.atoms.get(size),m,point,parent),name,note)
   sphere.name='atom-'+(color===oxygen?'O':color===hydrogen?'H':'C')
   const index=point[0]<0?0:point[0]>0?2:1
   k.tick(t=>{m.uniforms.emphasis.value=step===2||step===0?.65*Math.max(0,cos(t*tau-index*tau/3))**6:.15})
@@ -1040,7 +1116,7 @@ function molecule(k,parent,kind,step,count,reactant=false){
   const group=part(k.group(O,parent),name,note)
   group.name=dual?'双键':'单键'
   const distance=Math.hypot(...to.map((x,i)=>x-from[i]))
-  const metal=k.mat('#afcdec',1,.64,.2),stripe=k.basic('#8cfbff'),rim=k.mat('#0e4167',1,.54,.18)
+  const {metal,stripe,rim,collar,band}=parts
   for(const y of dual?[-.108,.108]:[0]){
    const r=dual?.056:.074
    const [start,end]=radii.map(R=>(sqrt(R*R-(Math.abs(y)+r)**2)-.006)/distance)
@@ -1051,16 +1127,21 @@ function molecule(k,parent,kind,step,count,reactant=false){
    const p=point(start),q=point(1-end)
    const shaft=k.rod(p,q,r,metal,group)
    shaft.name='键杆'
-   const cap=dual?.112:.169
-   for(const t of [cap,1-cap])k.rod(xyz(p,q,t-.046),xyz(p,q,t+.046),r*1.11,rim,group)
-   k.rod(xyz(p,q,.452),xyz(p,q,.548),r*1.08,stripe,group)
+   // The off-axis rods of a double bond meet curved atom surfaces.
+   // Set the sleeves back far enough for their entire rims to clear.
+   const cap=dual?.218:.19
+   for(const t of [cap,.5,1-cap]){
+    const sleeve=k.mesh(t===.5?band:collar,t===.5?stripe:rim,xyz(p,q,t),group)
+    sleeve.scale.set(r,shaft.geometry.parameters.height,r)
+    sleeve.quaternion.copy(shaft.quaternion)
+   }
   }
  }
  function measure(degrees,r){
   const group=part(k.group(O,parent),kind==='water'?'水分子键角尺':'二氧化碳键角尺',
    '从一根键的方向起算，每隔 5° 画一条刻线。'+(kind==='water'?'最后一小段为 4.5°，整段圆弧表示气相水分子约 104.5° 的键角。':'半圆的两端方向相反，表示以碳为顶点的 180° 键角。'))
   const angle=t=>rad(degrees*(t-.5))
-  const path=t=>[r*sin(angle(t)),r*cos(angle(t)),kind==='water'?.101:.178]
+  const path=t=>[r*sin(angle(t)),r*cos(angle(t)),kind==='water'?.155:.178]
   k.tube(arc(72,path),.013,k.basic(gold),group)
   const marks=Array.from({length:Math.ceil(degrees/5)+1},(_,i)=>Math.min(i*5,degrees))
   const ticks=marks.map(d=>[path(d/degrees),[.011,d%30===0||d===degrees?.065:.032,.015],[0,0,-angle(d/degrees)]])
@@ -1096,13 +1177,14 @@ function molecule(k,parent,kind,step,count,reactant=false){
 }
 function molecules(k,[n],step,isWater){
  const {group,label,tick,view}=k
+ const parts=moleculeParts(k)
  const scale=(isWater?1.86:1.71)*(n>1?.48:1)
  view([.31,0,-.14,.19][step],[.24,.018,.26,.16][step],1.07)
  for(let j=0;j<n;j++){
   const x=n===1?0:(n===3&&j===2?0:j%2===0?-1.7:1.7)
   const y=(n>2?(j<2?.92:-.92):0)-(isWater?.284*scale:0)
   const g=group([x,y,0]);g.scale.setScalar(scale)
-  molecule(k,g,isWater?'water':'co2',step,n)
+  molecule(k,g,isWater?'water':'co2',step,n,parts)
   tick(t=>{
    g.rotation.y=step===1?0:sin(t*tau)*(step===3?1.36:.48)
    g.rotation.x=step===1?0:.19*sin(t*tau+j*.31)
@@ -1123,6 +1205,7 @@ function molecules(k,[n],step,isWater){
 }
 function conserve(k,[n],step){
  const {view,label,group}=k
+ const parts=moleculeParts(k)
  const scale=Math.min(1,1/n*1.05)
  view([.18,.17,0,.03][step],[.18,.16,.05,.13][step],1.1)
  for(let j=0;j<n;j++){
@@ -1132,17 +1215,17 @@ function conserve(k,[n],step){
   for(const a of [-1.52,1.52]){
    const g=group([x+a*scale,.92-.22*scale,0])
    g.scale.setScalar(.89*scale)
-   molecule(k,g,'water',0,2*n,true)
+   molecule(k,g,'water',0,2*n,parts,true)
    k.tick(t=>g.rotation.y=.4*sin(t*tau)*(step===0||step===2?1:.28))
   }
   const arrows=part(group([x,.06,0]),'水电解反应方向','从上排的水读到下排的氢气和氧气。箭头只说明总反应，亮点不代表原子的实际运动路线。')
   k.arrow([0,.255,0],[0,-.39,0],mint,.039,arrows)
-  const p=beacon(k,[0,.23,0],pale,arrows,.048)
+  const p=beacon(k,[0,.23,.168],pale,arrows,.048)
   k.tick(t=>p.position.y=.23-.54*(t*2%1))
   for(const a of [-1.95,0,1.95]){
    const g=group([x+a*scale,-1.03,0])
    g.scale.setScalar(scale)
-   molecule(k,g,a===0?'o2':'h2',0,a===0?n:2*n)
+   molecule(k,g,a===0?'o2':'h2',0,a===0?n:2*n,parts)
    k.tick(t=>g.rotation.y=.46*sin(t*tau)*(step===1||step===2?1:.28))
   }
  }

@@ -227,22 +227,40 @@ function triangle(k,[a,b],step){
  }
  const sectors=[]
  const starts=[0,PI-B,PI+A],spans=[A,B,PI-A-B]
+ const seat=satin(k,brass),inlay=k.basic(white)
  for(let i=0;i<3;i++){
-  const $=name(k.group(on(hubs[i],.058)),'sector',{i,start:starts[i],span:spans[i],radius})
+  const $=name(k.group(on(hubs[i],.078)),'sector',{i,start:starts[i],span:spans[i],radius})
   studyPart($,['底角 A','底角 B','顶角 C'][i],[
    '底角 A 的角片转半圈移到 C 的左侧，开口大小不变。它和原来的角是一对内错角。',
    '底角 B 的角片转半圈移到 C 的右侧，和原来的角一样大。改变 B，观察它给顶角留下多少空间。',
    '顶角 C 的角片留在原处。把平角的 180° 减去两侧的底角度数，就得到这个角的度数。'
   ][i])
-  const pts=Array.from({length:46},(_,j)=>point(radius,starts[i]+spans[i]*j/45))
-  flat(k,[O,...pts],k.basic(colors[i],.895),$)
-  k.tube(pts,.02,satin(k,colors[i]),$)
-  for(const end of [pts[0],pts.at(-1)])k.rod(O,end,.011,navy,$)
-  const arc=Array.from({length:24},(_,j)=>point(radius*.803,starts[i]+spans[i]*j/23,.015))
-  k.tube(arc,.008,k.basic(white),$)
+  // The three annular inserts share a hub when assembled. Trim the solid
+  // rims, leaving the reference angles at their exact mathematical values.
+  const start=starts[i],span=spans[i],hole=.101
+  const face=new T.Shape()
+  face.absarc(0,0,radius,start+.004,start+span-.004,false)
+  face.absarc(0,0,hole,start+span-.004,start+.004,true)
+  face.closePath()
+  const solid=new T.ExtrudeGeometry(face,{depth:.026,bevelEnabled:false,curveSegments:24})
+  const finish=satin(k,colors[i],.18,.12)
+  k.mesh(solid,finish,[0,0,-.013],$)
+  const trim=.019/radius
+  const contour=(r,z)=>Array.from({length:24},(_,j)=>point(r,start+trim+(span-2*trim)*j/23,z))
+  k.tube(contour(radius,0),.016,finish,$)
+  for(const s of [1,-1]){
+   const a=s>0?start:start+span
+   const offset=point(.0095,a+s*PI/2,.01)
+   k.rod(add(point(hole,a),offset),add(point(radius-.01,a),offset),.008,navy,$)
+  }
+  k.tube(contour(radius*.803,.014),.008,inlay,$)
+  k.tube(contour(radius*.803,-.014),.008,inlay,$)
   if(i<2)k.bind($,i,next(i?b:a,i?35:30,80,5))
   sectors.push($)
   const cap=knob(k,on(hubs[i],.101),.079,colors[i])
+  axisDisc(k,[0,0,-.132],.052,.213,seat,cap)
+  axisDisc(k,[0,0,-.242],.083,.029,navy,cap)
+  axisDisc(k,[0,0,-.261],.047,.014,seat,cap)
   if(i<2)studyPart(cap,'底角调节点','两个底端圆点分别调节 A 和 B。角片移走后，圆点仍标出原来两个底角的顶点。')
   else studyPart(cap,'拼角顶点 C','两个底角移到这里后，三个角共用同一顶点，相邻的边重合，最外侧两边方向相反。')
   if(i<2)k.bind(cap,i,next(i?b:a,i?35:30,80,5))
@@ -253,18 +271,19 @@ function triangle(k,[a,b],step){
  const tracer=k.ball(.054,satin(k,brass))
  studyPart(tracer,'描角光点',step===0?'光点沿三条边依次走过三个顶点。每次到达顶点，找出两条相邻边夹出的内角。':step===1?'光点沿过 C 的辅助直线移动，对照底边，观察这两条平行线的方向。':'光点沿拼好的三片角走过半圆，提示三片角合起来恰好是 180°。')
  function animate(t){
-  const transfer=step<2?0:step===2?ease((t-.04)/.819):1
+  const transfer=step<2?0:step===2?ease((t-.14)/.56):1
+  const lift=step===2?ease(t/.14)*(1-ease((t-.70)/.14)):0
   for(let i=0;i<2;i++){
    const pos=mix(hubs[i],r,transfer)
-   sectors[i].position.set(pos[0],pos[1],.058+.374*sin(PI*transfer))
+   sectors[i].position.set(pos[0],pos[1],.078+(.199+.126*i)*lift)
    sectors[i].rotation.z=(i?-1:1)*PI*transfer
   }
   if(step===0){
    const frame=min(2,Math.floor(t*3))
-   tracer.position.fromArray(on(mix(hubs[frame],hubs[(frame+1)%3],3*t-frame),.074))
-  }else if(step===1)tracer.position.set((2*t-1)*max(half+.472,2.36),h/2,.067)
-  else tracer.position.fromArray(add(r,point(radius,PI+PI*t,.099)))
-  tracer.visible=step!==2||transfer===1
+   tracer.position.fromArray(on(mix(hubs[frame],hubs[(frame+1)%3],3*t-frame),.237))
+  }else if(step===1)tracer.position.set((2*t-1)*max(half+.472,2.36),h/2,.237)
+  else tracer.position.fromArray(add(r,point(radius,PI+PI*(step===2?clamp((t-.84)/.16,0,1):t),.164)))
+  tracer.visible=step!==2||t>=.84
  }
  animate(0);k.tick(animate)
 }
@@ -316,12 +335,23 @@ function system(k,[sum,diff],step){
  const b=xy(min(9,sum+1),max(-1,sum-9))
  const c=xy(max(-2,diff-1),max(-1,-2-diff))
  const d=xy(min(9,8+diff),min(8,9-diff))
+ const steel=satin(k,slate),boss=satin(k,brass)
  const line=(p,q,m,key,drag)=>{
   const g=name(k.group(),key,{p,q})
   if(key==='sum')studyPart(g,'和固定的直线','直线上每个点的 x 与 y 相加都得到指定的和。向右走一格，就要向下走一格。')
   else studyPart(g,'差固定的直线','这条线上的点都给出相同的差 x − y。向右走一格再向上走一格，差保持不变。')
-  k.rod(p,q,.042,satin(k,m,.142),g)
-  for(const tip of [p,q])ring(k,tip,.055,.014,satin(k,m),g)
+  // Independent guide rods cross in projection only. Each pair of pins
+  // connects to its own retaining rail on the reverse of the plotter.
+  const front=key==='sum'?.016:.109,rear=key==='sum'?-.399:-.452
+  const paint=satin(k,m,.142)
+  k.rod(on(p,front),on(q,front),.042,paint,g)
+  k.rod(on(p,rear),on(q,rear),.022,steel,g)
+  for(const tip of [p,q]){
+   axisDisc(k,on(tip,(front+rear)/2),.035,front-rear+.048,steel,g)
+   axisDisc(k,on(tip,rear-.024),.06,.024,paint,g)
+   axisDisc(k,on(tip,front),.061,.069,boss,g)
+   ring(k,on(tip,front+.032),.055,.014,paint,g)
+  }
   k.dragXY(g,(u,v)=>drag(...read(u,v)))
  }
  line(a,b,teal,'sum',(u,v)=>({0:clamp(round(u+v),4,8)}))
@@ -333,8 +363,14 @@ function system(k,[sum,diff],step){
   line(c,d,orange,'difference',(u,v)=>({1:clamp(2*round((u-v)/2),-2,2)}))
   k.label('x − y = '+diff,mix(c,d,.918),orange)
   if(step>=2){
-   studyPart(dotted(k,p,xy(x,0,.059),.012,navy),'横坐标引线','沿竖直虚线把交点投到横轴上。上下移动不会改变横坐标，落点的读数就是 x。')
-   if(step===3)studyPart(dotted(k,p,xy(0,y,.059),.012,navy),'纵坐标引线','沿水平虚线把交点投到纵轴上。左右移动不会改变纵坐标，落点的读数就是 y。')
+   const guide=end=>{
+    const parts=dotted(k,on(p,.17),on(end,.17),.012,navy)
+    parts.push(axisDisc(k,on(end,.045),.019,.253,steel),
+     axisDisc(k,on(end,.17),.04,.025,boss))
+    return parts
+   }
+   studyPart(guide(xy(x,0)),'横坐标引线','沿竖直虚线把交点投到横轴上。上下移动不会改变横坐标，落点的读数就是 x。')
+   if(step===3)studyPart(guide(xy(0,y)),'纵坐标引线','沿水平虚线把交点投到纵轴上。左右移动不会改变纵坐标，落点的读数就是 y。')
   }
   const cross=name(knob(k,p,.119,ruby),'intersection',{x,y})
   studyPart(cross,'两直线交点','交点同时落在两条直线上。把它的两个坐标代回两个方程，可以分别核对和与差。')
@@ -353,13 +389,13 @@ function system(k,[sum,diff],step){
   '光点沿竖直方向在交点与横轴之间往返，提示先读出交点的横坐标。',
   '光点沿水平方向从交点移向纵轴，读出 y，再和横坐标一起写成有序数对。'
  ][step])
- const halo=ring(k,p,.196,.015,k.basic(ruby,.67))
+ const halo=ring(k,on(p,.183),.196,.015,k.basic(ruby,.67))
  studyPart(halo,'交点提示圈','提示圈的圆心标出两条直线的公共点。读解时看圆心位置，圈的大小不代表解的范围。')
  halo.visible=step!==0
  function animate(t){
-  const u=.5-.472*cos(t*tau)
+  const u=.5-.5*cos(t*tau)
   const [start,end]=step===1?[c,d]:step===2?[p,xy(x,0,.059)]:step===3?[p,xy(0,y,.059)]:[a,b]
-  bead.position.fromArray(on(mix(start,end,u),.067))
+  bead.position.fromArray(on(mix(start,end,u),.27))
   halo.scale.setScalar(.87+.198*u)
  }
  animate(0);k.tick(animate)

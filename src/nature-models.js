@@ -470,6 +470,26 @@ function heart(k,[i],step){
  for(const j of [...labels].slice(0,4))k.label((j+1)+' '+route[j],nodes[j],j===i-1?gold:mint)
 }
 
+// Conform the two faces of a charge mark to the same unit sphere. The
+// raised strokes stay on the surface when the globe is turned sideways.
+function chargeStamp(positive){
+ const strips=[new T.BoxGeometry(.86,.138,.036,8,1,1)]
+ if(positive)for(const side of [-1,1]){
+  strips.push(new T.BoxGeometry(.138,.36,.036,1,4,1).translate(0,side*.249,0))
+ }
+ for(const g of strips){
+  const p=g.attributes.position
+  for(let i=0;i<p.count;i++){
+   const r=1.009+p.getZ(i)
+   p.setZ(i,Math.sqrt(r*r-p.getX(i)**2-p.getY(i)**2))
+  }
+  g.computeVertexNormals()
+ }
+ const both=[...strips,...strips.map(g=>g.clone().rotateY(PI))]
+ const stamp=mergeGeometries(both)
+ both.forEach(o=>o.dispose())
+ return stamp
+}
 function shells(k,[z],step){
  k.view([.14,-.22,.16,.02][step],[.26,.21,.14,.03][step],1)
  const atom=k.group([-.27,.25,0])
@@ -478,25 +498,33 @@ function shells(k,[z],step){
  k.ball(.343,luminous(k,'#ff4368',.38),[0,0,0],nucleus)
  k.ball(.38,shell('#ff9552',.16),[0,0,0],nucleus)
  k.label('+'+z,[0,0,.35],gold,atom)
- const dots=[]
+ const dots=[],sign=chargeStamp(false),ink=k.basic(navy)
+ const counter=new T.TorusGeometry(.171,.019,8,40),edge=k.basic('#143d55')
  for(const [j,count] of [Math.min(2,z),Math.max(0,z-2)].entries()){
   if(!count)continue
-  const r=j?1.61:.844,clr=j?mint:gold
-  const ring=k.ring(r,.018,k.basic(clr,step===j+1?1:.73),[0,0,0],atom)
+  const r=j?1.61:.844,clr=j?mint:gold,offset=j?PI/8:0
+  // Leave the electron positions open instead of passing a tube through
+  // each ball. Each layer still has its own single selectable outline.
+  const gap=2*Math.asin(.101/(2*r)),stride=tau/count
+  const spans=Array.from({length:count},(_,n)=>
+   new T.TorusGeometry(r,.018,8,Math.ceil(100/count),stride-2*gap).rotateZ(n*stride+offset+gap))
+  const ring=k.mesh(mergeGeometries(spans),k.basic(clr,step===j+1?1:.73),[0,0,0],atom)
+  spans.forEach(g=>g.dispose())
   const layer={name:j?'第二电子层':'第一电子层',note:'本层有 '+count+' 个电子标记。逐个点亮只用于计数，圆圈表示层次，不代表电子轨道。'}
   ring.userData.assembly=layer
-  ring.rotation.x=0
   for(let n=0;n<count;n++){
-   const a=tau*n/count+(j?PI/8:0)
+   const a=stride*n+offset
    const pos=[r*cos(a),r*sin(a),0]
    const ball=k.ball(.104,luminous(k,clr,.47),pos,atom)
    ball.userData.assembly=layer
-   const countRing=k.ring(.171,.019,k.basic('#143d55'),[pos[0],pos[1],.128],atom)
-   countRing.rotation.x=0;countRing.userData.helper=true
+   k.mesh(sign,ink,[0,0,0],ball).scale.setScalar(.104)
+   const countRing=k.mesh(counter,edge,[pos[0],pos[1],.128],atom)
+   countRing.userData.helper=true
    dots.push({ball,countRing})
    k.glow(pos,clr,.418,atom)
   }
-  k.label((j?'第二层 ':'第一层 ')+count+' 个',[j?-r:r,0,0],clr,atom)
+  const labelAngle=j?offset+(Math.floor((PI-offset)/stride)+.5)*stride:PI/4
+  k.label((j?'第二层 ':'第一层 ')+count+' 个',[r*cos(labelAngle),r*sin(labelAngle),0],clr,atom)
  }
  // Counting pulses leave all markers fixed. They are not orbiting particles.
  k.tick(t=>dots.forEach(({ball,countRing},j)=>{
@@ -506,42 +534,60 @@ function shells(k,[z],step){
   ball.material.emissiveIntensity=.28+(countRing.visible?.84:0)
  }))
  const keyboard=part(k.group(),'元素选择键','从左到右依次对应原子序数 1 到 10。点亮的按钮表示选中的元素。')
+ k.soft([6.04,.125,.578],k.mat('#214580',1,.49,.26),[0,-2.0135,0],keyboard,.038)
+ const pads=[],lit=k.basic(white),dim=k.basic(mint)
+ for(const side of [-1,1]){
+  pads.push([[side*2.69,-2.11,0],[.371,.068,.472]])
+  k.box([5.83,.018,.008],dim,[0,-2.014,side*.293],keyboard)
+ }
+ batch(k,new T.BoxGeometry(),k.mat('#101d42'),pads,keyboard)
  for(let n=1;n<=10;n++){
   const x=(n-5.5)*.59
   const key=k.soft([.524,.25,.42],n===z?luminous(k,'#ff8c12'):navy,[x,-1.826,0],keyboard)
   k.bind?.(key,0,n)
-  const pip=arc(n-1||1,j=>[[x+(j-.5)*Math.min(.42,(n-1)*.07),-1.824,.22],.017]).slice(0,n)
-  specks(k,pip,k.basic(n===z?white:mint),keyboard)
+  const pip=[]
+  for(const side of [-1,1])for(let p=0;p<n;p++){
+   const dx=(p-(n-1)/2)*Math.min(.07,.42/Math.max(1,n-1))
+   pip.push([[dx,.002,side*.215],.017])
+  }
+  specks(k,pip,n===z?lit:dim,key)
  }
  k.label(elements[z-1],[(z-5.5)*.59,-1.826,0],gold)
 }
 function salt(k,[d,type],step){
  k.view([.44,.11,.38,.71][step],[.34,.08,.41,.51][step],1.06)
  const saltColor='#be6cff',chloride='#39ff91',center=type===1?saltColor:chloride,neighbor=type===1?chloride:saltColor
- const radius=type===1?.317:.555
+ const radius=type===1?.317:.555,r=type===1?.555:.317,spacing=1.47
+ const plus=chargeStamp(true),minus=chargeStamp(false),light=k.basic(white),dark=k.basic(navy)
+ const sign=(ball,sodium,size)=>k.mesh(sodium?plus:minus,sodium?light:dark,[0,0,0],ball).scale.setScalar(size)
  const core=k.ball(radius,luminous(k,center,.23))
  core.userData.assembly={name:type===1?'中心钠离子':'中心氯离子',note:'只数到中心距离最近的异号离子，改变观察维数可以分开数每个方向。'}
  k.bind?.(core,1,3-type)
- k.ball(radius+.027,shell(center,.21)).userData.assembly=core.userData.assembly
- k.label('中心 '+(type===1?'Na⁺':'Cl⁻'),[0,.036,radius],center)
- const axes=[[1,0,0],[0,1,0],[0,0,1]],markers=[]
+ sign(core,type===1,radius)
+ k.ball(radius+.027,shell(center,.21),[0,0,0],core)
+ k.label('中心 '+(type===1?'Na⁺':'Cl⁻'),[0,.57*radius,radius],center)
+ const axes=[[1,0,0],[0,1,0],[0,0,1]],markers=[],dots=[]
+ const neighborShape=new T.SphereGeometry(r,32,18)
  for(const [j,axis] of axes.entries()){
+  if(j>=d)break
+  const material=luminous(k,neighbor,.16)
+  markers.push(material)
   for(const dir of [-1,1]){
-   const pos=axis.map(n=>n*1.47*dir)
-   if(j>=d)continue
-   const dots=arc(10,t=>[pos.map(n=>n*t),.02])
-   specks(k,dots,k.basic(mint,.9)).userData.helper=true
-   const r=type===1?.555:.317
-   const sphere=k.ball(r,luminous(k,neighbor,.16))
-   sphere.position.set(...pos)
+   const at=distance=>axis.map(n=>n*distance*dir)
+   const pos=at(spacing)
+   // Stop in the open interval between both ionic surfaces. The dashes
+   // indicate equal separations, not rods passing through the centres.
+   for(let n=0;n<=10;n++)dots.push([at(radius+.075+(spacing-radius-r-.15)*n/10),.014])
+   const sphere=k.mesh(neighborShape,material,pos)
+   sign(sphere,type!==1,r)
    sphere.userData.assembly={name:['左右','上下','前后'][j]+'一对近邻',note:'这两个'+(type===1?'氯':'钠')+'离子关于中心对称。在三维中，三个方向共有六个最近邻。'}
-   measure(k,[radius+.146,1.47-r-.095].map(length=>axis.map(n=>n*dir*length)),{radius:.061})
+   measure(k,[at(radius+.15),at(spacing-r-.15)],{radius:.061})
    k.bind?.(sphere,1,3-type)
-   markers.push(sphere.material)
-   if(dir===1&&j===0)k.label(type===1?'Cl⁻':'Na⁺',pos,neighbor)
+   if(dir===1&&j===0)k.label(type===1?'Cl⁻':'Na⁺',[spacing,.57*r,r],neighbor)
   }
  }
- k.tick(t=>markers.forEach((m,j)=>m.emissiveIntensity=.21+.6*Math.max(0,cos(t*tau-PI*Math.floor(j/2)/d*2))**5))
+ specks(k,dots,k.basic(mint,.9)).userData.helper=true
+ k.tick(t=>markers.forEach((m,j)=>m.emissiveIntensity=.21+.6*Math.max(0,cos((t-j/d)*tau))**5))
  k.label(2*d+' 个最近邻已显示',[-1.46,-.37,0],white)
 }
 function lens(k,[u],step){
@@ -615,35 +661,53 @@ function lens(k,[u],step){
 }
 function pressure(k,[force,area],step){
  k.view([.47,.03,.31,.13][step],[.34,.89,.25,.45][step],1.06)
+ k.grounded=true
  const n=area/10,W=1.22,X=(n-4)*W/2
+ const baseY=-.96,contact=-.8285,capY=-.3625
+ const chrome=k.mat('#b7c6d7',1,.72,.16),feet=[],heads=[]
  const bench=part(k.group(),'承载底座','四块等面积的方格并排放在同一底座上。')
  k.soft([5.42,.228,2.17],k.mat(navy,1,.52,.18),[0,-1.074,0],bench)
  for(const side of [-1,1])k.box([5.24,.045,.006],k.basic('#1397fb'),[0,-1.109,side*1.088],bench)
+ for(const x of [-1,1])for(const z of [-1,1]){
+  feet.push([[2.39*x,-1.244,.808*z]])
+  heads.push([[2.55*x,baseY+.009,.916*z]])
+ }
+ batch(k,new T.CylinderGeometry(.16,.137,.112,16),k.mat('#101c40'),feet,bench)
+ batch(k,new T.CylinderGeometry(.064,.064,.018,6),chrome,heads,bench)
  const arrows=[]
+ const loaded=luminous(k,'#03e2be',.25),lit=k.basic(mint),idle=k.basic('#2671f7')
  for(let j=1;j<=4;j++){
   const x=(j-2.5)*W
-  const tile=k.box([W,.125,1.5],j<=n?luminous(k,'#03e2be',.25):navy,[x,-.891,0])
+  const tile=k.box([W,contact-baseY,1.5],j<=n?loaded:navy,[x,(baseY+contact)/2,0])
   part(tile,'第'+j+'格 · '+(j<=n?'受力':'空置'),'每格面积为 10 cm²，计入亮起的方格就能得到当前受力面积。')
   k.bind?.(tile,1,j*10)
-  const led=k.box([1.062,.068,.075],k.basic(j<=n?mint:'#2671f7'),[x,-.882,.786])
+  const led=k.box([1.062,.068,.075],j<=n?lit:idle,[x,-.882,.7875])
+  k.mesh(led.geometry,led.material,[0,0,-1.575],led)
   led.userData.assembly=tile.userData.assembly
   k.bind?.(led,1,j*10)
   if(j>n)continue
-  const m=k.arrow([x,-.205,.87],[x,-.806,.87],k.basic(mint),.026)
+  const m=k.arrow([x,-.205,.87],[x,-.785,.87],lit,.026)
   part(m,'各格的压力方向','假设压力均匀分布，'+n+' 格共同分担 '+force+' N 的总压力。')
   arrows.push(m)
  }
  const width=n*W
  // Keep all loaded tiles contiguous. Only the thin line graphics separate them.
  const top=part(k.group(),'压板','压板覆盖 '+n+' 格，受力面积为 '+area+' cm²。压板越宽，分担同一压力的方格越多。')
- const plate=k.box([width,.38,1.5],shell('#09aeff',.68),[X,-.6385,0],top)
+ const plate=k.box([width,.38,1.5],shell('#09aeff',.68),[X,contact+.19,0],top)
  k.box([width,.086,1.5],luminous(k,'#155aad',.23),[X,-.4055,0],top)
+ const strips=[]
  for(let j=0;j<=n;j++){
   const x=X-width/2+j*W
-  k.rod([x,-.836,.756],[x,-.36,.756],.013,k.basic(white),top)
-  k.rod([x,-.358,-.748],[x,-.358,.748],.014,k.basic(white),top)
+  for(const side of [-1,1])strips.push([[x,(capY+contact)/2,side*.758],[.025,capY-contact,.016]])
+  // The middle division stops at the loading shoe on even-width plates.
+  if(2*j===n){
+   for(const side of [-1,1])strips.push([[x,capY+.008,side*.508],[.025,.016,.516]])
+  }else strips.push([[x,capY+.008,0],[.025,.016,1.532]])
  }
- k.rod([X,-.3625,0],[X,-.24,0],.186,k.mat('#b7c6d7',1,.72,.16),top)
+ batch(k,new T.BoxGeometry(),k.basic(white),strips,top)
+ k.cyl(.193,.247,.0425,chrome,[X,-.34125,0],top)
+ k.rod([X,-.32,0],[X,-.24,0],.158,chrome,top)
+ k.cyl(.188,.195,.055,k.mat('#3364a7',1,.65,.23),[X,-.2125,0],top)
  const tail=.47+.113*force
  const arrow=k.arrow([X,tail,0],[X,-.185,0],gold,.081)
  part(arrow,'总压力箭头','拖动箭头可以改变总压力，合拢后观察受力面积是否保持不变。')

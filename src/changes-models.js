@@ -41,26 +41,6 @@ function rack(k,g,p,width,depth,color){
   ax(k,g,[x+.396*width*a,y-.086,z+.324*depth*b],.079,.073,ink)
  }
 }
-function cylinderGauge(k,g,pos,r,height,fill,color,division){
- const [x,y,z]=pos
- const base=part(k,'刻度筒',[x,y,z],g)
- const glass=k.mat('#50c5fa',.128,.19,.102)
- const wall=k.mesh(new T.CylinderGeometry(r,r,height,70,1,true),glass,[0,height/2,0],base)
- wall.renderOrder=2
- for(const h of [0,height])ring(k,base,[0,h,0],r,.036,steel)
- ring(k,base,[0,.051,0],r,.014,ice)
- const level=part(k,'液面',[0,fill,0],base)
- const liquid=ax(k,base,[0,fill*.5,0],r*.974,fill,k.mat(color,.276,.09,.13),r*.974,62)
- liquid.name='液柱';liquid.renderOrder=1
- ax(k,level,[0,0,0],r*.975,.012,k.mat(color,.286,.19,.171))
- ring(k,level,[0,0,0],r*.972,.021,color)
- for(let i=1;i<=division;i++){
-  const h=height*i/division
-  pipe(k,base,line(8,t=>[r*1.009*sin(.228+t*(i%2?.179:.312)),h,r*1.009*cos(.228+t*(i%2?.179:.312))]),.012,navy,9)
- }
- k.rod([-.68*r,.123,.747*r],[-.68*r,height-.124,.747*r],.015,k.basic('#ffffff',.81),base)
- return {base,level,liquid}
-}
 function cue(k,g,p,color){
  const cursor=part(k,'刻度指针',p,g)
  const knob=ax(k,cursor,[0,0,.087],.106,.086,navy,.128,26);knob.rotation.x=PI/2
@@ -291,10 +271,15 @@ function melting(k,[m,Q],step){
  })
 }
 
-function molecule(k,g,index,size){
+function molecule(k,g,index,size,sphere,seat){
  const o=part(k,'单个实体',[0,0,0],g)
  o.scale.setScalar(size)
- const element=(p,r,c)=>orb(k,o,p,r,c,28)
+ const element=(p,r,c)=>{
+  const ball=k.mesh(sphere,c,p,o)
+  ball.scale.setScalar(r)
+  // Mount the central atom, or both atoms of O₂, on the rotating support.
+  if(!p[0]||index===2)k.rod([p[0],seat/size,0],[p[0],p[1]-r+.003,0],.03,silver,o)
+ }
  if(index===1)element([0,0,0],.572,grape)
  if(index===2){
   for(const s of [-1,1]){
@@ -321,15 +306,22 @@ function molecule(k,g,index,size){
  return o
 }
 function mole(k,[n,i],step){
+ k.grounded=true
  const panel=part(k,'实体观察台',[-.641,.581,0])
- const zoom=molecule(k,panel,i,1.18)
+ const sphere=new T.SphereGeometry(1,28,20)
+ const zoom=molecule(k,panel,i,1.18,sphere,-.752)
  const [entity,symbol,atoms]=entities[i-1]
  studyPart(zoom,'单个实体','放大的是一个'+entity+'（'+symbol+'），其中有 '+atoms+' 个原子。用这个数乘实体总数，得到全部原子数。')
  const stand=part(k,'实体托座',[0,-.836,0],panel)
  studyPart(stand,'实体托座','托座上只展示一个选定的实体。先看清计数对象，再到右侧计数塔读取它的物质的量。')
  ax(k,stand,[0,0,0],1.209,.127,navy,1.289,66)
  ring(k,stand,[0,.069,0],1.201,.038,cyan)
- ax(k,stand,[0,.071,0],1.104,.026,silver,1.104,66)
+ ax(k,stand,[0,.07375,0],1.104,.0205,silver,1.104,66)
+ for(const side of [-1,1]){
+  const x=side*.687
+  ax(k,stand,[x,-.622,-.694],.089,1.117,steel,.073,20)
+  ax(k,stand,[x,-1.2165,-.694],.173,.072,navy,.142,24)
+ }
  for(let j=0;j<4;j++){
   const sample=part(k,'实体选项 '+(j+1),[-2.205+1.194*j,-.996,.382])
   studyPart(sample,entities[j][0]+'选项',[
@@ -339,28 +331,36 @@ function mole(k,[n,i],step){
    '一个二氧化碳分子含一个碳原子和两个氧原子。与水分子相比，原子总数相同，元素组成不同。'
   ][j])
   ax(k,sample,[0,-.337,0],.532,.122,j+1===i?azure:steel)
+  ax(k,sample,[0,-.45475,0],.462,.1135,navy,.486,32)
   ring(k,sample,[0,-.269,0],.479,.025,j+1===i?gold:pearl)
-  molecule(k,sample,j+1,.465)
+  molecule(k,sample,j+1,.465,sphere,-.322).position.y=.046
   k.bind?.(sample,1,j+1)
  }
  const tokens=part(k,'摩尔计数塔',[2.382,-1.419,-.24])
  studyPart(tokens,'摩尔计数塔','沿竖轴从下往上数实心圆牌。圆牌数不变时，切换指定实体不会改变实体总数。')
  ax(k,tokens,[0,0,0],.644,.177,navy)
- ax(k,tokens,[0,1.431,0],.108,2.854,steel)
+ ax(k,tokens,[0,1.431,0],.108,2.685,steel)
  orb(k,tokens,[0,2.869,0],.126,amber)
  const discs=[]
+ const token=new T.LatheGeometry([[.116,-.1365],[.474,-.1365],[.504,-.112],[.509,.107],
+  [.481,.1365],[.116,.1365],[.116,-.1365]].map(p=>new T.Vector2(...p)),36)
+ const trim=new T.TorusGeometry(.492,.021,8,36),stripe=new T.TorusGeometry(.502,.014,8,36)
+ const collar=new T.TorusGeometry(.116,.008,6,32)
+ const empty=new T.TorusGeometry(.496,.021,8,36),pale=k.mat(steel,.424)
  for(let j=0;j<6;j++){
   const g=part(k,j<n?'摩尔圆牌':'空刻度',[0,.293+j*.429,0],tokens)
   if(j<n){
    studyPart(g,'摩尔圆牌','每枚实心圆牌代表 1 mol 指定实体，恰有 6.02214076 × 10²³ 个这样的实体。')
-   ax(k,g,[0,0,0],.504,.273,j%2?azure:cyan,.509)
-   ring(k,g,[0,.122,0],.492,.027,silver)
-   ring(k,g,[0,-.091,0],.502,.014,pearl)
+   k.mesh(token,j%2?azure:cyan,[0,0,0],g)
+   k.mesh(trim,silver,[0,.122,0],g).rotation.x=PI/2
+   k.mesh(stripe,pearl,[0,-.091,0],g).rotation.x=PI/2
+   for(const side of [-1,1])k.mesh(collar,steel,[0,side*.141,0],g).rotation.x=PI/2
    orb(k,g,[0,.004,.492],[.104,.087,.024],gold)
    discs.push(g)
   }else{
    studyPart(g,'摩尔空刻度','空环是尚未选入的刻度。合拢后点选某个空环，下方直到这一层都会换成实心圆牌。')
-   ring(k,g,[0,0,0],.496,.021,k.mat(steel,.424))
+   k.mesh(empty,pale,[0,0,0],g).rotation.x=PI/2
+   k.rod([0,0,-.105],[0,0,-.485],.014,steel,g)
   }
   k.bind?.(g,0,j+1)
  }
@@ -374,34 +374,39 @@ function mole(k,[n,i],step){
  })
 }
 function molarity(k,[n,V],step){
+ k.grounded=true
  const area=part(k,'浓度观察台',[-.859,-1.318,0])
  studyPart(area,'浓度观察台','左侧表示整份溶液，右侧表示折算到每升的物质的量。比较时先看两边的单位。')
- rack(k,area,[.814,-.132,0],4.88,2.718,grape)
- const {base,level,liquid}=cylinderGauge(k,area,[0,0,0],1.189,2.667,2.667*V/5,cyan,10)
+ rack(k,area,[.814,-.16,0],4.88,2.718,grape)
+ const {base,level,liquid}=waterGauge(k,area,0,0,1.189,2.667,2.667*V/5)
  studyPart(base,'溶液刻度筒','筒壁相邻长刻线之间代表一升。读数对应蔗糖溶解后的总体积，不能直接代入所加水的体积。')
  studyPart(level,'溶液液面','将液面与左侧升刻度对齐，读出浓度公式中的分母。保持溶质总量时，液面越高，浓度越低。')
  studyPart(liquid,'均匀蔗糖溶液','蔗糖已均匀分散在水中。从不同位置取出相同体积的溶液，所含蔗糖的物质的量相同。')
- const dots=[]
+ const dots=[],bead=new T.SphereGeometry(.131,20,14),band=new T.TorusGeometry(.147,.018,8,36)
  for(let i=0;i<n;i++){
   const z=part(k,'溶质计数珠',[0,.077,0],base)
   studyPart(z,'溶质计数珠','每颗紫珠代表 1 mmol 蔗糖。合拢后点选紫珠改变蔗糖总量，观察每升浓度的变化。')
-  orb(k,z,[0,0,0],.131,grape,21)
-  ring(k,z,[0,0,0],.147,.018,violet,true)
+  k.mesh(bead,grape,[0,0,0],z)
+  k.mesh(band,violet,[0,0,0],z)
   dots.push(z)
   k.bind?.(z,0,n===6?1:n+1)
  }
+ k.box([.118,2.712,.071],steel,[-1.326,1.311,-.1205],area)
  for(let i=1;i<=5;i++){
-  const p=part(k,'升刻度',[-1.274,(i-.5)*2.667/5,0],area)
+  const p=part(k,'升刻度',[-1.326,(i-.5)*2.667/5,0],area)
   studyPart(p,'升刻度','每个蓝格代表 1 L 溶液。合拢后点选不同高度的格子，保持紫珠数不变，比较稀释前后的读数。')
   k.soft([.171,.451,.17],i<=V?azure:silver,[0,0,0],p,.051)
   k.bind?.(p,1,i)
  }
  const measure=part(k,'每升浓度',[2.531,0,0],area)
  studyPart(measure,'浓度标尺','相邻灰环的读数相差 1 mmol/L。把浓度乘回溶液升数，应得到原有的蔗糖毫摩尔数。')
- ax(k,measure,[0,.053,0],.522,.142,navy)
+ ax(k,measure,[0,.034,0],.522,.158,navy)
+ ax(k,measure,[0,.12,0],.331,.014,steel)
+ k.rod([0,.113,-.416],[0,2.636,-.416],.021,navy,measure)
  const h=n/V*.413,bar=ax(k,measure,[0,.127+h*.5,0],.312,h,grape)
  bar.userData.concentration=n/V
- for(let j=0;j<=6;j++)ring(k,measure,[0,.127+.413*j,0],.348,.014,steel)
+ const tick=new T.TorusGeometry(.397,.014,8,48)
+ for(let j=0;j<=6;j++)k.mesh(tick,steel,[0,.127+.413*j,0],measure).rotation.x=PI/2
  const rim=ring(k,measure,[0,.127+h,0],.321,.035,gold)
  studyPart([bar,rim],'每升浓度柱','金环指向紫柱顶端，高度由蔗糖毫摩尔数除以总升数决定。总体积加倍而溶质不变时，紫柱高度减半。')
  k.label(V+' L 溶液',[-.641,.043,.789],azure,level)
@@ -410,14 +415,20 @@ function molarity(k,[n,V],step){
  k.view([-.296,.241,-.164,.113][step],[.215,.301,.143,.26][step],1.061)
  k.tick(t=>dots.forEach((o,i)=>{
   const a=i*turn/n+.776*t
-  o.position.set(.766*cos(a),.146+(2.667*V/5-.292)*(.5+.462*sin(i*2.557+t*turn)),.766*sin(a))
+  o.position.set(.766*cos(a),.185+(2.667*V/5-.37)*(.5+.462*sin(i*2.557+t*turn)),.766*sin(a))
   o.rotation.y=a
  }))
 }
 
 
 function dynamicbalance(k,[a,b],step){
+ k.grounded=true
  const rates=instantaneousRates(a,b),streams=[]
+ const counter=new T.LatheGeometry([[.052,-.073],[.396,-.073],[.415,-.052],[.397,.056],
+  [.38,.073],[.052,.073],[.052,-.073]].map(p=>new T.Vector2(...p)),32)
+ const stop=new T.LatheGeometry([[.051,-.011],[.068,-.011],[.068,.011],[.051,.011],[.051,-.011]].map(p=>new T.Vector2(...p)),16)
+ const lineBand=new T.TorusGeometry(.408,.012,8,36),slot=new T.TorusGeometry(.397,.018,8,36)
+ const faint=k.mat(silver,.55),light=new T.SphereGeometry(.089,16,12)
  for(const [s,count,name,color,index] of [[-1,a,'A',azure,0],[1,b,'B',red,1]]){
   const g=part(k,'浓度 '+name,[s*2.241,-1.551,0])
   studyPart(g,name+' 浓度架',index===0
@@ -425,7 +436,7 @@ function dynamicbalance(k,[a,b],step){
    :'右架表示同一时刻 B 的浓度。由它计算下方的逆反应速率，两座架子并非两个反应容器。')
   const cap=index===0?6:12
   ax(k,g,[0,0,0],.621,.171,navy,.657)
-  ax(k,g,[0,1.563,0],.051,3.016,steel)
+  ax(k,g,[0,1.52925,0],.051,2.8875,steel)
   ring(k,g,[0,.089,0],.557,.026,color)
   for(let j=0;j<cap;j++){
    const disk=part(k,j<count?'浓度片 '+name:'空位 '+name,[0,.257+.235*j,0],g)
@@ -433,12 +444,14 @@ function dynamicbalance(k,[a,b],step){
     studyPart(disk,name+' 浓度片',index===0
      ?'每片代表 1 mmol/L 的 A。正反应速率常数为 2 s⁻¹，所以每片对应上方两个光点。'
      :'每片代表 1 mmol/L 的 B。逆反应速率常数为 1 s⁻¹，所以每片对应下方一个光点。')
-    ax(k,disk,[0,0,0],.415,.146,color,.397,31)
-    ring(k,disk,[0,.042,0],.408,.012,pearl)
+    k.mesh(counter,color,[0,0,0],disk)
+    k.mesh(lineBand,pearl,[0,.042,0],disk).rotation.x=PI/2
    }else{
     studyPart(disk,name+' 浓度空位','空环不计入当前浓度。合拢后点选空环，可以把 '+name+' 的浓度调高到这一档。')
-    ring(k,disk,[0,0,0],.397,.018,k.mat(silver,.55))
+    k.mesh(slot,faint,[0,0,0],disk).rotation.x=PI/2
+    k.rod([0,0,-.05],[0,0,-.387],.012,steel,disk)
    }
+   k.mesh(stop,steel,[0,j<count?-.084:-.024,0],disk)
    k.bind?.(disk,index,j+1)
   }
   orb(k,g,[0,3.071,0],.111,color)
@@ -446,6 +459,7 @@ function dynamicbalance(k,[a,b],step){
   studyPart(badge,name+' 浓度指针','合拢后上下拖动金环，调节 '+name+' 的瞬时浓度。试着让上下两条弧线上的光点一样多。')
   orb(k,badge,[0,0,0],.102,color)
   ring(k,badge,[0,0,0],.135,.021,gold,true)
+  k.rod([-s*.207,0,0],[-s*.094,0,0],.015,steel,badge)
   const project=(_,y)=>({[index]:fit((y-g.position.y-.257)/.235+1,1,cap)})
   project.planeZ=badge.position.z
   k.dragXY?.(badge,project)
@@ -455,9 +469,11 @@ function dynamicbalance(k,[a,b],step){
   studyPart(lane,s<0?'正反应方向':'逆反应方向',s<0
    ?'沿上方蓝色箭头从 A 读到 B。即使两侧浓度都保持不变，A 仍可以继续转化为 B。'
    :'沿下方红色箭头从 B 读回 A。逆反应和正反应可以同时发生，不能把两条弧线读成先后两步。')
-  k.mesh(new T.TubeGeometry(path,48,.027,8),color,[0,0,0],lane)
+  // The curved track terminates at the arrow stem, not beyond its point.
+  const track=new T.CatmullRomCurve3(line(42,t=>path.getPoint(.878*t)))
+  k.mesh(new T.TubeGeometry(track,42,.027,8),color,[0,0,0],lane)
   k.arrow(path.getPoint(.878),path.getPoint(1),color,.051,lane)
-  const pulses=seq(n,()=>orb(k,lane,[0,0,0],.089,color,16))
+  const pulses=seq(n,()=>k.mesh(light,color,[0,0,0],lane))
   studyPart(pulses,s<0?'正反应速率点':'逆反应速率点','每个光点表示 1 mmol/(L·s) 的'+(s<0?'正':'逆')+'反应速率。比较光点数，不用光点移动的快慢估计速率。')
   streams.push([path,pulses])
   k.label(name+' · '+count+' mmol/L',[0,3.071,.032],color,g)
@@ -555,44 +571,51 @@ function respiration(k,[n,i],step){
   points.push([1.081*cos(a),.507*sin(a)+.18*cos(a)**2])
  }
  const shape=new T.Shape(points.map(p=>new T.Vector2(...p)))
- const shell=(scale,depth,z,color)=>{
-  const g=k.mesh(new T.ExtrudeGeometry(shape,{depth,bevelSize:.059,bevelThickness:.065,bevelSegments:3}),color,[0,0,z],organelle)
+ const shell=(scale,depth,z,color,bevel=.065)=>{
+  const g=k.mesh(new T.ExtrudeGeometry(shape,{depth,bevelSize:.059,bevelThickness:bevel,bevelSegments:3}),color,[0,0,z],organelle)
   g.scale.set(scale,scale,1);return g
  }
  studyPart(shell(1,.474,-.336,amber),'线粒体外膜','沿剖面外缘辨认包围线粒体的外膜。线粒体参与真核细胞的有氧呼吸，糖酵解则发生在细胞质基质中。')
- const inner=shell(.907,.055,.152,red)
- studyPart(shell(.836,.05,.207,'#ffba5a'),'线粒体基质','内膜包围的区域是线粒体基质。这里发生多步代谢反应，其中一些步骤会释放二氧化碳。')
+ const inner=shell(.907,.045,.215,red,.012)
+ studyPart(shell(.836,.026,.284,'#ffba5a',.012),'线粒体基质','内膜包围的区域是线粒体基质。这里发生多步代谢反应，其中一些步骤会释放二氧化碳。')
  const membrane=points.map(([x,y])=>[x*.818,y*.818,.342])
  const rim=pipe(k,organelle,[...membrane,membrane[0]],.045,'#ca244b',91)
  studyPart([inner,rim],'线粒体内膜','呼吸链位于内膜上。氧在呼吸链末端接受电子并参与形成水，这一过程无法只靠总式中的原子数判断。')
  for(let j=0;j<7;j++){
   const x=(j-3)*.218,s=j%2?1:-1
   const y=.426*sqrt(1-(x/.886)**2),base=.15*(x/.886)**2
-  const fold=pipe(k,organelle,[[x-.069,base+y*s,.335],[x-.059,base+.128*y*s,.36],[x-.033,base-.256*y*s,.344],[x+.043,base-.273*y*s,.343],[x+.071,base+.327*y*s,.348],[x+.069,base+y*s,.335]],.037,'#c52850',24)
+  // Both ends return to the curved rim, including the shorter outer folds.
+  const join=u=>{
+   const c=u/(1.081*.818)
+   return [u,.818*(.18*c*c+s*.507*sqrt(1-c*c)),.342]
+  }
+  const fold=pipe(k,organelle,[join(x-.069),[x-.059,base+.128*y*s,.354],[x-.033,base-.256*y*s,.344],[x+.043,base-.273*y*s,.343],[x+.071,base+.327*y*s,.348],join(x+.069)],.037,'#c52850',24)
   studyPart(fold,'线粒体嵴','内膜向内折叠形成嵴，增加内膜的表面积。图中的褶皱数量与总式中的分子数没有对应关系。')
  }
  const boards=[]
  for(const [s,name,values] of [[-1,'反应物',[glucose,oxygen]],[1,'产物',[co2,water]]]){
-  const board=part(k,name,[s*2.055,.032,0])
+  const board=part(k,name,[s*2.105,.032,0])
   studyPart(board,name+'计数板',s<0
    ?'左侧上格对应葡萄糖，下格对应氧气。先选定元素，再把两种反应物中这种元素的原子数相加。'
    :'右侧上格对应二氧化碳，下格对应水。将两格的原子数相加，与反应物一侧同种元素的总数比较。')
+  for(const side of [-1,1])k.soft([.118,2.143,.069],silver,[side*.711,0,-.12],board,.019)
   for(const [j,num] of values.entries()){
    const substance=(s<0?['葡萄糖','氧气']:['二氧化碳','水'])[j]
    const y=j===0?.653:-.653
    k.soft([1.917,1.096,.171],j?steel:navy,[0,y,0],board,.084)
-   k.soft([1.791,.971,.071],pearl,[0,y,.091],board,.035)
-   const coords=seq(num,index=>[(index%8-3.5)*.21,y+.365-Math.floor(index/8)*.146,.152])
+   const lift=k.box([1.617,.815,.01],steel,[0,y,0],board)
+   const tray=k.soft([1.791,.971,.071],pearl,[0,y,.127],board,.035)
+   const coords=seq(num,index=>[(index%8-3.5)*.21,y+.365-Math.floor(index/8)*.146,.205])
    const group=part(k,name+'计数板',[0,0,0],board)
    const unit=elements[i-1]+'原子'
    studyPart(group,substance+'原子计数',num
     ?'每颗珠代表一个'+unit+'。按净总式的分子数和化学式下标，'+substance+'这一栏共计 '+num+' 个'+unit+'。'
     :'空环表示'+substance+'的分子中没有'+unit+'。这一栏计零，但这种物质仍在净总式中。')
    group.userData.atoms=num
-   if(num===0)k.ring(.141,.021,steel,[0,y,.154],group).rotation.x=0
+   if(num===0)k.ring(.141,.021,steel,[0,y,.181],group).rotation.x=0
    else beadBatch(k,group,'原子记号',coords,[.069,.069,.069],colors[i-1])
    k.bind?.(group,0,n===4?1:n+1)
-   boards.push(group)
+   boards.push({group,tray,lift})
    const label=k.label(substance+' · '+num+' 个'+unit,[0,y+(j?-.486:.486),.161],colors[i-1],board)
    if(label)label.pin=[0,j?28:-28]
   }
@@ -604,7 +627,8 @@ function respiration(k,[n,i],step){
    '合拢后选择氢。一个葡萄糖分子含十二个氢原子，净总式右侧六个水分子也含十二个氢原子。',
    '合拢后选择氧。两侧各有两种物质含氧，原子总数相等并不能说明某一个氧原子具体去了哪里。'
   ][j-1])
-  ax(k,g,[0,-.165,0],.257,.078,i===j?gold:steel)
+  ax(k,g,[0,-.274,0],.257,.078,i===j?gold:steel)
+  ax(k,g,[0,-.192,0],.047,.086,navy,.041,16)
   orb(k,g,[0,.004,0],.159,colors[j-1])
   if(j===i)ring(k,g,[0,.002,0],.214,.023,gold,true)
   k.bind?.(g,1,j)
@@ -612,7 +636,13 @@ function respiration(k,[n,i],step){
  k.view([-.147,-.223,.211,.049][step],[.15,.213,.162,.115][step],1.101)
  k.tick(t=>{
   organelle.rotation.y=.213*sin(t*turn)
-  boards.forEach((o,j)=>{o.position.z=.054*(.5+.5*sin(turn*t+j*1.571))})
+  boards.forEach(({group,tray,lift},j)=>{
+   const dz=.054*(.5+.5*sin(turn*t+j*1.571))
+   group.position.z=dz
+   tray.position.z=.127+dz
+   lift.position.z=.0855+(.006+dz)/2
+   lift.scale.z=(.006+dz)/.01
+  })
  })
 }
 
@@ -764,11 +794,13 @@ function tree(k,g,pos,size,palette,woodland){
  return plant
 }
 function population(k,[natural,migration],step){
+ k.grounded=true
  const total=lastCount(natural,migration)
  const nature=part(k,'观察区域',[0,-.537,.033])
  studyPart(nature,'种群统计边界','岛屿边缘标出统计范围。以期初的 40 只为起点，期末仍在同一区域内计数，才能比较数量变化。')
  island(k,nature,[0,-.241,0],5.109,3.739)
- const trees=seq(5,i=>tree(k,nature,[-2.179+i*.437,.031,-1.681],.273+.132*(i%3),['#006e62','#00a16e',leaf]))
+ const ground=-.241+.188+.151/2
+ const trees=seq(5,i=>tree(k,nature,[-2.179+i*.437,ground,-1.681],.273+.132*(i%3),['#006e62','#00a16e',leaf]))
  studyPart(trees,'栖息地树木','树木和鸟生活在同一区域，但属于不同物种。统计题设鸟类的种群数量时只数这种鸟的个体。')
  const rocks=seq(7,i=>orb(k,nature,[1.063+.156*i,.051,-1.641],[.094,.051+(i%3)*.031,.165],i%2?steel:silver,13))
  studyPart(rocks,'岸边参照物','后排的石块标出固定岸线的位置。比较前后两次记录时，先用这些参照物核对观察范围。')
@@ -778,13 +810,37 @@ function population(k,[natural,migration],step){
  const coords=seq(total,j=>[(j%10-4.5)*.477,0,1.367-Math.floor(j/10)*.446])
  const offset=(x,y,z)=>coords.map(p=>[p[0]+x,y,p[2]+z])
  beadBatch(k,birds,'身体',coords,[.128,.113,.154],pearl)
+ const pupils=new T.InstancedMesh(new T.SphereGeometry(.018,6,4),k.mat(pearl),total*2)
+ pupils.name='眼睛'
+ const pose=new T.Matrix4()
+ coords.forEach(([x,y,z],j)=>{
+  pupils.setMatrixAt(2*j,pose.makeTranslation(x+.107,y+.149,z+.101))
+  pupils.setMatrixAt(2*j+1,pose.makeTranslation(x+.146,y+.149,z+.014))
+ })
+ birds.add(pupils)
  studyPart([
   beadBatch(k,birds,'头部',offset(.068,.114,.033),[.093,.093,.086],ink),
   beadBatch(k,birds,'喙',offset(.177,.107,.088),[.067,.026,.026],gold),
-  beadBatch(k,birds,'眼睛',offset(.107,.149,.101),[.018,.018,.018],pearl)
+  pupils
  ],'鸟头与朝向','黑色鸟头可帮助核对每排个体数。鸟喙朝向仅用于辨认外形，净迁移方向要看岛边的标记。')
  const wings=[-1,1].map(s=>beadBatch(k,birds,'翅膀',offset(s*.106,.021,-.021),[.044,.086,.135],navy))
  studyPart(wings,'成对翅膀','一只鸟有一对翅膀。若按翅膀计数，要把总数除以二，才能与按身体统计的个体数比较。')
+ // Stretch the shanks beneath the bobbing bodies. The paired feet never
+ // leave the island, even on the seventh row at maximum population.
+ const legs=k.group([0,ground,.091],nature)
+ const joints=new T.InstancedMesh(new T.CylinderGeometry(.011,.013,1,6),k.mat(amber),total*2)
+ const feet=new T.InstancedMesh(new T.SphereGeometry(1,8,4),k.mat(gold),total*2)
+ legs.add(joints);nature.add(feet)
+ coords.forEach(([x,,z],j)=>{
+  for(const side of [-1,1]){
+   const i=2*j+(side+1)/2,dx=x+.022*side,dz=z+.091-.041*side
+   joints.setMatrixAt(i,pose.makeTranslation(dx,.5,dz-.091))
+   feet.setMatrixAt(i,pose.makeScale(.035,.009,.023).setPosition(dx+.012,ground+.009,dz+.006))
+  }
+ })
+ studyPart([joints,feet],'鸟足','每只鸟的两只脚都落在样地上。观察时以白色身体为计数单位，避免把左右脚重复计数。')
+ k.bind?.(legs,0,natural===15?-15:natural+1)
+ k.bind?.(feet,0,natural===15?-15:natural+1)
  k.bind?.(birds,0,natural===15?-15:natural+1)
  const edge=part(k,'迁移方向')
  const start=migration>0?[3.476,-.03,.607]:[2.353,-.03,.607]
@@ -805,8 +861,8 @@ function population(k,[natural,migration],step){
    ?'加号调高出生数减死亡数的差值。固定净迁移时，差值每增一只，期末数量也增一只。'
    :'减号调低自然净变化。差值小于零时，说明统计期内死亡数多于出生数。')
   ax(k,g,[0,0,0],.255,.089,s<0?azure:red)
-  k.box([.288,.032,.05],pearl,[0,.057,0],g)
-  if(s===-1)k.box([.05,.032,.288],pearl,[0,.057,0],g)
+  k.box([.288,.032,.05],pearl,[0,.0605,0],g)
+  if(s===-1)for(const sign of [-1,1])k.box([.05,.032,.119],pearl,[0,.0605,sign*.0845],g)
   k.bind?.(g,0,bounded(natural-s,-15,15))
  }
  k.label('自然变化 '+plus(natural)+' 只',[-2.942,-.011,-.723],azure)
@@ -814,7 +870,11 @@ function population(k,[natural,migration],step){
  const endLabel=k.label('期末 '+total+' 只',[.311,-.671,1.964],mint)
  if(endLabel)endLabel.pin=[0,29]
  k.view([-.124,.143,-.079,.008][step],[.823,.954,.748,1.214][step],.927)
- k.tick(t=>birds.position.y=.189+.028*sin(t*turn*2))
+ const advance=t=>{
+  birds.position.y=.189+.028*sin(t*turn*2)
+  legs.scale.y=birds.position.y-ground-.085
+ }
+ advance(0);k.tick(advance)
 }
 
 function canopy(k,[a,b],step){

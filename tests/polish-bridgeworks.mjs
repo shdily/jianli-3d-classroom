@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {geometryCanvas} from '../scripts/parts.mjs'
+import {makeKit,dispose} from '../src/primitives.js'
+import {studyParts} from '../src/lesson-parts.js'
+import {bridgeworksModels as models} from '../src/bridgeworks-models.js'
+import {catalog} from '../src/courses.js'
+
+const restore=geometryCanvas()
+const bounds=o=>new T.Box3().setFromObject(o,true)
+const world=o=>o.getWorldPosition(new T.Vector3())
+const close=(x,y,e=3e-6)=>assert(Math.abs(x-y)<e,x+' ≠ '+y)
+const checks={
+ binomial(parts,[p,j],t){
+  const ball=parts.示范小球[0],post=parts.分路钉[0],bar=parts.目标槽概率柱[0]
+  const n=Math.min(6,Math.floor(7*t)),f=t*7-n
+  const x=m=>(Math.round(j*m/6)-m/2)*.856
+  close(world(ball).x,n===6?x(6):x(n)*(1-f)+x(n+1)*f)
+  if(t<=6/7)assert(bounds(ball).min.z>bounds(post).max.z)
+  if(t===1)close(bounds(ball).min.y,bounds(bar).max.y)
+  close(bounds(bar).max.y+1.818,2.96*[1,6,15,20,15,6,1][j]*p**j*(1-p)**(6-j))
+  close(bounds(post).min.z,bounds(parts.六层分路板[0]).max.z)
+ },
+ normalcurve(parts,[s,h],t){
+  const [sweep,dot]=parts.密度扫描线,pt=world(dot),x=h*(2*t-1)
+  close(pt.x,x*.698)
+  close(pt.y+1.38,5.89*Math.exp(-.5*(x/s)**2)/(s*Math.sqrt(2*Math.PI)))
+  close(bounds(sweep).min.y,-1.38)
+  const base=bounds(parts.密度图底座[0])
+  for(const handle of parts.对称区间边界.filter(o=>o.geometry.type==='SphereGeometry')){
+   assert(bounds(handle).min.y>base.max.y)
+   assert(bounds(dot).min.z>bounds(handle).max.z)
+  }
+  assert.equal(parts.正态密度曲线.length,2)
+ },
+ dihedral(parts,[r,angle],t){
+  const hinges=parts.公共棱与铰链,shaft=hinges[0].geometry.parameters.radiusTop
+  const sleeves=hinges.filter(o=>o.geometry.type==='LatheGeometry')
+  assert.equal(sleeves.length,7)
+  for(const [i,o] of sleeves.entries()){
+   assert(o.geometry.parameters.points.every(p=>p.x>shaft))
+   if(i)assert(bounds(sleeves[i-1]).max.z<bounds(o).min.z)
+  }
+  const A=world(parts['固定页端点 A'][0]),B=world(parts['活动端点 B'][0])
+  close(A.distanceTo(B),2*r*.713*Math.sin(angle*Math.PI/360))
+  close(A.lerp(B,t).distanceTo(world(parts['外缘间距 AB'][1])),0)
+ },
+ lineplane(parts,[d,h],t){
+  const P=world(parts.无人机机身[0]),point=world(parts['视线 OP'][1])
+  close(P.x,-2.04+.64*d);close(P.y,-1.214+.64*h)
+  close(point.x,-2.04+.64*d*t);close(point.y,-1.214+.64*h*t)
+  const arms=parts.机臂与旋翼
+  const guards=arms.filter(o=>o.geometry.type==='TorusGeometry')
+  assert.equal(guards.length,4)
+  for(const guard of guards){
+   const [arm,motor,shaft,,...siblings]=guard.parent.children
+   assert(bounds(arm).max.y<bounds(guard).min.y)
+   close(bounds(motor).max.y,bounds(shaft).min.y)
+   for(const blade of siblings.filter(b=>b.geometry.type==='BoxGeometry')){
+    assert(bounds(motor).max.y<bounds(blade).min.y)
+    const extent=blade.geometry.attributes.position
+    for(let i=0;i<extent.count;i++){
+     const p=new T.Vector3().fromBufferAttribute(extent,i).applyMatrix4(blade.matrix)
+     assert(Math.hypot(p.x,p.z)<.19)
+    }
+   }
+  }
+ },
+ twoslit(parts,[nm,d],t){
+  const screen=bounds(parts.接收屏与边框[0]),carrier=bounds(parts.光具滑座[8])
+  close(screen.min.x,bounds(parts.明暗干涉条纹[0]).max.x)
+  assert(screen.max.x<carrier.min.x&&screen.min.y>bounds(parts.光学导轨[6]).max.y)
+  const slit=parts.双缝挡板.slice(0,3).map(bounds)
+  for(const i of [0,1]){
+   const gap=slit[i+1].min.y-slit[i].max.y
+   close(gap,.1)
+   const from=(slit[i+1].min.y+slit[i].max.y)/2
+   const dot=parts[i?'上缝到屏的光路':'下缝到屏的光路'][1]
+   close(world(dot).y,from*(1-t)+(.122+.256*nm*.001/d)*t)
+   assert(bounds(dot).max.x<screen.min.x)
+  }
+ },
+ doppler(parts,[f,v],t){
+  const source=world(parts.发声器[0]),track=bounds(parts.声源导轨[6])
+  const [sleeve,body]=parts.声源滑车
+  close(source.x,.456*v*(5*t-2.5)/f)
+  close(world(sleeve).x,source.x)
+  assert(bounds(body).min.y>track.max.y)
+  close(bounds(body).min.y,bounds(sleeve).max.y)
+  close(world(sleeve).y+.046,track.max.y)
+  const deck=bounds(parts.声源导轨[0])
+  for(const crest of parts.球面波峰截线){
+   if(!crest.visible)continue
+   const dt=crest.scale.x/(.456*340)
+   close(world(crest).x,source.x-.456*v*dt)
+   assert(bounds(crest).min.y>deck.max.y)
+  }
+ },
+ grating(parts,[nm,m],t){
+  const panel=bounds(parts.衍射测角板[0])
+  const beam=bounds(parts.垂直入射光[0])
+  close(beam.min.x,bounds(parts.单色光源.at(-1)).max.x)
+  assert(bounds(parts.等间距光栅[0]).min.z>panel.max.z)
+  const gate=bounds(parts.等间距光栅[1])
+  for(const pulse of parts.选级方向指示点){
+   const p=world(pulse)
+   close(Math.hypot(p.x+.998,p.y),1.976*t)
+   close(Math.abs(p.y),1.976*t*nm*m/2000)
+   assert(bounds(pulse).min.z>gate.max.z)
+  }
+ }
+}
+let scenes=0,frames=0
+try{
+ for(const [id,check] of Object.entries(checks)){
+  const course=catalog.find(c=>c.id===id)
+  const parameters=course.params.map(p=>Array.from({length:1+Math.round((p.max-p.min)/p.step)},(_,i)=>+(p.min+i*p.step).toFixed(5)))
+  for(const a of parameters[0])for(const b of parameters[1]){
+   const k=makeKit()
+   try{
+    models[id](k,[a,b],3)
+    const parts=Object.fromEntries(studyParts(k,course).map(p=>[p.name,p.nodes]))
+    const frame=t=>{
+     k.ticks.forEach(fn=>fn(t))
+     k.root.updateMatrixWorld(true)
+     check(parts,[a,b],t)
+     const matrices=[]
+     k.root.traverse(o=>matrices.push(...o.matrixWorld.elements,+o.visible))
+     assert(matrices.every(Number.isFinite))
+     frames++
+     return matrices
+    }
+    const initial=frame(0)
+    for(let j=1;j<=14;j++)frame(j/14)
+    frame(.29)
+    assert.deepEqual(frame(0),initial)
+    scenes++
+   }finally{dispose(k.root)}
+  }
+ }
+ console.log('bridgeworks',Object.keys(checks).length,'IDs',scenes,'setups',frames,'frames')
+}finally{restore()}

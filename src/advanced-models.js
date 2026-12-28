@@ -14,38 +14,55 @@ const O=[0,0,0],mul=(v,k)=>v.map(x=>x*k),plus=(a,b)=>a.map((x,i)=>x+b[i])
 const sample=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
 const cycle=(v,lo,hi,step=1)=>v+step>hi?lo:v+step
 const val=x=>(equal(x)==='≈'?'≈ ':'')+round(x)
-function frame(k,w,h,y,z=-.09){
+function frame(k,w,h,y,z=-.116){
  const parts=[k.soft([w,h,.095],k.mat('#20333b',.972,.36,.324),[0,y,z],undefined,.038)]
- const segs=[]
+ const corner=enamel(k,cyan,.17,.56),back=k.mat('#344c5c',1,.58,.25)
+ const pin=new T.CylinderGeometry(.042,.042,.179,12).rotateX(PI/2)
  for(const d of [-1,1]){
-  const x=d*w/2,b=y+d*h/2
-  segs.push([[x,y-h/2,z+.07],[x,y+h/2,z+.07]],[[-w/2,b,z+.07],[w/2,b,z+.07]])
+  const x=d*(w/2-.032),b=y+d*(h/2-.032)
+  parts.push(k.soft([.061,h-.004,.081],back,[x,y,z+.018],undefined,.015),
+   k.soft([w-.124,.061,.081],back,[0,b,z+.018],undefined,.015),
+   k.soft([.173,h-.125,.056],back,[x-d*.064,y,z-.073],undefined,.022))
   for(const s of [-1,1]){
-   parts.push(k.rod([x,y+s*h/2,z+.07],[x-.22*d,y+s*h/2,z+.07],.013,k.basic(cyan)))
+   const q=y+s*(h/2-.032)
+   parts.push(k.rod([x,q,z+.059],[x-.22*d,q,z+.059],.013,corner),
+    k.mesh(pin,corner,[x-d*.064,q-s*.067,z-.018]))
   }
  }
- parts.push(ruling(k,segs,cyan))
  return parts
 }
 
 function cosine(k,[a,theta],step){
  const {x,y,c}=calc.cosine(a,theta)
- const p=(x,y,z=0)=>[.57*x,.57*y-1.58,z],P=p(0,0),A=p(x,y),B=p(4,0),F=p(x,0)
+ const p=(x,y,z=0)=>[.57*x,.57*y-1.58,z],P=p(0,0),A=p(x,y),B=p(4,0)
  k.view([.19,.05,-.18,.02][step],[.14,.03,.15,.04][step],1.03)
  studyPart(frame(k,6.67,3.98,.12),'航线图板','把两艘船的航程画在同一平面内，图板的水平边与四千米航线平行。')
  const grid=[]
- for(let j=-5;j<=5;j++)grid.push([p(j,-.4,-.025),p(j,6.3,-.025)])
- for(let j=0;j<=6;j++)grid.push([p(-5.68,j,-.025),p(5.68,j,-.025)])
+ for(let j=-5;j<=5;j++)grid.push([p(j,-.38,-.066),p(j,6.3,-.066)])
+ for(let j=0;j<=6;j++)grid.push([p(-5.68,j,-.066),p(5.68,j,-.066)])
  studyPart(ruling(k,grid,'#4e8fff',.43),'千米方格网','横竖每格都表示一千米。两终点的横向和纵向距离可以分别对照方格估读。')
- const ranges=[1,2,3,4,5].map(r=>k.tube(sample(52,t=>p(r*cos(PI*t),r*sin(PI*t),-.011)),.005,k.basic('#529dfb',.43)))
+ // Clip the six-kilometre circle at the frame. Its centre stays at port.
+ const arcInk=k.basic('#529dfb',.43)
+ const ranges=[1,2,3,4,5,6].map(r=>{
+  const cut=r===6?Math.acos(5.66/r):0
+  const a=k.mesh(new T.TorusGeometry(.57*r,.005,5,96,PI-2*cut),arcInk,p(0,0,-.056))
+  a.rotation.z=cut
+  return a
+ })
  studyPart(ranges,'等航程弧线','同一条弧上的点到港口等距。只改夹角时，青色终点到港口的距离保持不变。')
- const arc=sample(40,t=>p(.96*cos(theta*PI*t/180),.96*sin(theta*PI*t/180)))
- studyPart([sheet(k,[P,...arc],orange,.38),k.tube(arc,.015,k.basic(white))],'航线夹角','扇形标出两船出发方向的夹角 θ。两段航程固定时，夹角越大，终点相距越远。')
- studyPart(sheet(k,[P,A,B],cyan,step>=2?.14:.08),'航程三角形','两条航线是已知的邻边，连接终点的边正对夹角，可以用余弦定理求长。')
+ const angle=theta*PI/180
+ const sector=k.mesh(new T.CircleGeometry(.96*.57,48,0,angle),k.basic(orange,.38),p(0,0,-.031))
+ const arc=k.mesh(new T.TorusGeometry(.96*.57,.015,8,48,angle),k.basic(white),P)
+ studyPart([sector,arc],'航线夹角','扇形标出两船出发方向的夹角 θ。两段航程固定时，夹角越大，终点相距越远。')
+ const water=sheet(k,[P,A,B],cyan,step>=2?.14:.08)
+ water.position.z=-.042
+ studyPart(water,'航程三角形','两条航线是已知的邻边，连接终点的边正对夹角，可以用余弦定理求长。')
+ const bezel=new T.TorusGeometry(.16,.014,8,48)
  for(const [point,color] of [[A,cyan],[B,orange]]){
   const route=k.rod(P,point,.026,enamel(k,color))
   const dot=spark(k,point,color,.092)
-  k.mesh(new T.TorusGeometry(.16,.014,8,48),k.basic(color),O,dot)
+  dot.children[0].scale.z=.58
+  k.mesh(bezel,k.basic(color),O,dot)
   if(point===A)studyPart([route,dot],'可调航线','拖动青色终点可改变航程 a 和夹角 θ。这段航程的水平投影是 a cos θ。')
   else studyPart([route,dot],'基准航线','金色航线从港口向右延伸四千米。以港口为原点，金色终点的横坐标为 4。')
   if(point===A)k.dragXY?.(dot,(u,v)=>({0:Math.hypot(u,v+1.58)/.57,1:Math.atan2(max(v+1.58,0),u)*180/PI}))
@@ -53,12 +70,16 @@ function cosine(k,[a,theta],step){
  studyPart(spark(k,P,white,.065),'出发港口','两条航线从同一点出发。以港口为原点，向右为正，垂足在左侧时投影取负值。')
  studyPart(k.rod(A,B,.024,enamel(k,pink,.62)),'终点连线','红线的长度 c 是两船终点间的直线距离。由距离的平方求长度时取正平方根。')
  if(step>0){
-  if(abs(x)>1e-8)studyPart(k.rod(P,F,.015,k.basic(cLabel)),'水平投影','从港口到垂足的有向长度为 x。两终点的水平坐标之差为 4 − x，求距离时要平方。')
-  studyPart([k.rod(F,A,.013,k.basic(cLabel,.8)),k.rod(p(x,.19),p(x+.16,.19),.012,k.basic(white)),
-   k.rod(p(x+.16,.19),p(x+.16,0),.012,k.basic(white))],'垂线与直角标','由青色终点向水平直线作垂线，直角标出垂足。垂线段长 a sin θ 是两终点的纵向距离。')
+  // A projection lying on the reference leg used to disappear inside it.
+  const h=.085,foot=p(x,0,h),q=x+(x>4?-.17:.17),mark=k.basic(white)
+  if(abs(x)>1e-8)studyPart(k.rod(p(0,0,h),foot,.015,k.basic(cLabel)),'水平投影','从港口到垂足的有向长度为 x。两终点的水平坐标之差为 4 − x，求距离时要平方。')
+  studyPart([k.rod(foot,p(x,y,h),.013,k.basic(cLabel,.8)),k.rod(p(x,.17,h),p(q,.17,h),.012,mark),
+   k.rod(p(q,.17,h),p(q,0,h),.012,mark)],'垂线与直角标','由青色终点向水平直线作垂线，直角标出垂足。垂线段长 a sin θ 是两终点的纵向距离。')
  }
  const mover=studyPart(spark(k,P,white,.05),'描线光点',step<2?'光点从港口沿青色航线走向终点，描出夹角的一条边。':'光点从青色终点移向金色终点，描出所求距离 c 对应的线段。')
- k.tick(t=>mover.position.set(...(step<2?p(t*x,t*y):p(x+(4-x)*t,y*(1-t)))))
+ mover.children[0].scale.z=.55
+ const move=t=>mover.position.set(...(step<2?p(t*x,t*y,.135):p(x+(4-x)*t,y*(1-t),.135)))
+ move(0);k.tick(move)
  k.label('a = '+a+' km',A,cLabel);k.label('4 km',B,oLabel);k.label(theta+'°',P,white)
  if(step>=2)k.label('c '+val(c)+' km',mul(plus(A,B),.5),pLabel)
 }
@@ -237,32 +258,66 @@ function determinant(k,[b,d],step){
  const X=[0,2,b,2+b],left=min(...X),right=max(...X)
  const s=min(4.55/(right-left),1.39),u=[2*s,0,-s],v=[b*s,0,-d*s],C=plus(u,v)
  const g=k.group([-C[0]/2,.025,-C[2]/2])
- studyPart(slate(k,5.32,3.44,s/2,-.055),'向量坐标板','底板每格的边长代表半个单位。图形缩放时，可用白色单位正方形校准长度。')
+ const board=studyPart(slate(k,5.32,3.44,s/2,-.055),'向量坐标板','底板每格的边长代表半个单位。图形缩放时，可用白色单位正方形校准长度。')
+ // Support the graduated face and register its end rails on the underside.
+ const rim=k.mat('#304b59',1,.47,.32),foot=k.mat('#172a36')
+ k.soft([5.236,.016,3.356],rim,[0,-.0085,0],board,.006)
+ for(const sign of [-1,1]){
+  k.soft([.228,.079,3.303],rim,[sign*2.419,-.131,0],board,.023)
+  for(const j of [-1,1])k.cyl(.101,.087,.042,foot,[sign*2.419,-.189,j*1.463],board)
+ }
  k.view([.12,.19,.02,-.09][step],[1.05,.91,1.36,1.26][step],1.08)
  const ua=[s,0,0],va=[0,0,-s],diag=plus(ua,va)
- studyPart(ruling(k,[[O,ua],[ua,diag],[diag,va],[va,O]],white,.87,g),'单位正方形','从同一顶点出发的两条单位边代表标准基向量。它们张成的正方形面积为 1。')
+ const unit=ruling(k,[[O,ua],[ua,diag],[diag,va],[va,O]],white,.87,g)
+ unit.position.y=-.059
+ studyPart(unit,'单位正方形','从同一顶点出发的两条单位边代表标准基向量。它们张成的正方形面积为 1。')
  const col=det<0?pink:det>0?cyan:orange
  if(area>0){
-  studyPart(sheet(k,[O,u,C,v],col,.32,g),'变换后的区域','两列向量张成平行四边形，面积为 |2d − b|。当两列向量共线时，区域退化为线段。')
+  const zone=sheet(k,[O,u,C,v],col,.32,g)
+  zone.position.y=-.047
+  studyPart(zone,'变换后的区域','两列向量张成平行四边形，面积为 |2d − b|。当两列向量共线时，区域退化为线段。')
   const lines=[]
   for(let j=1;j<6;j++){
    const a=mul(u,j/6),b=mul(v,j/6)
    lines.push([a,plus(a,v)],[b,plus(b,u)])
   }
-  studyPart(ruling(k,lines,col,.87,g),'变换后的网格','将单位正方形的两边各六等分后再变换，原来的小方格变成面积相等的小平行四边形。')
+  const grid=ruling(k,lines,col,.87,g)
+  grid.position.y=-.04
+  studyPart(grid,'变换后的网格','将单位正方形的两边各六等分后再变换，原来的小方格变成面积相等的小平行四边形。')
  }
- studyPart([k.rod(v,C,.018,k.basic(orange,.82),g),k.rod(u,C,.018,k.basic(cyan,.82),g)],'向量平移补边','把 u 的起点平移到 v 的终点，再把 v 的起点平移到 u 的终点。两条补边在 u + v 处相遇。')
- studyPart(k.arrow(O,u,enamel(k,orange),.039,g),'第一列向量','横向单位向量变成 u = (2, 1)。按先 u 后 v 的顺序计算行列式，交换顺序会使行列式变号。')
- studyPart(k.arrow(O,v,enamel(k,cyan),.03,g),'第二列向量','纵向单位向量变成 v = (b, d)。结合第一列向量 u，行列式为 2d − b。')
+ // Identical columns share a centre line. Split the profiles, not the
+ // vectors, so both colours remain visible with the same exact endpoint.
+ const shared=!area&&d===1
+ function stroke(from,vec,color,side,head){
+  const len=Math.hypot(vec[0],vec[2]),end=len-.228
+  const width=head?.038:!area?.061:.018
+  const left=shared&&side<0?0:1,right=shared&&side>0?0:1
+  const outline=head?[[0,width],[end,width],[end,.11],[len,0],[end,-.11],[end,-width],[0,-width]]:
+   [[0,width],[len,width],[len,-width],[0,-width]]
+  const shape=new T.Shape(outline.map(([x,y])=>new T.Vector2(x,y*(y>0?left:right))))
+  const depth=head?.024:.01
+  const geo=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false}).rotateX(-PI/2)
+  const line=k.mesh(geo,head?enamel(k,color):k.basic(color,.82),
+   [from[0],(head?side*.014:-.034)-depth/2,from[2]],g)
+  line.rotation.y=Math.atan2(-vec[2],vec[0])
+  return line
+ }
+ studyPart([stroke(v,u,orange,1,false),stroke(u,v,cyan,-1,false)],'向量平移补边','把 u 的起点平移到 v 的终点，再把 v 的起点平移到 u 的终点。两条补边在 u + v 处相遇。')
+ studyPart(stroke(O,u,orange,1,true),'第一列向量','横向单位向量变成 u = (2, 1)。按先 u 后 v 的顺序计算行列式，交换顺序会使行列式变号。')
+ studyPart(stroke(O,v,cyan,-1,true),'第二列向量','纵向单位向量变成 v = (b, d)。结合第一列向量 u，行列式为 2d − b。')
  const tip=spark(k,v,cLabel,.078,g)
+ tip.children[0].scale.y=.52
  studyPart(tip,'第二列向量端点','点选青色端点可让 d 变号，b 保持不变。端点落在直线 y = x/2 上时，两列向量共线。')
  k.bind?.(tip,1,-d)
  k.label('u = (2, 1)',u,oLabel,g);k.label('v = ('+b+', '+d+')',v,cLabel,g)
  if(step>0)k.label(step===1?'u + v':step===2?'det = '+det:'面积 '+area,C,det<0?pLabel:oLabel,g)
  const pen=studyPart(spark(k,O,white,.057,g),'定向描边点','从原点出发，依次经过 u、u + v、v 再回到原点。行列式为零时，光点沿同一直线往返。')
+ pen.children[0].scale.y=.5
+ const path=[O,u,C,v,O].map(([x,,z])=>new T.Vector3(x,.075,z))
+ pen.position.copy(path[0])
  k.tick(t=>{
-  const points=[O,u,C,v,O],i=min(3,Math.floor(t*4)),w=t*4-i
-  pen.position.set(...plus(mul(points[i],1-w),mul(points[i+1],w)))
+  const i=min(3,Math.floor(t*4)),w=t*4-i
+  pen.position.lerpVectors(path[i],path[i+1],w)
  })
 }
 
@@ -283,20 +338,35 @@ function saddle(k,[x,y],step){
  const skin=k.mat('#ffffff',.67,.19,.31);skin.vertexColors=true;skin.forceSinglePass=true
  studyPart(k.mesh(geo,skin),'双曲抛物面','曲面上的每一点都满足 z = x² − y²。图中竖直方向经过压缩，高度要按函数值读取。')
  const grid=[]
- for(let i=-6;i<=6;i++)for(let j=0;j<24;j++){
-  const a=i/4,b=-1.5+j/8
-  grid.push([p(a,b),p(a,b+.125)],[p(b,a),p(b+.125,a)])
+ for(let i=-6;i<=6;i++)for(let j=0;j<count;j++){
+  const a=i/4,b=-1.5+3*j/count,next=b+3/count
+  if(a!==x)grid.push([p(a,b),p(a,next)])
+  if(a!==y)grid.push([p(b,a),p(next,a)])
  }
  studyPart(ruling(k,grid,'#afffff',.48),'曲面坐标网','每条网线固定 x 或 y 中的一个坐标。沿着不同方向的网线看，曲面的弯曲方向相反。')
  const u=t=>p(3*t-1.5,y),v=t=>p(x,3*t-1.5)
- const color=k.basic(orange),xCurve=k.tube(sample(60,u),step===0?.044:.032,color)
- const yCurve=k.tube(sample(60,v),step===1?.044:.032,k.basic(cLabel))
+ // Parameterise by the varying coordinate, so the cross-section rings
+ // land on actual mesh vertices, including the intersection and extrema.
+ function rib(fn,r,color){
+  const path=new T.Curve()
+  path.getPoint=path.getPointAt=(t,out=new T.Vector3())=>out.fromArray(fn(t))
+  path.getTangentAt=path.getTangent
+  const sides=12,tube=new T.TubeGeometry(path,count,r,sides)
+  const index=Array.from(tube.index.array),last=count*(sides+1)
+  for(let j=1;j<sides-1;j++)index.push(0,j,j+1,last,last+j+1,last+j)
+  tube.setIndex(index)
+  return k.mesh(tube,k.basic(color),O)
+ }
+ const xCurve=rib(u,step===0?.044:.032,orange)
+ const yCurve=rib(v,step===1?.044:.032,cLabel)
  studyPart(xCurve,'开口向上截线','固定 y，让 x 变化，截线在 x = 0 处最低。点选金色截线改变 y，可以比较最低点的高度。')
  studyPart(yCurve,'开口向下截线','固定 x，让 y 变化，截线在 y = 0 处最高。点选青色截线改变 x，可以比较最高点的高度。')
  k.bind?.(xCurve,1,cycle(y,-1.5,1.5,.5));k.bind?.(yCurve,0,cycle(x,-1.5,1.5,.5))
  if(step<2){
   const plane=step===0?(u,w)=>p(u,y,w):(u,w)=>p(x,u,w)
-  const cut=sheet(k,[plane(-1.5,-2.46),plane(1.5,-2.46),plane(1.5,2.46),plane(-1.5,2.46)],step===0?orange:cyan,.13)
+  const corners=[plane(-1.5,-2.46),plane(1.5,-2.46),plane(1.5,2.46),plane(-1.5,2.46)]
+  const cut=sheet(k,corners,step===0?orange:cyan,.13)
+  ruling(k,corners.map((a,j)=>[a,corners[(j+1)%4]]),step===0?oLabel:cLabel,.76,cut)
   if(step===0)studyPart(cut,'固定纵坐标截面','这个竖直平面内所有点的 y 相同。它与马鞍面相交，得到沿 x 方向的截线。')
   else studyPart(cut,'固定横坐标截面','这个竖直平面内所有点的 x 相同。它与马鞍面相交，得到沿 y 方向的截线。')
  }
@@ -304,17 +374,30 @@ function saddle(k,[x,y],step){
  studyPart(spark(k,point,white,.088),'截线交点','交点同时位于两条抛物线上。把 x 和 y 分别平方，再用前者减去后者，就得到交点的高度。')
  if(step===3){
   const A=t=>p(t*3-1.5,0),B=t=>p(0,t*3-1.5)
-  if(y!==0)studyPart(k.tube(sample(60,A),.018,k.basic(white)),'过原点的上弯线','在 y = 0 的平面上，高度为 x²。从原点沿 x 轴正向或负向离开，高度都上升。')
-  if(x!==0)studyPart(k.tube(sample(60,B),.018,k.basic(white)),'过原点的下弯线','在 x = 0 的平面上，高度为 −y²。从原点沿 y 轴正向或负向离开，高度都下降。')
+  if(y!==0)studyPart(rib(A,.018,white),'过原点的上弯线','在 y = 0 的平面上，高度为 x²。从原点沿 x 轴正向或负向离开，高度都上升。')
+  if(x!==0)studyPart(rib(B,.018,white),'过原点的下弯线','在 x = 0 的平面上，高度为 −y²。从原点沿 y 轴正向或负向离开，高度都下降。')
   k.label('鞍点 O',O,white)
-  studyPart(spark(k,O,white,.068),'鞍点','原点沿 x 方向是最低点，沿 y 方向却是最高点。它附近既有更高的点，也有更低的点。')
+  const origin=x===0&&y===0?k.mesh(new T.TorusGeometry(.151,.013,6,32),k.basic(white),O):spark(k,O,white,.068)
+  if(origin.isMesh)origin.rotation.x=-PI/2
+  studyPart(origin,'鞍点','原点沿 x 方向是最低点，沿 y 方向却是最高点。它附近既有更高的点，也有更低的点。')
  }else{
   k.label('y = '+y,u(.06),oLabel)
   k.label('x = '+x,v(.91),cLabel)
  }
  k.label(label,point,white)
  const cursor=studyPart(spark(k,O,white,.047),'截线追踪点',step===1?'光点沿固定 x 的截线移动，经过 y = 0 时由上升转为下降。':'光点沿固定 y 的截线移动，经过 x = 0 时由下降转为上升。')
- k.tick(t=>cursor.position.set(...(step===1?v(t):step===3?p(3*t-1.5,0):u(t))))
+ // The loop stays normal to the tangent. It can still be seen as the
+ // smaller cursor passes through the larger fixed intersection marker.
+ const ring=k.mesh(new T.TorusGeometry(.11,.012,6,32),k.basic(white),O,cursor)
+ const axis=new T.Vector3(0,0,1),tangent=new T.Vector3()
+ const move=t=>{
+  const q=3*t-1.5
+  cursor.position.fromArray(step===1?v(t):step===3?p(q,0):u(t))
+  if(step===1)tangent.set(0,-1.25*q,-1.28)
+  else tangent.set(1.28,1.25*q,0)
+  ring.quaternion.setFromUnitVectors(axis,tangent.normalize())
+ }
+ move(0);k.tick(move)
 }
 
 function torus(k,[R,r],step){

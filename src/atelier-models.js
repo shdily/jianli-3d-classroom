@@ -167,47 +167,62 @@ function displacement(k,[w,v],s){
  k.label('相差 '+v+' mL',[0,y+(w+v/2)*unit,.467],amber)
 }
 
+function markers(k,r,c){
+ const geo=new T.SphereGeometry(r,16,8),paint=k.basic(c)
+ return (p,parent)=>{
+  const dot=k.mesh(geo,paint,p,parent)
+  k.glow([0,0,0],c,6*r,dot)
+  return dot
+ }
+}
 function weathercock(k,[i],s){
  k.view([.19,-.39,.37,.0][s],[.57,.412,.46,.77][s],.99)
+ k.grounded=true
  const angle=(i-1)*PI/2
  const dir=(a,d,h)=>[sin(a)*d,h,-cos(a)*d]
  studyPart([
   k.cyl(2.361,2.401,.202,graphite,[0,-.941,0]),
-  k.cyl(2.227,2.241,.062,iron,[0,-.817,0]),
-  k.ring(2.275,.023,brass,[0,-.814,0]),
-  k.ring(1.475,.022,cloud,[0,-.766,0])
+  k.cyl(2.227,2.241,.062,iron,[0,-.809,0]),
+  k.ring(2.275,.023,brass,[0,-.817,0]),
+  k.ring(1.475,.022,cloud,[0,-.756,0])
  ],'方位底盘','转动画面时，先在底盘上找北。画面里的上方不一定就是北方。')
  for(const j of range(16)){
   const b=j*tau/16
-  if(j%4)studyPart(k.rod(dir(b,1.571,-.761),dir(b,1.907,-.761),.027,cloud),'方位分格线','相邻两个大方位之间有三道短线，把这段弧分成四个一样大的小格。')
+  if(j%4)studyPart(k.rod(dir(b,1.571,-.751),dir(b,1.907,-.751),.027,cloud),'方位分格线','相邻两个大方位之间有三道短线，把这段弧分成四个一样大的小格。')
   else{
    const selected=j/4===i-1
-   const g=k.group(dir(b,1.874,-.754))
+   const g=k.group(dir(b,1.874,-.7135))
    studyPart(g,'四方位按钮','四个编号依次对应北、东、南、西。点选一个编号，把它设为风吹来的方向。')
    k.bind(g,0,j/4+1)
    k.cyl(.271,.29,.129,selected?brass:graphite,[0,0,0],g)
-   number(k,j/4+1,[0,.072,0],.257,ivory,g).rotation.x=-PI/2
+   number(k,j/4+1,[0,.066,0],.257,ivory,g).rotation.x=-PI/2
    k.label((j/4+1)+' '+winds[j/4],[0,.083,0],selected?amber:aqua,g)
   }
  }
  studyPart([
-  k.cyl(.261,.481,.436,jade,[0,-.55,0]),
-  k.cyl(.067,.109,1.72,graphite,[0,.39,0]),
-  k.ball(.151,brass,[0,1.329,0])
+  k.cyl(.261,.481,.436,jade,[0,-.56,0]),
+  k.cyl(.067,.109,1.34,graphite,[0,.328,0]),
+  k.cyl(.124,.143,.042,iron,[0,1.019,0]),
+  k.cyl(.061,.061,.196,graphite,[0,1.138,0]),
+  k.cyl(.105,.135,.043,iron,[0,1.2575,0]),
+  k.mesh(new T.SphereGeometry(.105,24,8,0,tau,0,PI/2),brass,[0,1.279,0])
  ],'中心转轴','支架把风向标托在底盘上方。来风方向改变时，横杆绕这根竖轴转动。')
  const vane=name(k.group([0,1.138,0]),'vane')
  vane.rotation.y=-angle
  k.bind(vane,0,next(i,1,4))
- studyPart(k.rod([0,0,1.465],[0,0,-1.169],.05,graphite,vane),'风向标横杆','横杆把箭头和尾片连成一体。顺着横杆看，两端总是朝向相反的方位。')
+ studyPart([journal(k,.064,.124,.196,brass,[0,0,0],vane),
+  k.rod([0,0,.113],[0,0,.921],.05,graphite,vane),
+  k.rod([0,0,-.113],[0,0,-1.059],.05,graphite,vane)],
+  '风向标横杆','横杆把箭头和尾片连成一体。顺着横杆看，两端总是朝向相反的方位。')
  const nose=name(k.cyl(0,.286,.664,amber,[0,0,-1.391],vane),'nose')
  studyPart(nose,'迎风箭头','金色箭头指向风吹来的地方。箭头指东，就把这阵风叫作东风。')
  nose.rotation.x=-PI/2
  studyPart([
-  k.soft([.088,.647,.69],red,[0,0,1.266],vane),
-  k.soft([.103,.583,.11],ivory,[0,0,1.474],vane)
+  k.soft([.108,.647,.69],red,[0,0,1.266],vane,.022),
+  ...[-1,1].map(sign=>k.box([.009,.583,.11],ivory,[sign*.0585,0,1.474],vane))
  ],'宽尾片','风从侧面推来时，宽尾片带着横杆转动。风向标转稳后，尾片留在下风一侧。')
  for(const j of range(7)){
-  const x=j%2?.388+(j%3)*.287:-.388-(j%3)*.287,particle=name(k.group([x,.04+.223*(j%4),0],vane),'wind-'+j)
+  const x=(j%2?1:-1)*(.434+(j%3)*.287),particle=name(k.group([x,.04+.223*(j%4),0],vane),'wind-'+j)
   studyPart(particle,'气流箭头','跟着小箭头看空气往哪里走。它们从迎风箭头那一端吹向宽尾片那一端。')
   k.arrow([0,0,-.294],[0,0,.294],turquoise,.044,particle)
   k.tick(t=>particle.position.z=-2.121+4.242*((j/7+t*2)%1))
@@ -217,6 +232,7 @@ function weathercock(k,[i],s){
 
 function circuit(k,[a,b],s){
  k.view([.232,-.303,.17,.024][s],[.64,.547,.426,.729][s],1.016)
+ k.grounded=true
  const on=circuitClosed(a,b),floor=-.4925,z=1.216,h=floor+.342,x=2.396
  studyPart([
   k.soft([6.272,.248,3.669],graphite,[0,floor-.193,0]),
@@ -230,11 +246,14 @@ function circuit(k,[a,b],s){
  name(k.rod([-.523,0,0],[.513,0,0],.342,graphite,cell),'cell-case')
  k.rod([.513,0,0],[.968,0,0],.342,iron,cell)
  k.rod([-1.08,0,0],[-.968,0,0],.132,silver,cell)
+ const junction=new T.SphereGeometry(.06,16,8),weld=new T.SphereGeometry(.024,12,8)
  for(const sign of [-1,1]){
-  const plus=k.group([sign*.737,.251,.242],cell);plus.rotation.x=-.75
+  const plus=k.group([sign*.737,.36*sin(.75),.36*cos(.75)],cell);plus.rotation.x=-.75
   studyPart(plus,'正负极标记','加号标出电池的正极，减号标出负极。看一看，哪一个标记靠近凸起的小金属头？')
   k.box([.211,.045,.037],ivory,[0,0,0],plus)
-  if(sign===-1)k.box([.045,.211,.037],ivory,[0,0,0],plus)
+  if(sign===-1)for(const side of [-1,1])k.box([.045,.083,.037],ivory,[0,side*.064,0],plus)
+  // A pair of low chocks stops the round cell rolling off its contacts.
+  for(const side of [-1,1])k.soft([.18,.104,.119],iron,[sign*.437,-.29,side*.31],cell,.009)
  }
  k.label('电池',[0,h,z],aqua)
  // A bulb with separate insulated contacts, a wire filament, and glass.
@@ -266,7 +285,7 @@ function circuit(k,[a,b],s){
   const joint=coil[i*40]
   studyPart([
    name(k.rod(leads[i],joint,.019,iron,lamp),'lead-'+i),
-   name(k.ball(.024,brass,joint,lamp),'weld-'+i)
+   name(k.mesh(weld,brass,joint,lamp),'weld-'+i)
   ],'灯丝引线','两根细引线各自接住灯丝的一端。顺着一根往上找，沿灯丝绕过去，就接到另一根。')
  }
  const filament=name(k.tube(coil,.017,k.basic(on?ivory:graphite),lamp),'filament')
@@ -280,28 +299,35 @@ function circuit(k,[a,b],s){
   k.bind(sw,i,1-state)
   name(k.soft([.808,.030,1.416],iron,[0,-.327,0],sw,.009),'switch-foot-'+i)
   k.soft([.852,.148,1.481],ivory,[0,-.238,0],sw)
-  for(const end of [-1,1])studyPart(k.cyl(.139,.14,.21,brass,[0,-.061,.548*end],sw),
-   '开关接线柱','两根导线分别接在两端。金属片一端能转动，另一端落下时就碰到对面的接线柱。')
+  const contact='两根导线分别接在两端。金属片一端能转动，另一端落下时就碰到对面的接线柱。'
+  studyPart([k.cyl(.139,.14,.148,brass,[0,-.09,-.548],sw),
+   k.cyl(.11,.11,.028,silver,[0,-.002,-.548],sw)],'开关接线柱',contact)
+  const hinge=[k.cyl(.139,.14,.092,brass,[0,-.118,.548],sw),
+   k.box([.358,.038,.211],iron,[0,-.053,.548],sw),
+   k.rod([-.18,.054,.548],[.18,.054,.548],.032,silver,sw)]
+  for(const side of [-1,1])hinge.push(k.box([.041,.056,.118],brass,[side*.148,-.006,.548],sw))
+  studyPart(hinge,'开关接线柱',contact)
   const blade=name(k.group([0,.054,.548],sw),'blade-'+i)
   studyPart(blade,i?'右开关闸刀':'左开关闸刀',i?'右开关连在灯泡和电池负极之间。单独抬起这片闸刀，整条电路也会断开。':'左开关连在电池正极和灯泡之间。金属片落下后，还要检查右边有没有缺口。')
   blade.rotation.x=state?0:.817
-  k.soft([.231,.084,1.15],brass,[0,0,-.548],blade,.034)
-  k.soft([.394,.191,.413],state?turquoise:red,[0,.119,-.713],blade)
+  journal(k,.035,.076,.231,brass,[0,0,0],blade,true)
+  k.soft([.231,.084,1.11],brass,[0,0,-.619],blade,.018)
+  k.soft([.394,.191,.413],state?turquoise:red,[0,.1375,-.713],blade)
   k.label((i?'右':'左')+(state?' · 闭合':' · 断开'),[0,.189,-.713],state?aqua:red,blade)
   for(const e of [-1,1]){
    const wire=sign===-1?red:graphite
    const end=e===1?(sign<0?-1.08:.968):sign*.587
    studyPart([
-    k.rod([0,0,e*.548],[0,0,e*z],.059,wire,sw),
+    k.rod([0,-.094,e*.655],[0,0,e*z],.059,wire,sw),
     k.rod([sign*x,h,e*z],[end,h,e*z],.059,wire),
-    k.ball(.06,wire,[0,0,e*z],sw)
+    k.mesh(junction,wire,[0,0,e*z],sw)
    ],'连接导线','每段导线连接两个接点。沿着它们绕一圈，经过两个开关和小灯泡，中途没有岔路。')
   }
  }
  if(on){
   const track=new T.CurvePath()
   const intoWorld=p=>new T.Vector3(...p).add(lamp.position)
-  const path=[[-1.08,h,z],[-x,h,z],[-x,h,.548],[-x,h+.054,.548],[-x,h+.054,-.548],[-x,h,-.548],[-x,h,-z],[-.587,h,-z],[-.406,h,-z]]
+  const path=[[-1.08,h,z],[-x,h,z],[-x,h-.094,.655],[-x,h-.094,.548],[-x,h+.054,.548],[-x,h+.054,-.548],[-x,h-.094,-.548],[-x,h-.094,-.655],[-x,h,-z],[-.587,h,-z],[-.406,h,-z]]
   const connect=points=>{
    for(let i=1;i<points.length;i++)track.add(new T.LineCurve3(points[i-1],points[i]))
   }
@@ -312,8 +338,9 @@ function circuit(k,[a,b],s){
   track.add(curve)
   const back=path.slice(1).reverse().map(([x,y,z])=>new T.Vector3(-x,y,z))
   connect([intoWorld(coil.at(-1)),intoWorld(leads[1]),...back,new T.Vector3(.968,h,z)])
+  const pulse=markers(k,.076,amber)
   for(const j of range(8)){
-   const dot=name(signal(k,path[0],amber,.076),'pulse')
+   const dot=name(pulse(path[0]),'pulse')
    studyPart(dot,'电流方向光点','亮点从正极出发，经过灯丝后回到负极。它只标出外电路中约定的电流方向。')
    k.tick(t=>dot.position.copy(track.getPoint((j/8+t)%1)))
   }
@@ -328,23 +355,32 @@ function circuit(k,[a,b],s){
 
 function watershed(k,[a,b],s){
  k.view([.211,-.207,.089,.02][s],[.336,.259,.318,.19][s],.97)
+ k.grounded=true
  const bottom=-1.29,w=3.46,d=2.29,unit=.024,capacity=100*unit
+ const heights=[.886,-1.01]
  studyPart([
-  k.soft([7.14,.251,2.854],graphite,[0,bottom-.152,0]),
-  k.soft([6.97,.094,2.715],iron,[0,bottom-.054,0])
+  k.soft([7.14,.251,2.854],graphite,[0,bottom-.2195,0]),
+  k.soft([6.97,.094,2.715],iron,[0,bottom-.047,0])
  ],'水池底座','池底和最下面的零刻度对齐。水面离池底越高，池子里存下的水越多。')
  const glass=k.mat('#89d9df',.164)
  const walls=[],frame=[],scale=[]
  for(const sign of [-1,1]){
-  walls.push(k.box([w,capacity,.046],glass,[0,bottom+capacity*.5,sign*d/2]),
-   k.box([.046,capacity,d],glass,[sign*w/2,bottom+capacity*.5,0]))
-  frame.push(k.box([w+.11,.065,.088],iron,[0,bottom+capacity,sign*d*.5]),
-   k.box([.088,.065,d+.098],iron,[sign*w*.5,bottom+capacity,0]))
-  for(const j of [-1,1])frame.push(k.box([.078,capacity,.078],graphite,[sign*w/2,bottom+capacity/2,j*d/2]))
+  // Port and pipe share a centre. The four panels meet at corner posts
+  // outside the fluid, with a small optical gap to avoid z fighting.
+  const panel=new T.Shape([[-d/2,0],[d/2,0],[d/2,capacity],[-d/2,capacity]].map(p=>new T.Vector2(...p)))
+  const port=new T.Path()
+  port.absarc(0,heights[sign<0?0:1]-bottom,.163,0,tau,true)
+  panel.holes.push(port)
+  const side=new T.ExtrudeGeometry(panel,{depth:.046,bevelEnabled:false,curveSegments:24}).translate(0,0,-.023).rotateY(PI/2)
+  walls.push(k.box([w,capacity,.046],glass,[0,bottom+capacity*.5,sign*(d/2+.026)]),
+   k.mesh(side,glass,[sign*(w/2+.026),bottom,0]))
+  frame.push(k.box([w+.16,.065,.08],iron,[0,bottom+capacity+.0325,sign*(d/2+.04)]),
+   k.box([.08,.065,d],iron,[sign*(w/2+.04),bottom+capacity+.0325,0]))
+  for(const j of [-1,1])frame.push(k.box([.08,capacity,.08],graphite,[sign*(w/2+.04),bottom+capacity/2,j*(d/2+.04)]))
  }
  studyPart(walls,'竖直池壁','池子上下一样宽。水面每升高同样一段，池子里就多存同样多的水。')
  studyPart(frame,'池沿和立柱','立柱从池底一直伸到池沿。水装到池沿时，池中刚好有 100 立方米水。')
- for(const i of range(11))scale.push(k.box([i===5?.591:.253,.023,.056],i===5?amber:iron,[1.237,bottom+.24*i,d/2+.042]))
+ for(const i of range(11))scale.push(k.box([i===5?.591:.253,.023,.04],i===5?amber:iron,[1.237,bottom+.24*i,d/2+.069]))
  studyPart(scale,'水量刻度','满池分成十格，每格 10 立方米。中间的长线标出一天开始时的 50 立方米。')
  const water=name(k.box([w,1,d],k.mat('#12b4ac',.75,.27,.26)),'water')
  studyPart(water,'池中蓄水','从半池水开始，先加上流入的水量，再减去流出的水量。进出一样多时，水面不升也不降。')
@@ -354,43 +390,58 @@ function watershed(k,[a,b],s){
   water.scale.y=q*unit;water.position.y=bottom+q*unit/2
   label.text='池中 '+round(q)+' m³';label.anchor.position.y=bottom+q*unit
  })
- const inlet=[]
+ const inlet=[],outlet=[],flow=markers(k,.064,ivory)
  for(const i of [0,1]){
-  const sign=i?1:-1,c=i?brass:jade,h=i?-.962:.922,v=i?b:a
+  const sign=i?1:-1,c=i?brass:jade,h=heights[i],v=i?b:a
   const valve=name(k.group([sign*2.598,h,0]),'valve-'+i)
   studyPart(valve,i?'出水阀门':'入水阀门',i?'点击右边的阀门调整一天的出水量。入水量不变时，流出的水越多，池里留下的就越少。':'点击左边的阀门调整一天的入水量。出水量不变时，流入的水越多，最后的水位就越高。')
   k.bind(valve,i,next(v,10,40,10))
-  const pipe=k.rod([sign*1.729,h,0],[sign*3.472,h,0],.189,iron)
-  if(i)studyPart(pipe,'出水管','水从右下方的管道流走。算一天结束时的存水量，要把这一部分减掉。')
-  else inlet.push(pipe)
-  k.cyl(.066,.066,.474,graphite,[0,.356,0],valve)
+  const parts=i?outlet:inlet
+  for(const [start,end] of [[1.64,2.388],[2.808,3.472]])
+   parts.push(journal(k,.124,.158,end-start,iron,[sign*(start+end)/2,h,0],undefined,true))
+  parts.push(journal(k,.158,.194,.059,graphite,[sign*(w/2+.0785),h,0],undefined,true),
+   journal(k,.158,.192,.06,silver,[sign*3.442,h,0],undefined,true))
+  journal(k,.124,.237,.42,c,[0,0,0],valve,true)
+  k.cyl(.066,.066,.298,graphite,[0,.378,0],valve)
   k.ring(.336,.068,c,[0,.566,0],valve)
-  for(const j of [0,1])k.box([.65,.079,.081],c,[0,.566,0],valve).rotation.y=j*PI/2
-  k.ball(.267,c,[0,0,0],valve)
+  k.cyl(.084,.084,.078,c,[0,.566,0],valve)
+  for(const j of range(4)){
+   const a=j*PI/2
+   k.rod([.074*sin(a),.566,.074*cos(a)],[.296*sin(a),.566,.296*cos(a)],.039,c,valve)
+  }
   k.label((i?'出水 ':'入水 ')+v+' m³',[0,.541,0],i?amber:aqua,valve)
-  studyPart(k.arrow([-.639,0,.268],[.639,0,.268],i?amber:turquoise,.055,valve),
+  studyPart(k.arrow([-.639,0,.391],[.639,0,.391],i?amber:turquoise,.055,valve),
    '水流方向箭头','两个箭头都朝右。看箭头和池子的位置，左边指向池内，右边指向池外。')
   for(const j of range(v/10)){
-   const dot=signal(k,[0,0,.268],ivory,.064,valve)
+   const dot=flow([0,0,.391],valve)
    studyPart(dot,'进出水量光点','每个光点代表一天中的 10 立方米水。数同一时刻一根管上的光点，别把重复移动再算一次。')
    k.tick(t=>dot.position.x=-.569+1.083*((t*2+j*10/v)%1))
   }
  }
- const stream=k.cyl(.042+.002*a,.066+.002*a,1,k.mat(turquoise,.74),[-1.619,0,0])
+ const outletY=heights[0]-.181
+ const stream=k.cyl(.042+.002*a,.066+.002*a,1,k.mat(turquoise,.74),[-1.459,0,0])
  studyPart(stream,'入池水流','这段水流从管口落到水面。水面升高时，下落的距离会缩短，入水量仍由阀门设定。')
- inlet.push(k.rod([-1.743,.922,0],[-1.622,.922,0],.154,iron))
+ for(const r of [.124,.158]){
+  const material=k.mat(iron)
+  if(r===.124)material.side=T.BackSide
+  inlet.push(k.mesh(new T.TorusGeometry(.181,r,48,16,PI/2),material,[-1.64,outletY,0]))
+ }
+ inlet.push(journal(k,.124,.158,.024,iron,[-1.459,outletY-.012,0]))
  studyPart(inlet,'入水管','水从左上方进入池子。计算水量时，沿着这根管道进来的水要加上。')
+ studyPart(outlet,'出水管','水从右下方的管道流走。算一天结束时的存水量，要把这一部分减掉。')
  k.tick(t=>{
   const height=bottom+unit*(50+t*(a-b))
-  stream.scale.y=.925-height;stream.position.y=(height+.925)/2
+  stream.scale.y=outletY-.024-height;stream.position.y=(height+outletY-.024)/2
  })
 }
 
 function echo(k,[d],s){
  k.view([.28,-.09,.163,.0][s],[.245,.172,.29,.116][s],1.021)
+ k.grounded=true
  const L=d*.029,source=-.79-L*.303,wall=source+L
+ const ground=-1.0245
  studyPart([
-  k.soft([7.218,.229,2.263],graphite,[0,-1.227,0]),
+  k.soft([7.218,.229,2.263],graphite,[0,ground-.2235,0]),
   k.soft([7.131,.109,2.182],'#72a76a',[0,-1.079,0])
  ],'谷底地面','沿着谷底找喇叭和岩壁的位置。这次只追踪岩壁传回的声音，忽略地面反射。')
  const cliff=name(k.group([wall,0,0]),'wall')
@@ -398,18 +449,24 @@ function echo(k,[d],s){
  k.bind(cliff,0,next(d,34,170,34))
  for(const i of range(5)){
   const h=[1.417,2.307,2.709,2.381,1.811][i]
-  k.soft([.785,h,.409],i%2?copper:'#a77751',[.393,h/2-1.02,(i-2)*.419],cliff)
-  k.soft([.806,.129,.412],'#649658',[.394,h-1.003,(i-2)*.419],cliff)
+  k.soft([.785,h,.419],i%2?copper:'#a77751',[.3925,h/2+ground,(i-2)*.419],cliff,.026)
+  k.soft([.796,.103,.419],'#649658',[.398,h+ground+.0515,(i-2)*.419],cliff,.022)
  }
  const horn=name(k.group([source,.181,0]),'horn')
  studyPart(horn,'发声喇叭','声音从喇叭口发出，回声也在这里接收。要等它走完去程和回程，才能听到第二声。')
  studyPart([
-  k.cyl(.067,.119,1.183,iron,[-.459,-.606,0],horn),
-  k.cyl(.311,.407,.086,graphite,[-.448,-1.145,0],horn)
+  k.cyl(.067,.119,.8385,iron,[-.688,-.70025,0],horn),
+  k.cyl(.31,.369,.086,graphite,[-.688,-1.1625,0],horn),
+  k.soft([.198,.076,.158],iron,[-.688,-.243,0],horn,.017)
  ],'喇叭支架','支架把喇叭口固定在一定高度。看它正对的岩壁，这次只量水平方向的距离。')
- k.rod([-.89,0,0],[-.426,0,0],.221,jade,horn)
- k.cyl(.462,.167,.588,brass,[-.294,0,0],horn).rotation.z=-PI/2
- k.rod([-.019,0,0],[0,0,0],.375,graphite,horn)
+ k.cyl(.211,.211,.396,jade,[-.749,0,0],horn).rotation.z=-PI/2
+ // The sound path begins at the lip. Looking in from the cliff reveals
+ // the taper and recessed diaphragm rather than a cap across the bell.
+ turned(k,[[.116,-.551],[.19,-.551],[.19,-.473],[.228,-.332],[.314,-.183],
+  [.462,-.041],[.422,-.041],[.279,-.169],[.187,-.326],[.149,-.468],[.116,-.551]],brass,[0,0,0],horn,true)
+ journal(k,.422,.462,.041,graphite,[-.0205,0,0],horn,true)
+ k.cyl(.103,.103,.022,graphite,[-.54,0,0],horn).rotation.z=-PI/2
+ k.cyl(.149,.169,.047,iron,[-.9705,0,0],horn).rotation.z=-PI/2
  const distance=[k.rod([source,-.764,0],[wall,-.764,0],.018,iron)]
  for(const x of [source,wall])distance.push(k.rod([x,-.648,0],[x,-.881,0],.024,iron))
  studyPart(distance,'单程距离标尺','两端的短线分别对着喇叭口和岩壁。这里量出的是单程距离，回声往返要走两倍。')
@@ -419,7 +476,7 @@ function echo(k,[d],s){
  const packet=name(k.group(),'packet')
  studyPart(packet,'声波示意圈','这组圈标出一声短响传到哪里。动画放慢了，实际用时要按每秒 340 米估算。')
  for(const j of range(3)){
-  const ring=k.ring(.163+.103*j,.022,turquoise,[0,0,0],packet)
+  const ring=k.mesh(new T.TorusGeometry(.163+.103*j,.022,8,56),turquoise,[0,0,0],packet)
   ring.rotation.set(0,PI/2,0)
  }
  studyPart(signal(k,[0,0,0],amber,.072,packet),'往返跟踪点','跟着亮点走一趟。亮点在岩壁处掉头时，刚好用去往返时间的一半。')
@@ -432,15 +489,22 @@ function echo(k,[d],s){
 
 function pinhole(k,[a,b],s){
  k.view([-.333,-.306,-.436,-.414][s],[.196,.136,.294,.108][s],1.012)
+ k.grounded=true
  // Use the same scale on all axes. The object and image are in parallel
  // planes; rays are drawn as single, unbroken straight segments.
  const unit=6.032/(a+b),hole=(a-b)*unit/2,H=8*unit,h=imageHeight(a,b)*unit
  const object=-3.016,screen=3.016
  const track=[k.soft([6.953,.217,1.126],graphite,[0,-1.416,0])]
- for(const z of [-.471,.471])track.push(k.rod([-3.328,-1.271,z],[3.328,-1.271,z],.05,iron))
+ for(const z of [-.471,.471]){
+  track.push(k.rod([-3.328,-1.2575,z],[3.328,-1.2575,z],.05,iron))
+  for(const sign of [-1,1])track.push(k.soft([.089,.138,.153],iron,[sign*3.3725,-1.2385,z],undefined,.018))
+ }
  studyPart(track,'光具座导轨','顺着导轨依次找亮箭头、小孔板和光屏。孔两边的距离都沿着导轨方向量。')
- for(const x of [object,hole,screen])studyPart(k.soft([.392,.176,1.214],jade,[x,-1.188,0]),
-  '器材底座','中间的底座托着小孔板。比较它到两端底座的距离，可以判断像比物体大还是小。')
+ for(const x of [object,hole,screen]){
+  const foot=[k.soft([.392,.0645,1.173],jade,[x,-1.17525,0],undefined,.022)]
+  for(const sign of [-1,1])foot.push(k.cyl(.046,.046,.021,iron,[x+.116,-1.1325,sign*.459]))
+  studyPart(foot,'器材底座','中间的底座托着小孔板。比较它到两端底座的距离，可以判断像比物体大还是小。')
+ }
  const plate=new T.Shape()
  plate.moveTo(-.869,-1.143);plate.lineTo(.869,-1.143);plate.lineTo(.869,1.143);plate.lineTo(-.869,1.143);plate.closePath()
  const opening=new T.Path()
@@ -448,28 +512,31 @@ function pinhole(k,[a,b],s){
  const mask=name(k.mesh(new T.ExtrudeGeometry(plate,{depth:.054,bevelEnabled:false}),graphite,[hole-.027,0,0]),'aperture')
  studyPart(mask,'小孔遮光板','板挡住了大部分光。只有穿过中央小孔的光才能继续向前，到达光屏。')
  mask.rotation.y=PI/2
- for(const side of [-1,1])studyPart(ring(k,.088,.019,brass,[hole+.032*side,0,0]),
-  '小孔边框','两圈标出同一个小孔的前后边缘。看两条光路在孔中交叉，各自仍沿直线前进。').rotation.y=PI/2
+ for(const side of [-1,1])studyPart(journal(k,.071,.109,.016,brass,[hole+.035*side,0,0],undefined,true),
+  '小孔边框','两圈标出同一个小孔的前后边缘。看两条光路在孔中交叉，各自仍沿直线前进。')
  const pane=name(k.group([screen,0,0]),'screen')
  studyPart(pane,'光屏边框','沿着屏框的竖边看像的上下方向。屏面与亮箭头所在的平面保持平行。')
  k.bind(pane,1,next(b,10,40,10))
- studyPart(k.box([.04,2.28,1.676],k.mat('#bce4e6',.391),[0,0,0],pane),
+ studyPart(k.box([.04,2.122,1.6],k.mat('#bce4e6',.391),[.028,0,0],pane),
   '接像光屏','穿过小孔的光落在这块屏上。保持物体到孔的距离不变，屏离孔越远，像越大。')
  for(const sign of [-1,1]){
-  k.soft([.094,2.297,.082],jade,[0,0,sign*.842],pane)
-  k.soft([.094,.082,1.773],jade,[0,sign*1.122,0],pane)
+  k.soft([.118,2.122,.082],jade,[.018,0,sign*.841],pane,.013)
+  k.soft([.118,.082,1.764],jade,[.018,sign*1.102,0],pane,.013)
  }
  const g=name(k.group([object,0,0]),'object')
  k.bind(g,0,next(a,20,40,10))
- studyPart(k.rod([0,-1.184,0],[0,-H/2,0],.035,iron,g),
+ studyPart([k.rod([0,-1.077,0],[0,-H/2,0],.035,iron,g),k.cyl(.064,.106,.066,iron,[0,-1.11,0],g)],
   '箭头支杆','支杆托起发光的箭头。找物高时从亮箭头底端量到尖端，下面的支杆不计入。')
  for(const [len,sign,parent] of [[H,1,g],[h,-1,pane]]){
-  const body=k.rod([0,-sign*len*.5,0],[0,sign*len*.168,0],len*.065,jade,parent)
-  const head=k.cyl(0,len*.175,len*.332,brass,[0,sign*len*.334,0],parent)
+  // The image is a thin relief on the screen, not a second solid cone.
+  const body=sign>0?k.rod([0,-len*.5,0],[0,len*.168,0],len*.065,jade,parent):
+   k.box([.016,len*.668,len*.13],jade,[0,len*.166,0],parent)
+  const triangle=new T.Shape([[-.175,-.168],[.175,-.168],[0,-.5]].map(([x,y])=>new T.Vector2(x*len,y*len)))
+  const head=sign>0?k.cyl(0,len*.175,len*.332,brass,[0,len*.334,0],parent):
+   k.mesh(new T.ExtrudeGeometry(triangle,{depth:.016,bevelEnabled:false}).rotateY(PI/2),brass,[-.008,0,0],parent)
   studyPart([body,head],sign>0?'发光箭头':'屏上倒像',sign>0?
    '亮箭头高 8 厘米，尖端朝上。点击箭头改变它到孔的距离，观察像的大小。':
    '物体的上端成像在下方，下端成像在上方。把各点的像连起来，箭头就朝下了。')
-  if(sign<0)head.rotation.z=PI
  }
  for(const j of [1,-1]){
   const from=[object,j*H/2,0],to=[screen,-j*h/2,0]
@@ -493,7 +560,9 @@ function eclipse(k,[i],s){
  studyPart(name(signal(k,[sunX,0,0],amber,sunR,line),'sun'),'太阳','太阳有宽度，从圆面不同位置发出的光都能照到地球。沿着两侧边缘发出的光找影子的边界。')
  studyPart(name(k.ball(moonR,iron,[moonX,0,0],line),'moon'),'月球','月球运行到太阳和地球之间，挡住一部分阳光。沿着阳光传播的方向找月球的影子。')
  // Calculate eclipse regions on the actual sphere by angular overlap.
- const globe=new T.SphereGeometry(earthR,72,56)
+ // Put the latitude bands about the Sun–Earth axis. Equal angular
+ // separations then get the same shadow colour all around a band.
+ const globe=new T.SphereGeometry(earthR,56,72).rotateZ(-PI/2)
  const normal=globe.getAttribute('normal'),colors=[]
  for(const j of range(normal.count)){
   const nx=normal.getX(j),x=earthX+nx*earthR,y=earthR*Math.sqrt(Math.max(0,1-nx*nx))
@@ -505,6 +574,7 @@ function eclipse(k,[i],s){
  globe.setAttribute('color',new T.Float32BufferAttribute(colors,3))
  studyPart(name(k.mesh(globe,new T.MeshStandardMaterial({vertexColors:true,roughness:.61}),[earthX,0,0],line),'earth'),
   '地球与月影','在朝向太阳的白天一侧找月影。中心较暗的地方是本影，围着它的一圈较浅的影子是半影。')
+ const tracer=markers(k,.042,amber)
  for(const kind of [1,-1]){
   // n is the outward unit normal at the upper tangent point on the Moon.
   // kind=+1 bounds totality. kind=-1 bounds the penumbra.
@@ -521,7 +591,7 @@ function eclipse(k,[i],s){
   for(const sign of [-1,1]){
    const begin=[sx,sign*sy,0],end=[ex,sign*ey,0]
    const ray=name(k.rod(begin,end,.013,k.basic(kind===1?iron:brass),line),'boundary-'+kind+'-'+sign)
-   const marker=signal(k,begin,amber,.042,line)
+   const marker=tracer(begin,line)
    studyPart([ray,marker],kind>0?'本影边界光线':'半影边界光线',kind>0?
     '从太阳上沿出发的光擦过月球上沿，下沿的光擦过下沿。两条线在月球后面越靠越近。':
     '太阳上沿的光擦过月球下沿，另一条正好相反。这两条线交叉后，标出了月影的最外缘。')
@@ -529,22 +599,34 @@ function eclipse(k,[i],s){
   }
  }
  const {kind,bs,bm,delta}=eclipseView(i)
+ const up=new T.Vector3(0,0,1)
  for(const j of [1,2,3]){
   const view=eclipseView(j),p=[view.x,.8*view.y,.6*view.y]
-  const dot=name(k.ball(i===j?.106:.085,i===j?red:ivory,p,line),'observer-'+j)
+  const outward=new T.Vector3(p[0]-earthX,p[1],p[2]).normalize(),r=i===j?.106:.085
+  const cap=new T.SphereGeometry(r,24,10,0,tau,0,PI/2+Math.asin(r/(2*earthR))).rotateX(PI/2)
+  const dot=name(k.mesh(cap,i===j?red:ivory,p,line),'observer-'+j)
+  dot.quaternion.setFromUnitVectors(up,outward)
   studyPart(dot,'地面观察站','点选地球上的圆点换站。三个站都在白天一侧，但它们和月影中心的距离不同。')
   k.bind(dot,0,j)
-  if(i===j)studyPart(ring(k,.157,.026,k.basic(amber),p,line),'当前站标记',
-   '亮圈标出选中的 '+i+' 号站。下方视窗显示从这里看太阳和月球时，两个圆面怎样排列。')
+  if(i===j){
+   const offset=Math.sqrt((earthR+.026)**2-.157**2)-earthR
+   const centre=dot.position.clone().addScaledVector(outward,offset)
+   const halo=k.mesh(new T.TorusGeometry(.157,.026,12,48),k.basic(amber),centre,line)
+   halo.quaternion.copy(dot.quaternion)
+   studyPart(halo,'当前站标记','亮圈标出选中的 '+i+' 号站。下方视窗显示从这里看太阳和月球时，两个圆面怎样排列。')
+  }
  }
  // Insets compare angular radii and centre separation, not actual distances.
  const inset=k.group([0,-1.288,.04]),scale=1.882
- studyPart(k.soft([2.591,1.202,.171],graphite,[0,0,-.124],inset),'观测视窗','窗口里画的是从地面看去的两个圆面。请在模型中比较，切勿直接看太阳。')
- studyPart(name(disk(k,scale*bs,.044,k.basic(amber),[-scale*delta/2,0,0],inset),'sun-image'),
+ const bezel=[k.soft([2.591,1.202,.171],graphite,[0,0,-.124],inset),
+  k.soft([2.454,1.092,.034],k.mat('#101d28'),[0,0,-.0215],inset,.016)]
+ for(const side of [-1,1])bezel.push(disk(k,.039,.018,iron,[side*1.113,0,-.2185],inset))
+ studyPart(bezel,'观测视窗','窗口里画的是从地面看去的两个圆面。请在模型中比较，切勿直接看太阳。')
+ studyPart(name(disk(k,scale*bs,.009,k.basic(amber),[-scale*delta/2,0,0],inset),'sun-image'),
   '太阳视圆面','看明亮的圆面还有多少露在外面。换观察站时，太阳仍在发光，改变的是它被挡住的部分。')
  studyPart([
-  name(disk(k,scale*bm,.044,k.basic('#19232c'),[scale*delta/2,0,.046],inset),'moon-image'),
-  ring(k,scale*bm,.009,iron,[scale*delta/2,0,.071],inset)
+  name(disk(k,scale*bm,.009,k.basic('#19232c'),[scale*delta/2,0,.011],inset),'moon-image'),
+  ring(k,scale*bm-.009,.009,iron,[scale*delta/2,0,.02],inset)
  ],'月球视圆面','月球离观察站更近，在视窗中位于太阳前方。比较两个圆面是完全遮住、部分重叠，还是分开。')
  k.label('太阳',[sunX,sunR,0],amber,line)
  k.label('月球',[moonX,moonR,0],silver,line)
@@ -865,30 +947,41 @@ function winch(k,[r,w],s){
 
 function braking(k,[v,f],s){
  k.view([.327,-.262,.14,.019][s],[.38,.261,.417,.206][s],1.057)
+ k.grounded=true
  const d=stopDistance(v,f),origin=-2.703,unit=1.344,end=origin+d*unit
  const track=name(k.group(),'track')
  k.bind(track,1,next(f,2,5))
- studyPart(k.soft([6.937,.271,2.217],graphite,[0,-.717,0],track),
+ studyPart(k.soft([6.937,.271,2.217],graphite,[0,-.731,0],track),
   '水平轨道底座','底座使轨道保持水平。滑块的重力与轨道对它的支持力沿竖直方向相互平衡。')
  studyPart(k.soft([6.736,.103,1.869],k.mat('#8e725d',1,.049,.778),[0,-.544,0],track),
   '粗糙接触面','点击轨道改变滑动摩擦力。保持初速度不变，比较滑块停下时离起点有多远。')
- const ticks=[]
+ const ticks=[],marks=[]
  for(const i of range(41)){
   const x=origin+i*unit/10
-  ticks.push(k.box([.021,.021,i%10?.128:.289],ivory,[x,-.483,.726],track))
-  if(i%10===0)ticks.push(number(k,i/10,[x,-.747,1.112],.153,ivory,track))
+  marks.push([.021,.021,i%10?.128:.289,x,-.482,.726])
+  if(i%10===0)ticks.push(number(k,i/10,[x,-.731,1.11],.153,ivory,track))
  }
+ const strip=graduations(k,marks,track)
+ strip.material=k.mat(ivory)
+ ticks.push(strip)
  studyPart(ticks,'路程刻度尺','相邻两条长刻度线相距 1 米，分成十小格。遇到停在两条刻度之间的情况，可以先估读。')
- studyPart(k.box([.044,.019,1.707],amber,[origin,-.48,0],track),
+ // Paint is flush with the contact face. Only the depth bias separates
+ // the lines in the renderer, so the sliding shoes never hit a ridge.
+ const paint=k.mat(amber),stripe=new T.PlaneGeometry(.044,1.407).rotateX(-PI/2)
+ Object.assign(paint,{polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
+ studyPart(k.mesh(stripe,paint,[origin,-.4925,-.15],track),
   '松手起点线','刚松手时，滑块中心对着零刻度。量停距要从这条线开始，跟踪滑块上的同一个位置。')
- studyPart(k.box([.044,.019,1.707],amber,[end,-.48,0],track),
+ studyPart(k.mesh(stripe,paint,[end,-.4925,-.15],track),
   '停止位置线','这条线标出滑块停下时中心所在的位置。它与起点线之间的距离就是停距。')
  const block=name(k.group([origin,0,0]),'block')
  studyPart(block,'运动滑块','滑块质量固定为 1 千克。点击滑块改变初速度，保持摩擦力不变，试试初速度加倍时停距怎样变。')
  k.bind(block,0,next(v,2,4))
  k.soft([.817,.694,.826],jade,[0,-.136,0],block)
- for(const sign of [-1,1])k.soft([.097,.719,.854],graphite,[sign*.215,-.132,0],block)
- studyPart(k.soft([.279,.056,.449],turquoise,[0,.253,0],block),
+ const loop=new T.Shape([[-.43,-.4925],[.43,-.4925],[.43,.225],[-.43,.225]].map(p=>new T.Vector2(...p)))
+ loop.holes.push(new T.Path([[-.413,-.483],[-.413,.211],[.413,.211],[.413,-.483]].map(p=>new T.Vector2(...p))))
+ const shoe=new T.ExtrudeGeometry(loop,{bevelEnabled:false,depth:.097}).translate(0,0,-.0485).rotateY(PI/2)
+ for(const sign of [-1,1])k.mesh(shoe,graphite,[sign*.215,0,0],block)
+ studyPart(k.soft([.279,.056,.449],turquoise,[0,.239,0],block),
   '滑块中心标记','从上面看，标记中心正对滑块的中点。用它对准起点线和停止位置线，避免把滑块自身的长度算进去。')
  const arrow=name(k.arrow([0,.894,0],[1,.894,0],turquoise,.074,block),'speed')
  studyPart(arrow,'速度箭头','箭头朝右并逐渐变短，表示滑块仍向右运动，速度越来越小。速度降到零时滑块停下。')

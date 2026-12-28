@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {atelierModels} from '../src/atelier-models.js'
+import {makeKit,dispose} from '../src/primitives.js'
+
+const near=(x,y)=>{if(!(Math.abs(x-y)<4e-7))assert.fail(x+' ≠ '+y)}
+const box=o=>new T.Box3().setFromObject(o,true)
+const world=o=>o.getWorldPosition(new T.Vector3())
+const peak={}
+let scenes=0,frames=0
+function check(id,v,verify){
+ const k=makeKit()
+ k.glow=(p,c,r,g)=>k.group(p,g)
+ atelierModels[id](k,v,scenes++%4)
+ if(id!=='eclipse')assert(k.grounded)
+ const groups=new Map()
+ let meshes=0,triangles=0
+ k.root.traverse(o=>{
+  const n=o.userData.assembly?.name
+  if(n){
+   if(!groups.has(n))groups.set(n,[])
+   groups.get(n).push(o)
+  }
+  if(!o.geometry)return
+  meshes++
+  triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3
+ })
+ peak[id]=[Math.max(meshes,peak[id]?.[0]||0),Math.max(triangles,peak[id]?.[1]||0)]
+ const tick=t=>{
+  for(const fn of k.ticks)fn(t)
+  k.root.updateMatrixWorld(true)
+  frames++
+ }
+ const state=()=>{
+  const values=[]
+  k.root.traverse(o=>values.push(...o.matrixWorld.elements,+o.visible))
+  assert(values.every(Number.isFinite))
+  return values
+ }
+ tick(0)
+ const start=state()
+ const inspect=verify(n=>k.root.getObjectByName(n),n=>groups.get(n),k)
+ for(const t of [...Array.from({length:33},(_,j)=>j/32),.317,0]){
+  tick(t)
+  inspect(t)
+ }
+ assert.deepEqual(state(),start)
+ dispose(k.root)
+}
+
+for(let i=1;i<=4;i++)check('weathercock',[i],(get,parts,k)=>{
+ const top=box(parts('方位底盘')[1]).max.y
+ const axis=parts('中心转轴'),hub=parts('风向标横杆')[0]
+ near(box(axis[0]).min.y,top)
+ for(const key of parts('四方位按钮'))near(box(key).min.y,top)
+ for(let j=1;j<axis.length;j++)near(box(axis[j-1]).max.y,box(axis[j]).min.y)
+ near(box(hub).min.y,box(axis[2]).max.y)
+ near(box(hub).max.y,box(axis[4]).min.y)
+ assert(hub.geometry.parameters.points[0].x*Math.cos(Math.PI/48)>axis[3].geometry.parameters.radiusTop)
+ assert.equal(k.controls.get(get('vane')).value,i%4+1)
+ return t=>{
+  for(let j=0;j<7;j++){
+   const d=get('wind-'+j).position
+   assert(Math.hypot(d.x,d.y)>.286+.044*2.6)
+   near(d.z,-2.121+4.242*((j/7+2*t)%1))
+  }
+ }
+})
+
+for(const a of [0,1])for(const b of [0,1])check('circuit',[a,b],(get,parts)=>{
+ const floor=box(get('board')).max.y
+ for(const [i,closed] of [a,b].entries()){
+  const sw=get('switch-'+i),blade=get('blade-'+i)
+  const terminal=sw.children.find(o=>o.position.z===-.548&&o.position.y===-.002)
+  const seat=box(terminal).max.y
+  near(box(get('switch-foot-'+i)).min.y,floor)
+  if(closed)near(box(blade.children[1]).min.y,seat)
+  else assert(blade.localToWorld(new T.Vector3(0,-.042,-1.096)).y>seat+.7)
+  near(world(blade.children[0]).distanceTo(world(blade)),0)
+ }
+ const pulses=parts('电流方向光点')||[]
+ assert.equal(pulses.length,a&&b?8:0)
+ return t=>{
+  if(a&&b)assert.equal(new Set(pulses.map(o=>o.position.toArray().join())).size,8)
+  else for(const ring of parts('断口提示圈'))near(ring.scale.x,1+.183*Math.sin(t*4*Math.PI))
+ }
+})
+
+for(const a of [10,20,30,40])for(const b of [10,20,30,40])check('watershed',[a,b],(get,parts)=>{
+ const bottom=box(parts('水池底座')[1]).max.y
+ const water=get('water'),stream=parts('入池水流')[0],walls=parts('竖直池壁')
+ const [mouth]=parts('入水管').slice(-1)
+ for(const i of [0,1]){
+  const side=walls[2*i+1],port=side.geometry.parameters.shapes.holes[0]
+  const pipe=parts(i?'出水管':'入水管')[0]
+  const r=Math.max(...pipe.geometry.parameters.points.map(p=>p.x))
+  for(const p of port.getPoints(24)){
+   const centre=world(pipe)
+   near(Math.hypot(p.x,p.y+bottom-centre.y),.163)
+   assert(.163*Math.cos(Math.PI/48)>r)
+  }
+  assert(Math.abs(world(side).x)-.023>water.geometry.parameters.width/2)
+ }
+ assert.equal(parts('进出水量光点').length,(a+b)/10)
+ return t=>{
+  near(box(water).min.y,bottom)
+  near(water.scale.y/.024,50+(a-b)*t)
+  near(box(stream).min.y,box(water).max.y)
+  near(box(stream).max.y,box(mouth).min.y)
+  assert(stream.scale.y>0)
+ }
+})
+
+for(const d of [34,68,102,136,170])check('echo',[d],(get,parts)=>{
+ const horn=get('horn'),wall=get('wall'),ground=box(parts('谷底地面')[1]).max.y
+ const [post,foot,cradle]=parts('喇叭支架')
+ near(box(foot).min.y,ground)
+ near(box(post).min.y,box(foot).max.y)
+ near(box(post).max.y,box(cradle).min.y)
+ near(box(wall.children[4]).min.y,ground)
+ near(box(wall.children[4]).min.x,wall.position.x)
+ const lip=horn.children.find(o=>o.geometry?.type==='LatheGeometry'&&o.position.x===-.0205)
+ near(box(lip).max.x,horn.position.x)
+ assert(Math.min(...lip.geometry.parameters.points.map(p=>p.x))>.4)
+ return t=>near(get('packet').position.x-horn.position.x,.029*d*(1-Math.abs(1-2*t)))
+})
+
+for(const a of [20,30,40])for(const b of [10,20,30,40])check('pinhole',[a,b],(get,parts)=>{
+ const plate=get('aperture'),screen=parts('接像光屏')[0]
+ const rail=parts('光具座导轨')[1],feet=parts('器材底座').filter(o=>o.geometry.type==='BoxGeometry')
+ assert.equal(feet.length,3)
+ for(const foot of feet)near(box(foot).min.y,box(rail).max.y)
+ near(box(plate).min.y,box(feet[1]).max.y)
+ for(const image of parts('屏上倒像'))near(box(image).max.x,box(screen).min.x)
+ const f=get('object').position.x,hole=plate.position.x+.027,span=get('screen').position.x-f
+ const photon=parts('尖端光路')[1],slope=4/a
+ const rim=parts('小孔边框')[1]
+ assert(.071*Math.cos(Math.PI/48)>photon.geometry.parameters.radius*Math.hypot(1,slope)+(box(rim).max.x-hole)*slope)
+ return t=>{
+  near(photon.position.x,f+span*t)
+  near(photon.position.y,(hole-photon.position.x)*slope)
+ }
+})
+
+for(const i of [1,2,3])check('eclipse',[i],(get,parts)=>{
+ const station=get('observer-'+i),earth=get('earth'),ring=parts('当前站标记')[0]
+ const n=station.position.clone().sub(earth.position).normalize()
+ near(n.dot(new T.Vector3(0,0,1).applyQuaternion(ring.quaternion)),1)
+ const {radius,tube}=ring.geometry.parameters
+ near(Math.hypot(ring.position.distanceTo(earth.position),radius)-tube,earth.geometry.parameters.radius)
+ assert(box(get('sun-image')).max.z<box(get('moon-image')).min.z)
+ const [ray,light]=parts('本影边界光线')
+ const vec=new T.Vector3(0,ray.geometry.parameters.height,0).applyQuaternion(ray.quaternion)
+ return t=>near(light.position.distanceTo(ray.position.clone().addScaledVector(vec,t-.5)),0)
+})
+
+for(const v of [2,3,4])for(const f of [2,3,4,5])check('braking',[v,f],(get,parts)=>{
+ const rail=box(parts('粗糙接触面')[0]),block=get('block')
+ near(rail.min.y,box(parts('水平轨道底座')[0]).max.y)
+ near(box(parts('滑块中心标记')[0]).min.y,box(block.children[0]).max.y)
+ for(const n of ['松手起点线','停止位置线'])near(box(parts(n)[0]).max.y,rail.max.y)
+ return t=>{
+  for(const shoe of block.children.slice(1,3)){
+   const b=box(shoe)
+   near(b.min.y,rail.max.y)
+   assert(b.min.x>rail.min.x&&b.max.x<rail.max.x)
+  }
+  near(block.position.x,-2.703+1.344*v*v/(2*f)*(2*t-t*t))
+  near(get('speed').scale.x,.352*v*(1-t))
+  assert.equal(get('friction').visible,t<1)
+ }
+})
+console.log(scenes,'套装配',frames,'帧，全部复位，网格与三角形峰值',peak)

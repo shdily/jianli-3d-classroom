@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict'
+import {Box3,Vector3} from 'three'
+import {geometryCanvas} from '../scripts/parts.mjs'
+import {advancedModels} from '../src/advanced-models.js'
+import {makeKit,dispose} from '../src/primitives.js'
+
+const restore=geometryCanvas()
+const near=(x,y)=>assert(Math.abs(x-y)<1e-6,x+' ≠ '+y)
+// The soft halo is a camera-facing sprite with no physical thickness.
+const box=n=>{
+ const b=new Box3()
+ n.traverse(o=>{if(o.isMesh)b.expandByObject(o,true)})
+ return b
+}
+const global=n=>n.getWorldPosition(new Vector3())
+const vertex=(o,i)=>new Vector3().fromBufferAttribute(o.geometry.attributes.position,i).applyMatrix4(o.matrixWorld)
+let scenes=0,frames=0,minProjection=Infinity,minBoard=Infinity,largestError=0
+function verify(id,v,step,inspect){
+ const k=makeKit(),objects=[]
+ try{
+  advancedModels[id](k,v,step)
+  k.root.updateMatrixWorld(true)
+  k.root.traverse(o=>objects.push(o))
+  const all=name=>objects.filter(o=>o.userData.assembly?.name===name)
+  const sample=inspect(k,name=>all(name)[0],all)
+  let start
+  for(const t of [0,.125,.25,.347,.5,.75,.875,1,.347,0]){
+   k.ticks.forEach(f=>f(t))
+   k.root.updateMatrixWorld(true)
+   const state=sample(t)
+   if(!start)start=state
+   else if(t===0)assert.deepEqual(state,start)
+   frames++
+  }
+  scenes++
+ }finally{dispose(k.root)}
+}
+try{
+ for(let step=0;step<4;step++){
+  for(const a of [3,6])for(const angle of [30,45,85,90,120,150]){
+   verify('cosine',[a,angle],step,(k,one,all)=>{
+    const x=a*Math.cos(angle*Math.PI/180),y=a*Math.sin(angle*Math.PI/180)
+    const slab=box(one('航线图板')),arc=all('等航程弧线')
+    assert.equal(arc.length,6)
+    for(const layer of arc){
+     const b=box(layer)
+     assert(b.min.x>slab.min.x&&b.max.x<slab.max.x&&b.min.z>slab.max.z)
+    }
+    const [rod,dot]=all('可调航线')
+    near(rod.geometry.parameters.height,a*.57)
+    const drag=k.controls.get(dot).project(dot.position.x,dot.position.y)
+    near(drag[0],a);near(drag[1],angle)
+    assert(box(dot).min.z>slab.max.z)
+    if(step>0&&angle!==90){
+     const b=box(one('水平投影')),rail=box(one('基准航线'))
+     assert(b.min.z>rail.max.z)
+     minProjection=Math.min(minProjection,b.min.z-rail.max.z)
+     near(b.max.x-b.min.x,Math.abs(x)*.57)
+     near(one('垂线与直角标').geometry.parameters.height,.57*y)
+    }
+    const cursor=one('描线光点')
+    return t=>{
+     const p=global(cursor)
+     near(p.x,.57*(step<2?t*x:x+(4-x)*t))
+     near(p.y,.57*y*(step<2?t:1-t)-1.58)
+     assert(box(cursor).min.z>.1)
+     return p.toArray()
+    }
+   })
+  }
+  for(let b=-2;b<=2;b++)for(const d of [-1,1]){
+   verify('determinant',[b,d],step,(k,one)=>{
+    const a=one('第一列向量'),v=one('第二列向量'),zero=one('定向描边点')
+    const boardTop=box(one('向量坐标板')).max.y
+    minBoard=Math.min(minBoard,box(a).min.y-boardTop,box(v).min.y-boardTop)
+    assert(minBoard>0)
+    const s=one('单位正方形').geometry.attributes.position.getX(1)
+    const path=[[0,0],[2,1],[2+b,1+d],[b,d],[0,0]]
+    for(const [i,node] of [a,v].entries()){
+     const [x,y]=path[i?3:1],base=global(node)
+     let reach=0,lo=0,hi=0
+     for(let j=0;j<node.geometry.attributes.position.count;j++){
+      const p=vertex(node,j).sub(base),cross=x*(-p.z)-y*p.x
+      reach=Math.max(reach,p.x*x-p.z*y)
+      lo=Math.min(lo,cross);hi=Math.max(hi,cross)
+     }
+     near(reach,s*(x*x+y*y))
+     if(b===2&&d===1){
+      if(!i){near(lo,0);assert(hi>.1)}
+      else{near(hi,0);assert(lo<-.1)}
+     }
+    }
+    assert.equal(!!one('变换后的区域'),2*d!==b)
+    return t=>{
+     const j=Math.min(Math.floor(4*t),3),f=4*t-j
+     const [x,y]=path[j].map((h,i)=>s*(h*(1-f)+path[j+1][i]*f))
+     near(zero.position.x,x);near(zero.position.z,-y)
+     return zero.position.toArray()
+    }
+   })
+  }
+  for(const x of [-1.5,0,1])for(const y of [-.5,0,1.5]){
+   verify('saddle',[x,y],step,(k,one)=>{
+    const point=one('截线交点'),cursor=one('截线追踪点')
+    near(point.position.y,.625*(x*x-y*y))
+    for(const name of ['开口向上截线','开口向下截线']){
+     const rib=one(name),geo=rib.geometry
+     const {tubularSegments:n,radialSegments:m}=geo.parameters
+     assert.equal(geo.index.count,6*n*m+6*(m-2))
+     assert(k.controls.has(rib))
+     for(let i=0;i<=n;i++){
+      const centre=new Vector3()
+      for(let j=0;j<m;j++)centre.add(vertex(rib,i*(m+1)+j))
+      centre.divideScalar(m)
+      const fx=centre.x/1.28,fy=-centre.z/1.28
+      if(name==='开口向上截线')near(fy,y)
+      else near(fx,x)
+      const e=Math.abs(centre.y-.625*(fx**2-fy**2))
+      largestError=Math.max(e,largestError)
+      assert(e<1e-6)
+     }
+    }
+    return t=>{
+     const p=global(cursor),q=t*3-1.5
+     const a=step===1?x:q,b=step===1?q:step===3?0:y
+     near(p.x,1.28*a);near(p.z,-1.28*b);near(p.y,.625*(a*a-b*b))
+     const ring=cursor.children.find(node=>node.geometry?.type==='TorusGeometry')
+     const normal=new Vector3(0,0,1).applyQuaternion(ring.quaternion)
+     const tangent=step===1?new Vector3(0,-1.25*q,-1.28):new Vector3(1.28,1.25*q,0)
+     near(tangent.normalize().dot(normal),1)
+     return [...p,...normal]
+    }
+   })
+  }
+ }
+ console.log('cosine determinant saddle',{scenes,frames,minProjection,minBoard,largestError})
+}finally{restore()}

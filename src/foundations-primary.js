@@ -441,20 +441,32 @@ function area(k,[a,h,d],step){
  tile([.16,u*h+.13,.123],ink,[x(d)-.278,y(h*.5),.206],vertical,.043)
  for(const i of range(a+1))tile([.029,i===0||i===a?.143:.081,.04],lemon,[x(i),y0-.211,.065],gauge)
  for(const j of range(h+1))tile([j===0||j===h?.138:.075,.031,.041],milk,[x(d)-.242,y(j),.269],vertical)
+ // Both rulers can also be read from behind. End stops are longer than
+ // the other graduations, just as on the front.
+ const ticks=(n,at,g)=>{
+  const points=[]
+  for(let j=0;j<=n;j++)points.push(...at(j,0),...at(j,j===0||j===n?.119:.073))
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  g.add(new T.LineSegments(geo,new T.LineBasicMaterial({color:milk})))
+ }
+ ticks(a,(j,s)=>[x(j),y0-.19-s,-.062],gauge)
+ ticks(h,(j,s)=>[x(d)-.217-s,y(j),.142],vertical)
  const line=(a,b,c,r=.016,g)=>k.rod(a,b,r,c,g)
  // The altitude and right-angle marker are anchored to the *true* foot.
- const cut=[line([x(d),y0,.166],[x(d),y(h),.166],ink,.022)]
- studyPart(line([x(d),y0,.159],[x(a),y0,.159],pine,.021),'保留的底边段','从垂足到原来底边的右端，这一段不动。右边补上三角形的短底边后，底边总长和原来一样。')
+ // Keep all of the strip on the retained piece. Its left edge is the cut.
+ const cut=[k.box([.045,h*u,.016],ink,[x(d)+.0225,0,.139])]
+ studyPart(line([x(d),y0,.151],[x(a),y0,.151],pine,.021),'保留的底边段','从垂足到原来底边的右端，这一段不动。右边补上三角形的短底边后，底边总长和原来一样。')
  const side=.336*u
  studyPart([line([x(d),y0+side,.169],[x(d)+side,y0+side,.169],milk,.029),
   line([x(d)+side,y0+side,.169],[x(d)+side,y0,.169],milk,.029)],'垂足直角标记','小方角标出高和底边垂直。求平行四边形面积时，底要乘对应的高，不能乘旁边的斜边长。')
- for(const i of range(h*3))cut.push(line([x(d),y(i/3),.181],[x(d),y((i+.64)/3),.181],lemon,.023))
+ for(const i of range(h*3))cut.push(k.box([.033,.64*u/3,.008],lemon,[x(d)+.0225,y((i+.32)/3),.151]))
  studyPart(cut,'沿高的剪切线','沿着这条线从上面的顶点剪到底边，能剪下一个直角三角形。拼好后，这条高就是长方形的左边。')
  // Faint dotted guides stay behind the moving triangle.
  if(step===1||step===2){
   const target=[]
-  for(const j of range(h*3))target.push(line([x(a+d),y(j/3),-.05],[x(a+d),y((j+.5)/3),-.05],slate,.019))
-  for(const j of range(d*3))target.push(line([x(a+j/3),y0,-.052],[x(a+(j+.5)/3),y0,-.052],slate,.019))
+  for(const j of range(h*3))target.push(line([x(a+d),y(j/3),-.16],[x(a+d),y((j+.5)/3),-.16],slate,.019))
+  for(const j of range(d*3))target.push(line([x(a+j/3),y0,-.16],[x(a+(j+.5)/3),y0,-.16],slate,.019))
   studyPart(target,'拼片落位线','虚线提示三角形移到右边后两条直角边的位置。对齐后，原图右下方的空缺正好补满。')
  }
  if(step===3){
@@ -468,19 +480,29 @@ function area(k,[a,h,d],step){
  k.dragXY(grip,Object.assign(px=>({2:clamp(Math.round((px-x0)/u),1,3)}),{planeZ:grip.position.z}))
  puck(.164,.104,ink,[0,0,0],grip);puck(.118,.064,lemon,[0,0,.061],grip)
  for(const i of [-1,0,1])tile([.014,.084,.021],ink,[i*.04,0,.101],grip)
- const marker=named(bead(.079,lemon,[x(d),y(h),.224]),'cut-marker')
+ const post=studyPart(k.group([x(d)+.09,y(h)-.075,.146]),'错位手柄','手柄固定在留在原处的梯形上。剪开后它升到上边之外，给平移的三角形让路。')
+ const slide=tile([.065,1,.046],slate,[0,0,0],post,.012)
+ puck(.038,.049,papaya,[0,0,.014],post)
+ const marker=named(bead(.079,lemon,[x(d),y(h),.419]),'cut-marker')
  studyPart(marker,'剪切光点','光点沿高从上面的顶点走到底边，画出剪开的路线。剪下的三角形接下来会移到右边。')
  if(step===0)measure(k,[[x(0),y0,.412],[x(d),y0,.412],[x(d),y(h),.412]],{color:orange})
  if(step===3)measure(k,[[x(d),y0,.412],[x(d+a),y0,.412],[x(d+a),y(h),.412],[x(d),y(h),.412],[x(d),y0,.412]])
  marker.visible=step===1
  k.label('底 '+a+' cm',[x(a*.56),y0-.253,.077],papaya,gauge).pin=[-37,37]
- k.label('高 '+h+' cm',[x(d)-.278,.142,.21],mint)
+ k.label('高 '+h+' cm',[x(d)-.278,.142,.21],mint,vertical)
  if(step<2)k.label('错开 '+d+' cm',[0,0,.117],lemon,grip)
  else k.label(step===2?'平移 '+a+' cm':a*h+' cm²',[x(d*.71),y(h*.293),.28],papaya,wedge)
  const animate=t=>{
-  const s=step===3?1:step===2?ease((t-.07)/.803):0
+  // Complete the cut before lifting. Keep the whole underside above the
+  // hardware while translating, then seat it only after exact alignment.
+  const s=step===3?1:step===2?ease((t-.12)/.753):0
+  const clear=step===1?ease(t/.65):step===2?1-ease((s-.79)/.21):0
+  vertical.position.x=-clear*d*u
+  grip.position.y=y(h)+.212*clear
+  const length=.075+.212*clear
+  slide.scale.y=length;slide.position.y=length/2
   wedge.position.x=s*a*u
-  wedge.position.z=-.13+(step===1?.373*ease(t):step===2?.373*(1-ease((t-.873)/.127))+.184*sin(s*PI):0)
+  wedge.position.z=-.13+(step===2?.37*ease(t/.12)*(1-ease((t-.873)/.127))+.085*sin(s*PI):0)
   gauge.position.x=s*d*u
   marker.position.y=y(h*(1-ease(t)))
  }

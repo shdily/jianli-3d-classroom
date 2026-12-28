@@ -6,7 +6,6 @@ const {cos,sin,PI}=Math,tau=PI*2
 const navy='#193760',shell='#2c5585',base='#0a1838',ice='#7ddafa',lilac='#b396ff',yellow='#ffe68d',dim='#49658a',signal='#40f9bb'
 const palette=[ice,lilac,peach,mint,gold]
 const range=n=>Array.from({length:n},(_,i)=>i)
-const midpoint=(a,b,t)=>a.map((f,i)=>f+(b[i]-f)*t)
 const led=(k,c,amount=.22)=>{
  const m=k.mat(c,1,.23,.25)
  m.emissive.set(c);m.emissiveIntensity=amount
@@ -456,38 +455,109 @@ function bubble(k,[n],step){
  k.label('比较 '+n+' 次',[0,-1.46,.84],ice)
 }
 function whiteTint(c){return new T.Color(c).lerp(new T.Color(0xffffff),.44)}
-// Thick discs lie on an upright plane. Their faces are physical number plates.
-function token(k,id,pos,c,r=.396){
- const g=k.group(pos);g.name='node-'+id
- const rear=k.cyl(r*1.15,r*1.07,.39,shell,[0,0,0],g)
- rear.rotation.x=PI/2
- const front=k.cyl(r,r,.178,base,[0,0,.233],g)
- front.rotation.x=PI/2
- const ring=k.ring(r,.048,k.basic(c),[0,0,.32],g)
- ring.rotation.x=0
- write(k,g,id,[0,0,.344],r*1.06,c)
- return g
+// A single raised outline per station avoids overlapping strokes at the
+// joins. The same solid is used as the reverse reading plate.
+const initials={
+ A:[[[-4,-5],[-.6,5],[.6,5],[4,-5],[2.65,-5],[1.74,-2],[-1.74,-2],[-2.65,-5]],
+    [[-1.36,-.8],[0,3.3],[1.36,-.8]]],
+ B:[[[-3.2,-5],[-3.2,5],[1.6,5],[3.2,3.4],[3.2,1.3],[2,0],[3.2,-1.3],[3.2,-3.4],[1.6,-5]],
+    [[-2,.6],[1,.6],[2,1.6],[2,3],[1.2,3.8],[-2,3.8]],
+    [[-2,-3.8],[1.2,-3.8],[2,-3],[2,-1.6],[1,-.6],[-2,-.6]]],
+ C:[[[3,3.4],[1.4,5],[-1.6,5],[-3.2,3.4],[-3.2,-3.4],[-1.6,-5],[1.4,-5],[3,-3.4],
+     [2.15,-2.55],[.9,-3.8],[-1.1,-3.8],[-2,-2.9],[-2,2.9],[-1.1,3.8],[.9,3.8],[2.15,2.55]]],
+ D:[[[-3,-5],[-3,5],[.6,5],[3.2,2.4],[3.2,-2.4],[.6,-5]],
+    [[-1.8,-3.8],[.1,-3.8],[2,-1.9],[2,1.9],[.1,3.8],[-1.8,3.8]]]
+}
+function stationLetter(id,size){
+ const [outline,...holes]=initials[id].map(loop=>loop.map(([x,y])=>new T.Vector2(x*size/10,y*size/10)))
+ const face=new T.Shape(outline)
+ face.holes=holes.map(loop=>new T.Path(loop))
+ return new T.ExtrudeGeometry(face,{bevelEnabled:false,depth:.028})
+}
+// Upright tokens have flat lands where the sloping links plug in. Build the
+// rim between consecutive lands so even an oblique plug seats on a full face.
+function graphParts(k){
+ const blocks=casework(),sockets=new Map()
+ const direction=(a,b)=>new T.Vector3(...b).sub(new T.Vector3(...a)).normalize()
+ const radius=r=>r*1.14,land=r=>Math.sqrt(radius(r)**2-.124**2)
+ function port(a,b,r){
+  const dir=direction(a,b),normal=new T.Vector3(dir.x,dir.y,0).normalize()
+  const seat=new T.Vector3(...a).addScaledVector(dir,land(r)/dir.dot(normal))
+  const end=seat.clone().addScaledVector(dir,.12)
+  return {dir,normal,seat,end}
+ }
+ function plug(parent,p){
+  // A straight cut faces the rod, a mitred cut faces the vertical housing.
+  const key=p.dir.z.toFixed(8)
+  if(!sockets.has(key)){
+   const g=new T.CylinderGeometry(.076,.104,.12,20)
+   const points=g.attributes.position,slope=p.dir.z/Math.hypot(p.dir.x,p.dir.y)
+   for(let i=0;i<points.count;i++)if(points.getY(i)<0)points.setY(i,-.06-points.getZ(i)*slope)
+   g.computeVertexNormals()
+   sockets.set(key,g)
+  }
+  const x=new T.Vector3(-p.normal.y,p.normal.x,0)
+  const joint=k.mesh(sockets.get(key),dim,p.seat.clone().lerp(p.end,.5),parent)
+  joint.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,p.dir,x.clone().cross(p.dir)))
+  joint.name='socket'
+ }
+ function token(id,pos,c,r,links){
+  const g=k.group(pos);g.name='node-'+id
+  const angles=links.map(b=>Math.atan2(b[1]-pos[1],b[0]-pos[0])).sort((a,b)=>a-b)
+  const contour=new T.Shape(),half=Math.acos(land(r)/radius(r))
+  for(let j=0;j<angles.length;j++){
+   const start=angles[j]+half,stop=(angles[j+1]??angles[0]+tau)-half
+   const segments=Math.ceil((stop-start)*48/tau)
+   for(let i=0;i<=segments;i++){
+    const th=start+(stop-start)*i/segments
+    contour[i||j?'lineTo':'moveTo'](radius(r)*cos(th),radius(r)*sin(th))
+   }
+  }
+  contour.closePath()
+  const body=new T.ExtrudeGeometry(contour,{bevelEnabled:false,depth:.46})
+  k.mesh(body,shell,[0,0,-.23],g).name='housing'
+  const rim=k.basic(c),size=r*1.06,letter=initials[id]&&stationLetter(id,size)
+  for(const side of [1,-1]){
+   const face=k.group([0,0,side*.23],g)
+   face.name=side>0?'obverse':'reverse'
+   if(side<0)face.rotation.y=PI
+   k.cyl(r*.99,r*1.04,.063,base,[0,0,.0315],face).rotation.x=PI/2
+   k.ring(r*.882,.024,rim,[0,0,.087],face).rotation.x=0
+   if(letter)k.mesh(letter,rim,[0,0,.063],face).name='glyph-'+id
+   else write(k,face,id,[0,0,.063+size*.025],size,c,blocks)
+  }
+  return g
+ }
+ return {port,plug,token}
 }
 function tree(k,[mode,j],step){
  k.view(step===1?-.17:.095,.125,1.02)
  const row=traversal(mode),selected=row[j-1]
+ const {port,plug,token}=graphParts(k),links=range(8).map(()=>[])
  const pos=[null,[0,1.58,-.37],[-1.89,.04,-.06],[1.89,.04,-.06],[-2.98,-1.48,.4],[-.83,-1.48,.4],[.83,-1.48,.4],[2.98,-1.48,.4]]
  for(let i=2;i<=7;i++){
-  const branch=k.rod(pos[i],pos[Math.floor(i/2)],.068,shell)
+  const parent=Math.floor(i/2),a=pos[i],b=pos[parent]
+  links[i].push(b);links[parent].push(a)
+  const branch=k.group()
+  branch.name='branch-'+i
+  const lower=port(a,b,.42),upper=port(b,a,.42)
+  k.rod(lower.end,upper.end,.062,shell,branch)
+  plug(branch,lower);plug(branch,upper)
   if(i%2)studyPart(branch,'右子树连线','按初始视角向右下方找右孩子。这里右孩子的编号等于父节点编号的两倍加一。')
   else studyPart(branch,'左子树连线','按初始视角向左下方找左孩子。这里左孩子的编号是父节点编号的两倍，三种遍历都先处理左子树。')
  }
  for(let i=1;i<=7;i++){
   const rank=row.indexOf(i)+1,active=rank===j
-  const node=token(k,i,pos[i],active?gold:rank<j?mint:'#95aed4',.42)
+  const node=token(i,pos[i],active?gold:rank<j?mint:'#95aed4',.42,links[i])
   const role=i===1?'它是整棵树的根节点':i<4?'它是子树的根，左右孩子依次是 '+(2*i)+' 和 '+(2*i+1):'它是 '+Math.floor(i/2)+' 号的'+(i%2?'右':'左')+'孩子，下面不再分叉'
   const status=active?'现在正访问它。':rank<j?'已经访问过它。':'还没有访问它。'
   studyPart(node,(i===1?'根节点':i<4?'子树根':'叶节点')+' '+i,
    role+'。按'+names[mode-1]+'遍历，它排第 '+rank+'。'+status)
   k.bind(node,1,rank)
   if(active){
-   const ring=pulse(k,node,.586,[0,0,.29],yellow)
+   const ring=pulse(k,node,.586,[0,0,.39],yellow)
    ring.rotation.x=0
+   ring.name='visit-ring'
    studyPart(ring,'当前访问环','金环圈住第 '+j+' 个访问的 '+i+' 号节点。'+
     (j<7?'下一站是 '+row[j]+' 号。合拢后点节点可跳到对应的访问位置。':'本次遍历结束，重新开始时先访问 '+row[0]+' 号。'))
   }
@@ -499,22 +569,47 @@ function tree(k,[mode,j],step){
 function shortest(k,[x,y],step){
  k.view(step===1?-.12:.1,.02,1.015)
  const pos={A:[-3.12,0,.14],B:[0,1.58,-.34],C:[0,-1.58,.22],D:[3.12,0,.14]}
+ const {port,plug,token}=graphParts(k),links={A:[],B:[],C:[],D:[]}
  const {cost,best}=routes(x,y)
  const edges=[['AB',2],['BD',4],['AC',y,1,7],['CD',2],['BC',x,0,6]]
  for(const [edge,minutes,index,max] of edges){
   const [a,b]=[...edge].map(name=>pos[name])
+  links[edge[0]].push(b);links[edge[1]].push(a)
   const pass=best.some(r=>r.includes(edge)),c=pass?signal:'#7f9dca'
   const g=k.group();g.name='edge-'+edge
   const path=edge[0]+' → '+edge[1]
   studyPart(g,path+' 路段','从 '+edge[0]+' 到 '+edge[1]+' 单向通行需 '+minutes+' 分钟。'+
    (pass?'最短路线 '+best.filter(r=>r.includes(edge)).join('、')+' 经过这里。':'目前没有最短路线经过这里，不能沿箭头反向走。'))
-  k.arrow(midpoint(a,b,.143),midpoint(a,b,.853),c,.051,g)
+  const source=port(a,b,.413),target=port(b,a,.413)
+  const {dir}=source,mid=source.end.clone().lerp(target.end,.5)
+  const side=new T.Vector3(-dir.y,dir.x,0).normalize()
+  const front=dir.clone().cross(side)
+  // Split the shaft at the bracket. Minutes face outward and stay clear
+  // of both the arrowhead and the entire travelling highlight.
+  const arrow=k.group([0,0,0],g),neck=target.end.clone().addScaledVector(dir,-.306)
+  k.rod(mid.clone().addScaledVector(dir,.08),neck,.051,c,arrow)
+  const tip=k.cyl(.033,.133,.306,c,neck.clone().lerp(target.end,.5),arrow)
+  tip.quaternion.copy(arrow.children[0].quaternion)
+  k.rod(source.end,mid.clone().addScaledVector(dir,-.08),.051,c,g)
+  plug(g,source);plug(g,target)
+  const hub=k.soft([.16,.16,.16],shell,mid,g,.019)
+  hub.name='bracket'
+  hub.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(side,dir,front.clone().negate()))
+  if(edge==='AC'||edge==='CD')side.negate()
+  const plate=mid.clone().addScaledVector(side,.65).toArray()
+  const foot=port(plate,mid.toArray(),.298)
+  k.rod(mid.clone().addScaledVector(side,.08),foot.end,.05,dim,g).name='stem'
+  plug(g,foot)
   if(pass){
    const dot=studyPart(k.ball(.078,k.basic(whiteTint(signal)),a,g),'最短路光点',
     '光点沿最短路线所用的各条边同时移动，提示通行方向。行程用时要看数字牌，不能按光点速度估算。')
-   k.tick(t=>dot.position.set(...midpoint(a,b,.14+.68*t)))
+   dot.name='light-'+edge
+   const start=source.end.clone().addScaledVector(dir,.11).addScaledVector(front,.23)
+   const finish=target.end.clone().addScaledVector(dir,-.11).addScaledVector(front,.23)
+   dot.position.copy(start)
+   k.tick(t=>dot.position.lerpVectors(start,finish,t))
   }
-  const label=token(k,minutes,midpoint(a,b,.48).map((v,i)=>i===2?v+.33:v),index===undefined?ivory:gold,.298)
+  const label=token(minutes,plate,index===undefined?ivory:gold,.298,[mid.toArray()])
   label.name='cost-'+edge
   studyPart(label,path+' 计时牌',index===undefined?
    '这段路固定用时 '+minutes+' 分钟。把沿途各段的分钟数相加，才能比较路线的总用时。':
@@ -527,47 +622,70 @@ function shortest(k,[x,y],step){
   C:['汇合站 C','从 A 直达这里需 '+y+' 分钟，经 B 到这里需 '+(2+x)+' 分钟。两种走法最后都要再用 2 分钟到 D。'],
   D:['终点站 D','三条路线都到这里结束。最少用时 '+cost+' 分钟，共有 '+best.length+' 条路线达到这个用时。']
  }
- for(const [id,p] of Object.entries(pos))studyPart(token(k,id,p,['A','D'].includes(id)?ivory:ice,.413),...stations[id])
+ for(const [id,p] of Object.entries(pos))studyPart(token(id,p,['A','D'].includes(id)?ivory:ice,.413,links[id]),...stations[id])
  k.label('A · 出发',pos.A,ice)
  k.label('D · '+cost+' 分钟',pos.D,signal)
- if(step===0)k.label('点击金色数字改用时',[0,0,.31],yellow)
+ if(step===0)k.label('点击金色数字改用时',[.65,0,.31],yellow)
 }
 function growth(k,[n],step){
+ k.grounded=true
  k.view(step===1?.07:.34,step===1?.72:.477,.998)
  const counts=work(n),w=2.08,size=w/n
+ const batch=casework(),trim=k.mat(dim),liner=k.mat(base),tile=size*.92
+ const geo=new T.BoxGeometry(tile,tile,tile),tiles=k.mat('#ffffff',1,.17,.28)
+ const floor=-1.06
  for(const [i,count] of counts.entries()){
   const x=(i-1)*2.64,c=[gold,mint,lilac][i]
-  studyPart(plinth(k,x,-1.225,2.37,2.43,c),['单行计数台','方阵计数台','立方计数台'][i],[
+  const deck=k.group([x,floor,0])
+  deck.name='deck-'+(i+1)
+  studyPart(deck,['单行计数台','方阵计数台','立方计数台'][i],[
    '一行中每个位置对应一次迭代。每层次数从 '+n+' 变为 '+n*2+' 时，这一行的操作数也翻倍。',
    '外层选行，内层选列。两个方向的格数都翻倍时，方阵里的基本操作数变成原来的四倍。',
    '三个下标分别确定层、行和列。每个方向的格数都翻倍时，基本操作数变成原来的八倍。'
   ][i])
-  const geo=new T.BoxGeometry(size*.908,size*.908,size*.908)
-  const blocks=new T.InstancedMesh(geo,k.mat('#ffffff',1,.17,.28),count)
+  k.soft([2.39,.226,2.43],navy,[0,-.187,0],deck,.045)
+  k.soft([2.33,.074,2.33],shell,[0,-.037,0],deck,.016)
+  // One mark aligns with each column, from either side of the platform.
+  const ink=k.basic(c)
+  batch(deck,ink,range(n).flatMap(j=>[-1,1].map(s=>[size*.62,.038,.012,size*(j-(n-1)/2),-.182,1.221*s]))).name='column-scale'
+  const blocks=new T.InstancedMesh(geo,tiles,count)
   blocks.name='loop-'+(i+1)
-  const m=new T.Matrix4()
+  const m=new T.Matrix4(),joints=[]
   for(let j=0;j<count;j++){
    const col=j%n,row=Math.floor(j/n)%n,level=Math.floor(j/(n*n))
-   m.makeTranslation(x+size*(col-(n-1)/2),-1.05+size*(level+.5),i?size*(row-(n-1)/2):0)
+   const px=x+size*(col-(n-1)/2),py=floor+size*level,pz=i?size*(row-(n-1)/2):0
+   m.makeTranslation(px,py+tile/2,pz)
+   if(level)joints.push([size*.59,size-tile,size*.59,px,py-(size-tile)/2,pz])
    blocks.setMatrixAt(j,m)
    blocks.setColorAt(j,new T.Color(c).multiplyScalar(.75+.24*((col+row+level)%2)))
   }
-  geo.addEventListener('dispose',()=>blocks.dispose())
+  if(joints.length)batch(blocks,liner,joints).name='interlayer'
   k.root.add(blocks)
-  const top=-1.05+(i===2?w:size)
+  const top=floor+(i===2?w-size:0)+tile
   k.label(['n','n²','n³'][i]+' = '+count,[x,top+.16,0],c)
-  // A scanning line illustrates the extent of one row, plane or volume.
-  const scan=k.box(i?[w,.04,.046]:[.046,.04,size],k.basic(c),[x,top+.034,0])
+  // The bridge runs on the same pair of guides at all n. Its crossbar
+  // clears the top layer and both shoes stay on their rails at the stops.
+  const span=i?1.102:tile/2+.09
+  const rails=batch(deck,trim,[-span,span].map(dx=>[.072,.035,2.17,dx,.0175,0]))
+  rails.name='rails'
+  const scan=k.group([x,top+.075,0])
+  scan.name='scan-'+(i+1)
+  if(!i)rails.rotation.y=scan.rotation.y=PI/2
+  const height=top+.075-floor
+  batch(scan,trim,[-span,span].flatMap(dx=>[
+   [.068,.036,.092,dx,.053-height,0],[.038,height-.091,.036,dx,-(height-.051)/2,0]
+  ])).name='runners'
+  k.box([2*span+.051,.04,.046],ink,[0,0,0],scan).name='scan-line'
   studyPart(scan,['单行扫描标记','方阵扫描标记','顶层扫描标记'][i],[
    '短线从一端移到另一端，依次扫过一行的 '+n+' 个位置。每个位置都代表一次基本操作。',
    '长线横跨 '+n+' 列，扫过 '+n+' 行。把行数和列数相乘，得到完整方阵中的 '+count+' 次操作。',
    '长线只扫过立方体的顶层。这一层有 '+n*n+' 格，下面还叠着 '+(n-1)+' 层，所以要按 '+n+' 层计数。'
   ][i])
   blocks.userData.assembly={name:['一层循环','两层循环','三层循环'][i],note:'每层都循环 '+n+' 次，最内层语句共执行 '+count+' 次。'}
-  k.tick(t=>{
-   scan.position[i?'z':'x']=(i?0:x)+w*(t-.5)
-   scan.visible=step===i||step===3
-  })
+  scan.visible=step===i||step===3
+  const slide=t=>{scan.position[i?'z':'x']=(i?0:x)+(w-.048)*(t-.5)}
+  slide(0)
+  k.tick(slide)
   k.bind(blocks,0,n===10?2:n+1)
  }
 }

@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {makeKit,dispose} from '../src/primitives.js'
+import {cosmosModels} from '../src/cosmos-models.js'
+
+const near=(a,b)=>assert(Math.abs(a-b)<2e-6,a+' ≠ '+b)
+const box=o=>new T.Box3().setFromObject(o,true)
+const poses=[0,.023,.21,.347,.5,.663,.817,.99999,1,.347,0]
+const margins={}
+let scenes=0,frames=0
+function clearance(id,delta,min=0){
+ assert(delta>min,id+' '+delta)
+ margins[id]=Math.min(margins[id]??Infinity,delta)
+}
+function check(id,args,step,inspect){
+ const k=makeKit(),all=[]
+ cosmosModels[id](k,args,step)
+ assert(k.grounded)
+ k.root.updateMatrixWorld(true)
+ k.root.traverse(o=>all.push(o))
+ const get=n=>k.root.getObjectByName(n),part=n=>all.filter(o=>o.userData.assembly?.name===n)
+ const [base,verify]=inspect({get,part},...args)
+ const floor=Math.min(...base.map(o=>box(o).min.y))
+ near(box(k.root).min.y,floor)
+ const snapshot=()=>all.map(o=>[o.visible,...o.matrixWorld.elements])
+ let first,intermediate
+ for(const t of poses){
+  k.ticks.forEach(f=>f(t))
+  k.root.updateMatrixWorld(true)
+  verify(t)
+  if(t===0){first??=snapshot();assert.deepEqual(snapshot(),first)}
+  if(t===.347){intermediate??=snapshot();assert.deepEqual(snapshot(),intermediate)}
+  frames++
+ }
+ scenes++
+ dispose(k.root)
+}
+function wind({get,part},dp,latitude){
+ const plate=part('等高面图板'),map=part('气压分布色带')[0]
+ assert.equal(map.count,24)
+ const field=box(map),axes=part('等压线').filter(o=>o.name.startsWith('isobar-'))
+ assert.equal(axes.length,dp+1)
+ for(const [i,line] of axes.entries()){
+  near(box(line).min.y,field.max.y)
+  near(line.position.z,-1.74+3.48*i/dp)
+ }
+ const rows=part('气流方向标')
+ const top=Math.max(...axes.map(o=>box(o).max.y))
+ const length=n=>get(n).children.reduce((s,o)=>s+o.geometry.parameters.height,0)
+ const velocity=100*dp/(1.2*2*7.292e-5*Math.sin(latitude*Math.PI/180)*5e5)
+ near(length('wind'),velocity*.175)
+ near(length('gradient'),length('deflection'))
+ const extent=box(rows[0]).translate(rows[0].position.clone().negate())
+ return [plate,t=>{
+  for(const [j,row] of rows.entries()){
+   near(row.position.x,-2.61+(t*velocity*.134+j*.39)%1.74)
+   assert(row.position.x+extent.min.x>field.min.x&&row.position.x+extent.max.x<field.max.x)
+   clearance('air',row.position.y+extent.min.y-top,.03)
+  }
+ }]
+}
+function parcel({get,part},temp,h){
+ const base=part('山脚林地'),land=box(base[1]),peaks=part('山地高度参照')
+ const body=get('parcel'),tube=get('temperature'),target=part('抬升终点环')[0]
+ for(let j=0;j<peaks.length;j+=2){
+  const foot=box(peaks[j]),snow=box(peaks[j+1])
+  near(foot.max.y,snow.min.y)
+  assert(foot.min.z>land.min.z&&foot.max.z<land.max.z)
+ }
+ const ring=body.children.find(o=>o.geometry.type==='TorusGeometry').geometry.parameters
+ const bulb=part('气块温度柱')[1]
+ const top=box(bulb).max.y,minY=box(body).min.y
+ clearance('soil',minY-land.max.y,.02)
+ for(const mark of part('抬升高度尺').slice(2)){
+  const b=box(mark)
+  clearance('rail',Math.hypot(body.position.x-b.max.x,-b.max.z)-target.geometry.parameters.radius-target.geometry.parameters.tube,.03)
+ }
+ return [base,t=>{
+  near(body.position.y,-1.215+.000903*h*t)
+  const end=tube.position.y+tube.scale.y/2
+  near(end,-1.295+.056*(temp-.0098*h*t+20))
+  clearance('reading',end-top,.05)
+  clearance('hoop',target.geometry.parameters.radius-target.geometry.parameters.tube-(ring.radius+ring.tube)*body.scale.x,.02)
+  if(t===1)near(body.position.y,target.position.y)
+ }]
+}
+function river({get,part},drop){
+ const sections=part('河谷剖面'),p=get('river').geometry.attributes.position
+ const markers=part('河道示踪点')
+ const poles=[part('上游高程标')[0],part('下游高程标')[0]]
+ // Materials meet on common boundaries, not duplicate faces.
+ for(const z of [-1.41,1.41]){
+  const layers=sections.filter(o=>o.geometry.attributes.position.count===p.count&&Math.abs(o.geometry.attributes.position.getZ(0)-z)<1e-6)
+  assert.equal(layers.length,5)
+  for(let j=0;j<5;j++){
+   const a=layers[j].geometry.attributes.position
+   for(let i=0;i<p.count;i+=2){
+    assert(a.getY(i)>a.getY(i+1))
+    if(j)near(a.getY(i),layers[j-1].geometry.attributes.position.getY(i+1))
+   }
+  }
+ }
+ const samples=[],arc=[0]
+ let slope=0
+ for(let i=0;i<p.count;i+=2){
+  const [x,y,z]=[p.getX(i),p.getY(i),(p.getZ(i)+p.getZ(i+1))/2],prev=samples.at(-1)
+  if(prev){
+   arc.push(arc.at(-1)+Math.hypot(x-prev.x,z-prev.z))
+   slope=Math.max(slope,(prev.y-y)/(x-prev.x))
+  }
+  samples.push(new T.Vector3(x,y,z))
+ }
+ near(samples[0].y-samples.at(-1).y,.0092*drop)
+ return [sections,t=>markers.forEach((ball,i)=>{
+  const d=arc.at(-1)*((t+i/7)%1)
+  const j=arc.findIndex((s,k)=>k&&s>=d)
+  const c=samples[j-1].clone().lerp(samples[j],(d-arc[j-1])/(arc[j]-arc[j-1]))
+  near(c.x,ball.position.x);near(c.z,ball.position.z)
+  const r=ball.geometry.parameters.radius
+  clearance('river',(ball.position.y-c.y)/Math.hypot(1,slope)-r,.005)
+  for(const pole of poles)clearance('post',Math.hypot(c.x-pole.position.x,c.z-pole.position.z)-.11-r,.1)
+ })]
+}
+function shore({get,part},h,slope){
+ const stones=part('陆侧干滩').filter(o=>o.geometry.type==='DodecahedronGeometry')
+ for(let i=1;i<stones.length;i++){
+  const a=stones[i-1],b=stones[i]
+  clearance('stones',a.position.distanceTo(b.position)-a.geometry.parameters.radius-b.geometry.parameters.radius,.013)
+ }
+ const umbrella=part('坡度调节伞')[0]
+ const panels=umbrella.children.filter(o=>o.geometry.parameters.thetaLength===Math.PI/4)
+ assert.equal(panels.length,8)
+ assert.equal(new Set(panels.map(o=>o.geometry)).size,1)
+ for(const [i,cloth] of panels.entries())near(cloth.rotation.y,i*Math.PI/4)
+ const tide=get('tide'),edge=get('shore'),lines=part('水面标线')
+ return [part('剖面水平底座'),t=>{
+  const x=edge.position.x,y=edge.position.y-.016
+  near(x+1.962,9.4*h*t/slope)
+  near(y+.298,.48*h*t)
+  near(tide.position.y+tide.scale.y,y)
+  near(tide.position.x+tide.scale.x,x)
+  for(const rod of lines){
+   near(rod.position.y-.017,y)
+   assert(rod.position.x>tide.position.x&&rod.position.x<x)
+  }
+  assert(x<umbrella.position.x-.09)
+ }]
+}
+function records({get,part},w,n){
+ const base=part('编码记录行'),top=part('原始像素行'),beam=box(top[1])
+ const slots=box(base[0]),paths=part('游程对应线').filter(o=>o.geometry.type==='TubeGeometry')
+ const lights=part('当前编码标记'),scan=get('scanner')
+ assert.equal(paths.length,n)
+ assert(box(base[1]).intersectsBox(box(top[0])))
+ for(const [j,wire] of paths.entries()){
+  const path=wire.geometry.parameters.path
+  near(path.getPoint(0).x,(get('pixel-'+j*w).position.x+get('pixel-'+(j*w+w-1)).position.x)/2)
+  near(path.getPoint(1).x,get('pair-'+j).position.x)
+ }
+ return [base,t=>{
+  near(scan.position.x,get('pixel-'+Math.min(n*w-1,Math.floor(t*n*w))).position.x)
+  assert(beam.intersectsBox(box(scan.children[1])))
+  const active=Math.min(n-1,Math.floor(t*n))
+  for(let i=0;i<n;i++){
+   const card=get('pair-'+i).children[0],tail=box(card.children[0])
+   assert(tail.intersectsBox(slots))
+   clearance('guide',slots.max.z-tail.min.z,.05)
+   const packet=lights[i]
+   assert.equal(packet.visible,i===active)
+   if(i===active){
+    near(packet.position.distanceTo(paths[i].geometry.parameters.path.getPointAt(t*n-i)),0)
+    clearance('scanner',box(scan.children[0]).min.y-packet.position.y-packet.geometry.parameters.radius,.08)
+   }
+  }
+ }]
+}
+for(let step=0;step<4;step++){
+ for(let dp=2;dp<=10;dp+=2)for(let lat=30;lat<=60;lat+=15)check('geowind',[dp,lat],step,wind)
+ for(let temp=12;temp<=30;temp+=6)for(let h=500;h<=3000;h+=500)check('dryparcel',[temp,h],step,parcel)
+ for(let drop=40;drop<=200;drop+=40)for(let l=20;l<=100;l+=20)check('rivergrade',[drop,l],step,river)
+ for(let h=.5;h<=2;h+=.5)for(let slope=5;slope<=20;slope+=5)check('tideline',[h,slope],step,shore)
+ for(let w=1;w<=6;w++)for(let n=2;n<=6;n++)check('runlength',[w,n],step,records)
+}
+console.log('cosmos',scenes,frames,JSON.stringify(margins,(k,v)=>typeof v==='number'?+v.toFixed(6):v))
