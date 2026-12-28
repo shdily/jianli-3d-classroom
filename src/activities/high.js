@@ -304,5 +304,295 @@ export const activities=[
   expected:'A 的 4 个像素原占 4 B，编码后占 8 B，节省量是 −4 B。B 的 16 个像素原占 16 B，编码后仍为 8 B，节省 8 B。下排计数点数改变，记录的组数不变。',
   limit:'只比较一行 8 位索引色像素和 BI_RLE8 编码模式下的数对。每段的长度都能用一个非零字节记录，未计文件头、调色板、对齐和结束标记。完整位图还可以混用其他记录模式。',
   source:['Microsoft Learn · Bitmap Compression · BI_RLE8','https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-compression']
+ },
+ {
+  id:'h-wheel-same-instant',course:'sine',title:'从正弦曲线反查同一时刻的座舱高度',
+  question:'两座同样大的摩天轮同时从右端出发，转得较快的座舱在第 50 秒一定更高吗？',
+  step:3,a:[6,20],b:[6,40],
+  observe:'固定半径 6 m，分别让摩天轮每圈转 20 s 和 40 s。看相邻波峰的水平间隔，再拖动曲线上的圆点到约 50 s，记录高度，观察座舱是经过轮心高度还是处在最高点。',
+  explain:'座舱从与轮心等高的位置向上转，转过整圈后回到起点。把时间 t 除以周期 T，去掉整圈，剩余的小数部分就决定了座舱的位置。用弧度表示转角，高度为 h = 10 + 6 sin(2πt/T)。相同的半径限定了高度范围，周期的变化决定何时经过各个高度。',
+  expected:'A 的角速度为 π/10 rad/s。50 s 走过两圈半，座舱在最左端，高 10 m。B 的角速度为 π/20 rad/s，走过一圈又四分之一圈，座舱在最高点，高 16 m。此时转得较慢的座舱高 6 m。',
+  limit:'轮心离地 10 m，座舱中心匀速绕轮心转动。横轴是模型时间，拖动时以圆点旁的秒数为准。动画分段播放，不能用实际等待时间计时。',
+  source:['OpenStax · Algebra and Trigonometry 2e · 8.1 Graphs of the Sine and Cosine Functions','https://openstax.org/books/algebra-and-trigonometry-2e/pages/8-1-graphs-of-the-sine-and-cosine-functions']
+ },
+ {
+  id:'h-nearest-route-point',course:'cosine',title:'用余弦定理找航线上最近的点',
+  question:'一艘船停在距港口 4 km 处，另一艘沿夹角 30° 的航线前进。走到 3 km 和 4 km 时，哪次更靠近停船？',
+  step:3,a:[3,30],b:[4,30],
+  observe:'把两条航线的夹角固定为 30°，先比较两艘船的终点连线，再看两次 c 的读数。试从固定终点向另一条航线作垂线，算出靠得最近时另一艘船离港口多远。',
+  explain:'记移动船离港的路程为 a。按千米计算，余弦定理给出 c² = a² + 16 − 8a cos 30°。配方得 c² = (a−2√3)² + 4。括号里的差表示移动船相对垂足的有向距离。到达垂足时这项为零，船间距最小。比较两个停靠位置，只需看它们到垂足的距离。',
+  expected:'垂足离港约 3.464 km，此时两船相距 2 km。A 离垂足约 0.464 km，船间距约 2.05 km。B 已越过垂足约 0.536 km，船间距约 2.07 km，反而略远。',
+  limit:'两条航线是同一平面内从同一点出发的射线。参数按整千米变化，理论最小值由公式推得，无法在滑块上直接选中。两次读数很接近，应看数值判断。',
+  source:['OpenStax · Algebra and Trigonometry 2e · 10.2 Law of Cosines','https://openstax.org/books/algebra-and-trigonometry-2e/pages/10-2-non-right-triangles-law-of-cosines']
+ },
+ {
+  id:'h-sphere-section-loss',course:'spherecut',title:'球的截面积比最大截面小多少',
+  question:'用平面切半径为 5 cm 的球，切面从球心向上移动 4 cm，截面还剩原来面积的几成？',
+  step:3,a:[5,0],b:[5,4],
+  observe:'先把切面放在球心，读橙色圆的半径和面积。把球心到切面的距离改为 4 cm，转动模型找出小直角标记。记录新半径和面积，分别算出两个半径的比和两个面积的比。',
+  explain:'从球心向切面作垂线，垂足是截面圆心。连接球心和圆周上一点，得到斜边为球半径 R、直角边为球心到切面的距离 d 和截面半径 r 的三角形。由勾股定理，r² = R²−d²。于是面积 S = πR²−πd²，切面离开球心后，减少的面积恰好等于半径为 d 的圆的面积。',
+  expected:'A 的截面半径为 5 cm，面积为 25π cm²。B 的半径为 3 cm，面积为 9π cm²。半径保留了 60%，面积保留了 36%，减少了 16π cm²。',
+  limit:'这里求的是球体被平面截出的圆面面积。截面外的方框只标明平面位置，倾斜视角下的圆看起来可能像椭圆。计算时要求 d 小于 R。',
+  source:['OpenStax · Calculus Volume 3 · 2.2 Vectors in Three Dimensions，球面方程','https://openstax.org/books/calculus-volume-3/pages/2-2-vectors-in-three-dimensions']
+ },
+ {
+  id:'h-dot-projection-sign',course:'dotproduct',title:'投影越过原点时数量积的符号',
+  question:'两个向量的长度都不为零，为什么它们的数量积可以从零变成负数？',
+  step:2,a:[4,90],b:[4,120],
+  observe:'让向量 a 沿横轴正向，模为 3，向量 b 的模为 4。把夹角从 90° 改到 120°，沿虚线从 b 的终点找到横轴上的垂足。用数量积除以 3，检查所得投影数与垂足位置是否一致。',
+  explain:'以 a 的方向为正，从共同起点到垂足的有向长度 p 等于 |b| cos θ。垂足在起点上，p 为零。垂足落到起点左侧，p 就取负值。数量积 a · b = |a|p，正负由 p 决定。若量的是普通线段长度，就会丢掉方向信息，无法区分垂足在起点的哪一侧。',
+  expected:'A 的垂足在起点，p = 4 cos 90° = 0，数量积为零。B 的垂足在起点左边 2 个单位处，p = 4 cos 120° = −2，数量积为 3×(−2) = −6。',
+  limit:'投影数是标量，可以为负。投影向量的模为 |p|，始终非负。这里 a、b 均为非零向量，才可从数量积为零判断它们垂直。',
+  source:['OpenStax · Calculus Volume 3 · 2.3 The Dot Product','https://openstax.org/books/calculus-volume-3/pages/2-3-the-dot-product']
+ },
+ {
+  id:'h-fractional-doubling',course:'expo',title:'从半个倍增周期开始计时',
+  question:'一个量每两小时翻倍，如果从第 3 小时开始计时，到第 5 小时还会恰好翻倍吗？',
+  step:3,a:[2,3],b:[2,5],
+  observe:'固定倍增时间为 2 h，在曲线上先找第 3 小时的标记，再看第 5 小时。抄下两次读数及指数，用后一个读数除以前一个，并用指数相减复核结果。',
+  explain:'初始量为 1，经过 t 小时的值是 2^(t/2)。在任意时刻 t 开始，再过两小时，指数便由 t/2 变成 t/2 + 1。两次读数相除时，指数之差恰好为 1，因而比值恒为 2。经过半个倍增周期时，增长因子是 √2，连续经历两次同样的变化才得到 2。',
+  expected:'A 经过 1.5 个倍增周期，读数为 2√2 ≈ 2.83。B 经过 2.5 个周期，读数为 4√2 ≈ 5.66。相隔两小时，后一读数恰好是前一读数的两倍。',
+  limit:'假设连续指数增长且倍增时间恒定。若实际过程只在每个周期末集中更新一次，周期之间的读数需要另行确定。图中竖轴为线性刻度。',
+  source:['OpenStax · College Algebra 2e · 6.1 Exponential Functions','https://openstax.org/books/college-algebra-2e/pages/6-1-exponential-functions']
+ },
+ {
+  id:'h-log-slide-ratios',course:'logscale',title:'对数尺上相同的长度表示怎样的变化',
+  question:'滑尺上从 2 到 4 的距离，为什么恰好能在固定尺上跨过 6 到 12？',
+  step:2,a:[3,2],b:[3,4],
+  observe:'让滑尺的 1 对准固定尺的 3。分别选第二个因数 2、4，等游标到达目标刻度，读出下方对应的数。比较上下两把尺的数值差，再比较各自终点与起点的比值。',
+  explain:'对数尺将正数 x 标在与 lg x 成正比的位置。滑尺整体移动到固定尺的 3 上，就给所有刻度的位置都加上了 lg 3，所以刻度 b 对应的数变为 3b。尺上两点之间的距离由对数之差决定。lg 4−lg 2 与 lg 12−lg 6 都等于 lg 2，因为两组数的比值相同。',
+  expected:'A 时 lg 3 + lg 2 = lg 6，B 时 lg 3 + lg 4 = lg 12。上尺的数字增加 2，下尺增加 6，两边都变为原来的 2 倍，游标移动的距离相同。',
+  limit:'两把尺采用相同的常用对数单位。固定尺中超过 10 的部分只标出部分数字，可用小刻线和公式核对。零和负数没有对应的实对数刻度。',
+  source:['OpenStax · College Algebra 2e · 6.5 Logarithmic Properties','https://openstax.org/books/college-algebra-2e/pages/6-5-logarithmic-properties']
+ },
+ {
+  id:'h-baseline-third-angle',course:'sinerule',title:'从基线两端测角求目标距离',
+  question:'一条 60 m 的基线，在 B 端总是测得 60°，A 端测得什么角时，目标到 A 的距离与基线等长？',
+  step:3,a:[60,30],b:[60,60],
+  observe:'固定基线 AB 为 60 m，把 A 端观测角分别设为 30° 和 60°。每次先由三角形内角和算出目标处的角 C，再找出 AC 和 AB 各自的对角，核对画面显示的 AC。',
+  explain:'边 AC 对着角 B，已知边 AB 对着角 C。正弦定理给出 AC/AB = sin B/sin C。当角 A 为 30° 时，角 C 恰为 90°，AB 是斜边，AC 只能是较短的直角边。当角 A 增至 60° 时，角 C 也变成 60°，两个对角相等，所对的边自然等长。',
+  expected:'A 的角 C 为 90°，AC = 60 sin 60° = 30√3 m，约 51.96 m。B 的三个内角都是 60°，AC = AB = 60 m。第二组可以直接用等边三角形复核。',
+  limit:'两组比较不同的目标位置，点 A、B、C 位于同一个水平面。图中角度都是三角形内角。画面会随边长调整取景，比较距离请读标注。',
+  source:['OpenStax · Algebra and Trigonometry 2e · 10.1 Law of Sines','https://openstax.org/books/algebra-and-trigonometry-2e/pages/10-1-non-right-triangles-law-of-sines']
+ },
+ {
+  id:'h-odd-pairing',course:'arithmetic',title:'等差数列项数为奇数时怎样配对',
+  question:'把等差数列首尾配对，剩在中间的一项怎么办？多添一项后还能用同一个求和公式吗？',
+  step:3,a:[5,2],b:[6,2],
+  observe:'固定首项为 2、公差为 2。先排 5 项，看正序与倒序两排柱子合并时中间一列由哪两个数构成。再排 6 项，检查每列总高是否仍相等，并用两组总和之差检验新添的一项。',
+  explain:'给原数列配一份倒序副本。正序每前进一步增加一个公差，倒序却减少同样的量，因而每一列的和都等于首项加末项。奇数项时，中间的数与另一份副本中的自己相加，仍然得到这一列高。n 列合起来是原数列总和的两倍，两边除以 2 就得到 S = n(首项 + 末项)/2。',
+  expected:'A 的正中一列为 6 + 6 = 12，与首尾的 2 + 10 相同，S₅ = 30。B 每列变为 14，S₆ = 42。多出的 42−30 = 12 正是第六项。',
+  limit:'这里把两份完整数列逐列相加，所以奇数项也能直接除以 2。若只在一份数列内部配对，落单的中间项应另外加一次。',
+  source:['OpenStax · College Algebra 2e · 9.4 Series and Their Notations，等差级数','https://openstax.org/books/college-algebra-2e/pages/9-4-series-and-their-notations']
+ },
+ {
+  id:'h-hyperbola-focus-span',course:'hyperbola',title:'双曲线的焦距与两条焦半径之差',
+  question:'把两个焦点向外推，双曲线上的点到两个焦点的距离差也会变大吗？',
+  step:3,a:[2,4],b:[2,6],
+  observe:'固定实半轴 a = 2，依次选半焦距 4 和 6。跟着左支上的 P 点，比较下方两根量条的末端间隔。等 P 经过左顶点时，分别算一算它到左右焦点的距离。',
+  explain:'左顶点的横坐标为 −a，两焦点位于 −c 和 c。顶点到左焦点的距离是 c−a，到右焦点为 c+a。两焦点外移同样远时，这两段距离增加相同的量，相减后仍是 2a。双曲线定义把这个距离差的绝对值固定在整条曲线上。焦点位置还会影响 b² = c²−a²，因此曲线形状仍会变化。',
+  expected:'A 的焦距为 8，左顶点到两焦点分别为 2、6。B 的焦距为 12，对应距离为 4、8。距离差的绝对值均为 4，量条末端的间隔不变，b² 从 12 增至 32。',
+  limit:'须满足 0 < a < c。左支上的 PF₁−PF₂ 是负值，右支上是正值，合并描述两支时要取绝对值。图中仅画出每支的一部分。',
+  source:['OpenStax · Calculus Volume 3 · 1.5 Conic Sections，双曲线','https://openstax.org/books/calculus-volume-3/pages/1-5-conic-sections']
+ },
+ {
+  id:'h-parabola-width',course:'focalparabola',title:'抛物线的焦点位置与开口宽窄',
+  question:'顶点不动，焦点到顶点的距离加倍，在同一横坐标处，抛物线上的点会升高还是降低？',
+  step:2,a:[1,4],b:[2,4],
+  observe:'把动点横坐标固定在 4，先后把 p 设为 1、2。记录焦点 F 与准线的位置、点 P 的纵坐标和 PF 的长度。再从 P 向准线作垂线，检查垂线段 PH 是否等于 PF。',
+  explain:'焦点是 (0, p)，准线为 y = −p。对点 P(x, y)，到准线的距离为 y+p，到焦点的距离为 √[x²+(y−p)²]。令两者相等，平方后得到 x² = 4py。固定非零横坐标时，y 与 p 成反比。反过来，在同一正高度上，p 较大时左右两点的间距更大，开口也就更宽。',
+  expected:'A 的点为 (4, 4)，到焦点和准线的距离都是 5。B 的点为 (4, 2)，到焦点和准线的距离都是 4。焦点上移 1，点 P 的高度却减半。',
+  limit:'p 在本模型中表示顶点与焦点的距离，焦点到准线的距离是 2p。改变 p 时准线也随之移动，以保证顶点始终在原点。',
+  source:['OpenStax · Calculus Volume 3 · 1.5 Conic Sections，抛物线','https://openstax.org/books/calculus-volume-3/pages/1-5-conic-sections']
+ },
+ {
+  id:'h-cube-mixed-volumes',course:'binocube',title:'立方展开中两类混合项的体积变化',
+  question:'把小段 b 的长度翻倍，为什么六个混合长方体中有三块体积翻倍，另三块却变为四倍？',
+  step:2,a:[4,1],b:[4,2],
+  observe:'保持 a = 4 cm，将 b 从 1 cm 增至 2 cm。转动拆开的立方体，找出有两条边取 a 的三块，再找出有两条边取 b 的三块。记录每类总体积，分别求前后的倍数。',
+  explain:'长、宽、高各选 a 或 b，切出八块。其中 a³ 和 b³ 各占一块。其余六块中，若只有一个方向取 b，它可以位于三个方向中的任意一个，三块总体积为 3a²b。若有两个方向取 b，三个方向中只需挑一个放 a，总体积为 3ab²。b 翻倍时，每出现一次因子 b，体积就多乘一次 2。',
+  expected:'A 的 3a²b 和 3ab² 分别为 48、12 cm³。B 分别为 96、48 cm³。两类混合块数量都没变，第一类总体积变为 2 倍，第二类变为 4 倍。',
+  limit:'图中拆分产生的空隙不计入体积。几何解释要求 a、b 为正长度，比较的是两组混合项，不含另两块立方体。',
+  source:['OpenStax · College Algebra 2e · 9.6 Binomial Theorem，二项展开','https://openstax.org/books/college-algebra-2e/pages/9-6-binomial-theorem']
+ },
+ {
+  id:'h-pascal-last-step',course:'pascalpath',title:'按最后一步分解杨辉三角的路径数',
+  question:'走完六步后，为什么落在第 3 列的路径比落在第 2 列多 5 条？',
+  step:2,a:[6,2],b:[6,3],
+  observe:'保持终点在第 6 层。先选第 2 列，再选第 3 列。找到每个终点上一层的两个相邻来源，分别记录路径数。比较两次有哪些来源相同，哪些来源换了位置。',
+  explain:'每步只能向左下或右下。到达第 n 层第 k 列，最后一步要么从上一层第 k 列向左下走，要么从第 k−1 列向右下走。每条路径只属于一类，所以 C(n,k) = C(n−1,k) + C(n−1,k−1)。两个终点共用第 5 层第 2 列，比较总数时可以消去这一项。',
+  expected:'A 有 C(6,2) = 5+10 = 15 条，B 有 C(6,3) = 10+10 = 20 条。差额来自上一层第 3 列的 10 与第 1 列的 5。这也给出 (a+b)⁶ 中 a⁴b² 与 a³b³ 的系数。',
+  limit:'层号和列号都从 0 开始，第 k 列对应选了 k 次 b。这里只数不同的走法，不对任何一步赋予概率。',
+  source:['OpenStax · College Algebra 2e · 9.6 Binomial Theorem，杨辉三角','https://openstax.org/books/college-algebra-2e/pages/9-6-binomial-theorem']
+ },
+ {
+  id:'h-geometric-remainder',course:'geosum',title:'等比数列的部分和离 2 还有多远',
+  question:'把 1、1/2、1/4 这样排下去，多加三项后，总和与 2 的差缩小到原来的几分之几？',
+  step:3,a:[0.5,3],b:[0.5,6],
+  observe:'保持公比为 0.5，先取 3 项再取 6 项。比较两排错开的色条，找到下排多出的末段。记录两次部分和，各用 2 减去部分和，再比较差值与末段长度的关系。',
+  explain:'将第一排所表示的和 Sₙ 乘以 1/2，得到第二排。两排错开一项后相减，中间各段相消，剩下首段 1 减去末段 (1/2)ⁿ。因此 Sₙ/2 = 1−(1/2)ⁿ，整理得 2−Sₙ = 2×(1/2)ⁿ。每添一项差值减半，连添三项就连续减半三次。',
+  expected:'A 的和为 1.75，离 2 还差 0.25。B 的和为 1.96875，差 0.03125。差值都等于下排末段长度的两倍，后一次差值恰好是前一次的 1/8。',
+  limit:'这里首项为 1，公比为 1/2。任何有限项的部分和都小于 2。末段很短时标注可能舍入，应按幂计算精确值。',
+  source:['OpenStax · College Algebra 2e · 9.4 Series and Their Notations，等比级数','https://openstax.org/books/college-algebra-2e/pages/9-4-series-and-their-notations']
+ },
+ {
+  id:'h-sum-angle-cancellation',course:'trigsum',title:'两个锐角相加时余弦为什么会变负',
+  question:'两次转过的角各自都有正余弦值，为什么转完后横坐标可以等于零，甚至小于零？',
+  step:3,a:[45,45],b:[45,75],
+  observe:'固定第一次逆时针转 45°，第二次分别转 45° 和 75°。查看终点相对纵轴的位置，再比较两段水平分量的大小。用终点横坐标核对向右的量减去向左的量。',
+  explain:'第一次旋转后，新的第一条单位轴横分量是 cos α，垂直于它的第二条单位轴指向左上，横分量是 −sin α。再转 β 后，两条轴上的分量分别是 cos β 和 sin β。因此终点横坐标为 cos α cos β−sin α sin β。当 α 为 45° 时，两项共有因子 √2/2，结果的符号由 cos β−sin β 决定。',
+  expected:'A 的两项都是 1/2，抵消后横坐标为 0，终点在纵轴正半轴。B 向左的分量更大，终点在第二象限，横坐标为 cos 120° = −0.5。',
+  limit:'两次都绕原点逆时针转动。读取的是单位圆终点在原横轴上的有向坐标。第二次的角以第一次旋转后的方向为起始边。',
+  source:['OpenStax · Algebra and Trigonometry 2e · 9.2 Sum and Difference Identities','https://openstax.org/books/algebra-and-trigonometry-2e/pages/9-2-sum-and-difference-identities']
+ },
+ {
+  id:'h-sightline-height',course:'lineplane',title:'视线与地面的夹角随高度怎样变化',
+  question:'目标在同一位置竖直升高到原高度的两倍，地面观察点的仰角也会翻倍吗？',
+  step:3,a:[4,2],b:[4,4],
+  observe:'保持地面观察点到目标正下方的距离为 4 m，将高度从 2 m 改为 4 m。沿红色虚线找到垂足 A，确认哪条线是视线 OP 的地面投影。记下两次角度与视线长度，比较正切值。',
+  explain:'垂足 A 与观察点 O 在同一水平面，OA 是斜线 OP 在地面上的正投影。所求的线面角为 ∠POA。直角三角形 OAP 中，tan θ = AP/OA。水平距离固定时，高度翻倍会使正切值翻倍。角度要用反正切求出，角度与正切值之间并非正比例关系。',
+  expected:'A 的正切值为 1/2，仰角约 26.57°，视线长约 4.47 m。B 的正切值为 1，仰角为 45°，视线长约 5.66 m。仰角增加约 18.43°，未达到原来的两倍。',
+  limit:'观察点位于水平地面，目标位置按飞行器中心取点。若观察者有眼高，三角形的竖直边应改为目标与眼睛的高度差。',
+  source:['苏州教师发展平台 · 立体几何知识要点，第 71 页 2.2 斜线与平面所成的角','https://szteacher.suzhou.edu.cn/admin/eWebEditor/uploadfile/20140715125512228.pdf#page=71']
+ },
+ {
+  id:'h-folded-pages',course:'dihedral',title:'从折页两端的间距反查二面角',
+  question:'两片同宽折页的张角从 60° 翻倍到 120°，自由边上对应两点的距离也会翻倍吗？',
+  step:3,a:[4,60],b:[4,120],
+  observe:'将每片宽度固定为 4 cm。沿铰链方向观察，找出从同一点 O 出发且都垂直铰链的 OA、OB。依次打开到 60° 和 120°，记录 AB，尝试用 AB 的一半与页宽的比反求张角。',
+  explain:'两片折页共用铰链这条棱。用垂直于棱的平面截两片折页，得到二面角的平面角 ∠AOB。由于 OA = OB，连结 O 与 AB 的中点就能把顶角和底边同时平分。若张角为 θ，便有 sin(θ/2) = AB/(2r)。因此端点距离由半角的正弦决定。',
+  expected:'A 的 AB 为 4 cm，AB/(2r) = 1/2，对应半角 30°。B 的 AB 为 4√3 cm，约 6.93 cm，对应半角 60°。端点距离变为 √3 倍，张角才是两倍。',
+  limit:'选定的是折页所占的两个半平面，张角可以是钝角。A、B 须位于同一个垂直于铰链的截面内，沿自由边随意各取一点会引入额外的轴向距离。',
+  source:['苏州教师发展平台 · 立体几何知识要点，第 71 页 3.2 二面角','https://szteacher.suzhou.edu.cn/admin/eWebEditor/uploadfile/20140715125512228.pdf#page=71']
+ },
+ {
+  id:'h-tree-subtree-order',course:'tree',title:'前序与后序遍历中的父子次序',
+  question:'同一棵树都先处理左子树，为什么第三个访问的节点会从 4 号变成 2 号？',
+  step:2,a:[1,3],b:[3,3],
+  observe:'把访问位置固定在第 3 个，分别选择 1 号前序和 3 号后序。找出金色的当前节点与青色的已访问节点。再看 2 号及其两个孩子 4、5 号，判断哪种次序已经访问完这棵子树。',
+  explain:'前序遍历先访问当前根，再依次遍历左、右子树，因此从根 1 出发时先记 1，再记左子树的根 2，接着记 4。后序遍历把访问根的动作放在处理完两棵子树之后。到达 2 号时先处理它的两个孩子，依次访问 4、5，最后才记 2。每棵子树都遵循同一规则。',
+  expected:'A 的前三个节点为 1、2、4，当前在 4 号，下一站是 5 号。B 为 4、5、2，当前在 2 号，已完成以 2 号为根的整棵子树，下一站是 6 号。',
+  limit:'这里的访问指把节点写入结果序列。寻找下一个节点时途经父节点，不会额外记录一次。转动模型也不会交换树中左右孩子的身份。',
+  source:['美国国家标准与技术研究院 NIST · Dictionary of Algorithms and Data Structures · Tree traversal','https://xlinux.nist.gov/dads/HTML/treeTraversal.html']
+ },
+ {
+  id:'h-shortest-route-tie',course:'shortest',title:'一条边的用时怎样打破最短路并列',
+  question:'从 A 去 D，经过两个中间站的路线能比只经过一个中间站的路线更快吗？',
+  step:3,a:[2,4],b:[1,4],
+  observe:'把 A 到 C 的用时固定为 4 分钟。先让 B 到 C 耗时 2 分钟，再缩短到 1 分钟。按箭头列出所有从 A 到 D 的路线，逐条加总，检查两次高亮边分别属于哪些最优路线。',
+  explain:'按通行时间选路时，每条路线的代价等于沿途各边用时的总和。ABD 需 2+4 = 6 分钟，ACD 需 4+2 = 6 分钟。只有 ABCD 经过改动的边，若 B 到 C 需 x 分钟，它的总用时便是 2+x+2。令 4+x 等于 6，就找到三条路线并列的临界值。',
+  expected:'A 时三条路线均需 6 分钟，五条边都属于某条最短路。B 时 ABCD 只需 5 分钟，成为唯一最短路，另外两条路线仍各需 6 分钟。',
+  limit:'图中各边都有方向，线条的几何长度不表示用时。多个最优路线并列时，高亮的是这些路线用到的所有边。模型没有等车或换乘耗时。',
+  source:['美国国家标准与技术研究院 NIST · Dictionary of Algorithms and Data Structures · Shortest path','https://xlinux.nist.gov/dads/HTML/shortestpath.html']
+ },
+ {
+  id:'h-voxel-plane-size',course:'voxels',title:'切片边长翻倍时的体素存储量',
+  question:'把每层的方格从 3×3 加密到 6×6，三维数据量会变成两倍、四倍还是八倍？',
+  step:3,a:[3,4,16],b:[6,4,16],
+  observe:'固定 4 层、每格 16 位。让切片分开，数清一层的行数和列数，再查看整叠的层数。分别计算两组体素总数，把每格位数换成字节后，与面板显示的总占用核对。',
+  explain:'方形切片每边有 n 格，一层便有 n² 个体素。将 n 翻倍，行数和列数各翻倍，每层格数变成四倍。竖直方向的层数不变，所以总体素数也只增加到四倍。一个字节有 8 位，16 位数值每个占 2 字节。把三个方向的格数相乘后再乘 2，就得到原始数值占用的字节数。',
+  expected:'A 有 3×3×4 = 36 个体素，占 72 B。B 有 6×6×4 = 144 个体素，占 288 B。只有第三个方向的层数也翻倍时，总量才会变为八倍。',
+  limit:'每格只保存一个 16 位无符号整数，零值也占空间。这里按紧密排列的未压缩数据计算，未计文件头。分层展示时留出的空隙不会产生新的体素。',
+  source:['美国国立卫生研究院 · NIfTI-1 数据规范 · dim 与 bitpix','https://nifti.nimh.nih.gov/nifti-1/documentation/nifti1fields/nifti1fields_pages/dim.html/document_view.html']
+ },
+ {
+  id:'h-combined-tilt',course:'attitude',title:'绕两条轴旋转后的机身倾角',
+  question:'机头上仰 30° 后再横滚 30°，机身上方法线与竖直方向的夹角会达到 60° 吗？',
+  step:3,a:[30,0],b:[30,30],
+  observe:'固定俯仰角 30°。分别选择横滚 0° 和 30°，先沿机头方向观察横轴哪端抬高，再转回侧面，找到连接机身法线和世界竖直方向的圆弧，比较两次总倾角。',
+  explain:'上仰之后，机身单位法线在竖直方向的分量为 cos 30°，此时机身横轴仍然水平。再绕当前机头轴横滚 φ，新的法线沿原法线的分量为 cos φ，剩余分量沿水平横轴，对竖直投影没有贡献。因而新法线的竖直分量为 cos 30° cos φ，这个数就是总倾角 α 的余弦。',
+  expected:'A 的法线与竖直方向夹角为 30°。B 的 cos α = (√3/2)² = 0.75，所以 α 约为 41.41°。两次转动的轴不同，不能直接把角度加为 60°。',
+  limit:'固定偏航，先绕横轴俯仰，再绕转动后的机头轴横滚。这里只研究几何姿态。旋翼动画用于识别机身方向，不提供真实飞行器的动力或控制参数。',
+  source:['西北大学 · Modern Robotics · 3.2.1 Rotation Matrices，Part 2','https://modernrobotics.northwestern.edu/nu-gm-book-resource/3-2-1-rotation-matrices-part-2-of-2/']
+ },
+ {
+  id:'h-midnight-offset',course:'timezone',title:'时区换算中的日期回退',
+  question:'同一瞬间两个地方的钟面只相差一个小时，日历上的日期为什么可能不同？',
+  step:3,a:[4,-5],b:[4,-4],
+  observe:'左表保持 UTC 04:00，依次将右表时差设为 −5 小时和 −4 小时。先从 4 点逆时针数格子，留意指针停在零点还是越过零点，再核对表盘下方标出的日期。',
+  explain:'先保留加上时差得到的完整结果，再把小时换到 0 至 23 的范围内。若结果小于零，说明已经退到前一天，要加 24 才得到当地钟面小时。结果恰为零则已经是基准日的起点。换算时日期和钟面小时必须一起保留，否则很难判断 23 点与 0 点的先后。',
+  expected:'A 的 4−5 = −1，加 24 后为前一天 23:00。B 的 4−4 = 0，为当天 00:00。两地时刻相差一小时，日期却相差一天。',
+  limit:'表盘为 24 小时制，顶部是零时。日期以给定 UTC 所在日为参照。两组使用固定时差，不根据地区、季节自动切换夏令时。',
+  source:['美国海军天文台 · U.S. Time Zones，标准时相对 UTC 的偏移','https://aa.usno.navy.mil/faq/us_tzones']
+ },
+ {
+  id:'h-river-per-mille',course:'rivergrade',title:'沿河长度与千分比降的换算',
+  question:'两条河段的起点和终点高程分别相同，沿河走 5 km 时，河床平均下降的高度会相同吗？',
+  step:2,a:[120,20],b:[120,60],
+  observe:'把落差固定为 120 m，依次选沿河长度 20 km 和 60 km。对照上下游的高程标记，沿弯曲河道找出实际计长的路线。记录两次千分比降，并推算前 5 km 的下降量。',
+  explain:'平均纵比降是河段两端的高程差除以沿河道量取的水平投影长度。把两者都换成米再相除，就得到没有单位的比值。每千米有 1000 m，因此比降为 1‰ 就表示沿河每前进 1 km，河床平均下降 1 m。总落差相同，分摊到更长的河段上，每千米下降得更少。',
+  expected:'两组上游高程均为 220 m，下游为 100 m。A 的比降为 6‰，沿河 5 km 下降 30 m。B 的比降为 2‰，同样走 5 km 只下降 10 m。',
+  limit:'模型假设各段均匀下降，才能由平均纵比降推算前 5 km 的落差。真实河床有起伏。图中高程经过放大，两端的直线距离不能代替沿河长度。',
+  source:['美国地质调查局 · OFR 2012–1077 · 附录 2 主河道坡降，第 33 页','https://pubs.usgs.gov/of/2012/1077/pdf/ofr2012-1077.pdf#page=33']
+ },
+ {
+  id:'h-tide-slope-percent',course:'tideline',title:'潮位升高后水边的水平位移',
+  question:'同一次涨潮使水面升高 1 m，坡度 5% 和 20% 的滩面上，哪条水边向陆地移动得更多？',
+  step:2,a:[1,5],b:[1,20],
+  observe:'将水位上升量设为 1 m，先选 5% 的滩面，再换成 20% 的滩面。找到原水边标记，沿垂直岸线的方向看新旧交线相距多远。把读得的水平距离乘以坡度，检查能否还原水位差。',
+  explain:'在垂直岸线的剖面上，滩面坡度等于竖直高度差除以水平距离。5% 表示水平前进 100 m 才升高 5 m。要让滩面升高同样的 1 m，坡越缓，就得沿水平方向走得越远。将坡度写成小数 s，水边平移量为 Δx = Δh/s。',
+  expected:'A 的平移量为 1÷0.05 = 20 m，B 为 1÷0.20 = 5 m。坡度增至四倍，水平位移缩至四分之一。20×0.05 和 5×0.20 都还原出 1 m 的潮位差。',
+  limit:'坡度百分数与角度的度数不同。这里比较静水面与均匀斜滩的交线，忽略波浪、冲淤和地形突变。所求是水平投影长度，不沿斜坡量距。',
+  source:['Vos 等 · Earth System Science Data · Beach-face slope dataset for Australia，式（1）','https://essd.copernicus.org/articles/14/1345/2022/']
+ },
+ {
+  id:'h-carbon-neighbours',course:'carbon',title:'从成键邻居辨认碳的空间结构',
+  question:'同样由碳原子组成，为什么一种结构能看出分层，另一种却沿多个方向连成整体？',
+  step:3,a:[1],b:[2],
+  observe:'选择 1 号和 2 号结构，分别从金色中心碳出发，沿直接相连的短杆数相邻碳原子。再转到侧面，试着找一个角度，使这些邻居和中心碳都排在同一个平面内。',
+  explain:'金刚石中，中心碳与四个相邻碳形成共价键。这四个邻居处在正四面体的四个顶点，沿这些连接继续延伸，会得到三维网络。石墨中，一个碳在层内直接连接三个邻居，三条键方向大致相隔 120°，形成平面六角网。相邻碳层之间的作用与层内共价键不同，因此能辨认出一层层的结构。',
+  expected:'A 为金刚石，数到 4 个直接相连的邻居，四个邻居不共面。B 为石墨，数到 3 个直接成键邻居，都与中心碳共面。邻层中看上去靠近中心的碳不应多算。',
+  limit:'模型只截取理想晶体中的一小部分，外围原子的连接有截断。请固定使用内部标亮的碳计数。两种颜色区分观察位置，所有球都代表碳原子。',
+  source:['OpenStax · Chemistry: Atoms First 2e · 10.5 The Solid State of Matter，图 10.43','https://openstax.org/books/chemistry-atoms-first-2e/pages/10-5-the-solid-state-of-matter']
+ },
+ {
+  id:'h-sucrose-dilution',course:'molarity',title:'稀释后等体积溶液中的溶质变化',
+  question:'把同一份糖水从 2 L 稀释至 3 L，各取 100 mL 比较，取出的蔗糖减少了多少？',
+  step:2,a:[6,2],b:[6,3],
+  observe:'让蔗糖总量保持为 6 mmol，先读 2 L 溶液的浓度，再把溶液总体积改成 3 L。对照左边计数珠的总数和右侧浓度柱的高度，分别推算 0.100 L 均匀溶液中的蔗糖量。',
+  explain:'稀释时溶质没有损失，总物质的量 n 不变。稀释前后均有 cV = n，因此浓度比等于两次总体积之比的倒数。均匀溶液中取样体积 V样 相同时，样品中的蔗糖量 cV样 就与浓度成正比。总体积增至 1.5 倍，等体积样品中的蔗糖量降至原来的 2/3。',
+  expected:'A 的浓度为 3 mmol/L，每 100 mL 含 0.30 mmol 蔗糖。B 为 2 mmol/L，每 100 mL 含 0.20 mmol，少了 0.10 mmol。两次用浓度乘整份溶液体积均得 6 mmol。',
+  limit:'100 mL 取样量由读数推算，模型不会实际抽走样品。总体积是配成后溶液的体积。假定同温、混合均匀，计数珠只表示总量，不能靠数局部珠子来测浓度。',
+  source:['OpenStax · Chemistry 2e · 3.3 Molarity，Dilution of Solutions','https://openstax.org/books/chemistry-2e/pages/3-3-molarity']
+ },
+ {
+  id:'h-respiration-element-tally',course:'respiration',title:'有氧呼吸总式中的碳与氧分别怎样配平',
+  question:'两个葡萄糖分子完全氧化，产物里的碳原子都能在二氧化碳中数到，氧原子也能吗？',
+  step:2,a:[2,1],b:[2,3],
+  observe:'固定 2 个葡萄糖分子。先选 1 号元素碳，再选 3 号元素氧。按右边两块计数板分开记录二氧化碳和水里的原子数，然后回到左边，比较反应物中的同种原子总数。',
+  explain:'把葡萄糖完全氧化的净总式各项系数乘 2，得到 2C₆H₁₂O₆ + 12O₂ → 12CO₂ + 12H₂O。分子前的系数说明有几个分子，元素下标说明每个分子含有几个这种原子。水中没有碳，因此核对碳只看二氧化碳就够了。两种产物都含氧，核对氧时必须把两份计数加在一起。',
+  expected:'A 的产物中有 12+0 = 12 个碳原子，与葡萄糖中的 12 个相同。B 的产物中有 24+12 = 36 个氧原子，反应物中葡萄糖提供 12 个，氧气提供 24 个，也合计 36 个。',
+  limit:'两次只改变核对的元素，反应规模不变。计数板检查净反应的元素守恒，不能据此把某个反应物中的氧原子逐一对应到具体产物。',
+  source:['巴尔的摩县社区学院 · Aerobic Respiration，葡萄糖氧化总式','https://cwoer.ccbcmd.edu/science/microbiology/Biology%20Tutorials/cellresp/aerresp.html']
+ },
+ {
+  id:'h-thylakoid-granum',course:'chloroplast',title:'从单个类囊体辨认整座基粒',
+  question:'叶绿体剖面中，一个扁囊的膜与一整摞扁囊是什么关系？哪一个结构称为基粒？',
+  step:2,a:[2],b:[3],
+  observe:'选择 2 号结构，找到金色小圈指向的扁囊上缘，观察它离开下方扁囊时露出的间隙。切换到 3 号结构，沿较大的金圈从侧面数一数圈内这一摞有几层。对照两次金色标签所指的范围。',
+  explain:'类囊体是由膜围成的扁囊。膜上有参与光反应的色素和蛋白质。多个类囊体像一叠圆盘那样排列，堆叠的区域称为基粒。观察单个扁囊时，可以辨认膜的位置。观察整摞时，要看相邻扁囊怎样叠在一起。包围这些结构的叶绿体基质与扁囊内部的空间彼此有膜分隔。',
+  expected:'A 的金色标签为“类囊体膜”，指向单个扁囊，顶部扁囊的上下移动更明显。B 的金色标签为“基粒”，大圈标出的这摞有 5 层。两次文字都说明基粒是类囊体的堆叠区域，切换改变的是标注范围。',
+  limit:'这是同一剖面上的结构对照。扁囊的抬起动作帮助辨认边界，不能当作光合作用时的真实运动。5 层仅是选中这摞的模型计数，真实基粒的层数会变化。',
+  source:['OpenStax · Biology 2e · 8.1 Overview of Photosynthesis，图 8.6','https://openstax.org/books/biology-2e/pages/8-1-overview-of-photosynthesis']
+ },
+ {
+  id:'h-trophic-energy-target',course:'ecosystem',title:'从捕食者的能量目标倒推第一段传递效率',
+  question:'若捕食者的净生产量要达到 300 kJ，植物到植食动物的传递效率至少要有多高？',
+  step:2,a:[10,20],b:[20,20],
+  observe:'让植物的净生产量维持 10000 kJ，植食动物到捕食者的效率保持为 20%。第一段效率依次设为 10% 和 20%，读出两级消费者各自的能量。先判断哪组达标，再反推刚好达到目标的条件。',
+  explain:'第二段效率为 20%，意味着植食动物每形成 100 kJ 的净生产量，捕食者形成 20 kJ。要让捕食者达到 300 kJ，植食动物就需要形成 300÷0.20 = 1500 kJ。再将这一数值除以植物的 10000 kJ，得到第一段所需的最低效率。倒推时要逐级还原每个百分数所对应的基数。',
+  expected:'A 的植食动物为 1000 kJ，捕食者为 200 kJ，少 100 kJ。B 分别为 2000 kJ 和 400 kJ，多 100 kJ。最低效率为 1500÷10000 = 15%，可把第一段调到 15% 复核。',
+  limit:'比较同一范围、同一时期内各营养级净生产量所含的能量。三层台只说明食物链次序。模型给定的效率与 300 kJ 目标仅用于计算，不代表实际物种的固定需求。',
+  source:['OpenStax · Biology 2e · 46.2 Energy Flow through Ecosystems，营养级传递效率','https://openstax.org/books/biology-2e/pages/46-2-energy-flow-through-ecosystems']
+ },
+ {
+  id:'h-understory-light-gain',course:'canopy',title:'灌木层透光率增加后林下能多得多少光',
+  question:'灌木层透光率增加 50 个百分点，地面收到的光会增加林冠上方入射光的 50% 吗？',
+  step:2,a:[40,30],b:[40,80],
+  observe:'将上层树冠透光率固定为 40%，依次把下层灌木的透光率设为 30% 和 80%。从上到下记录三块面板的光量。用层间光量减去林下光量，比较下层未透过的份数。',
+  explain:'林冠上方有 100 份光，穿过上层之后只有 40 份抵达灌木层。下层透光率的分母是这 40 份。下层透光率每提高 10 个百分点，地面就多收到 40×0.10 = 4 份光。提高 50 个百分点，地面能多得到 20 份。即使下层完全透光，地面也至多收到到达这一层的 40 份。',
+  expected:'上方和层间的读数始终为 100、40。A 的林下光量为 12 份，灌木层未透过 28 份。B 的林下光量为 32 份，未透过 8 份。地面多收到 20 份，相当于上方入射光的 20%。',
+  limit:'这里只跟踪同一面积内自上而下的光，忽略侧向入光与多次散射。未透过的光可能被吸收，也可能被反射，不能将其全部算成光合作用利用的光。',
+  source:['美国林务局 · Advances in understanding canopy development in forest trees，第 3 章','https://research.fs.usda.gov/download/treesearch/59369.pdf#page=13']
  }
 ]
