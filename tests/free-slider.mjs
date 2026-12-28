@@ -35,7 +35,7 @@ try{
     await q(front?'#freeFront':'#freeReset').click()
     await canvas.scrollIntoViewIfNeeded()
     await tick()
-    const r=await canvas.boundingBox()
+    let r=await canvas.boundingBox()
     const stack=twin&&r.width<=620
     const w=twin&&!stack?Math.floor(r.width/2):r.width
     const h=(stack?Math.floor(r.height/2):r.height)-(twin?28:0)
@@ -47,6 +47,7 @@ try{
      return [r.x+r.width-w+(1+p.x)*w/2,r.y+r.height-h+(1-p.y)*h/2]
     }
     const move=async(from,to)=>{
+     r=await canvas.boundingBox()
      await page.mouse.move(...screen(from))
      await page.mouse.down()
      await page.mouse.move(...screen(to),{steps:7})
@@ -67,6 +68,9 @@ try{
     assert(await q('#freeUndo').isDisabled())
     if(front&&!twin){
      await canvas.scrollIntoViewIfNeeded()
+     // Re-read the page offset after the offscreen undo button scrolled
+     // the narrow layout. The panel dimensions and projection stay fixed.
+     r=await canvas.boundingBox()
      await page.mouse.move(...screen(2))
      await page.mouse.down()
      await page.mouse.move(...screen(1),{steps:3})

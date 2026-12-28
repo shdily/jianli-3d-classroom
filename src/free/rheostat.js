@@ -103,7 +103,7 @@ class Lead extends T.CubicBezierCurve3{
 function create(values){
  const {closed,pair,start,end,voltage,load,range,resistance,current}=measure(values)
  const k=makeKit(),{root}=k
- const {mesh,group,mat,basic,soft,box,cyl,ring,sleeve,bolt,text,steel,chrome,brass,gold,shape,pack}=workshop(k)
+ const {mesh,group,mat,basic,soft,box,cyl,ring,bolt,text,steel,chrome,brass,gold,shape,pack}=workshop(k)
  const tag=(node,slot)=>{node.userData.slot=slot;return node}
  const control=(slot,name,pos)=>tag(named(group(pos),name),slot)
  const navy=mat('#153952'),ink=mat('#0b2035'),marine=mat('#096783')
@@ -148,10 +148,17 @@ function create(values){
   named(mesh(new T.TubeGeometry(path,40,gauge,12),brass,[0,0,0],drum),'线头'+terminal)
  }
  const bar=control(1,'上导杆',[0,rodY,depth])
- named(cyl('x',.071,5.52,chrome,[0,0,0],bar,.071,96),'金属杆')
+ const rodRadius=.071,sides=96
+ named(cyl('x',rodRadius,5.52,chrome,[0,0,0],bar,rodRadius,sides),'金属杆')
  const stops=percent.map(p=>new T.Vector3(sliderX(p/100),rodY,.56))
  const slider=control(2,'滑片',[stops[values[2]].x,rodY,depth])
- named(sleeve('x',.071,.143,.354,gold,[0,0,0],slider),'滑套')
+ // Flat faces seat the stem, brush arm and pointer. The circular bore
+ // uses the rod's exact polygon, so the guide fits at every stop.
+ const housing=new T.Shape([[-.143,-.113],[-.113,-.143],[.113,-.143],[.143,-.113],
+  [.143,.113],[.113,.143],[-.113,.143],[-.143,.113]].map(p=>new T.Vector2(...p)))
+ housing.holes.push(new T.Path(Array.from({length:sides},(_,j)=>
+  new T.Vector2(rodRadius*Math.cos(tau*j/sides),rodRadius*Math.sin(tau*j/sides)))))
+ named(shape(housing,.354,gold,[0,0,0],slider,0),'滑套').rotation.y=Math.PI/2
  const contact=axis+radius+gauge-rodY
  named(box([.086,.047,.121],brass,[0,contact+.0235,0],slider),'电刷')
  const length=-contact-.047-.143
@@ -205,6 +212,12 @@ function create(values){
  }
 
  const row=-1.421,wireZ=.331,pinR=.093
+ // Flats on both sides of each stud support the entire wire rim.
+ // A round stud would touch the wire end only along its centreline.
+ const stud=new T.Shape(),a=Math.PI/6,studRadius=pinR/Math.cos(a)
+ stud.absarc(0,0,studRadius,a,Math.PI-a)
+ stud.absarc(0,0,studRadius,Math.PI+a,tau-a)
+ stud.closePath()
  const animations=[],dotPaint=basic('#fff295')
  const point=(x,y=row)=>new T.Vector3(x,y,wireZ)
  function wire(name,points,tone,slot){
@@ -245,7 +258,7 @@ function create(values){
   soft([width*2-.067,1.219,.061],marine,[0,-.124,.0805],g,.03)
   for(const s of [-1,1]){
    cyl('z',.122,.055,ink,[s*d,0,.1385],g)
-   named(cyl('z',pinR,.264,brass,[s*d,0,.298],g),s<0?'左接点':'右接点')
+   named(shape(stud,.264,brass,[s*d,0,.298],g,0),s<0?'左接点':'右接点')
    if(i!==1)cyl('z',.086,.038,i===0?s<0?red:blue:chrome,[s*d,0,.449],g)
   }
   if(i){

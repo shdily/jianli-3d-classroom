@@ -10,6 +10,10 @@ const near=(a,b,eps=5e-7)=>assert(Math.abs(a-b)<eps,a+' ≠ '+b)
 const box=o=>new T.Box3().setFromObject(o,true)
 const center=o=>box(o).getCenter(new T.Vector3())
 const world=o=>o.getWorldPosition(new T.Vector3())
+function flush(o,point,normal){
+ const ray=new T.Raycaster(point.clone().add(normal),normal.clone().negate())
+ near(ray.intersectObject(o)[0]?.distance,1)
+}
 const layouts=new Map(),speeds=new Map()
 let combinations=0,frames=0,picks=0
 
@@ -131,7 +135,20 @@ function checkSlider(get,stops,index){
  }
  near(world(sleeve).y,world(rod).y)
  near(world(sleeve).z,world(rod).z)
- near(sleeve.geometry.parameters.points[0].x,rod.geometry.parameters.radiusTop)
+ const positions=sleeve.geometry.attributes.position,bore=new Set()
+ for(let j=0;j<positions.count;j++){
+  const x=positions.getX(j),y=positions.getY(j)
+  if(Math.hypot(x,y)>.1)continue
+  near(Math.hypot(x,y),rod.geometry.parameters.radiusTop)
+  bore.add(Math.round(Math.atan2(y,x)*96/(2*Math.PI)))
+ }
+ assert.equal(bore.size,rod.geometry.parameters.radialSegments)
+ const stem=get('握把轴')
+ for(const dy of [-1,0,1]){
+  const point=world(stem).setZ(box(stem).min.z)
+  point.y+=dy*stem.geometry.parameters.radiusTop
+  flush(sleeve,point,new T.Vector3(0,0,1))
+ }
  near(box(rod).min.x,box(get('铜座C')).max.x)
  near(box(rod).max.x,box(get('铜座D')).min.x)
  for(const [side,sockets] of [['左','AC'],['右','BD']]){
@@ -154,11 +171,14 @@ function checkSlider(get,stops,index){
 function checkCircuit(get,v){
  const [closed,w]=v,{current}=reference(v)
  const modules=['直流电源','刀开关','定值负载','电流表'].map(get)
- const pins=modules.flatMap(m=>['左接点','右接点'].map(n=>box(m.getObjectByName(n))))
+ const studs=modules.flatMap(m=>['左接点','右接点'].map(n=>m.getObjectByName(n)))
+ const pins=studs.map(box)
  const pin=(p,i,side)=>{
   near(p.x,pins[i][side].x)
   near(p.y,pins[i].getCenter(new T.Vector3()).y)
   assert(p.z-.048>=pins[i].min.z&&p.z+.048<=pins[i].max.z)
+  const normal=new T.Vector3(side==='min'?-1:1,0,0)
+  for(const dy of [-.048,0,.048])flush(studs[i],p.clone().setY(p.y+dy),normal)
  }
  for(let i=1;i<=3;i++){
   const {path}=get('串联线'+i).geometry.parameters
@@ -184,7 +204,7 @@ function checkCircuit(get,v){
   assert.equal(!!wire,pairs[w].includes(n))
   if(!wire){assert.equal(cap.material.color.getHexString(),'153952');continue}
   const {path,radius,tubularSegments}=wire.geometry.parameters
-  assert.equal(cap.material.color,wire.material.color)
+  assert(cap.material.color.equals(wire.material.color))
   const positive=wire.material.color.getHexString()==='e44038'
   if(!positive)assert.equal(wire.material.color.getHexString(),'1581c9')
   const socket=path.getPoint(+positive),terminal=sockets[i]
@@ -220,7 +240,7 @@ function checkPicks(root,get){
    ray.set(origin,target.clone().sub(origin).normalize())
    let hit=ray.intersectObject(root,true)[0]?.object
    while(hit&&hit.userData.slot===undefined)hit=hit.parent
-   assert.equal(hit,node,name+' 被其他部件遮住')
+   assert(hit===node,name+' 被其他部件遮住')
    assert.equal(hit.userData.slot,slot)
    picks++
   }
