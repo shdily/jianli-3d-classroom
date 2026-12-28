@@ -121,7 +121,24 @@ function solid(k,[r,h],step,cone=false){
   const cutaway=k.mesh(new T.CylinderGeometry(0,R,H,26,1,true,end,tau+start-end),k.mat(jade,.214,.22,.25))
   studyPart([side,cutaway],'圆锥侧面','侧面从底面圆周收拢到锥顶。较透明的部分方便看清里面的高，圆锥仍是完整的。')
   k.bind(side,1,next(h,1,12))
-  const height=k.rod([0,-half,0],[0,half,0],.023,k.basic('#c94530'))
+  // The three markings meet at one apex. A constant-width height rod
+  // breaches the side on slender cones. At the end of this taper its
+  // centre is .044 from a generator, clear of both radii (.023 + .013).
+  const slant=hypot(H,R),taper=.044*slant/R
+  function pointedMark(length,width){
+   const sides=12,geo=new T.CylinderGeometry(0,width,length,sides,2)
+   const {position,normal}=geo.attributes,tilt=atan2(width,taper)
+   // Slide the middle ring up to the taper and keep the lower shaft round.
+   for(let j=0;j<=sides;j++){
+    const x=sin(tau*j/sides),z=cos(tau*j/sides),joint=j+sides+1
+    position.setXYZ(joint,width*x,length/2-taper,width*z)
+    normal.setXYZ(j,x*cos(tilt),sin(tilt),z*cos(tilt))
+    normal.setXYZ(joint,x*cos(tilt/2),sin(tilt/2),z*cos(tilt/2))
+    normal.setXYZ(joint+sides+1,x,0,z)
+   }
+   return geo
+  }
+  const height=k.mesh(pointedMark(H,.023),k.basic('#c94530'))
   studyPart(k.ball(.062,red,O,top),'锥顶','圆锥侧面上的母线都经过这个点。改变高时，锥顶到底面的距离也会改变。')
   k.bind(top,1,next(h,1,12))
   const length=min(.178,H*.258,R*.41)
@@ -129,7 +146,12 @@ function solid(k,[r,h],step,cone=false){
    k.rod([0,-half+length,0],[length,-half+length,0],.012,ink),
    k.rod([length,-half,0],[length,-half+length,0],.012,ink)
   ],'圆锥高与直角标记','小方角标明高与底面垂直。从锥顶到底面圆心的距离是 '+h+' cm，计算体积时用这个长度。')
-  studyPart([start,end].map(angle=>k.rod([0,half,0],[R*sin(angle),-half,R*cos(angle)],.013,line)),
+  const generator=pointedMark(slant,.013)
+  studyPart([start,end].map(angle=>{
+   const x=R*sin(angle),z=R*cos(angle),rod=k.mesh(generator,line,[x/2,0,z/2])
+   rod.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(-x,H,-z).normalize())
+   return rod
+  }),
    '圆锥母线','母线沿侧面从锥顶连到底面圆周。它斜着走，比从锥顶垂直到底面的高更长。')
   if(step>0){
    const rim=k.ring(R,.019,k.basic(slate,.89),O,top)
@@ -604,6 +626,7 @@ function net(k,[a,degrees],step){
 }
 
 function angle(k,[a],step){
+ if(step===1)k.frameTimes=[0,1]
  const radius=2.526,y0=-1.137,base=k.group([0,y0,0]),v=a*PI/180
  const at=(phi,r,z=0)=>[r*cos(phi),r*sin(phi),z]
  const line=k.basic(ink)

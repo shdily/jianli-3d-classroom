@@ -132,3 +132,55 @@ for(let sum=4;sum<=8;sum++)for(const diff of [-2,0,2])for(let s=0;s<4;s++){
  })
 }
 console.log({scenes,frames,passes,railGap,liftGap})
+let forkGap=1
+for(let a=2;a<=12;a+=2)for(let x=1;x<=5;x++)for(let s=0;s<4;s++){
+ check('inverse',[a,x],s,({k,find,light,update})=>{
+  const marker=find('point'),[rim,dome,...feet]=marker.children
+  const p=marker.position,level=bounds(rim).min.z,top=bounds(dome).max.z
+  const collar=find('rectangle').children.find(c=>c.position.x===p.x&&c.position.y===p.y&&c.position.z>0)
+  const landing=bounds(collar).max.z
+  near(k.controls.get(marker).project.planeZ,.074)
+  const ray=new T.Raycaster(p.clone().setZ(3),vec(0,0,-1))
+  const hit=ray.intersectObjects([...k.controls.keys()],true)
+  assert.equal(hit[0].object.uuid,dome.uuid)
+  near(hit.find(h=>h.object===rim).point.z,bounds(dome).min.z)
+  near(top,.074+.113*.872)
+  assert.equal(feet.length,2)
+  const triangles=[]
+  for(const foot of feet){
+   near(bounds(foot).min.z,landing)
+   near(bounds(foot).max.z,level)
+   const attr=foot.geometry.attributes.position
+   const vertex=i=>vec().fromBufferAttribute(attr,i).applyMatrix4(foot.matrixWorld)
+   for(let i=0;i<attr.count;i+=3){
+    const tri=new T.Triangle(vertex(i),vertex(i+1),vertex(i+2))
+    triangles.push(tri)
+    for(const v of [tri.a,tri.b,tri.c])if(Math.abs(v.z-landing)<1e-6){
+     assert(Math.hypot(v.x-p.x,v.y-p.y)<collar.geometry.parameters.radiusTop)
+    }
+   }
+  }
+  if(s>=2){
+   const rail=find('hyperbola'),{path,tubularSegments,radius}=rail.geometry.parameters
+   assert(level-bounds(rail).max.z>.0049)
+   // Each tube segment lies inside a capsule joining its two ring centres.
+   // Sample this axis every .002 and allow for half the spacing in the bound.
+   const centres=path.getSpacedPoints(tubularSegments),q=vec(),closest=vec()
+   const r=Math.max(radius,...rail.children.filter(o=>o.geometry.type==='SphereGeometry').map(o=>o.geometry.parameters.radius))
+   for(let j=1;j<centres.length;j++){
+    const from=centres[j-1],to=centres[j],n=Math.ceil(from.distanceTo(to)/.002)
+    for(let i=0;i<=n;i++){
+     q.lerpVectors(from,to,i/n)
+     if(q.distanceTo(p)>.15)continue
+     for(const tri of triangles)forkGap=Math.min(forkGap,q.distanceTo(tri.closestPointToPoint(q,closest))-r-.001)
+    }
+   }
+   assert(forkGap>0,'压钮支脚与曲线干涉 '+[a,x,s])
+  }
+  update(.5)
+  if(s>=2)update(Math.acos(1-(x-1)/2)/(Math.PI*2))
+  near(light.position.x,p.x);near(light.position.y,p.y)
+  assert(bounds(light).min.z-top>.0074)
+ })
+}
+console.log({forkGap})

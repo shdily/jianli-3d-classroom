@@ -74,6 +74,27 @@ try{
   await q('.next').click()
   assert.equal(await q('#disassemble').getAttribute('aria-pressed'),'false')
  }
+ // These two assemblies have very different lenses before and after the cut.
+ await page.setViewportSize({width:1370,height:834})
+ for(const id of ['watch','doubletriangle']){
+  await page.goto(new URL('../dist/lesson.html#'+id,import.meta.url).href)
+  await q('#viewport[data-ready="'+id+'"]').waitFor()
+  await q('#timeline').evaluate(el=>{el.value=990;el.dispatchEvent(new Event('input'))})
+  await q('#cam').click()
+  const rendered=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+  await rendered()
+  assert.equal(await q('#scale').textContent(),'100%',id+' 正视图')
+  await q('#reset').click()
+  await q('#viewport canvas').press('ArrowRight')
+  await q('#in').click()
+  await rendered()
+  assert.equal(await q('#scale').textContent(),'116%')
+  await q('#play').click()
+  await page.waitForFunction(()=>Number(document.querySelector('#timeline').value)>1000)
+  await q('#play').click()
+  await rendered()
+  assert.equal(await q('#scale').textContent(),'116%',id+' 跨步倍率')
+ }
  assert.deepEqual(errors,[])
  console.log('课堂分件桌面与手机 · 停帧、选择、键盘、合拢和跨步通过')
 }finally{await browser.close()}

@@ -109,6 +109,62 @@ for(const a of [1,2,3])for(const c of [4,5,6])for(const step of range(4)){
   }
  })
 }
+// Read the end fittings in wheel coordinates, including the mirrored
+// instances. Matching faces must stay seated throughout the roll.
+for(const [R,v] of [[.3,1],[.8,4]])for(const step of range(4)){
+ check('rolling',[R,v],step,({tick,part,one})=>{
+  const wheel=one('wheel'),axle=part('轮毂与轴心')[0]
+  const [hub,bearing,washer,nut,shaft]=axle.children
+  const web=part('轮辋与轮盘')[0].children.find(o=>o.material.transparent)
+  const spoke=part('径向轮辐')[0].children[0]
+  function vertices(mesh,i=0){
+   const m=wheel.matrixWorld.clone().invert().multiply(mesh.matrixWorld)
+   if(mesh.isInstancedMesh){
+    const instance=m.clone()
+    mesh.getMatrixAt(i,instance);m.multiply(instance)
+   }
+   const p=mesh.geometry.attributes.position
+   return range(p.count).map(j=>new Vector3().fromBufferAttribute(p,j).applyMatrix4(m))
+  }
+  const radius=p=>Math.hypot(p.x,p.y),span=points=>new Box3().setFromPoints(points)
+  const spokeBox=span(vertices(spoke)),shell=vertices(hub)
+  near(Math.min(...shell.map(radius)),spokeBox.min.x)
+  const shoulder=shell.filter(p=>Math.abs(radius(p)-.238)<1e-6)
+  near(Math.min(...shoulder.map(p=>Math.abs(p.z))),spokeBox.max.z)
+  assert.equal(web.count,8)
+  for(const p of vertices(web)){
+   assert(radius(p)>.18)
+   assert(p.y>=spokeBox.max.y-1e-6&&(p.x-p.y)*Math.SQRT1_2>=spokeBox.max.y-1e-6)
+  }
+  // All exposed edges of the three profiles must pair on both faces,
+  // including the seam inside the through bore.
+  const edges=new Map()
+  for(const mesh of [hub,bearing,washer])for(let i=0;i<(mesh.count??1);i++){
+   const keys=vertices(mesh,i).map(p=>p.toArray().map(x=>Math.round(x*1e6)).join(','))
+   const indices=mesh.geometry.index.array
+   for(let j=0;j<indices.length;j+=3)for(let h=0;h<3;h++){
+    const a=keys[indices[j+h]],b=keys[indices[j+(h+1)%3]],key=a<b?a+'|'+b:b+'|'+a
+    edges.set(key,(edges.get(key)??0)+1)
+   }
+  }
+  assert(edges.size>0&&[...edges.values()].every(n=>n===2))
+  for(const t of [0,.25,.5,.895,1,0]){
+   tick(t)
+   const spindle=vertices(shaft),r=Math.max(...spindle.map(radius))
+   near(span(spindle).getCenter(new Vector3()).length(),0)
+   for(let i=0;i<2;i++){
+    const side=i?1:-1
+    const depths=item=>vertices(item,i).map(p=>side*p.z)
+    near(Math.min(...depths(bearing)),Math.max(...vertices(hub).map(p=>side*p.z)))
+    near(Math.min(...depths(nut)),Math.max(...depths(washer)))
+    near(Math.min(...vertices(nut,i).map(radius)),r)
+    near(Math.max(...depths(nut))-Math.max(...spindle.map(p=>side*p.z)),.006)
+    const bore=Math.min(...vertices(washer,i).map(radius))
+    gap('axle',bore*Math.cos(Math.PI/washer.geometry.parameters.segments)-r)
+   }
+  }
+ })
+}
 for(const f of range(4,220))for(const g of range(5,224)){
  check('beats',[f,g],3,({tick,part,one,nodes,k})=>{
   const [a,b]=nodes('phasor'),dot=one('envelope'),peaks=part('拍峰与时刻标记')

@@ -151,4 +151,53 @@ for(const [id,conditions] of Object.entries(cases))for(const v of conditions)for
  }
  dispose(k.root)
 }
+// Probe the assembled wheel from both ends, then cross the complete stack
+// radially. A full disk hidden behind a smaller disk would give extra hits.
+for(const diameter of [2,5])for(const laps of [1,2])for(let s=0;s<4;s++){
+ const k=makeKit()
+ proofsModels.rimroll(k,[diameter,laps],s)
+ const wheel=k.root.getObjectByName('measuring-wheel')
+ const {r}=wheel.userData
+ const solids=[]
+ wheel.traverse(o=>{if(o.isMesh&&!o.parent.userData.helper)solids.push(o)})
+ const ray=new T.Raycaster()
+ const surfaces=(from,direction)=>{
+  ray.set(wheel.localToWorld(from),direction.transformDirection(wheel.matrixWorld))
+  return ray.intersectObjects(solids,false)
+ }
+ let initial
+ for(const t of [0,.217,.5,.803,1,0]){
+  k.ticks.forEach(fn=>fn(t))
+  k.root.updateMatrixWorld(true)
+  if(t===0){
+   if(initial)assert.deepEqual(wheel.matrixWorld.elements,initial)
+   else initial=wheel.matrixWorld.elements.slice()
+  }
+  for(const side of [-1,1])for(const [u,z] of [[0,.253],[.06,.253],[.12,.239],[.165,.217],[.44,.19],[.86,.1825],[.981,.169]]){
+   const hits=surfaces(new T.Vector3(r*u*Math.cos(.211),r*u*Math.sin(.211),side),new T.Vector3(0,0,-side))
+   assert.equal(new Set(hits.map(h=>h.object)).size,1,'轴孔或轮面被另一层实心件占据')
+   near(hits[0].distance,1-z)
+  }
+  for(const a of [.167,1.219,2.81]){
+   const axis=new T.Vector3(Math.cos(a),Math.sin(a),0)
+   const bores=surfaces(new T.Vector3(),axis.clone())
+   const across=surfaces(axis.clone().multiplyScalar(r*1.1),axis.negate())
+   // A through ray sees six outer walls up to the axis, then the five
+   // bore walls on the far side of the wheel.
+   assert.equal(across.length,11)
+   const outer=across.filter(h=>h.distance<1.1*r).reverse()
+   assert.equal(bores.length,5)
+   assert.equal(outer.length,6)
+   for(const [i,[radius,n]] of [[.089,24],[.145,44],[.185,44],[.81,80],[.903,80],[1,216]].entries()){
+    const contact=1.1*r-outer[i].distance
+    near(contact,r*radius*Math.cos(Math.PI/n)/Math.cos(a%(2*Math.PI/n)-Math.PI/n))
+    if(i<5){
+     near(contact,bores[i].distance)
+     near(contact,across[i+6].distance-1.1*r)
+    }
+   }
+  }
+ }
+ dispose(k.root)
+}
 console.log('七组拼接与运动通过',{builds,frames,picks})

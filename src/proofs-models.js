@@ -334,15 +334,40 @@ const doubletriangle=(k,[b,h],s)=>scissors(k,[0,b,h],s,'doubletriangle')
 const trapezoid=(k,values,s)=>scissors(k,values,s,'trapezoid')
 
 function rimroll(k,[d,n],s){
+ if(s===1||s===3)k.frameTimes=[0,1]
  k.view(-.166,.21,1.048)
  const r=6.08/(tau*n+1.36),L=tau*r*n,start=-L*.5,y=-.615
  const wheel=named(k.group([start,y+r,0]),'measuring-wheel',{r,L})
  studyPart(wheel,'测量轮','圆轮贴着地面滚动，轮缘与地面之间没有滑动。滚一圈向前走的距离等于圆周长。')
- // Six angular samples per division. The tyre alone sets the rolling
- // radius. The dial and its index are inlaid from the two sides.
- disc(k,r,.338,ink,O,wheel,216)
- disc(k,.903*r,.365,steel,O,wheel,80)
- disc(k,.81*r,.38,blue,O,wheel,80)
+ // Each band shares its bore polygon with the next band's outer wall.
+ // The tread keeps its 216 samples, independent of the hub's facet count.
+ const loop=(radius,n)=>around(n,i=>new T.Vector2(radius*sin(tau*i/n),-radius*cos(tau*i/n)))
+ function band(radius,n,bore,m,depth,color,parent,bevel=0){
+  const profile=new T.Shape(loop(radius-bevel,n))
+  profile.holes.push(new T.Path(loop(bore,m)))
+  const face=new T.ShapeGeometry(profile).translate(0,0,depth/2)
+  const outer=new T.CylinderGeometry(radius,radius,depth-2*bevel,n,1,true).rotateX(PI/2)
+  const inner=new T.CylinderGeometry(bore,bore,depth,m,1,true).rotateX(PI/2)
+  // Reverse the winding and normals only on the inside of the bore.
+  const index=inner.index.array,normals=inner.attributes.normal.array
+  for(let j=0;j<index.length;j+=3){
+   const old=index[j];index[j]=index[j+1];index[j+1]=old
+  }
+  for(let j=0;j<normals.length;j++)normals[j]*=-1
+  const surfaces=[inner,face,face.clone().rotateY(PI)]
+  if(bevel){
+   const shoulder=new T.CylinderGeometry(radius-bevel,radius,bevel,n,1,true)
+    .rotateX(PI/2).translate(0,0,(depth-bevel)/2)
+   surfaces.push(shoulder,shoulder.clone().rotateY(PI))
+  }
+  if(radius===r)k.mesh(outer,color,O,parent)
+  else surfaces.push(outer)
+  k.mesh(mergeGeometries(surfaces),color,O,parent)
+  for(const g of surfaces)g.dispose()
+ }
+ band(r,216,.903*r,80,.338,ink,wheel)
+ band(.903*r,80,.81*r,80,.365,steel,wheel)
+ band(.81*r,80,.185*r,44,.38,blue,wheel)
  const border=new T.TorusGeometry(.731*r,.014,6,72)
  for(const sign of [-1,1])k.mesh(border,snow,[0,0,sign*.195],wheel)
  const faceBars=(indices,lo,hi,width,z,color)=>{
@@ -360,8 +385,8 @@ function rimroll(k,[d,n],s){
  '轮缘刻度','一周有三十六小格，轮缘每滚过一小格，前进的距离就是圆周长的三十六分之一。')
  const diameter=studyPart(k.group(O,wheel),'直径线','这条线穿过轮心，两端都在轮缘上。长 '+d+' 厘米，是半径的两倍。')
  const hub=studyPart(k.group(O,wheel),'测量轮轮心','轮心随轮子向前平移，到地面的高度保持为半径，也就是 '+d/2+' 厘米。')
- disc(k,.185*r,.434,ink,O,hub)
- disc(k,.145*r,.478,steel,O,hub)
+ band(.185*r,44,.145*r,44,.434,ink,hub,.011*r)
+ band(.145*r,44,.089*r,24,.478,steel,hub,.012*r)
  disc(k,.089*r,.506,gold,O,hub,24)
  // Keep the labelled point at the exact tangent. Its teardrop extends
  // inwards, so no part of the marker passes through the running surface.
@@ -373,10 +398,17 @@ function rimroll(k,[d,n],s){
  pin.absarc(0,.151*r,.112*r,-PI/4,5*PI/4,false)
  pin.closePath()
  const badge=new T.ExtrudeGeometry(pin,{depth:.073,bevelEnabled:false,curveSegments:14})
+ // Fit the ends of each half-line to the actual facets of the shoulder
+ // and tread. The two faces share one profile resting on the dial bars.
+ const half=.021*r,shoulder=.185*r
+ const inside=shoulder-half*Math.tan(PI/44),outside=r-half*Math.tan(PI/216)
+ const endShape=new T.Shape([[-half,inside],[0,shoulder],[half,inside],[half,outside],[0,r],[-half,outside]]
+  .map(([x,y])=>new T.Vector2(x,y)))
+ const opposite=new T.Shape(endShape.getPoints().map(p=>p.negate()))
+ const line=new T.ExtrudeGeometry([endShape,opposite],{depth:.0085,bevelEnabled:false})
  for(const sign of [-1,1]){
   k.mesh(badge,enamel(k,orange),[0,0,(sign>0?.164:-.237)-mark.position.z],mark)
-  const end=sqrt(r*r-(.021*r)**2)
-  k.box([.042*r,end*2,.046],gold,[0,0,sign*.183],diameter)
+  k.mesh(line,gold,[0,0,sign*.1975],diameter).rotation.y=sign>0?0:PI
  }
  k.bind(wheel,1,n===2?1:2)
  const road=studyPart(k.group(),'水平滚道','滚道顶面相邻短线之间的距离对应十二分之一圈。对照轮面分度，观察轮心向前走了多远。')
@@ -483,6 +515,7 @@ function polygonangles(k,[n],s){
   selector(k,{key:'n-gon',index:0,value:n,lo:4,hi:10,y:-1.97,x:-1.98,w:3.96,z:.22,c:purple,name:n+' 边形'}))
 }
 function squaregap(k,[a,b],s){
+ if(s>=2)k.frameTimes=[0,1]
  k.view(.185,.206,1.017)
  const unit=min(.504,6.3/(a+b)),left=-a*unit/2,lower=-a*unit/2
  const midY=lower+(a-b)*unit,cornerX=left+(a-b)*unit

@@ -425,6 +425,7 @@ function decimal(k,[a,b],step){
 // The rigid piece translates one base length. Both extrusions use the same
 // scene unit and exact polygon vertices, without a bevel changing the outline.
 function area(k,[a,h,d],step){
+ if(step===2)k.frameTimes=[0,.873,1]
  k.view([-.056,-.201,-.073,.057][step],[.049,.153,.092,.053][step],1.026)
  const {tile,bead,puck}=toys(k)
  const u=min(6.475/(a+3),3.266/h,.893),x0=-(a+3)*u/2,y0=-h*u/2

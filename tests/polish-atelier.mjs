@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {atelierModels} from '../src/atelier-models.js'
 import {makeKit,dispose} from '../src/primitives.js'
+import {studyParts} from '../src/lesson-parts.js'
 
 const near=(x,y)=>{if(!(Math.abs(x-y)<4e-7))assert.fail(x+' ≠ '+y)}
 const box=o=>new T.Box3().setFromObject(o,true)
@@ -171,3 +172,50 @@ for(const v of [2,3,4])for(const f of [2,3,4,5])check('braking',[v,f],(get,parts
  }
 })
 console.log(scenes,'套装配',frames,'帧，全部复位，网格与三角形峰值',peak)
+
+// Probe both crank bores from inside, including just behind each end
+// face. The shafts must fill the bores, not just touch the lever faces.
+for(const r of [20,30,40,50])for(const w of [60,180]){
+ const k=makeKit()
+ atelierModels.winch(k,[r,w],0)
+ const arm=k.root.getObjectByName('crank'),L=.309*r/10
+ const parts=studyParts(k,{id:'winch'})
+ const section=name=>parts.find(p=>p.name===name).nodes
+ const [web,driveHead]=section('摇臂'),[shaft]=section('绞盘转轴')
+ const [pin,grip,stop]=section('握柄')
+ const ray=new T.Raycaster()
+ for(const t of [0,.25,.5,.75,1,.317,0]){
+  k.ticks.forEach(fn=>fn(t))
+  k.root.updateMatrixWorld(true)
+  const width=box(web)
+  near(width.max.x-width.min.x,.174)
+  near(box(shaft).min.x,width.min.x)
+  near(box(driveHead).max.x,width.min.x)
+  near(box(pin).max.x,width.max.x)
+  near(box(grip).max.x,width.min.x)
+  near(box(pin).min.x,box(stop).max.x)
+  near(box(grip).min.x-box(stop).max.x,.018)
+  assert(box(section('轴承座')[0]).min.x-width.max.x>.19)
+  near(world(grip).y,.249+L*Math.sin(t*Math.PI/2))
+  near(world(grip).z,L*Math.cos(t*Math.PI/2))
+  for(const [z,axis,head] of [[0,shaft,driveHead],[L,pin,stop]]){
+   const radius=axis.geometry.parameters.radiusTop
+   for(let j=0;j<48;j+=5){
+    const a=(j+.5)*Math.PI/24
+    const direction=new T.Vector3(0,Math.cos(a),Math.sin(a)).transformDirection(arm.matrixWorld)
+    for(const x of [-.086,0,.086]){
+     const centre=arm.localToWorld(new T.Vector3(x,0,z))
+     ray.set(centre,direction)
+     const seat=ray.intersectObject(web)[0]
+     near(seat.distance,radius*Math.cos(Math.PI/48))
+     ray.set(centre.clone().addScaledVector(direction,.2),direction.clone().negate())
+     near(seat.point.distanceTo(ray.intersectObject(axis)[0].point),0)
+    }
+    const edge=arm.localToWorld(new T.Vector3(-.7,0,z)).addScaledVector(direction,radius+.004)
+    ray.set(edge,new T.Vector3(1,0,0))
+    assert(ray.intersectObject(head).length,'轴端挡头必须盖住轴孔边缘')
+   }
+  }
+ }
+ dispose(k.root)
+}

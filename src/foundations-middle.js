@@ -587,7 +587,28 @@ function inverse(k,[area,x],step){
    k.bind(branch,0,next(area,2,12,2))
   }
  }
- const marker=name(knob(k,on(p,.074),.113,ruby),'point',{x,y})
+ const marker=name(k.group(on(p,.074)),'point',{x,y})
+ // Keep the drag plane and crown height. The rolled bezel bridges the rail
+ // (top .092) and its two end stops (top .094).
+ const radius=.113*.872,seat=.121,underside=.099
+ const section=([r,z])=>new T.Vector2(r,z-marker.position.z)
+ const profile=[[0,underside],[.104,underside]]
+ for(let i=0;i<=12;i++){
+  const angle=-PI/2+i*PI/8
+  profile.push([.113+.014*cos(angle),seat+.014*sin(angle)])
+ }
+ profile.push([0,seat])
+ k.mesh(new T.LatheGeometry(profile.map(section),112),satin(k,navy),O,marker).rotation.x=PI/2
+ const dome=new T.SphereGeometry(radius,32,22,0,tau,0,PI/2).rotateX(PI/2)
+ const rise=seat-marker.position.z
+ k.mesh(dome.scale(1,1,(radius-rise)/radius),satin(k,ruby,.155),[0,0,rise],marker)
+ // A decreasing curve always clears the two diagonal feet, which land on
+ // the brass corner collar instead of passing a central post through the line.
+ const foot=new T.Shape([[.031,.026],[.040,.026],[.079,.043],
+  [.079,underside],[.062,underside],[.062,.044]].map(section))
+ const support=new T.ExtrudeGeometry(foot,{depth:.012,bevelEnabled:false})
+ support.translate(0,0,-.006).rotateX(PI/2)
+ for(const angle of [PI/4,-3*PI/4])k.mesh(support,cap,O,marker).rotation.z=angle
  studyPart(marker,'矩形右上顶点','这个顶点的横坐标是底，纵坐标是高。左右拖动它，观察两个坐标的乘积是否保持不变。')
  k.dragXY(marker,Object.assign((u,v)=>dragX(u,v),{planeZ:marker.position.z}))
  k.label('x = '+x,base,orange)

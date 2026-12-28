@@ -58,6 +58,7 @@ export class Stage {
   this.ask()
  }
  load(course,values,step,{fit=true}={}){
+  const previousScale=this.k?.pose[2]
   this.course=course;this.step=step;this.u=0
   const k=makeKit()
   if(!this.models[course.id])throw Error('缺少三维课程 '+course.id)
@@ -68,7 +69,17 @@ export class Stage {
   this.backLabels=null
   this.labelObstacles=null
   this.showMarkers(k.labels)
-  if(fit){this.pan=[0,0];this.change(k.pose,!this.ready)}
+  // Each step has its own overview lens. Carry the user's magnification
+  // across a rebuild, including any zoom still easing towards its target.
+  if(fit){
+   this.pan=[0,0]
+   this.pose=[this.pose[0],this.pose[1],k.pose[2]]
+   this.change(k.pose,!this.ready)
+  }else if(previousScale&&previousScale!==k.pose[2]){
+   const rebase=([yaw,pitch,z])=>[yaw,pitch,clamp(z/previousScale*k.pose[2],.45,5)]
+   this.pose=rebase(this.pose)
+   this.target=rebase(this.target)
+  }
   this.ready=true
   this.ask()
  }

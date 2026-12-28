@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {batchRigidParts} from './batches.js'
 import {studyPart} from './study-part.js'
 import {round,equal} from './courses.js'
@@ -926,7 +926,8 @@ function winch(k,[r,w],s){
  studyPart(support,'绞盘支架','两根立柱固定在底座上。以立柱为参照，看水桶升起时和卷筒之间的距离怎样变。')
  fixedCopies(k.root)
  const drum=name(k.group([0,H,0]),'drum')
- const axle=k.mesh(new T.CylinderGeometry(.101,.101,3.028,48),graphite,[-.044,0,0],drum)
+ const crankX=-1.645,half=.087,leftEnd=crankX-half,rightEnd=1.47
+ const axle=k.mesh(new T.CylinderGeometry(.101,.101,rightEnd-leftEnd,48),graphite,[(leftEnd+rightEnd)/2,0,0],drum)
  axle.rotation.z=-PI/2
  studyPart(axle,
   '绞盘转轴','转轴把摇臂和卷筒连在一起。摇臂转过四分之一圈，卷筒也跟着转过四分之一圈。')
@@ -937,14 +938,36 @@ function winch(k,[r,w],s){
   '卷筒挡边','两端的挡边拦住绳圈，内侧的压块固定绳头。计算收绳长度要用绳圈的半径。')
  fixedCopies(drum)
  const takeUp=winding(k,drum,R,H,x0,cord)
- const handle=name(k.group([-1.645,0,0],drum),'crank')
+ const handle=name(k.group([crankX,0,0],drum),'crank')
  k.bind(handle,0,next(r,20,50,10))
- studyPart(k.soft([.174,.212,L+.228],brass,[0,0,L/2],handle,.026),
+ // The two shafts pass through bored bosses. Match each concave end of
+ // the web to 12 facets of the boss, keeping its original 0.212 width.
+ const outer=.106/Math.sin(PI/4)
+ function boss(z,bore){
+  const section=[[bore,-half],[outer-.014,-half],[outer,-.073],[outer,.073],
+   [outer-.014,half],[bore,half],[bore,-half]]
+  return new T.LatheGeometry(section.map(p=>new T.Vector2(...p)),48).rotateZ(-PI/2).translate(0,0,z)
+ }
+ const arc=range(13).map(j=>new T.Vector2(outer*cos((j-6)*tau/48),outer*sin((j-6)*tau/48)))
+ const web=new T.Shape([...arc,...arc.map(p=>new T.Vector2(L-p.x,-p.y))])
+ const beam=new T.ExtrudeGeometry(web,{depth:.142,bevelEnabled:false}).translate(0,0,-.071).rotateY(-PI/2)
+ const casting=mergeGeometries([mergeVertices(beam),boss(0,.101),boss(L,.085)])
+ const head=new T.CylinderGeometry(1,1,1,6).rotateZ(-PI/2)
+ function retainer(x,z,r,width){
+  const nut=k.mesh(head,iron,[x,0,z],handle)
+  nut.scale.set(width,r,r)
+  return nut
+ }
+ studyPart([k.mesh(casting,brass,[0,0,0],handle),retainer(-.11,0,.126,.046)],
   '摇臂','摇臂长度从转轴中心量到握柄中心。提起同样重的水桶，摇臂越长，手上越省力。')
+ // The outboard head overlaps the grip bore but leaves 0.018 axial play.
+ const pin=k.mesh(new T.CylinderGeometry(.085,.085,.626,48),graphite,[-.226,0,L],handle)
+ pin.rotation.z=-PI/2
  studyPart([
-  k.rod([-.087,0,L],[-.592,0,L],.085,graphite,handle),
+  pin,
   turned(k,[[.087,-.217],[.114,-.217],[.129,-.202],[.129,.202],[.114,.217],
-   [.087,.217],[.087,-.217]],turquoise,[-.304,0,L],handle,true)
+   [.087,.217],[.087,-.217]],turquoise,[-.304,0,L],handle,true),
+  retainer(-.5655,L,.11,.053)
  ],'握柄','点击握柄改变摇臂长度。转过同样的角度时，握柄离转轴越远，手走过的弧线就越长。')
  studyPart(k.arrow([-.387,.145,L],[-.387,.61,L],turquoise,.058,handle),
   '手的用力方向','箭头指向握柄此刻运动的方向，始终和摇臂垂直。这里按沿圆周切线用力来计算。')
@@ -991,6 +1014,7 @@ function winch(k,[r,w],s){
 }
 
 function braking(k,[v,f],s){
+ k.frameTimes=[0,1]
  k.view([.327,-.262,.14,.019][s],[.38,.261,.417,.206][s],1.057)
  k.grounded=true
  const d=stopDistance(v,f),origin=-2.703,unit=1.344,end=origin+d*unit

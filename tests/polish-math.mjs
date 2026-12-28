@@ -1,6 +1,6 @@
 // node tests/polish-math.mjs
 import assert from 'node:assert/strict'
-import {Box3,Vector3} from 'three'
+import {Box3,Raycaster,Vector3} from 'three'
 import {mathModels} from '../src/math-models.js'
 import {makeKit,dispose} from '../src/primitives.js'
 
@@ -10,6 +10,7 @@ const vertex=(o,i)=>o.localToWorld(new Vector3().fromBufferAttribute(o.geometry.
 const ends=o=>[-1,1].map(d=>world(o,0,d*o.geometry.parameters.height/2))
 const bounds=o=>new Box3().setFromObject(o,true)
 const vectors={
+ cone:[[1,1],[1,12],[8,1],[8,12],[3,5]],
  circle:[[1,8],[3,24],[8,64]],fraction:[[2,1],[5,3],[12,12]],place:[[10],[24],[49]],
  array:[[2,2],[5,7],[7,8]],box:[[1,1,1],[4,3,3],[9,7,7]],angle:[[5],[90],[180]],
  pythagoras:[[1,8],[3,4],[8,1],[8,8]],line:[[-3,-3],[2,1],[3,3]],parabola:[[-3,-3],[1,-2],[3,3]]
@@ -27,6 +28,31 @@ for(const [id,params] of Object.entries(vectors))for(const v of params)for(let s
   k.ticks.forEach(f=>f(t));k.root.updateMatrixWorld(true);frames++
   if(!initial)initial=snapshot()
   else if(!t)assert.deepEqual(snapshot(),initial,id+' reset')
+  if(id==='cone'){
+   const tip=parts('锥顶')[0],apex=world(tip),shell=parts('圆锥侧面')
+   const [axis]=parts('圆锥高与直角标记'),sides=parts('圆锥母线')
+   const {height:H,radiusBottom:R}=shell[0].geometry.parameters
+   assert.equal(sides.length,2)
+   // Shoot across the actual meshes just below the apex marker and at
+   // the moving section. The red shaft must stay inside both generators.
+   for(const depth of [tip.geometry.parameters.radius+.012,H/2,apex.y-world(parts('平行截面圆周')[0]).y]){
+    const origin=apex.clone().add(new Vector3(0,-depth,0))
+    const ray=new Raycaster(origin,new Vector3(1,0,0))
+    const rod=ray.intersectObject(axis)[0].distance
+    const outline=ray.intersectObjects(shell)[0].distance
+    near(outline,depth*R/H)
+    assert(rod>0&&rod<outline)
+    if(depth===H/2)near(rod,.023)
+    for(const side of sides){
+     const [foot,peak]=ends(side)
+     near(peak.distanceTo(apex),0);near(foot.y,apex.y-H)
+     near(Math.hypot(foot.x,foot.z),R)
+     ray.set(origin,foot.setY(0).normalize())
+     const inner=ray.intersectObject(side)[0]
+     assert(inner&&inner.distance>ray.intersectObject(axis)[0].distance)
+    }
+   }
+  }
   if(id==='circle'){
    const wedges=named('rearranged-sector')
    const piece=wedges[0].children[0],p=piece.geometry.attributes.position

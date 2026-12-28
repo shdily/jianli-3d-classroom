@@ -478,7 +478,8 @@ tts?.getVoices()
 $('#cc').onclick=()=>{const cc=$('.caption');cc.hidden=!cc.hidden;$('#cc').setAttribute('aria-pressed',!cc.hidden)}
 $('#cam').onclick=()=>{
  if(!stage?.k)return
- const poses=[stage.k.pose,[0,0,1],[0,Math.PI/2-.001,1],[Math.PI/2,0,1],[Math.PI,0,1],[-Math.PI/2,0,1],[0,-Math.PI/2+.001,1]]
+ const z=stage.inspection?1:stage.k.pose[2]
+ const poses=[stage.k.pose,[0,0,z],[0,Math.PI/2-.001,z],[Math.PI/2,0,z],[Math.PI,0,z],[-Math.PI/2,0,z],[0,-Math.PI/2+.001,z]]
  view=(view+1)%poses.length
  stage.change(poses[view]);aim();toast(['初始视角','正视图','俯视图','右视图','后视图','左视图','仰视图'][view])
 }

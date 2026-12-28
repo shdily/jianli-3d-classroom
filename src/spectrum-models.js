@@ -691,6 +691,7 @@ function spinmoment(k,[rf,w],step){
 }
 
 function rolling(k,[R,v],step){
+ if(step===1||step===3)k.frameTimes=[0,1]
  k.view(.025,.047,1.018)
  const s=1.795,r=s*R,ground=-1.474,steelM=paint(k,steel,.104,.668),brass=paint(k,gold,.114,.596),dark=paint(k,navy),accent=paint(k,teal,.146)
  const road=studyPart(k.group([0,ground,0]),'固定路面','路面是静止的参照。无滑动时，轮胎此刻与路面接触的质点相对地面的速度为零。')
@@ -727,7 +728,17 @@ function rolling(k,[R,v],step){
   [.819,.095],[.801,.111],[.735,.111],[.722,.082],[.722,-.082]],84),brass,O,rimBody).rotation.x=PI/2
  const flange=new T.TorusGeometry(.768,.025,8,84)
  copies(rimBody,flange,steelM,[-.113,.113],(o,z)=>o.position.z=z)
- disc(k,.728,.065,k.mat('#6adfd0',.17,.33,.208),O,rimBody)
+ // The transparent web fits between adjacent spokes. Its centre is open
+ // for the hub and its edges meet the flat faces above the root fillets.
+ const opening=new T.Shape(),pitch=PI/4,halfWidth=.109/2
+ const sector=(r,reverse)=>{
+  const a=Math.asin(halfWidth/r)
+  opening.absarc(0,0,r,reverse?pitch-a:a,reverse?a:pitch-a,reverse)
+ }
+ sector(.721,false);sector(.184,true);opening.closePath()
+ const web=new T.ExtrudeGeometry(opening,{depth:.065,curveSegments:4,bevelEnabled:false})
+ copies(rimBody,web,k.mat('#6adfd0',.17,.33,.208),Array.from({length:8},(_,i)=>i),
+  (o,i)=>{o.position.z=-.0325;o.rotation.z=i*pitch})
  const pin=new T.CylinderGeometry(.047,.047,.221,16)
  const bead=new T.CylinderGeometry(.013,.013,.612-.276,12),trim=k.mat(cream)
  for(let j=0;j<8;j++){
@@ -753,15 +764,30 @@ function rolling(k,[R,v],step){
   })
  }
  const axle=studyPart(k.group(O,wheel),'轮毂与轴心','轮毂中心就是轮心。这里到转轴的距离为零，所以轮心相对地面的速度只有平移分量。')
- disc(k,.238,.277,steelM,O,axle)
- const bearing=new T.CylinderGeometry(.19,.19,.047,48)
- const washer=new T.CylinderGeometry(.126,.126,.023,32)
- const nut=new T.CylinderGeometry(.097,.097,.056,6)
- for(const [geo,material,offset] of [[bearing,dark,.158],[washer,steelM,.19],[nut,brass,.227]]){
-  copies(axle,geo,material,[-offset,offset],(o,z)=>{
-   o.position.z=z;o.rotation.x=PI/2
-  })
+ // The shoulders clamp the spoke faces at ±.0855 R. The waist meets
+ // the inner end of each spoke, rather than filling the spoke roots.
+ const root=.456-.629/2,seat=.171/2,bore=.056,shaft=.052
+ // These three consecutive profiles form one closed shell. Their 56
+ // stations match, so there are no coincident discs inside the joints.
+ const hub=turned([[.19,-.1385],[.238,-.1385],[.238,-seat],[root,-seat],
+  [root,seat],[.238,seat],[.238,.1385],[.19,.1385]],56)
+ k.mesh(hub,steelM,O,axle).rotation.x=PI/2
+ const bearing=turned([[.19,.1385],[.19,.168],[.176,.1815],[.126,.1815]],56)
+ const washer=turned([[.126,.1815],[.126,.2015],[bore,.2015],[bore,0]],56)
+ for(const [geo,material] of [[bearing,dark],[washer,steelM]]){
+  copies(axle,geo,material,[-1,1],(o,side)=>o.rotation.x=side*PI/2)
  }
+ // Each retaining nut has the same 32-sided bore as the spindle. A
+ // small recess leaves its steel end visible inside the brass hexagon.
+ const hex=new T.Shape(Array.from({length:6},(_,i)=>new T.Vector2(.097*sin(tau*i/6),-.097*cos(tau*i/6))))
+ const hole=new T.Path()
+ hole.absarc(0,0,shaft,0,tau,true)
+ hex.holes.push(hole)
+ const nut=new T.ExtrudeGeometry(hex,{depth:.0535,bevelEnabled:false,curveSegments:16})
+ copies(axle,nut,brass,[-1,1],(o,side)=>{
+  o.position.z=side*.2015;o.rotation.x=side>0?0:PI
+ })
+ disc(k,shaft,.498,steelM,O,axle,32)
  studyPart(jewel(k,[.855,0,.159],.073,coral,wheel),'随轮标记点','这个点固定在轮上，略靠轮缘内侧。它随轮心向右平移，又绕轮心转动，离地高度不断变化。')
  k.bind(wheel,0,next(R,.3,.8,.1))
  // The ground-contact badge and arrowheads belong in front of the scale.

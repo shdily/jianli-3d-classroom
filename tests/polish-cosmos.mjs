@@ -35,6 +35,58 @@ function check(id,args,step,inspect){
  scenes++
  dispose(k.root)
 }
+function transitGuide(ratio,offset,step){
+ const k=makeKit()
+ cosmosModels.transit(k,[ratio,offset],step)
+ k.root.updateMatrixWorld(true)
+ const part=name=>k.root.children.filter(o=>o.userData.assembly?.name===name)
+ const [cursor,line,pointer,shoe]=part('光度读数游标')
+ const [screen,...hardware]=part('测光记录屏')
+ const rail=hardware.find(o=>o.geometry.type==='ExtrudeGeometry')
+ const stops=hardware.find(o=>o.isInstancedMesh)
+ assert(rail&&shoe&&stops?.count===2)
+ stops.geometry.computeBoundingBox()
+ const ends=[0,1].map(i=>{
+  const m=new T.Matrix4()
+  stops.getMatrixAt(i,m)
+  return stops.geometry.boundingBox.clone().applyMatrix4(m.premultiply(stops.matrixWorld))
+ })
+ near(ends[0].max.x,box(rail).min.x)
+ near(ends[1].min.x,box(rail).max.x)
+ const lampY=Math.min(...hardware.filter(o=>o.geometry.type==='SphereGeometry').map(o=>box(o).min.y))
+ const face=box(screen.children[1]).max.z,ray=new T.Raycaster()
+ const touch=(mesh,start,d)=>{
+  ray.set(start,d)
+  const hit=ray.intersectObject(mesh,false)[0]
+  assert(hit,'导轨或滑座缺少配合面')
+  return hit.point
+ }
+ for(const t of poses){
+  k.ticks.forEach(f=>f(t))
+  k.root.updateMatrixWorld(true)
+  for(const m of [cursor,line,pointer,shoe])near(m.position.x,.54+2.84*t)
+  const pad=box(shoe),index=box(pointer)
+  near(index.max.y,pad.min.y)
+  assert(index.min.z>pad.min.z&&index.max.z<pad.max.z&&index.min.x>pad.min.x&&index.max.x<pad.max.x)
+  clearance('endStop',Math.min(pad.min.x-ends[0].max.x,ends[1].min.x-pad.max.x),.0029)
+  clearance('screen',pad.min.z-face,.007)
+  clearance('lamps',lampY-pad.max.y,.017)
+  // The flange is inside the shoe's bounding box. Probe both faces of
+  // each undercut and the front slide instead of relying on box overlap.
+  for(const [y,z,dy,dz] of [[0,.015,0,1],[0,.015,1,0],[0,.015,-1,0],
+   [0,-.002,1,0],[0,-.002,-1,0],[.017,.015,0,-1],[-.017,.015,0,-1]]){
+   const p=new T.Vector3(shoe.position.x+.013,rail.position.y+y,z),d=new T.Vector3(0,dy,dz)
+   const a=touch(shoe,p,d)
+   const b=touch(rail,p.clone().addScaledVector(d,.1),d.clone().negate())
+   const gap=a.sub(b).dot(d)
+   near(gap,.004)
+   clearance('guideFit',gap,.0039)
+  }
+  frames++
+ }
+ scenes++
+ dispose(k.root)
+}
 function wind({get,part},dp,latitude){
  const plate=part('等高面图板'),map=part('气压分布色带')[0]
  assert.equal(map.count,24)
@@ -175,6 +227,7 @@ function records({get,part},w,n){
  }]
 }
 for(let step=0;step<4;step++){
+ for(const ratio of [5,20])for(const offset of [0,60])transitGuide(ratio,offset,step)
  for(let dp=2;dp<=10;dp+=2)for(let lat=30;lat<=60;lat+=15)check('geowind',[dp,lat],step,wind)
  for(let temp=12;temp<=30;temp+=6)for(let h=500;h<=3000;h+=500)check('dryparcel',[temp,h],step,parcel)
  for(let drop=40;drop<=200;drop+=40)for(let l=20;l<=100;l+=20)check('rivergrade',[drop,l],step,river)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {Box3,Vector3} from 'three'
+import {Box3,Raycaster,Vector3} from 'three'
 import {geometryCanvas} from '../scripts/parts.mjs'
 import {advancedModels} from '../src/advanced-models.js'
 import {makeKit,dispose} from '../src/primitives.js'
@@ -37,6 +37,36 @@ function verify(id,v,step,inspect){
 }
 try{
  for(let step=0;step<4;step++){
+  for(const m of [1,4])for(const stiffness of [4,36]){
+   verify('spring',[m,stiffness],step,(k,one)=>{
+    const block=one('振动滑块'),base=one('弹簧固定座')
+    const eyes=[],ray=new Raycaster(),up=new Vector3(0,1,0)
+    k.root.traverse(o=>{if(o.geometry?.type==='TorusGeometry')eyes.push(o)})
+    assert.equal(eyes.length,2)
+    return t=>{
+     near(global(block).x,.47+1.36*Math.cos(2*Math.PI*t))
+     for(const [support,d] of [[base,-1],[block,1]]){
+      const eye=eyes.find(o=>o.parent.parent===support),seat=eye.parent
+      const x=global(seat).x,wire=box(eye),center=global(eye)
+      near(d>0?x-wire.max.x:wire.min.x-x,.005)
+      // Sample the inner edge of the eye and the pin at the wire plane.
+      ray.set(center,up)
+      const bore=ray.intersectObject(eye)[0].distance
+      ray.set(center.addScaledVector(up,-.1),up)
+      const pin=.1-ray.intersectObjects(seat.children.filter(o=>o!==eye))[0].distance
+      near(bore-pin,.003)
+      // The entire flange bears on the post or slider, including the
+      // curved belt transitions and the two shoulders outside the belt.
+      const backing=support.children.filter(o=>o!==seat)
+      for(const y of [-.14,-.075,0,.075,.14]){
+       ray.set(new Vector3(x-d*.04,y,0),new Vector3(d,0,0))
+       near(ray.intersectObjects(backing)[0].distance,.04)
+      }
+     }
+     return [global(block).x,...eyes.map(o=>global(o).x)]
+    }
+   })
+  }
   for(const a of [3,6])for(const angle of [30,45,85,90,120,150]){
    verify('cosine',[a,angle],step,(k,one,all)=>{
     const x=a*Math.cos(angle*Math.PI/180),y=a*Math.sin(angle*Math.PI/180)

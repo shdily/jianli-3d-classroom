@@ -213,6 +213,7 @@ function transitBody(k,r){
  return k.mesh(geo,surface)
 }
 function transit(k,[ratio,offset],step){
+ k.frameTimes=[0,1]
  k.view(0,.015,.998)
  const x=-1.96,R=1.39,r=ratio/100,b=offset/100,depth=transitDepth(ratio)
  const star=k.group([x,0,0])
@@ -263,7 +264,21 @@ function transit(k,[ratio,offset],step){
  studyPart(levels,'相对光度刻度','顶线代表未遮挡时的 100%。向下每隔一格，接收的光度减少原来的 1%。')
  studyPart(times,'凌星时间轴','箭头指向时间增加的方向，竖线等间隔。两条金色长刻线标出外切时刻，两条绿色短刻线之间是行星完全进入星盘的时段。')
  for(let i=0;i<3;i++)screen.push(k.ball(.045,[red,gold,mint][i],[3.47-.143*i,1.115,.016]))
- screen.push(k.box([2.98,.042,.045],midnight,[1.96,1.005,.009]))
+ // Sections in (depth, height) about the guide axis. The shoe wraps the
+ // T-head with .004 running clearance and seats on the pointer at y=.986.
+ const railY=1.019
+ function runner(section,length,c){
+  const path=new T.Shape(section.map(([z,h])=>new T.Vector2(-z,h)))
+  const geo=new T.ExtrudeGeometry(path,{depth:length,bevelEnabled:false})
+  geo.translate(0,0,-length/2)
+  const part=k.mesh(geo,c,[1.96,railY,0])
+  part.rotation.y=PI/2
+  return part
+ }
+ screen.push(runner([[-.0135,-.009],[.005,-.009],[.005,-.021],[.0315,-.021],
+  [.0315,.021],[.005,.021],[.005,.009],[-.0135,.009]],2.964,midnight),
+  repeat(k,new T.BoxGeometry(.008,.066,.0595),slate,
+   [[[.474,railY,.01625]],[[3.446,railY,.01625]]],k.root))
  studyPart(screen,'测光记录屏','右屏记录整次凌星的光度变化。左侧行星的位置与右侧游标同步。')
  const graph=named(k.tube(Array.from({length:161},(_,i)=>plot(i/160)),step===3?.034:.024,mint),'curve')
  studyPart(graph,'凌星光变曲线','平底段对应行星投影完全进入星盘。点选可调偏移量。本课范围内，偏移越大，平底段越短，降幅不变。')
@@ -281,11 +296,14 @@ function transit(k,[ratio,offset],step){
  const scan=k.rod([0,.925,.023],[0,-.92,.023],.011,k.basic('#ffcd36',.8))
  const index=k.cyl(.057,0,.10,gold,[0,.936,.023])
  index.scale.z=.34
- studyPart([cursor,scan,index],'光度读数游标','竖线标出当前时刻，交点给出这一刻接收到的光度占未遮挡时的百分比。')
+ const shoe=runner([[-.005,-.033],[.046,-.033],[.046,.033],[-.005,.033],
+  [-.005,.013],[.001,.013],[.001,.025],[.0355,.025],[.0355,-.025],
+  [.001,-.025],[.001,-.013],[-.005,-.013]],.118,gold)
+ studyPart([cursor,scan,index,shoe],'光度读数游标','竖线标出当前时刻，交点给出这一刻接收到的光度占未遮挡时的百分比。')
  const readout=label(k,'',[0,.032,0],gold,21,-46,cursor)
  tick(k,u=>{
   planet.position.set(x+R*point(u),b*R,R*r+.069)
-  cursor.position.fromArray(plot(u));scan.position.x=index.position.x=cursor.position.x
+  cursor.position.fromArray(plot(u));scan.position.x=index.position.x=shoe.position.x=cursor.position.x
   readout.text='光度 '+round(100*(1-obscured(r,hypot(point(u),b))))+'%'
  })
  label(k,'半径比 '+ratio+'%',[0,R*r,0],azure,-45,-48,planet)

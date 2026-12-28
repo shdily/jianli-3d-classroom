@@ -171,6 +171,7 @@ function inclineStand(k,p,L,theta){
 }
 
 function incline(k,[degrees,m],step){
+ if(step===3)k.frameTimes=[0,1]
  const {theta,along,normal,acc}=calc.incline(degrees,m),L=4.3
  k.view([-.32,.04,.13,-.21][step],[.17,.04,.13,.2][step],1.02)
  const ramp=k.group(),slide=k.group([0,.29,0],ramp)
@@ -578,18 +579,36 @@ function springWire(k,cable){
 // between its head and the centre boss. The complete right seat moves.
 function springSeat(p,parent,x){
  const {group,cyl,ring,steel,black,chrome,pack}=p
- const seat=group([x,0,0],parent)
+ const seat=group([x,0,0],parent),pinX=.109
  cyl('x',.18,.045,steel,[.0225,0,0],seat,.153,32)
  cyl('x',.105,.111,black,[.1005,0,0],seat,.089,24)
- cyl('z',.04,.444,steel,[.105,0,.033],seat,.04,24)
+ cyl('z',.035,.444,steel,[pinX,0,.033],seat,.035,24)
  for(const sign of [-1,1]){
   const z=sign>0?.267:-.201
-  cyl('z',.058,.024,chrome,[.105,0,z],seat,.058,24)
-  cyl('z',.029,.007,black,[.105,0,z+sign*.0155],seat,.029,6)
+  cyl('z',.058,.024,chrome,[pinX,0,z],seat,.058,24)
+  cyl('z',.029,.007,black,[pinX,0,z+sign*.0155],seat,.029,6)
  }
- ring('z',.075,.033,p.cable,[.105,0,.22],seat,40)
+ // Keep the coil endpoint at .18 while clearing both backing faces.
+ ring('z',.18-pinX,.033,p.cable,[pinX,0,.22],seat,40)
  pack(seat)
  return seat
+}
+
+// Fill above and below the belt, following its rolled edge up to the
+// slider wall. A rectangular shim would cut through that edge.
+function springBacking(p,band,wall,depth){
+ const pos=band.geometry.attributes.position,edge=new Map()
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i),y=pos.getY(i)
+  if(x<0&&y>0&&abs(pos.getZ(i)-depth)<1e-6)edge.set(x,y)
+ }
+ const rim=[...edge].sort(([a],[b])=>a-b).map(([x,y])=>new T.Vector2(x,y))
+ const end=rim.findIndex(q=>q.x>=wall),last=rim[end-1]
+ rim[end].lerp(last,(rim[end].x-wall)/(rim[end].x-last.x))
+ rim.length=end+1
+ rim.push(new T.Vector2(wall,.188),new T.Vector2(rim[0].x,.188))
+ const pads=[1,-1].map(d=>new T.Shape(rim.map(q=>new T.Vector2(q.x,d*q.y))))
+ p.shape(pads,.376,band.material,O,band.parent,0)
 }
 
 function spring(k,[m,stiffness],step){
@@ -643,7 +662,8 @@ function spring(k,[m,stiffness],step){
  studyPart(block,'振动滑块','点选滑块改变质量 m。劲度系数不变时，质量越大，振动周期越长。对照周期读数比较两次振动。')
  k.bind?.(shell,0,cycle(m,1,4))
  const details=k.group(O,block),belt=k.mat('#0a2143',1,.58,.22),trim=k.basic(oLabel)
- k.soft([1.017,.175,1.082],belt,O,details,.028)
+ const band=k.soft([1.017,.175,1.082],belt,O,details,.028)
+ springBacking(p,band,-.98/2,1.082/2-.028)
  const rightSeat=leftSeat.clone()
  rightSeat.position.x=-.5085
  rightSeat.rotation.z=PI
@@ -683,6 +703,7 @@ function spring(k,[m,stiffness],step){
 }
 
 function crystal(k,[n],step){
+ if(step&&n>1)k.frameTimes=[.5]
  const side=n===1?2.324:n===2?2.035:1.666,half=side/2,r=side*(step?.155:.119)
  k.view([.636,.592,.72,.41][step],[.381,.465,.29,.39][step],1.008)
  const amber=enamel(k,'#f8871a',.17,.34),teal=enamel(k,'#00ae97',.19,.29)
