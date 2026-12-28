@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {catalog,normalize,stageOf} from '../src/library.js'
 import {activities} from '../src/activities.js'
+import {benches,loadBench} from '../src/free-catalog.js'
 import {cards} from './workshops.mjs'
 import {registered,text,url,verifyGuide,verifyIndex} from './quality.mjs'
 
@@ -15,7 +16,7 @@ for(const flag of args)assert(['--write','--strict','--target'].includes(flag),'
 const target=2000
 const levels=['小学','初中','高中','大学']
 const rows=new Map(levels.map(level=>[level,{
- courses:new Set(),terms:new Map(),labs:0,tasks:0,topics:new Map(),questions:new Map()
+ courses:new Set(),terms:new Map(),labs:0,tasks:0,free:0,topics:new Map(),questions:new Map()
 }]))
 const allTerms=new Set()
 const clean=s=>s.normalize('NFKC').trim().toLowerCase().replace(/[\s\p{P}]/gu,'')
@@ -99,12 +100,44 @@ for(const task of activities){
  }
 }
 
+// Only count published investigations with an independent question and
+// reproducible equipment settings. Do not count the full configuration space.
+const freeReport=[]
+for(const [slug,{level}] of Object.entries(benches)){
+ const {lab,investigations}=await loadBench(slug)
+ const stage=stages[level],row=rows.get(stage),initial=row.free
+ for(const item of investigations){
+  const {id,question,title,a,b,source}=item
+  assert.match(id,/^[pmhu]-[a-z][a-z0-9-]*$/)
+  assert.equal(id[0],level,'探究学段与实验室不一致 '+id)
+  for(const field of ['title','observe','explain','expected','limit'])text(item[field],id+' '+field)
+  assert(Array.isArray(source)&&source.length===2,id+' 资料缺失')
+  text(source[0],id);url(text(source[1],id))
+  for(const v of [a,b]){
+   assert(v.length===lab.slots.length&&lab.slots.every(({options},i)=>Number.isInteger(v[i])&&v[i]>=0&&v[i]<options.length),id+' 无效器材配置')
+   const {headline,detail,readings}=lab.solve(v)
+   text(headline,id);text(detail,id)
+   assert(readings.length&&!/(?:NaN|undefined|Infinity)/.test(JSON.stringify(readings)),id+' 无效读数')
+  }
+  assert.equal(a.filter((n,i)=>n!==b[i]).length,1,id+' 请只改变一个安装位')
+  if(!record(id,stage,question))continue
+  const topic=key(title)
+  assert(topic,id+' 主题为空')
+  if(row.topics.has(topic))sameTopic.push([stage,row.topics.get(topic),id,title])
+  else row.topics.set(topic,id)
+  const setup=JSON.stringify([slug,[a,b].map(v=>v.join(',')).sort()])
+  if(setups.has(setup))sameSetup.push([stage,setups.get(setup),id,question])
+  else setups.set(setup,id)
+  row.free++
+ }
+ freeReport.push('| '+[stage,lab.title,lab.slots.length,row.free-initial].join(' | ')+' |')
+}
 const gap=n=>Math.max(0,target-n)
 const report=[
  '# 分学段覆盖与缺口','',
  '每个学段分别以 '+target+' 个详细知识点和 '+target+' 项独立实验为目标。以下是可从注册表复算的进度估计，仍需核对教学目标、资料和三维表现。','',
- '| 学段 | 独立课程 | 图鉴原词条 | 去重术语 | 探究主题 | 讲解保守计数 | 讲解缺口 | 定量实验 | 探究实验 | 实验合计 | 实验缺口 |',
- '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |'
+ '| 学段 | 独立课程 | 图鉴原词条 | 去重术语 | 探究主题 | 讲解保守计数 | 讲解缺口 | 定量实验 | 模型探究 | 自由实验室探究 | 实验合计 | 实验缺口 |',
+ '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |'
 ]
 const repeatedTerms=[],unmet=[]
 let entries=0,accepted=0
@@ -117,15 +150,18 @@ for(const [stage,row] of rows){
  entries+=terms;accepted+=row.tasks
  const points=Math.max(row.courses.size,row.topics.size)
  const experiments=row.questions.size
- assert.equal(experiments,row.labs+row.tasks)
+ assert.equal(experiments,row.labs+row.tasks+row.free)
  if(points<target||experiments<target)unmet.push(stage)
- report.push('| '+[stage,row.courses.size,terms,row.terms.size,row.topics.size,points,gap(points),row.labs,row.tasks,experiments,gap(experiments)].join(' | ')+' |')
+ report.push('| '+[stage,row.courses.size,terms,row.terms.size,row.topics.size,points,gap(points),row.labs,row.tasks,row.free,experiments,gap(experiments)].join(' | ')+' |')
 }
 report.push('','## 统计范围','',
  '- 讲解按学段内独立课名与探究主题数的较大值估计。二者可能重合，不能直接相加。图鉴、课内步骤、镜头、换数、模型零件及重复操作不单独计入。',
  '- 共登记 '+entries+' 个图鉴词条，跨学段合并同名词条后有 '+allTerms.size+' 个术语。名称统一 Unicode 兼容形式、大小写，忽略空白和标点。不同语境是否表示同一概念仍需审读。',
  '- 实验以同一学段内的问题为单位。定量实验先登记，探究任务按关联课程归属。问题及探究标题中的阿拉伯数字替换后再比较，疑似同题换数只保留首次登记。不同措辞的同一问题仍需人工核对。',
  '- 已核对 '+activities.length+' 项探究的课程、步骤、单变量输入、输出及资料字段。去重后有 '+(accepted-sameFormula.length)+' 项所选步骤的公式文本发生变化。公式不变时应另查可见证据或不变量。离线检查无法验证链接内容、结论正确性或遮挡。','',
+ '## 自由实验室','',
+ '只计可在页面上逐项切换和复现的独立对照问题。装置、预设、零件和自由搭配的可能总数均不增加实验数量。','',
+ '| 学段 | 实验台 | 可调位置 | 独立问题 |','| --- | --- | ---: | ---: |',...freeReport,'',
  '## 各学科的课程关联','',
  '仅统计推荐学段相同的关联。每列按课号去重，有两类实验的课程会在两列中出现。未关联表示当前未连接上述两类实验，课内仍可有练习与演示。','',
  '| 学段 | 课程学科 | 课程数 | 关联定量实验的课 | 关联探究实验的课 | 未关联的课 |',

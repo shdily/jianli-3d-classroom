@@ -3,35 +3,38 @@ import {Museum,bindOrbit} from './museum.js'
 import {dispose} from './primitives.js'
 import {preferredLevel} from './levels.js'
 
-const stages={
- p:['小学','杠杆',()=>import(/* webpackChunkName: "free-primary" */ './free/primary.js')],
- m:['初中','电路',()=>import(/* webpackChunkName: "free-middle" */ './free/middle.js')],
- h:['高中','光路',()=>import(/* webpackChunkName: "free-high" */ './free/high.js')],
- u:['大学','振子',()=>import(/* webpackChunkName: "free-college" */ './free/college.js')]
-}
+import {benches,levels,loadBench} from './free-catalog.js'
 const same=(a,b)=>a.length===b.length&&a.every((n,i)=>b[i]===n)
 const btn=(id,pic,text)=>'<button id="'+id+'" title="'+text+'" aria-label="'+text+'">'+icon(pic)+'</button>'
 const option=(t,i)=>'<option value="'+i+'">'+esc(t)+'</option>'
 export async function openStudio(id){
- const key=Object.hasOwn(stages,id)?id:Object.keys(stages).find(k=>stages[k][0]===preferredLevel())||'p'
- const {lab}=await stages[key][2]()
- return shelf=>mount(shelf,key,lab)
+ const key=Object.hasOwn(benches,id)?id:Object.keys(levels).find(k=>levels[k]===preferredLevel())||'p'
+ const {lab,investigations}=await loadBench(key)
+ return shelf=>mount(shelf,key,lab,investigations)
 }
-function mount(shelf,key,lab){
+function mount(shelf,key,lab,investigations){
+ const {level,pose}=benches[key]
+ const choices=Object.entries(benches).filter(([,entry])=>entry.level===level)
+ const direct=new URLSearchParams(location.hash.split('?')[1]).get('task')
+ let current=investigations.find(x=>x.id===direct)
  const {title,intro,slots,presets,source,rule,limit}=lab
  const storage='studio.v1.'+key
  const empty=lab.empty||slots.map(()=>0)
  const valid=v=>Array.isArray(v)&&v.length===slots.length&&v.every((n,i)=>Number.isInteger(n)&&n>=0&&n<slots[i].options.length)
- const history=read(storage,[])
- const records=Array.isArray(history)?history.filter(r=>valid(r?.values)&&typeof r.note==='string'&&typeof r.date==='string'):[]
+ const stored=read(storage,[])
+ const records=Array.isArray(stored)?stored.filter(r=>valid(r?.values)&&typeof r.note==='string'&&typeof r.date==='string'):[]
  const initial=read(storage+'.setup',null)
- let values=valid(initial)?initial:presets[0].values
- const compact=key==='p'
+ let values=current?.a||(valid(initial)?initial:presets[0].values)
+ const compact=level==='p'
  shelf.innerHTML=`<div class="bread"><a href="#experiments">${icon('ChevronLeft')}实验馆</a><i>/</i>自由实验室</div>
-  <section class="freeStudio" data-phase="${key}">
+  <section class="freeStudio" data-phase="${level}">
    <div class="freeIntro"><div><h1>${esc(title)}</h1><p>${esc(intro)}</p></div>
-    <div class="freeLevels" aria-label="切换实验室">${Object.entries(stages).map(([k,[level,name]])=>
-     '<a href="#experiments/free/'+k+'" aria-current="'+(key===k?'page':'false')+'">'+level+'<span>'+name+'</span></a>').join('')}</div></div>
+    <div class="freeLevels" aria-label="切换实验室">${Object.entries(levels).map(([k,label])=>
+     '<a href="#experiments/free/'+k+'" aria-current="'+(level===k?'page':'false')+'">'+label+'</a>').join('')}</div></div>
+   <div class="freePicker">
+    ${choices.length>1?'<div class="freeBenches">'+choices.map(([k,b])=>'<a href="#experiments/free/'+k+'" aria-current="'+(key===k?'page':'false')+'">'+esc(b.title)+'</a>').join('')+'</div>':''}
+    <label>${icon('FlaskConical')}<select id="freeTask" aria-label="选择对照探究"><option value="">自由搭配 · 可选 ${investigations.length} 项探究</option>${investigations.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join('')}</select></label>
+   </div>
    <div class="freeGrid">
     <div class="freeMain">
      <div class="freeStage">
@@ -42,7 +45,9 @@ function mount(shelf,key,lab){
       <div class="freeBar freeTransport"><div><button id="freePlay"></button>${btn('freeReplay','RotateCcw','从头演示')}</div>
        <span id="freeActive"></span><div><button id="freeFront">正面</button><button id="freeTop">俯视</button></div></div>
      </div>
+     <div id="freeCompare" hidden></div>
      <div class="freeData" aria-live="polite"></div>
+     <details id="freeReason" hidden><summary>核对结果与原理</summary><div></div></details>
     </div>
     <section class="freeTools"><div class="freeLine"><h2>${icon('SlidersHorizontal')}${compact?'动手搭一搭':'器材与条件'}</h2><button id="freeUndo" disabled>${icon('RotateCcw')}撤销</button></div>
      <div class="freePresets">${presets.map(({name,values},i)=>same(values,empty)?'':'<button data-example="'+i+'">'+esc(name)+'</button>').join('')}</div>
@@ -59,7 +64,6 @@ function mount(shelf,key,lab){
   </section>`
  const q=s=>$(s,shelf),all=s=>$$(s,shelf)
  const canvas=q('canvas'),view=new Museum(canvas,true)
- const pose=key==='m'?[.18,.15]:key==='u'?[.24,.23]:key==='h'?[.30,.27]:[.37,.31]
  view.config={width:9.3,height:5.7,pose,airborne:true}
  view.reset()
  let model,elapsed=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,raf=0,last=0
@@ -103,7 +107,7 @@ function mount(shelf,key,lab){
  q('#freePlay').onclick=()=>{playing=!playing;playback()}
  q('#freeReplay').onclick=()=>{playing=true;elapsed=0;playback();draw()}
  function apply(next,remember=true){
-  if(remember&&same(values,next))return
+  if(remember&&same(values,next)){markTrial();return}
   const nextModel=lab.create(next.slice())
   if(model){
    if(remember)undo.push(values)
@@ -120,25 +124,60 @@ function mount(shelf,key,lab){
   q('#freeActive').textContent=presets.find(x=>same(x.values,values))?.name||(same(values,empty)?'空台':'自由搭配')
   q('#freeUndo').disabled=!undo.length
   q('#freeClear').disabled=same(values,empty)
+  markTrial()
   const {headline,detail,readings}=lab.solve(values)
   q('.freeData').innerHTML='<div class="freeMeters">'+readings.map(([label,value])=>
     '<div><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>').join('')+'</div>'+
     '<p><b>'+esc(headline)+'</b>'+esc(detail)+'</p>'
   draw()
  }
+ function markTrial(){
+  if(!current)return
+  for(const b of all('[data-setup]'))b.setAttribute('aria-pressed',String(same(values,current[b.dataset.setup])))
+ }
+ function renderTask(){
+  const prompt=q('#freeCompare'),reason=q('#freeReason')
+  q('#freeTask').value=current?.id||''
+  prompt.hidden=reason.hidden=!current
+  reason.open=false
+  prompt.replaceChildren()
+  if(!current)return
+  const {question,a,b,observe,expected,explain,limit,source}=current
+  const axis=a.findIndex((n,i)=>n!==b[i]),slot=slots[axis]
+  const setup=(v,key)=>'<button data-setup="'+key+'">'+key.toUpperCase()+' · '+esc(slot.options[v[axis]])+'</button>'
+  prompt.innerHTML='<strong>'+esc(question)+'</strong><div><span>'+esc(slot.name)+'</span>'+setup(a,'a')+setup(b,'b')+'</div><p>'+esc(observe)+'</p>'
+  for(const control of all('[data-setup]'))control.onclick=()=>{
+   const next=current[control.dataset.setup]
+   apply(next)
+   if(playing){elapsed=0;last=0;draw();schedule()}
+  }
+  q('#freeReason div').innerHTML=[[compact?'看到了什么':'结果与证据',expected],[compact?'为什么':'原理与推导',explain],['适用条件',limit]]
+   .map(([heading,text])=>'<h3>'+heading+'</h3><p>'+esc(text)+'</p>').join('')+
+   '<a href="'+esc(source[1])+'" target="_blank" rel="noreferrer">'+esc(source[0])+' '+icon('ArrowUpRight')+'</a>'
+  markTrial()
+ }
+ const setTask=x=>{
+  current=x
+  history.replaceState(null,'','#experiments/free/'+key+(x?'?task='+x.id:''))
+  renderTask()
+ }
+ q('#freeTask').onchange=()=>{
+  setTask(investigations.find(x=>x.id===q('#freeTask').value))
+  if(current)apply(current.a)
+ }
  function describe(v){return slots.map((s,i)=>s.name+' · '+s.options[v[i]])}
- const unpack=r=>({...r,setup:describe(r.values),result:lab.solve(r.values)})
+ const unpack=r=>({...r,topic:investigations.find(x=>x.id===r.task)?.title,setup:describe(r.values),result:lab.solve(r.values)})
  function list(){
   q('#freeExport').disabled=!records.length
   q('#freeRecords').innerHTML=records.length?records.map((rec,i)=>{
-   const {date,setup,result,note}=unpack(rec)
+   const {date,setup,result,note,topic}=unpack(rec)
    return `<details class="freeEntry"><summary>${esc(result.headline)} <small>${esc(date)}</small></summary>
-    <p>${esc(setup.join('，'))}</p><p>${result.readings.map(([n,v])=>esc(n+' '+v)).join(' · ')}</p>
+    ${topic?'<strong>'+esc(topic)+'</strong>':''}<p>${esc(setup.join('，'))}</p><p>${result.readings.map(([n,v])=>esc(n+' '+v)).join(' · ')}</p>
     <textarea data-note="${i}" rows="2" aria-label="记录 ${i+1} 的实验笔记" placeholder="我的预测、观察和解释…">${esc(note)}</textarea>
     <div class="freeLine"><button data-recall="${i}">恢复这组搭配</button><button data-remove="${i}">删除记录</button></div></details>`
   }).join(''):'<p>搭好后点“记录这次实验”，再换一种搭法试试。记录保存在这台设备上。</p>'
   all('[data-note]').forEach(el=>el.oninput=()=>{records[el.dataset.note].note=el.value;save(storage,records)})
-  all('[data-recall]').forEach(b=>b.onclick=()=>{apply(records[b.dataset.recall].values);q('.freeStage').scrollIntoView({block:'center'})})
+  all('[data-recall]').forEach(b=>b.onclick=()=>{const rec=records[b.dataset.recall];setTask(investigations.find(x=>x.id===rec.task));apply(rec.values);q('.freeStage').scrollIntoView({block:'center'})})
   all('[data-remove]').forEach(b=>b.onclick=()=>{
    if(!confirm('删除这次搭配、读数与笔记？'))return
    records.splice(+b.dataset.remove,1);save(storage,records);list()
@@ -149,7 +188,7 @@ function mount(shelf,key,lab){
  q('#freeClear').onclick=()=>apply(empty)
  q('#freeUndo').onclick=()=>{if(undo.length)apply(undo.pop(),false)}
  q('#freeRecord').onclick=()=>{
-  records.unshift({values:values.slice(),date:new Date().toLocaleString('zh-CN'),note:''})
+  records.unshift({task:current?.id,values:values.slice(),date:new Date().toLocaleString('zh-CN'),note:''})
   save(storage,records);list()
   q('.freeEntry').open=true
   toast('已记录这次搭配和读数，可在下方补充笔记。')
@@ -162,7 +201,7 @@ function mount(shelf,key,lab){
  const visibility=new IntersectionObserver(([entry])=>{active=entry.isIntersecting;schedule()})
  resize.observe(canvas);visibility.observe(canvas)
  document.addEventListener('visibilitychange',schedule)
- apply(values,false);playback();list()
+ renderTask();apply(values,false);playback();list()
  q('.freeStudio').dataset.ready=key
  return ()=>{
   stopped=true;cancelAnimationFrame(raf)
