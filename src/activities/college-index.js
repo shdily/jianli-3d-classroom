@@ -26,4 +26,6 @@ import {activities as instruments} from './college-instruments.js'
 import {activities as limits} from './college-limits.js'
 import {activities as powertrain} from './college-powertrain.js'
 import {activities as fieldwork} from './college-fieldwork.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines,...engineering,...methods,...signal,...design,...fieldsLab,...rotation,...astronomy,...lattice,...integrals,...observations,...transformations,...instruments,...limits,...powertrain,...fieldwork]
+import {activities as rotationlab} from './college-rotationlab.js'
+import {activities as structures} from './college-structures.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines,...engineering,...methods,...signal,...design,...fieldsLab,...rotation,...astronomy,...lattice,...integrals,...observations,...transformations,...instruments,...limits,...powertrain,...fieldwork,...rotationlab,...structures]

@@ -27,4 +27,6 @@ import {activities as digital} from './primary-digital.js'
 import {activities as spacework} from './primary-spacework.js'
 import {activities as tilespace} from './primary-tilespace.js'
 import {activities as instruments} from './primary-instruments.js'
-export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays,...share,...weather,...counting,...measuring,...digital,...spacework,...tilespace,...instruments]
+import {activities as shares} from './primary-shares.js'
+import {activities as inquiry} from './primary-inquiry.js'
+export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays,...share,...weather,...counting,...measuring,...digital,...spacework,...tilespace,...instruments,...shares,...inquiry]

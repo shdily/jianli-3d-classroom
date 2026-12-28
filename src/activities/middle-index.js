@@ -27,4 +27,6 @@ import {activities as electricity} from './middle-electricity.js'
 import {activities as geometrylab} from './middle-geometrylab.js'
 import {activities as forceslab} from './middle-forceslab.js'
 import {activities as patterns} from './middle-patterns.js'
-export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction,...matter,...logic,...botany,...senses,...substances,...balance,...life,...lightpath,...electricity,...geometrylab,...forceslab,...patterns]
+import {activities as soundmotion} from './middle-soundmotion.js'
+import {activities as algebralab} from './middle-algebralab.js'
+export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction,...matter,...logic,...botany,...senses,...substances,...balance,...life,...lightpath,...electricity,...geometrylab,...forceslab,...patterns,...soundmotion,...algebralab]
