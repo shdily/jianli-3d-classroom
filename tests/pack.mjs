@@ -86,7 +86,20 @@ try{
  write('docs/核对记录.json','[]')
  const outside=path.join(temp,'outside.txt')
  fs.writeFileSync(outside,'outside')
- fs.symlinkSync(outside,get('src/fake.js'))
+ // Windows without Developer Mode can create directory junctions but
+ // rejects file symlinks. Still test a real reparse point on that host.
+ let fileSymlinks=true
+ try{fs.symlinkSync(outside,get('src/fake.js'))}
+ catch(e){
+  if(process.platform!=='win32'||e.code!=='EPERM')throw e
+  fileSymlinks=false
+  const external=path.join(temp,'unlisted')
+  fs.mkdirSync(external)
+  fs.writeFileSync(path.join(external,'sample.js'),'outside')
+  fs.symlinkSync(external,get('src/fake.js'),'junction')
+  assert(fs.lstatSync(get('src/fake.js')).isSymbolicLink())
+  console.log('Windows 无文件符号链接权限，改测目录联接及文件硬链接。')
+ }
  fs.linkSync(outside,get('docs/extra.md'))
  execute(['--out',out])
  const zip=i=>path.join(out,names[i]+'.zip')
@@ -135,7 +148,8 @@ try{
  const opened='dist/art/edrive.webp'
  fs.unlinkSync(get(opened))
  execute(['--out',out],false)
- fs.symlinkSync(get('art/edrive.webp'),get(opened))
+ if(fileSymlinks)fs.symlinkSync(get('art/edrive.webp'),get(opened))
+ else fs.linkSync(get('art/edrive.webp'),get(opened))
  execute(['--out',out],false)
  fs.unlinkSync(get(opened))
  fs.copyFileSync(get('art/edrive.webp'),get(opened))
