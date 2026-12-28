@@ -3,6 +3,7 @@ import {studioEnvironment} from './studio-reflections.js'
 import {createFootprint} from './studio-light.js'
 
 import {dispose,makeKit} from './primitives.js'
+import {handLabel,layoutLabels,obstacles} from './label-layout.js'
 import {makeGizmo} from './gizmo.js'
 
 const clamp=(v,m,M)=>Math.max(m,Math.min(v,M))
@@ -47,7 +48,7 @@ export class Stage {
  resize(){
   const w=this.host.clientWidth,h=this.host.clientHeight
   if(!w||!h)return
-  this.w=w;this.h=h
+  this.w=w;this.h=h;this.labelObstacles=null
   this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,w*h>1150000?1.26:1.65))
   this.renderer.setSize(w,h,false)
   const dock=document.querySelector('.dock')
@@ -61,7 +62,7 @@ export class Stage {
   this.models[course.id](k,values,step)
   if(this.k){this.scene.remove(this.k.root);dispose(this.k.root)}
   this.k=k;this.scene.add(k.root)
-  this.labels.replaceChildren()
+  this.labels.replaceChildren();this.labelObstacles=null
   for(const l of k.labels){
    const el=document.createElement('span');el.className='tag';el.style.setProperty('--t',l.color)
    const txt=document.createElement('b');txt.textContent=l.text;el.append(txt)
@@ -137,58 +138,40 @@ export class Stage {
   if(changed)this.ask()
  }
  locate(){
-  const V=new T.Vector3(),w=this.w,h=this.h,max=h-this.dock-12
-  // Project every visible anchor before placing the first label. A later
-  // callout's dot must remain visible even when the earlier text is long.
-  const points=[],rects=[]
-  for(const l of this.k.labels){
-   const el=l.el
-   l.anchor.getWorldPosition(V);V.project(this.camera)
-   const x=(V.x+1)*w/2,y=(1-V.y)*h/2
-   let show=Math.abs(V.x)<1&&V.z<1&&y>16&&y<max+25
-   for(let o=l.anchor;o;o=o.parent)if(!o.visible)show=false
-   el.hidden=!show;if(!show)continue
+  const v=new T.Vector3(),w=this.w,h=this.h,points=[],clear=[]
+  const bottom=h-this.dock-7
+  for(const label of this.k.labels){
+   const el=label.el
+   label.anchor.getWorldPosition(v).project(this.camera)
+   const x=(1+v.x)*w/2,y=(1-v.y)*h/2
+   let show=Math.abs(v.x)<1&&Math.abs(v.z)<1&&y>0&&y<bottom+3
+   for(let o=label.anchor;o&&show;o=o.parent)if(!o.visible)show=false
+   el.hidden=!show
+   if(!show)continue
    const b=el.firstChild
-   if(b.textContent!==String(l.text)){b.textContent=l.text;l.width=0}
-   points.push({l,b,x,y})
-  }
-  // Batch layout reads, including after crossing a responsive breakpoint.
-  for(const {l,b} of points)if(!l.width||l.measuredAt!==w){
-   l.width=b.offsetWidth;l.measuredAt=w
-  }
-  for(const {l,b,x,y} of points){
-   const el=l.el,ww=l.width,hh=27
-   const left=x<w/2?x-ww-26:x+25,right=x<w/2?x+25:x-ww-26
-   let chosen,best=Infinity
-   const consider=(dx,dy)=>{
-    const a=clamp(dx,8,w-ww-8),j=clamp(y+dy,61,max-hh),bx=a+ww/2,by=j+hh/2
-    let cost=Math.hypot((x-bx)*.58,y-by)+Math.abs(dx-a)+Math.abs(y+dy-j)+(dx===left?0:22)+(dy===-49?0:8)
-    if(l.pin)cost+=Math.hypot(bx-x-l.pin[0],by-y-l.pin[1])*1.4
-    // On narrow stages, put the text outside the model when an anchor
-    // is near its lower edge (e.g. the mallet and the inverted image).
-    else if(w<420&&by<y+16)cost+=clamp((y-(61+max)/2-24)*1.25,0,24)
-    if(Math.abs(bx-x)<ww/2+9&&Math.abs(by-y)<hh/2+8)cost+=98
-    for(const p of points)if(p.x>a-6&&p.x<a+ww+6&&p.y>j-6&&p.y<j+hh+6){cost+=1000;break}
-    for(const r of rects)if(a<r[2]+6&&a+ww>r[0]-6&&j<r[3]+6&&j+hh>r[1]-6)cost+=5000
-    if(cost<best){chosen=[a,j,bx,by];best=cost}
+   if(b.textContent!==String(label.text)){b.textContent=label.text;label.w=0}
+   label.x=x;label.y=y
+   if(this.course.id==='watch'&&label.text.endsWith('针')){
+    label.anchor.parent.getWorldPosition(v).project(this.camera)
+    handLabel(label,(1+v.x)*w/2,(1-v.y)*h/2,label.anchor.position.y,w,clear)
    }
-   const xs=[left,right,x-ww/2],ys=[-49,23,-78,53,-12]
-   if(l.pin){xs.push(x+l.pin[0]-ww/2);ys.push(l.pin[1]-hh/2)}
-   for(const dx of xs)for(const dy of ys)consider(dx,dy)
-   // Only search the free strips at the edges on crowded views.
-   if(best>=1000){
-    xs.push(8,w-ww-8)
-    for(const dx of xs){
-     consider(dx,61-y)
-     consider(dx,max-hh-y)
-    }
-    if(best>=1000)for(const dx of xs)for(let j=69;j<max-hh;j+=8)consider(dx,j-y)
-   }
-   const [a,j,bx,by]=chosen
-   rects.push([a,j,a+ww,j+hh]);el.style.transform='translate('+x+'px,'+y+'px)'
-   el.style.setProperty('--len',Math.hypot(x-bx,y-by)+'px')
-   el.style.setProperty('--ang',Math.atan2(by-y,bx-x)+'rad')
-   b.style.transform='translate('+Math.round(a-x)+'px,'+Math.round(j-y)+'px)'
+   points.push(label)
+  }
+  // Batch measurements before updating transforms. Reuse the measured
+  // boxes throughout playback and invalidate on resize or lesson change.
+  this.labelObstacles??=obstacles(this.host,'.status,#operation,.viewtools,.zooming,.gizmo')
+  for(const p of points)if(!p.w||p.measuredAt!==w){
+   const b=p.el.firstChild
+   p.w=b.offsetWidth;p.h=b.offsetHeight;p.measuredAt=w
+  }
+  layoutLabels(points,w,h,{blocked:this.labelObstacles,clear,bottom,top:9})
+  for(const {el,box,x,y} of points){
+   if(!box){el.hidden=true;continue}
+   el.style.transform='translate('+x+'px,'+y+'px)'
+   const dx=box.endX-x,dy=box.endY-y
+   el.style.setProperty('--len',Math.hypot(dx,dy)+3+'px')
+   el.style.setProperty('--ang',Math.atan2(dy,dx)+'rad')
+   el.firstChild.style.transform='translate('+(box.left-x)+'px,'+(box.top-y)+'px)'
   }
  }
  bind(){

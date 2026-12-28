@@ -146,7 +146,7 @@ function commonbase(k,[m,n],s){
   if(row<2){
    if(!s)measure(k,[[0,0,.492],[w/denom,0,.492]],{parent:line})
    const grip=handle(k,'fraction-'+row,x+w/denom,y,.307,xx=>({[row]:w/max(.05,xx-x)}),c)
-   k.label('1/'+denom,[0,0,.05],c,grip)
+   k.label('1/'+denom,[0,0,.05],c,grip).pin=[0,row?1:-1]
    if(s>=1){
     // Keep the original boundaries visible when the common subdivision
     // grows in. One mesh per family keeps the fine ticks legible on phones.

@@ -4,6 +4,7 @@ import {align,defaults,caption,cleanedRows,format,exportRows,same,sweep} from '.
 import {launchFeedback} from './feedback.js'
 import {plot} from './bench-chart.js'
 import {BenchView} from './bench-view.js'
+import {partCaption} from './part-caption.js'
 import {observation,comparisonValues} from './bench-study.js'
 
 const cards=__EXPERIMENTS__,catalog=__CATALOG__
@@ -119,17 +120,24 @@ function partUI(){
 }
 function placeParts(){
  const sheet=scene.sheet
- if(!sheet||sheet.selected||sheet.cells===placedCells)return
- placedCells=sheet.cells
- $('#partLabels').replaceChildren(...sheet.list.map(({name},i)=>{
-  const cell=sheet.cells[i],btn=document.createElement('button')
-  btn.textContent=name;btn.title=name;btn.dataset.part=i
-  btn.setAttribute('aria-label','单独观察'+name)
-  btn.style.left=cell.x+'px'
-  btn.style.top=(cell.y+(cell.h-cell.foot)/2)+'px'
-  btn.style.maxWidth=(cell.w-6)+'px'
-  return btn
- }))
+ if(!sheet||sheet.selected)return
+ const panel=$('#partLabels')
+ if(sheet.cells!==placedCells){
+  placedCells=sheet.cells
+  panel.replaceChildren(...sheet.list.map(({name},i)=>{
+   const btn=document.createElement('button')
+   btn.textContent=name;btn.title=name;btn.dataset.part=i
+   btn.setAttribute('aria-label','单独观察'+name)
+   btn.style.maxWidth=(sheet.cells[i].w-6)+'px'
+   return btn
+  }))
+ }
+ const buttons=Array.from(panel.children)
+ const positions=buttons.map((b,i)=>partCaption(sheet,i,b.offsetWidth,b.offsetHeight))
+ buttons.forEach((b,i)=>{
+  const {left,top}=positions[i]
+  b.style.left=left+'px';b.style.top=top+'px'
+ })
 }
 function inspect(i){
  const sheet=scene?.sheet

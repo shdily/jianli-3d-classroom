@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {partCaption} from './part-caption.js'
 import {beanParts,leafParts,greenParts,membraneParts,butterflyStages} from './biosphere.js'
 
 // Existing lesson object names describe the construction, even when there
@@ -185,10 +186,15 @@ export class LessonInspection{
   sheet.arrange([w,h],yaw,pitch,zoom)
   sheet.layer.position.set(this.selected?pan[0]:0,this.selected?-pan[1]:0,0)
   this.lights.forEach((l,i)=>scene.children[i+1].color.copy(l.color))
-  if(!this.selected&&changed)sheet.cells.forEach(({x,y,w,h,foot},i)=>{
-   const b=area.children[i]
-   Object.assign(b.style,{left:x+'px',top:(y+(h-foot)/2)+'px',maxWidth:(w-6)+'px'})
-  })
+  if(!this.selected){
+   const buttons=Array.from(area.children)
+   if(changed)buttons.forEach((b,i)=>b.style.maxWidth=(sheet.cells[i].w-6)+'px')
+   const positions=buttons.map((b,i)=>partCaption(sheet,i,b.offsetWidth,b.offsetHeight))
+   buttons.forEach((b,i)=>{
+    const {left,top}=positions[i]
+    Object.assign(b.style,{left:left+'px',top:top+'px'})
+   })
+  }
   stage.labels.hidden=true
   if(stage.zoomLabel)stage.zoomLabel.textContent=Math.round(zoom*100)+'%'
   const bounds=area.getBoundingClientRect(),host=stage.host.getBoundingClientRect()

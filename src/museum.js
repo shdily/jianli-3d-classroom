@@ -95,12 +95,24 @@ export class Museum {
   this.ray.setFromCamera({x:x*2-1,y:1-y*2},this.camera)
   return this.ray.intersectObjects(this.k.root.children,true).filter(i=>visibleLineage(i.object)&&!i.object.isSprite)
  }
+ // Store the surface point in the moving part's local coordinates. Each
+ // instance has a second transform, including during disassembly.
+ projectHit({object,instanceId,point}){
+  const local=object.worldToLocal(point.clone()),matrix=new T.Matrix4(),p=new T.Vector3()
+  const instanced=object.isInstancedMesh&&instanceId>=0
+  if(instanced){object.getMatrixAt(instanceId,matrix);local.applyMatrix4(matrix.invert())}
+  return ()=>{
+   p.copy(local)
+   if(instanced){object.getMatrixAt(instanceId,matrix);p.applyMatrix4(matrix)}
+   return p.applyMatrix4(object.matrixWorld).project(this.camera)
+  }
+ }
  pick(x,y){
   for(const hit of this.hit(x,y)){
    const o=hit.object
    const name=inherited(o,'concept'),part=inherited(o,'part')
    const text=inherited(o,'assemblyNote')||this.config.parts[name]||this.config.parts[part]
-   if(text)return [part||name,text]
+   if(text)return [part||name,text,this.projectHit(hit)]
   }
  }
  dispose(){

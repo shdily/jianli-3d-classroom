@@ -155,15 +155,6 @@ function tick(t){
  scene.draw()
  tags?.update(tour,cylinder)
  $('#fit').textContent=Math.round(100*scene.scale/(bench.isolated?bench.fitScale:1))+'%'
- const point=$('#atPoint')
- point.hidden=true
- if(bench.selected&&!bench.isolated){
-  const p=bench.center.clone().project(scene.camera)
-  const x=(p.x+1)*host.clientWidth/2,y=(1-p.y)*host.clientHeight/2
-  if(x>50&&x<host.clientWidth-50&&y>72&&y<host.clientHeight){
-   point.style.left=x+'px';point.style.top=y-28+'px';point.hidden=false
-  }
- }
  if(run||changing.size||spread!==goal)frame=requestAnimationFrame(tick)
 }
 function play(){
@@ -335,9 +326,10 @@ function revealWatchPart(p){
  tour=0;scene.setMode(next);refreshButtons()
  toast('已切换到'+config.modes[views.indexOf(next)]+'，方便查看'+p.name+'。')
 }
-function pick(p,center=true,fromList=false){
+function pick(p,center=true,fromList=false,hit){
  if(!p)return
  use();stop()
+ tags?.track(hit)
  if(config.id==='watch')revealWatchPart(p)
  const isolated=bench.isolated
  bench.choose(p,isolated)
@@ -446,7 +438,7 @@ function exportList(){
  download('见理-'+config.name+'-教学分件.csv',csv([['展品','结构视图','编号','单件或总成','所属系统','同名序号','同名总数','用途与简化','观察状态'],...data]),'text/csv;charset=utf-8')
 }
 function prepareLabels(){
- tags=callouts(scene,bench,part=>pick(part,false))
+ tags=callouts(scene,bench,(part,hit)=>pick(part,false,false,hit))
 }
 function bind(){
  $('#labelToggle').onclick=()=>{
@@ -455,7 +447,10 @@ function bind(){
  }
  bindOrbit(canvas,scene,{draw,zoom,change:use,pick:(x,y)=>{
   if(!bench||bench.isolated)return
-  const p=bench.find(scene.hit(x,y));if(p)pick(p,false)
+  for(const hit of scene.hit(x,y)){
+   const p=bench.find([hit])
+   if(p)return pick(p,false,false,hit)
+  }
  }})
  const ro=new ResizeObserver(()=>{resize();if(tour&&!bench?.isolated)tourPose()});ro.observe(host)
  host.onkeydown=e=>{

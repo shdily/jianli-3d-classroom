@@ -1,6 +1,7 @@
 import {Museum,bindOrbit} from './museum.js'
 import {getExhibit} from './showcase.js'
 import {$,$$,icon,toast} from './ui.js'
+import {layoutLabels,obstacles} from './label-layout.js'
 
 export async function mountExhibit({items,choose,initial,chooseIndex,coverCopy}){
  const host=$('#heroViewport'),canvas=document.createElement('canvas')
@@ -10,6 +11,37 @@ export async function mountExhibit({items,choose,initial,chooseIndex,coverCopy})
  if(!image.dataset.start)await Promise.race([image.decode().catch(()=>{}),new Promise(resolve=>setTimeout(resolve,60))])
  const scene=new Museum(canvas)
  const readout=$('.demoReadout')
+ const pin=document.createElement('div'),field=$('#exhibit')
+ pin.className='heroAnchor';pin.hidden=true;pin.setAttribute('aria-hidden','true')
+ pin.innerHTML='<i></i><b></b>'
+ field.append(pin)
+ const stem=pin.firstChild,caption=pin.lastChild
+ let tracked
+ function positionLabel(){
+  if(!tracked)return
+  const p=tracked.project()
+  if(Math.abs(p.z)>1||Math.abs(p.x)>1||Math.abs(p.y)>1){pin.hidden=true;return}
+  pin.hidden=false
+  if(!tracked.w){
+   const base=field.getBoundingClientRect(),r=host.getBoundingClientRect()
+   field.style.setProperty('--note-height',readout.offsetHeight+'px')
+   Object.assign(tracked,{w:caption.offsetWidth,h:caption.offsetHeight,width:base.width,height:base.height,
+    left:r.left-base.left,top:r.top-base.top,blocked:obstacles(host,'.exhibitTools,.dragIndicator,.demoReadout')})
+   for(const block of tracked.blocked){
+    block.left+=tracked.left;block.right+=tracked.left
+    block.top+=tracked.top;block.bottom+=tracked.top
+   }
+  }
+  const x=tracked.x=tracked.left+(p.x+1)*scene.dimensions[0]/2
+  const y=tracked.y=tracked.top+(1-p.y)*scene.dimensions[1]/2
+  layoutLabels([tracked],tracked.width,tracked.height,{blocked:tracked.blocked})
+  const r=tracked.box
+  if(!r){pin.hidden=true;return}
+  pin.style.transform='translate('+x+'px,'+y+'px)'
+  caption.style.transform='translate('+(r.left-x)+'px,'+(r.top-y)+'px)'
+  stem.style.width=Math.hypot(r.endX-x,r.endY-y)+2+'px'
+  stem.style.transform='rotate('+Math.atan2(r.endY-y,r.endX-x)+'rad)'
+ }
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
  let run=!reduced,prev=0,time=.22,raf=0,spread=0,goal=0,active=true,request=false
  let slide=0,sequence=0
@@ -23,6 +55,7 @@ export async function mountExhibit({items,choose,initial,chooseIndex,coverCopy})
   spread=reduced?goal:spread+(goal-spread)*(1-Math.exp(-dt*9))
   if(Math.abs(goal-spread)<.0015)spread=goal
   scene.update(time,spread)
+  positionLabel()
   if((run&&!goal)||spread!==goal)raf=requestAnimationFrame(loop)
  }
  const draw=()=>{request=true;if(!raf)raf=requestAnimationFrame(loop)}
@@ -32,16 +65,21 @@ export async function mountExhibit({items,choose,initial,chooseIndex,coverCopy})
   const old=scene.dimensions
   if(old&&w===old[0]&&h===old[1]&&dpr===old[2])return
   scene.resize(w,h,dpr)
+  if(tracked)tracked.w=0
   if(scene.engine)draw()
  }
  const zoom=ratio=>{scene.scale=Math.min(3.75,Math.max(.78,scene.scale*ratio));draw()}
- const hide=()=>readout.hidden=true
+ const hide=()=>{readout.hidden=pin.hidden=true;tracked=null}
  $('button',readout).onclick=hide
  bindOrbit(canvas,scene,{draw,zoom,wheelZoom:false,change:hide,pick:(x,y)=>{
   const info=scene.pick(x,y)
   if(!info)return hide()
   $('.detailJump').href='./lab.html#'+items[slide].id+'/'+encodeURIComponent(info[0])
   $('strong',readout).textContent=info[0];$('span',readout).textContent=info[1];readout.hidden=false
+  readout.classList.toggle('leftSide',x>.5)
+  caption.textContent=info[0]
+  tracked={project:info[2]}
+  positionLabel()
  }})
  host.onkeydown=e=>{
   if(e.key==='+'||e.key==='=')zoom(1.22)
