@@ -23,7 +23,7 @@ export class Stage {
   scene.fog=null
   this.camera=new T.PerspectiveCamera(30,1,.1,65)
   const pm=new T.PMREMGenerator(renderer),room=new RoomEnvironment()
-  this.env=pm.fromScene(room,.035)
+  this.env=pm.fromScene(room,.035,.1,100,{size:128})
   scene.environment=this.env.texture;scene.environmentIntensity=.46;room.dispose();pm.dispose()
   scene.add(new T.HemisphereLight(0xfffcf7,0xa0a0a2,.74))
   const light=new T.DirectionalLight(0xffffff,1.24);light.position.set(-3,6,5);scene.add(light)

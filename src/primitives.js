@@ -30,13 +30,21 @@ export function makeKit(root=new T.Group()){
  function put(o,pos=[0,0,0],parent=root){o.position.copy(v(pos));parent.add(o);return o}
  const group=(pos,parent)=>put(new T.Group(),pos,parent)
  const mesh=(geo,m,pos,parent)=>put(new T.Mesh(geo,get(m)),pos,parent)
- const box=(size,m,pos,parent)=>mesh(new T.BoxGeometry(...size),m,pos,parent)
- const soft=(size,m,pos,parent,rad=.055)=>mesh(new RoundedBoxGeometry(...size,2,rad),m,pos,parent)
- const ball=(r,m,pos,parent)=>mesh(new T.SphereGeometry(r,32,22),m,pos,parent)
- const cyl=(rt,rb,h,m,pos,parent)=>mesh(new T.CylinderGeometry(rt,rb,h,64),m,pos,parent)
+ // Standard solids are immutable within one build. Each kit owns its GPU
+ // resources, so disposing a course never invalidates another live view.
+ const geometry=new Map()
+ function solid(Type,args,m,pos,parent){
+  const key=Type.name+':'+args.join(',')
+  if(!geometry.has(key))geometry.set(key,new Type(...args))
+  return mesh(geometry.get(key),m,pos,parent)
+ }
+ const box=(size,m,pos,parent)=>solid(T.BoxGeometry,size,m,pos,parent)
+ const soft=(size,m,pos,parent,rad=.055)=>solid(RoundedBoxGeometry,[...size,2,rad],m,pos,parent)
+ const ball=(r,m,pos,parent)=>solid(T.SphereGeometry,[r,32,22],m,pos,parent)
+ const cyl=(rt,rb,h,m,pos,parent)=>solid(T.CylinderGeometry,[rt,rb,h,64],m,pos,parent)
  function rod(a,b,r,m,parent){
   const d=v(b).sub(v(a)),l=d.length()
-  const o=mesh(new T.CylinderGeometry(r,r,Math.max(l,1e-6),12),m,v(a).lerp(v(b),.5),parent)
+  const o=solid(T.CylinderGeometry,[r,r,Math.max(l,1e-6),12],m,v(a).lerp(v(b),.5),parent)
   if(l)o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize())
   o.visible=l>1e-7;return o
  }
@@ -45,7 +53,7 @@ export function makeKit(root=new T.Group()){
   return mesh(new T.TubeGeometry(c,Math.max(16,pts.length*2),r,10),m,[0,0,0],parent)
  }
  function ring(r,t,m,pos,parent){
-  const o=mesh(new T.TorusGeometry(r,t,10,112),m,pos,parent);o.rotation.x=-Math.PI/2;return o
+  const o=solid(T.TorusGeometry,[r,t,10,112],m,pos,parent);o.rotation.x=-Math.PI/2;return o
  }
  function arrow(a,b,color,r=.035,parent){
   const d=v(b).sub(v(a)),l=d.length(),len=Math.min(l*.32,r*6),g=group([0,0,0],parent)

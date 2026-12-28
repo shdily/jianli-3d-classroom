@@ -194,6 +194,8 @@ function render(){
    mounted=true
    const initial=chooseIndex()
    still(initial)
+   // Start just the chosen model alongside the viewer and WebGL runtime.
+   items[initial].load().catch(()=>{})
    import(/* webpackChunkName: "exhibit" */ './exhibit.js').then(m=>m.mountExhibit({items,choose:allScenes,initial,chooseIndex,coverCopy})).catch(()=>{
     staticCovers(initial)
     $('.dragIndicator').textContent='当前浏览器使用静态预览'

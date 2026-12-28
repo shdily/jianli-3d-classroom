@@ -19,7 +19,7 @@ export class Museum {
   r.setClearColor(0xffffff,0);r.toneMapping=T.NeutralToneMapping;r.toneMappingExposure=1.014
   const scene=this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(30,2,.04,98)
   const pm=new T.PMREMGenerator(r),room=new RoomEnvironment()
-  const env=this.env=pm.fromScene(room,.025);scene.environment=env.texture;scene.environmentIntensity=.65
+  const env=this.env=pm.fromScene(room,.025,.1,100,{size:128});scene.environment=env.texture;scene.environmentIntensity=.65
   room.dispose();pm.dispose()
   scene.add(new T.HemisphereLight(0xf9fcff,0x90aaca,.67))
   for(const [x,y,z,c,i] of [[-4,7,5,0xfffaf3,1.41],[1,3,-4,0xc6dcff,2.19],[4,-2.5,3,0xd3eaff,.91]]){
