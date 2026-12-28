@@ -11,6 +11,26 @@ export function levels([mass,percent,area,salt]){
  const side=Math.cbrt(remaining/917)
  return {melt,remaining,rho,side,draft:side*917/rho,seaMM,landMM}
 }
+// The ledge forms the bed of the runoff. Start on the front face of
+// the remaining ice, even when its whole width is to the left of the lip.
+function runoff(front,lip,width,depth){
+ const half=Math.min(.184,front*.42),start=Math.min(lip.x,front-half-.02)
+ const n=12,film=new T.PlaneGeometry(1,1,3,n)
+ const p=film.attributes.position
+ for(let i=0;i<=n;i++){
+  const t=i/n,u=t*t*(3-2*t)
+  const x=start+(lip.x-start)*u,r=half+(width/2-half)*u
+  const z=front+(lip.z-front)*t,h=depth+.012*(1-t)
+  // Two wet edges sit on the deck. The free surface falls to the
+  // exact width and depth of the first section inside the channel.
+  p.setXYZ(4*i,x-r,0,z)
+  p.setXYZ(4*i+1,x-r,h,z)
+  p.setXYZ(4*i+2,x+r,h,z)
+  p.setXYZ(4*i+3,x+r,0,z)
+ }
+ film.computeVertexNormals()
+ return film
+}
 function build(k,vs){
  const state=levels(vs),{melt,side,draft,landMM,seaMM}=state
  const [mass,percent,area,salt]=vs
@@ -168,11 +188,13 @@ function build(k,vs){
    const strip=(x,y,shape,color)=>{
     w.put(shape,color,[x,y-grade*run/2,run/2],undefined,undefined,lip)
    }
-   strip(0,-.08,section(.638,.05),C.steel)
-   for(const a of [-1,1])strip(a*.2915,-.006,rail,C.navy)
+   strip(0,-.025,section(.638,.05),C.steel)
+   for(const a of [-1,1])strip(a*.2915,.049,rail,C.navy)
    if(melt>0&&melt<mass){
-    strip(0,-.0405,section(.528,.029),C.lagoon)
-    const start=shelf.position.y-.026-grade*run-.018
+    const width=.528,depth=.029
+    w.put(runoff(horizontal*side/2,lip.position,width,depth),C.lagoon,[0,0,0],undefined,undefined,shelf)
+    strip(0,depth/2,section(width,depth),C.lagoon)
+    const start=shelf.position.y+depth-grade*run-.018
     const edge=shelf.position.z+lip.position.z+run
     w.pulseDots('meltwater',22,.039,C.sky,tank,(node,i,t)=>{
      const q=(t*.989+i/22)%1

@@ -25,7 +25,7 @@ export const resonance={
  related:['standing','wave','echo'],
  build(k,v){
   const [f,index]=v,[L,lambda]=measure(v).map(x=>x.value),factor=index*2+1
-  const {group,mesh,mat,basic,box,soft,cyl,ring,sleeve,chrome,steel,gold,cream,ink,graphite,marine,aqua,deep,blue,
+  const {group,mesh,mat,basic,box,soft,shape,cyl,ring,sleeve,chrome,steel,gold,cream,ink,graphite,marine,aqua,deep,blue,
    bolt,deck,stand,collar,arc,fluted,text,lcd,button,rearPanel,pack}=apparatus(k)
   const water=mat('#069be7',.77,.25,.206),cyan=basic('#54e6fa'),orange=basic('#ff8a39'),pale=basic('#9dbfd4'),glass=mat('#89e2fd',.087,.01,.16)
   const X=-.925,H=1.393,cm=.0314,Y=H-L*cm,bot=-1.817,base=-2.106,d=H-Y
@@ -52,23 +52,31 @@ export const resonance={
   named(cyl('y',.19,.006,cyan,[0,Y,0],glassTube),'resonance-level')
   for(const side of [-1,1])box([.008,H-bot,.01],pale,[.221*side,(H+bot)/2,.03],glassTube)
   const meter=named(group([X-.545,H,0]),'resonance-ruler')
-  soft([.403,3.347,.092],deep,[0,-1.576,.061],meter,.041)
+  soft([.403,3.347,.092],deep,[0,-1.576,.061],meter,.02)
   for(const h of heights){
    const z=-.128-.139*(meter.position.x+1.847)/(X+1.847)
    cyl('z',.046,.01-z,steel,[0,h-H,(z+.01)/2],meter)
    box([.271,.087,.038],graphite,[0,h-H,-.003],meter)
    for(const s of [-1,1])cyl('z',.022,.018,chrome,[s*.101,h-H,-.028],meter,.022,12)
   }
-  box([.032,3.246,.043],steel,[.208,-1.574,.06],meter)
+  // A narrow web fixes the T rail to the ruler. The slider wraps the
+  // head with .002 clearance on each flank and either side of the web.
+  box([.0125,3.246,.008],steel,[.20775,-1.574,.061],meter)
+  box([.018,3.246,.043],steel,[.223,-1.574,.06],meter)
+  const slide=new T.Shape([
+   [.204,.0255],[.246,.0255],[.246,.128],[.204,.128],
+   [.204,.067],[.212,.067],[.212,.0835],[.234,.0835],
+   [.234,.0365],[.212,.0365],[.212,.055],[.204,.055]
+  ].map(p=>new T.Vector2(...p)))
+  shape(slide,.084,graphite,[0,Y-H,0],meter,0).rotation.x=Math.PI/2
   text('cm',.126,.070,[.061,.055,.109],meter)
   for(let n=0;n<=100;n++){
    const big=n%10===0,len=big?.178:n%5===0?.122:.081
-   box([len,.006,.005],big?cream:pale,[.198-len/2,-cm*n,.111],meter)
+   box([len,.006,.005],big?cream:pale,[.18-len/2,-cm*n,.1095],meter)
    if(big)text(n+'',.166,.1,[-.097,-cm*n,.112],meter)
   }
   named(box([.275,.012,.014],orange,[.161,Y-H,.135],meter),'resonance-index')
-  box([.041,.084,.082],graphite,[.22,Y-H,.09],meter)
-  box([.031,.081,.033],orange,[.291,Y-H,.156],meter)
+  box([.031,.081,.033],orange,[.291,Y-H,.1585],meter)
   const speaker=named(group([X,H+.279,0]),'resonance-source')
   for(const [rad,h,y,m] of [[.176,.0745,.12025,graphite],[.211,.061,.0525,steel],[.239,.07,-.013,marine]])cyl('y',rad,h,m,[0,y,0],speaker)
   sleeve('y',.174,.25,.038,gold,[0,-.067,0],speaker)
@@ -121,7 +129,8 @@ export const resonance={
   soft([1.878,3.266,.108],cream,[0,0,.195],panel,.066)
   soft([1.71,2.03,.049],ink,[0,.408,.244],panel,.033)
   for(const side of [-1,1]){
-   for(const sign of [-1,1])bolt([.839*sign,1.547*side,.263],panel,.033)
+   // Keep the whole washer on the flat, inboard of the rounded lip.
+   for(const sign of [-1,1])bolt([.839*sign,1.536*side,.255],panel,.033)
    soft([.278,.58,.567],graphite,[.637*side,-1.961,-.027],panel)
    for(let i=0;i<5;i++)box([.013,.023,.344],graphite,[side*.999,.61+.113*i,0],panel)
   }

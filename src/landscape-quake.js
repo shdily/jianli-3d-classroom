@@ -67,11 +67,28 @@ function panelStand(w,screen,halfHeight,back,spacing){
  const tilt=-screen.rotation.x,c=Math.cos(tilt),s=Math.sin(tilt)
  const dy=-screen.position.y,dz=4.017-screen.position.z
  const local=(x,y,z)=>[x,c*(dy+y)-s*(dz+z),s*(dy+y)+c*(dz+z)]
- const h=-halfHeight+.148,d=-back-.042
+ const h=-halfHeight+.192,d=-back-.09
+ // The foot is level, while the upper pad follows the panel. Cut the two
+ // ends on their actual mating planes, retaining a round, straight shaft.
+ const start=new T.Vector3(...local(0,.056,-.028)),end=new T.Vector3(0,h-.087,d)
+ const centre=start.clone().lerp(end,.5),axis=end.clone().sub(start)
+ const scale=new T.Vector3(.056,axis.length(),.056)
+ const rotation=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize())
+ const inverse=new T.Matrix4().compose(centre,rotation,scale).invert()
+ const lower=new T.Plane().setFromNormalAndCoplanarPoint(
+  new T.Vector3(0,-c,-s),new T.Vector3(...local(0,.059,-.028))).applyMatrix4(inverse)
+ const upper=new T.Plane(new T.Vector3(0,1,0),.09-h).applyMatrix4(inverse)
+ const strut=new T.CylinderGeometry(1,1,1,10)
+ const {position,normal}=strut.attributes
+ for(let j=0;j<position.count;j++){
+  const plane=position.getY(j)>0?upper:lower,n=plane.normal
+  position.setY(j,-(plane.constant+n.x*position.getX(j)+n.z*position.getZ(j))/n.y)
+  if(normal.getY(j))normal.setXYZ(j,n.x,n.y,n.z)
+ }
  for(const x of [-spacing,spacing]){
   box(local(x,.032,0),[.359,.054,.243],C.steel,screen,[tilt,0,0])
-  box([x,h,d],[.227,.227,.085],C.silver,screen)
-  rod(local(x,.056,-.028),[x,h,d-.015],.056,C.navy,screen,10)
+  box([x,h,d],[.227,.18,.18],C.silver,screen)
+  w.put(strut,C.navy,[x,centre.y,centre.z],scale,rotation,screen)
   for(const side of [-1,1]){
    rod(local(x+side*.118,.057,-.024),local(x+side*.118,.075,-.024),.023,C.silver,screen,10)
   }

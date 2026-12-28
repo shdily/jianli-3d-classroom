@@ -13,7 +13,28 @@ const box=o=>new Box3().setFromObject(o,true)
 const pos=o=>o.getWorldPosition(new Vector3())
 const near=(a,b,eps=1e-6)=>assert(Math.abs(a-b)<eps,a+' ≠ '+b)
 let scenes=0,frames=0,clearance=Infinity
+function lampSeat(get){
+ const optics=get('rings-optics'),seat=get('rings-source-seat')
+ const center=pos(seat),bounds=box(seat)
+ // Compare the mating faces halfway across each barrel facet. A cooling
+ // fin inside the saddle would be the first surface seen from below.
+ for(const x of [-.082,-.01,.086])for(let j=-4;j<4;j++){
+  const z=.27*Math.sin((j+.5)*Math.PI/24)
+  const up=new Raycaster(new Vector3(center.x+x,0,z),new Vector3(0,1,0),0,.25)
+  const down=new Raycaster(new Vector3(center.x+x,.25,z),new Vector3(0,-1,0))
+  const barrel=up.intersectObject(optics,true).find(h=>h.object!==seat&&h.point.y>bounds.min.y+1e-5)
+  const contact=down.intersectObject(seat)[0]
+  assert(barrel&&contact)
+  near(contact.point.y,barrel.point.y)
+ }
+ for(const dz of [-.064,.064]){
+  const ray=new Raycaster(new Vector3(center.x+.007,.13,dz),new Vector3(0,-1,0))
+  const cap=ray.intersectObject(optics,true).find(h=>h.object!==seat)
+  near(cap.point.y,bounds.min.y)
+ }
+}
 function fixture(k,get){
+ lampSeat(get)
  const stage=k.root.children.filter(o=>o.geometry?.type==='CylinderGeometry').map(box).sort((a,b)=>a.min.y-b.min.y)
  assert.equal(stage.length,4)
  const deck=pos(get('machine-base')).y
@@ -65,6 +86,13 @@ function inspect(w,R,m){
  const mm=Math.sqrt(w*R*m/1000),fraction=mm/3.2
  const monitor=get('rings-monitor'),dot=get('rings-dot')
  const display=monitor.children.find(o=>o.geometry?.type==='PlaneGeometry'&&o.geometry.parameters.width>1.8)
+ const bezel=monitor.children.find(o=>o.geometry?.parameters.radiusTop>1)
+ const windows=monitor.children.filter(o=>o.isGroup&&o.position.y<-.9&&!o.name&&o.children.some(c=>c.geometry?.type==='PlaneGeometry'))
+ assert.equal(windows.length,2)
+ const rim=box(bezel)
+ for(const panel of windows)assert(rim.min.y-box(panel).max.y>.0049)
+ assert(rim.max.y<box(monitor.children[0]).max.y)
+ near(pos(bezel).y,pos(display).y);near(pos(dot).y,pos(display).y)
  const radius=display.geometry.parameters.width/2
  const [center,colour]=stops[0]
  near(center,0);near(stops.at(-1)[0],1)
@@ -74,6 +102,7 @@ function inspect(w,R,m){
  near(box(cut).min.y,box(plate).max.y)
  for(const sign of [-1,1]){
   const mark=get('rings-edge-'+sign),gap=get('film-gap-'+sign),bounds=box(gap)
+  near(pos(mark).y,pos(display).y)
   near((pos(mark).x-pos(display).x)/radius,sign*fraction)
   near(box(mark).min.z,pos(display).z)
   near((pos(gap).x-pos(back).x)/scale,sign*fraction)

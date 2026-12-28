@@ -1,4 +1,4 @@
-import {InstancedMesh,LatheGeometry,Matrix4,Vector2} from 'three'
+import {InstancedMesh,LatheGeometry,Matrix4,Shape,Vector2} from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {studio,val,view,param,preset,tau,pi,range,named,at,circle,hole,gearOutline,iconColor} from './machine-kit.js'
 import {unit} from './workshop-units.js'
@@ -52,9 +52,29 @@ export const planetary={
   const base=o=>unit(o,'机座与后支承','固定轴承座承托中心轴。支柱退到后架的旋转平面以外，给三根轮轴留出公转空间。')
   const foot=base(named(foundation(5.94,2.27,low,'P   /   24 · 18 · 60'),'foundation'))
   const center=base(named(group([x,y,0]),'back support'))
-  const post=base(named(support(x,low,-.924,y-.368,.21,graphite),'support post'))
-  const bearing=circle(.41);hole(bearing,.23)
-  plate(bearing,.474,slate,[0,0,-.703],center,.006)
+  const post=base(named(group([x,low,-.9075]),'support post'))
+  // Stack the column on its flange and keep both foot bolts outside it.
+  const head=y-low-.538
+  named(soft([.56,.119,.355],steel,[0,.0595,0],post,.014),'post foot')
+  named(cyl('y',.161,.095,chrome,[0,.1665,0],post),'post flange')
+  for(const side of [-1,1])bolt([side*.221,.125,0],post,.033,'y')
+  named(soft([.21,head-.214,.21],graphite,[0,(head+.214)/2,0],post,.035),'post column')
+  named(soft([.374,.054,.286],steel,[0,head+.027,.0225],post,.016),'post head')
+  const radius=.41,bevel=.006,segments=24
+  const bearing=circle(radius);hole(bearing,.23)
+  named(plate(bearing,.474,slate,[0,0,-.703],center,bevel,segments),'bearing housing')
+  // Match the eight actual lower facets. The bevel offsets each chord,
+  // so the vertices lie slightly farther out than radius + bevel.
+  const contactRadius=radius+bevel/Math.cos(pi/(segments*2))
+  const saddle=new Shape()
+  saddle.moveTo(-.136,-.484)
+  for(let j=-4;j<=4;j++){
+   const angle=j*pi/segments
+   saddle.lineTo(contactRadius*Math.sin(angle),-contactRadius*Math.cos(angle))
+  }
+  saddle.lineTo(.136,-.484)
+  saddle.closePath()
+  named(plate(saddle,.148,graphite,[0,y-low,.05],post,0),'bearing saddle')
   named(k.mesh(turned([[.215,-.946],[.223,-.946],[.223,-.46],[.268,-.46],[.268,-.441],[.215,-.441]]),steel,undefined,center),'fixed bearing liner')
   arms(center,'support spokes',.369,1.84,-.783,.235,.20,graphite,pi/2)
   arms(center,'spoke ribs',.487,1.71,-.8955,.079,.025,steel,pi/2)

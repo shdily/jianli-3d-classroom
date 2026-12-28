@@ -76,6 +76,45 @@ function checkScale(dial){
  assert.equal(marks.length,180)
  assert.equal(new Set(marks).size,180)
 }
+let minimumSeatGap=Infinity,mountSamples=0
+function checkDialSeat(root,dial,needle){
+ const fixed=dial.children.filter(o=>o.isMesh&&!o.material.map)
+ const up=new T.Vector3(0,1,0),down=up.clone().negate(),axis=dial.getWorldPosition(new T.Vector3())
+ const layer=r=>fixed.find(o=>o.geometry.parameters?.radiusTop===r)
+ const base=bounds(layer(.887)),rim=bounds(layer(.918)),face=bounds(layer(.868))
+ near(base.max.y,rim.min.y)
+ near(rim.max.y,face.min.y)
+ // Probe the tops of the two posts and the full stack above each pad.
+ for(const sign of [-1,1]){
+  const point=axis.clone().add(new T.Vector3(.024,-.36,sign*.663))
+  const post=new T.Raycaster(point.clone().addScaledVector(up,.1),down).intersectObjects(root.children.filter(o=>o.isMesh),false)[0]
+  const seat=new T.Raycaster(point,up).intersectObjects(fixed,false)[0]
+  near(post.point.y,seat.point.y)
+  const top=new T.Raycaster(point.clone().addScaledVector(up,.2),down).intersectObject(seat.object,false)[0]
+  near(top.point.y,base.min.y)
+ }
+ // Find the actual apex of the packed stationary hardware and the lowest
+ // central vertex inside the rotating cap. They must meet on the axis.
+ const cap=needle.children[3],tip=new T.Vector3(0,-Infinity,0)
+ let bearing,seat=Infinity
+ for(const o of [...fixed,cap])for(let i=0;i<o.geometry.attributes.position.count;i++){
+  const p=vertex(o,i).applyMatrix4(o.matrixWorld)
+  if(o===cap){
+   if(Math.hypot(p.x-axis.x,p.z-axis.z)<1e-7)seat=Math.min(seat,p.y)
+  }else if(p.y>tip.y){tip.copy(p);bearing=o}
+ }
+ near(tip.x,axis.x);near(tip.z,axis.z);near(tip.y,seat)
+ near(bounds(needle.children[2]).max.y,bounds(cap).min.y)
+ for(let i=0;i<8;i++)for(const radius of [.005,.014]){
+  const a=tau*(i+.23)/8
+  const p=tip.clone().add(new T.Vector3(radius*Math.cos(a),0,radius*Math.sin(a)))
+  const cone=new T.Raycaster(p.clone().addScaledVector(up,.02),down).intersectObject(bearing,false)[0]
+  const socket=new T.Raycaster(p.clone().addScaledVector(down,.05),up).intersectObject(cap,false)[0]
+  const gap=socket.point.y-cone.point.y
+  assert(gap>1.7*radius&&gap<1.9*radius,'磁针锥窝必须在轴尖两侧留出转动余隙')
+  minimumSeatGap=Math.min(minimumSeatGap,gap);mountSamples++
+ }
+}
 function scene(values,east,north,theta){
  const k=makeKit(),unit=compass.build(k,values),find=name=>k.root.getObjectByName(name)
  try{
@@ -114,6 +153,7 @@ function scene(values,east,north,theta){
   const shaft=dial.children.find(o=>o.geometry?.parameters.radiusTop===.021)
   near(Math.min(...bore)-shaft.geometry.parameters.radiusTop,.004)
   assert.ok(bounds(shaft).max.y>bounds(bearing).min.y)
+  checkDialSeat(k.root,dial,needle)
   const blue=end(northArrow.children[1]),green=end(net.children[1])
   near(blue.x,green.x);near(blue.z,0)
   near(green.z/blue.x,east/north)
@@ -163,5 +203,7 @@ try{
  assert.ok(Number.isFinite(wireGap)&&wireGap>.0019)
  assert.ok(Number.isFinite(lightGap)&&lightGap>.009)
  assert.ok(triangles<55000)
+ assert.equal(mountSamples,16*scenes)
+ console.log('罗盘轴尖锥窝',mountSamples,'次探测，最小侧隙',minimumSeatGap.toFixed(7))
  console.log('apparatus-compass',{combinations,scenes,frames,wireGap,lightGap,triangles})
 }finally{restore()}

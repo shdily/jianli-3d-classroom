@@ -26,6 +26,21 @@ function checkStand(screen){
   assert(within(local(arm,-.5),foot)&&within(local(arm,.5),seat))
   const backing=members.find(q=>q.p.length()<1e-6)
   near(seat.p.z+seat.size.z/2,-backing.size.z/2,.001)
+  // The pads have different inclinations. The whole lower rim must land
+  // on the foot, and the upper one on the underside of the tilted seat.
+  const {position,normal}=arm.shape.attributes
+  const toFoot=foot.m.clone().invert().multiply(arm.m)
+  const toSeat=seat.m.clone().invert().multiply(arm.m)
+  for(let j=0;j<position.count;j++){
+   const upper=position.getY(j)>0,transform=upper?toSeat:toFoot
+   const q=v().fromBufferAttribute(position,j).applyMatrix4(transform)
+   near(q.y,upper?-.5:.5)
+   assert(Math.max(Math.abs(q.x),Math.abs(q.z))<.5,'斜撑端面超出支座')
+   if(Math.abs(normal.getY(j))>.5){
+    const n=v().fromBufferAttribute(normal,j).transformDirection(transform.clone().invert().transpose())
+    near(n.y,upper?1:-1)
+   }
+  }
   // Test the actual tilted instance rather than the enclosing batch box.
   const vertices=foot.shape.attributes.position
   for(let j=0;j<vertices.count;j++){

@@ -135,11 +135,22 @@ export const rings={
   fluted('y',.271,.097,steel,[X,1.38,0],optics,36,graphite)
   ring('y',.161,.017,chrome,[X,1.691,0],optics)
   cyl('y',.143,.012,ink,[X,1.6925,0],optics)
-  stand(-2.419,0,-1.394,1.525,.087,optics)
-  for(const [radius,left,right,color] of [[.27,-2.644,-2.17,deep],[.241,-2.17,-2.0855,gold],[.18,-2.0855,-1.925,steel],[.147,-1.925,-1.895,basic(hue)]]){
-   cyl('x',radius,right-left,color,[(left+right)/2,.424,0],optics)
+  // The saddle follows eight actual facets of the lamp barrel. Leave its
+  // full width free of cooling fins, including at the rear of the stand.
+  const lampX=-2.419,axisY=.424,barrel=.27,seatY=.109,segments=48
+  stand(lampX,0,-1.394,seatY+1.394-.023,.087,optics)
+  const saddle=new T.Shape(),half=barrel*Math.sin(4*tau/segments)
+  saddle.moveTo(-half,0)
+  for(let i=-4;i<=4;i++){
+   const a=i*tau/segments
+   saddle.lineTo(barrel*Math.sin(a),axisY-seatY-barrel*Math.cos(a))
   }
-  for(let i=0;i<5;i++)ring('x',.273,.014,steel,[-2.561+i*.066,.424,0],optics)
+  saddle.lineTo(half,0);saddle.closePath()
+  named(shape(saddle,.202,graphite,[lampX,seatY,0],optics,0),'rings-source-seat').rotation.y=-Math.PI/2
+  for(const [radius,left,right,color] of [[barrel,-2.644,-2.17,deep],[.241,-2.17,-2.0855,gold],[.18,-2.0855,-1.925,steel],[.147,-1.925,-1.895,basic(hue)]]){
+   cyl('x',radius,right-left,color,[(left+right)/2,axisY,0],optics,radius,segments)
+  }
+  for(const dx of [-.183,-.131,.126,.174,.222])ring('x',.273,.014,steel,[lampX+dx,axisY,0],optics)
   // Separate the two paths gradually inside the lens for visibility.
   // The ray and the tracer share the contact point, not the top of the lens.
   const path=[[-1.895,.424,0],[X,.424,0],[X,Y,0],[X+.063,Y+.429,0],[X+.063,.828,0]]
@@ -163,21 +174,23 @@ export const rings={
   rearPanel(board,[0,0,-.193],1.955,2.138,'REFLECTION    /    mm')
   soft([2.276,2.444,.104],cream,[0,0,.189],board,.045)
   for(const i of [-1,1])for(const j of [-1,1])bolt([i*1.023,j*1.094,.24],board,.049)
-  cyl('z',1.036,.121,graphite,[0,.112,.289],board)
-  ring('z',.987,.027,gold,[0,.112,.342],board)
-  cyl('z',.96,.035,ink,[0,.112,.35],board)
-  face(1.808,1.808,imageOfRings(wave,R),[0,.112,.37],board,0,0,0,435)
+  // Keep the whole calibrated disk together, .005 above the LCD bezel.
+  const dialY=.172
+  cyl('z',1.036,.121,graphite,[0,dialY,.289],board)
+  ring('z',.987,.027,gold,[0,dialY,.342],board)
+  cyl('z',.96,.035,ink,[0,dialY,.35],board)
+  face(1.808,1.808,imageOfRings(wave,R),[0,dialY,.37],board,0,0,0,435)
   for(const s of [-1,1]){
-   const tip=named(group([s*rad*U,.112,.376],board),'rings-edge-'+s)
+   const tip=named(group([s*rad*U,dialY,.376],board),'rings-edge-'+s)
    box([.012,.222,.012],opal,undefined,tip)
   }
-  const dot=named(mesh(new T.SphereGeometry(.019,16,12),pointer,[0,.112,.406],board),'rings-dot')
+  const dot=named(mesh(new T.SphereGeometry(.019,16,12),pointer,[0,dialY,.406],board),'rings-dot')
   lcd('m '+m,.401,.171,[-.649,-.99,.302],board)
   lcd('r '+rad.toFixed(4)+' mm',.973,.171,[.111,-.99,.302],board)
   button('+',[.813,-.992,.303],2,m>=9?1:m+1,.183,marine,board)
   for(const s of [-1,1])soft([.396,.2285,.496],graphite,[C+s*.755,-1.27975,.169])
   k.bind(board,0,wave===650?450:wave+20)
-  k.label('反射暗环',[0,.997,.389],'#234564',board)
+  k.label('反射暗环',[0,dialY+.885,.389],'#234564',board)
   k.label('分光片',[X,.644,.054],'#0b7367',optics)
   k.label('空气薄膜',[0,.027,.03],'#904723',section)
   k.label('接收镜头',[X,1.524,.143],'#225d89',optics)

@@ -48,6 +48,53 @@ function checkHardware(get){
   }
   assert.ok(contact)
  }
+ // Opposite rays from inside the backing and the mounted part must
+ // meet on the same plane, including the rounded end of the ruler.
+ const ray=new T.Raycaster()
+ function surface(parent,x,y,z,sign){
+  ray.set(parent.localToWorld(new V(x,y,z)),new V(0,0,sign))
+  const hit=ray.intersectObject(parent,true).find(h=>h.object.isMesh)
+  assert.ok(hit)
+  return hit.point.z-parent.position.z
+ }
+ for(let i=0;i<=100;i++){
+  const y=-i*.0314
+  near(surface(plate,.178,y,.1,1),.107)
+  near(surface(plate,.178,y,.11,-1),.107)
+ }
+ const panel=get('control')
+ for(const sx of [-1,1])for(const sy of [-1,1])for(let j=0;j<20;j++){
+  const x=sx*.839+.041*Math.sin(j*Math.PI/10),y=sy*1.536+.041*Math.cos(j*Math.PI/10)
+  near(surface(panel,x,y,.232,1),.249)
+  near(surface(panel,x,y,.255,-1),.249)
+ }
+}
+function checkSlider(get){
+ const ruler=get('ruler'),index=get('index'),ray=new T.Raycaster()
+ const tip=ruler.children.find(o=>o!==index&&o.material===index.material)
+ const slide=ruler.children.find(o=>o.geometry?.type==='ExtrudeGeometry')
+ near(box(index).min.z,box(slide).max.z)
+ near(box(index).max.z,box(tip).min.z)
+ // Probe the packed rail and moving jaws from both sides. The stem
+ // passes through the slot in the jaws, while the head stays captured.
+ for(const dy of [-.041,.041]){
+  function hits(x,z,dx,dz){
+   ray.set(ruler.localToWorld(new V(x,index.position.y+dy,z)),new V(dx,0,dz))
+   return ray.intersectObject(ruler,true).map(h=>h.point)
+  }
+  for(const x of [.218,.208]){
+   const front=hits(x,.2,0,-1),rear=hits(x,0,0,1)
+   assert.equal(front.length,3)
+   assert.equal(rear.length,3)
+   near(rear[2].z-front[1].z,.002)
+   near(rear[1].z-front[2].z,.002)
+  }
+  for(const z of [.047,.075]){
+   const left=hits(.210,z,1,0),right=hits(.239,z,-1,0)
+   near(left[0].x-right[1].x,.002)
+   near(left[1].x-right[0].x,.002)
+  }
+ }
 }
 function inspect(input,length){
  const [f,index]=input,k=makeKit(),lab=resonance.build(k,input)
@@ -67,6 +114,7 @@ function inspect(input,length){
  lab.setView(0);tick(0)
  const start=snapshot()
  if(!scenes)checkHardware(get)
+ checkSlider(get)
  const Y=get('level').getWorldPosition(new V()).y
  near(Y,air.position.y)
  near(get('index').getWorldPosition(new V()).y,Y)

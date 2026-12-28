@@ -62,12 +62,39 @@ function checkScale(ticks,pointer,y,interval,sign){
  const a=instance(ticks,0).getCenter(V()),b=instance(ticks,50).getCenter(V())
  assert(y<=a.y+1e-6&&y>=b.y-1e-6)
 }
+function checkSeats(root){
+ // A tangent box also looks attached on the centreline. Compare opposing
+ // surfaces away from that line, across both sides of each curved seat.
+ for(const [y,flat,width] of [[2.117,-1.686,.075],[1.145,-1.736,.054],[-.73,-1.736,.054]]){
+  for(const fraction of [-1,-.5,.5,1]){
+   const z=-.464+width*fraction
+   const socket=hit(root,[-1.886,y,z],[1,0,0]).x
+   const post=hit(root,[flat-.01,y,z],[-1,0,0]).x
+   near(socket,post)
+   near(hit(root,[flat-.01,y,z],[1,0,0]).x,flat)
+   near(hit(root,[flat+.01,y,z],[-1,0,0]).x,flat)
+  }
+ }
+ for(const centre of [.488,1.718])for(const y of [-1.075,1.075]){
+  for(const dx of [-.056,-.027,.027,.056]){
+   const x=centre+dx
+   // Begin within the metal of the hollow collar, clear of its bore.
+   const z=-.512+Math.sqrt(.078**2-dx**2)
+   const socket=hit(root,[x,y,z],[0,0,1]).z
+   const collar=hit(root,[x,y,-.37],[0,0,-1]).z
+   near(socket,collar)
+   near(hit(root,[x,y,-.37],[0,0,1]).z,-.3005)
+   near(hit(root,[x,y,-.28],[0,0,-1]).z,-.3005)
+  }
+ }
+}
 function inspect(m,index,g){
  const values=[m,index,g],force=m*g/1000,extension=m*g/(index?100:50),y=.967-.01571*extension
  const k=makeKit(),get=name=>k.root.getObjectByName(name)
  try{
   const api=spring.build(k,values)
   api.setView(0);api.update(0);k.root.updateMatrixWorld(true)
+  if([0,300,500].includes(m)&&g===10)checkSeats(k.root)
   const car=get('spring-slider'),coil=get('spring-coil'),pointer=box(needleOf(car))
   const stack=get('spring-weights'),guide=get('spring-guide')
   near(car.position.y,y)

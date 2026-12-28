@@ -50,6 +50,25 @@ for(const lift of [1,2,3,4])for(const length of [20,25,30])for(const width of [6
   for(let v=0;v<4;v++)assert.notDeepEqual(tick(v/3,v),initial)
   assert.deepEqual(tick(.31,2),initial)
   const deck=parts(floor).find(n=>n.size.x>12&&Math.abs(n.p.y+.047)<1e-5).box
+  const room=[...kit.controls.keys()].find(o=>o.position.z<0&&o.position.y>1)
+  const basin=room.parent,fixtures=parts(basin)
+  const wall=basin.children.find(o=>o.isGroup&&o.position.z<0&&o.position.x===0)
+  const masonry=parts(wall)
+  const cap=masonry.find(n=>n.p.x===0&&Math.abs(n.size.y-.106)<1e-5).box
+  const platform=fixtures.find(n=>Math.abs(n.size.x-1.788)<1e-5).box
+  const columns=fixtures.filter(n=>Math.abs(n.size.x-.129)<1e-5)
+  assert.equal(columns.length,2)
+  for(const {box} of columns){
+   near(box.min.y,deck.max.y)
+   near(box.max.y,platform.min.y)
+  }
+  near(platform.max.y,Math.min(...parts(room).map(n=>n.box.min.y)))
+  near(platform.min.y,cap.max.y)
+  // Sample the actual flat contact strip between the two rounded edges.
+  const ray=new T.Raycaster(vec(0,cap.max.y+.025,cap.min.z+.027),vec(0,-1,0),0,.05)
+  for(const group of [basin,wall])near(ray.intersectObjects(group.children,false)[0].point.y,cap.max.y)
+  const guards=masonry.filter(n=>n.type==='CylinderGeometry'&&n.p.y>cap.max.y&&Math.abs(n.p.x)<cap.max.x)
+  assert(guards.length&&guards.every(n=>n.box.min.z>platform.max.z+.01),'护栏或系船柱穿入控制室平台')
   const stand=parts(find('section pointer').parent).filter(n=>n.type==='BoxGeometry')
   const foot=stand.find(n=>n.p.y<.1),leg=stand.find(n=>n.p.y>.2&&n.p.y<.5)
   assert(deck.intersectsBox(foot.box)&&leg.box.intersectsBox(foot.box))
@@ -61,6 +80,16 @@ for(const lift of [1,2,3,4])for(const length of [20,25,30])for(const width of [6
    near(box.min.y,deck.max.y,.001)
   }
   const hardware=parts(pipe),wheels=hardware.filter(n=>n.type==='TorusGeometry')
+  // The last cross-section must be submerged between the hull and the
+  // chamber wall, even when the boat's keel is below the top of the pipe.
+  const hull=parts(boat).filter(n=>n.type==='ExtrudeGeometry').sort((a,b)=>a.p.y-b.p.y)[0].box
+  const water=parts(find('chamber')).find(n=>n.size.y>.6).box
+  const tube=pipe.children.find(o=>o.geometry?.type==='TubeGeometry').geometry
+  const ring=tube.attributes.position,outlet=hardware.find(n=>n.type==='TubeGeometry')
+  for(let i=ring.count-tube.parameters.radialSegments-1;i<ring.count;i++){
+   const point=vec().fromBufferAttribute(ring,i).applyMatrix4(outlet.matrix)
+   assert(water.containsPoint(point)&&point.z>hull.max.z+.15,'旁通管出口侵入船底或伸出水体')
+  }
   assert.equal(wheels.length,2)
   for(const wheel of wheels){
    const spokes=hardware.filter(n=>n.type==='CylinderGeometry'&&

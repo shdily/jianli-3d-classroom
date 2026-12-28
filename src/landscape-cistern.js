@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {unit} from './workshop-units.js'
-import {terrain,trees,parameter as p,preset as test,reading as read,camera as lens,pal as C,PI,Y,tau,scaleBar} from './landscape-kit.js'
+import {terrain,trees,elbow,parameter as p,preset as test,reading as read,camera as lens,pal as C,PI,Y,tau,scaleBar} from './landscape-kit.js'
 
 export function budget([depth,area,yieldPct,capacity]){
  const rain=depth*area,delivered=rain*yieldPct/100
@@ -10,7 +10,7 @@ export function budget([depth,area,yieldPct,capacity]){
 function build(k,values){
  const [depth,area]=values,a=budget(values)
  const w=terrain(k,11.6,6.28)
- const {box,soft,drum,group,ball,rod,torus,route,tag,scale,pulseDots,display,floor}=w
+ const {box,soft,drum,group,ball,rod,torus,tag,scale,pulseDots,display,floor}=w
  const ground=.113
  soft([0,.061,0],[11.24,.104,5.93],'#a6dcc6',floor)
  for(let j=0;j<23;j++){
@@ -72,7 +72,7 @@ function build(k,values){
  box([0,-.096,0],[length+.046,.036,.252],C.navy,edge)
  for(const sign of [-1,1])box([0,.011,sign*.111],[length+.046,.178,.03],C.navy,edge)
  box([-length/2-.0115,.011,0],[.023,.178,.192],C.steel,edge)
- box([.0115,-.055,0],[length+.023,.046,.192],depth?C.aqua:C.steel,edge)
+ box([0,-.055,0],[length,.046,.192],depth?C.aqua:C.steel,edge)
  for(let i=0;i<=bays;i++){
   const x=(i/bays-.5)*(length-.39)
   box([x,-.137,-.066],[.052,.046,.372],C.steel,edge)
@@ -82,7 +82,29 @@ function build(k,values){
  const feed=gutter(group())
  feed.name='inlet pipe'
  const start=[-.717,ground+edge.position.y,roof.position.z+edge.position.z]
- route([start,[-.295,2.22,start[2]],[-.175,2.205,-.3],[1.287,2.196,-.3],[1.287,1.972,-.3]],.077,C.blue,feed,C.aqua,Math.ceil(a.delivered/850),.274,.112)
+ // Both pipes meet 16-sided openings. Use the same section at the join
+ // and along the tube, including the slope of the first run from the eave.
+ function pipe(points,r,color,parent,signal,n,speed,bend){
+  const path=elbow(points,bend)
+  w.pipe(path,r,color,parent,points.length*14,16)
+  w.pulse(path,r*1.07,signal,n,speed,parent)
+  return path.getTangentAt(0)
+ }
+ const inlet=pipe([start,[-.295,2.22,start[2]],[-.175,2.205,-.3],[1.287,2.196,-.3],[1.287,1.972,-.3]],.077,C.blue,feed,C.aqua,Math.ceil(a.delivered/850),.274,.112)
+ // Seat a solid end plate between the two cheeks of the trough. The back
+ // face stops the rectangular water strip, the front is normal to the pipe.
+ const plate=new T.Shape()
+ plate.moveTo(-.096,-.078);plate.lineTo(.096,-.078)
+ plate.lineTo(.096,.1);plate.lineTo(-.096,.1);plate.closePath()
+ const mouth=new T.Path()
+ mouth.absellipse(0,0,.077,.077*inlet.x,0,tau,true)
+ plate.holes.push(mouth)
+ const endPlate=new T.ExtrudeGeometry(plate,{depth:.023,bevelEnabled:false,curveSegments:8})
+ const vertices=endPlate.attributes.position
+ for(let i=0;i<vertices.count;i++)if(vertices.getZ(i)>0)
+  vertices.setZ(i,.023-vertices.getY(i)*inlet.y/inlet.x)
+ endPlate.computeVertexNormals()
+ w.put(endPlate,C.steel,[length/2,0,0],undefined,[0,PI/2,0],edge)
  if(depth)pulseDots('gutter runoff',bays,.024,C.sky,edge,(o,i,t)=>{
   o.position.set(.0115+(length-.06)*(((t*.46+i/bays)%1)-.5),-.024,0)
  })
@@ -183,7 +205,7 @@ function build(k,values){
  const face=new T.ExtrudeGeometry(port,{depth:.021,bevelEnabled:false,curveSegments:8})
  w.put(face,C.steel,[1.143,1.63,0],undefined,[0,PI/2,0],sump)
  const nozzle=[3.609,.616,-.3]
- route([[2.451,ground+1.63,-.3],[2.84,ground+1.63,-.3],[2.84,.845,-.3],[3.609,.845,-.3],nozzle],.081,C.steel,drain,C.lemon,a.overflow?Math.ceil(a.overflow/500):0,.354)
+ pipe([[2.451,ground+1.63,-.3],[2.84,ground+1.63,-.3],[2.84,.845,-.3],[3.609,.845,-.3],nozzle],.081,C.steel,drain,C.lemon,a.overflow?Math.ceil(a.overflow/500):0,.354)
  const wet=group([4.149,ground,-.351])
  unit(wet,'雨水花园','承接溢流管排出的水。把总降水量分成途中损失、实际存水和溢流三份，可核对水量收支。')
  soft([0,.0775,0],[2.249,.155,2.256],C.rock,wet)

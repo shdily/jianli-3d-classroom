@@ -102,6 +102,33 @@ function scene(values){
   assert(under.some(p=>p.y>tip.y)&&under.some(p=>p.y<tip.y))
   assert(tip.z>Math.max(...marks.map(p=>p.z)))
 
+  // The pointer attaches to the front face. Its return flange runs
+  // below the carriage without a shared patch on the underside.
+  const slide=bounds(meshes(probe,'BoxGeometry')[0]),pointer=vertices(red)
+  const tab=new T.Box3().setFromPoints(pointer.filter(p=>Math.abs(p.z-slide.max.z)<1e-6))
+  assert(tab.max.x-tab.min.x>.09&&tab.max.y-tab.min.y>.017)
+  near(tab.getCenter(vec()).x,x)
+  assert(tab.min.y>slide.min.y+.016&&tab.max.y<slide.max.y-.016)
+  const tucked=pointer.filter(p=>p.z<slide.max.z-1e-6)
+  const clearance=slide.min.y-Math.max(...tucked.map(p=>p.y))
+  assert(clearance>.005&&clearance<.007)
+
+  // Check both edges of the saddle against the actual curved housing.
+  const housing=meshes(probe,'BoxGeometry').find(o=>bounds(o).max.y-bounds(o).min.y>.6)
+  const shell=vertices(housing),floor=bounds(housing).min.y
+  const metal=meshes(probe,'BufferGeometry')
+  const post=new T.Box3().setFromPoints(vertices(metal.find(o=>o.material.color.getHex()===0xebf5ff)).filter(p=>p.y<.18))
+  const saddle=vertices(metal.find(o=>o.material.color.getHex()===0xbdd3e4)).filter(p=>p.y>0&&p.y<.18)
+  const foot=new T.Box3().setFromPoints(saddle.filter(p=>p.y<floor-1e-6))
+  near(foot.min.y,post.max.y);near(foot.max.y,post.max.y)
+  for(const dir of ['x','z'])assert(foot.min[dir]<post.min[dir]&&foot.max[dir]>post.max[dir])
+  for(const z of [foot.min.z,foot.max.z]){
+   const lip=saddle.filter(p=>Math.abs(p.z-z)<1e-6&&p.y>foot.max.y+1e-6)
+   const span=new T.Box3().setFromPoints(lip)
+   assert(span.max.x-span.min.x>.11)
+   for(const p of lip)assert(shell.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<1e-6))
+  }
+
   // Verify the actual emitter and receiver planes, including both lamps'
   // reversed local coordinates. Check the hardware kept out of the beam.
   const rays=find('lux-paths'),cones=meshes(rays,'CylinderGeometry').filter(o=>o.geometry.parameters.radiusTop>.05)

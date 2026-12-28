@@ -91,22 +91,27 @@ export const compass={
   const sparks=range(6,i=>named(mesh(spark,lit,[0,0,.263],rim),'current-'+i))
   const pivot=named(group([X,Y,0]),'tangent-dial')
   for(const sign of [-1,1]){
-   stand(X,.663*sign,-1.413,1.376,.089)
-   cyl('y',.129,.031,graphite,[0,-.261,.663*sign],pivot)
+   stand(X,.663*sign,-1.413,1.355,.089)
+   cyl('y',.129,.031,graphite,[0,-.2635,.663*sign],pivot)
   }
-  for(const [r,h,y,m] of [[.887,.186,-.155,deep],[.918,.059,-.044,gold],[.868,.044,-.028,cream],[.261,.018,.001,steel]]){
-   cyl('y',r,h,m,[0,y,0],pivot)
+  // Share each mating plane from the two post pads to the bearing boss.
+  for(const [r,bottom,top,m] of [[.887,-.248,-.0735,deep],[.918,-.0735,-.0145,gold],
+    [.868,-.0145,-.006,cream],[.261,-.006,.01,steel]]){
+   cyl('y',r,top-bottom,m,[0,(bottom+top)/2,0],pivot)
   }
   // Vertical bearing through the centre boss and a retaining screw below.
-  ring('y',.462,.012,brass,[0,-.248,0],pivot)
-  cyl('y',.081,.044,steel,[0,-.268,0],pivot,.068,24)
-  box([.082,.004,.012],ink,[0,-.291,0],pivot)
-  cyl('y',.054,.016,brass,[0,.017,0],pivot,.041,28)
-  cyl('y',.021,.096,chrome,[0,.07,0],pivot,.021,24)
-  {
-   ring('y',.84,.009,steel,[0,.001,0],pivot)
-   box([1.473,.004,.008],ink,[0,-.004,0],pivot)
-   box([.008,.004,1.473],ink,[0,-.004,0],pivot)
+  ring('y',.462,.012,brass,[0,-.26,0],pivot)
+  cyl('y',.081,.042,steel,[0,-.269,0],pivot,.068,24)
+  box([.082,.004,.012],ink,[0,-.292,0],pivot)
+  cyl('y',.054,.015,brass,[0,.0175,0],pivot,.041,28)
+  const needleY=.069,cupSeat=.062,point=needleY+cupSeat,shoulder=.078
+  cyl('y',.021,shoulder-.025,chrome,[0,(shoulder+.025)/2,0],pivot,.021,24)
+  cyl('y',.021,point-shoulder,steel,[0,(point+shoulder)/2,0],pivot,0,24)
+  ring('y',.84,.009,steel,[0,.003,0],pivot)
+  // Stop the crosshairs at the steel centre plate and the long ticks.
+  for(const sign of [-1,1]){
+   box([.46,.004,.008],ink,[sign*.491,-.004,0],pivot)
+   box([.008,.004,.46],ink,[0,-.004,sign*.491],pivot)
   }
   const flat=(str,w,h,x,z,color='#173853')=>text(str,w,h,[x,.005,z],pivot,color,-Math.PI/2,0,-Math.PI/2)
   // Local +X points to magnetic north and local +Z to magnetic east.
@@ -116,7 +121,7 @@ export const compass={
    if(big&&(i<=40||i>=140)&&i!==0)flat((i<=40?'+':'−')+2*Math.min(i,180-i),.105,.065,.659*Math.cos(a),.659*Math.sin(a))
   }
   for(const [i,str] of ['N','E','S','W'].entries())flat(str,.115,.116,.616*Math.cos(i*Math.PI/2),.616*Math.sin(i*Math.PI/2),i?'#11376b':'#bd3820')
-  const needle=named(group([0,.069,0],pivot),'tangent-needle')
+  const needle=named(group([0,needleY,0],pivot),'tangent-needle')
   needle.rotation.y=-angle
   for(const sign of [-1,1]){
    // Reach into the short 2° marks, leaving the outer rim unobstructed.
@@ -125,7 +130,10 @@ export const compass={
   }
   const hub=[[.025,-.031],[.076,-.031],[.084,-.02],[.084,.034],[.072,.05],[.025,.05],[.025,-.031]]
   mesh(new T.LatheGeometry(hub.map(([r,y])=>new T.Vector2(r,y)),32),graphite,[0,0,0],needle)
-  cyl('y',.052,.031,gold,[0,.0655,0],needle,.042,24)
+  // The recess opens wider than the pivot cone. Only the central point
+  // carries the needle, leaving its hub free to turn around the shank.
+  const cap=[[0,cupSeat],[.017,.05],[.052,.05],[.042,.081],[0,.081]]
+  mesh(new T.LatheGeometry(cap.map(([r,y])=>new T.Vector2(r,y)),24),gold,[0,0,0],needle)
   const vec=named(group([0,.199,0],pivot),'field-vectors')
   const factor=.772/Math.hypot(40,50.27)
   const nx=north*factor,ez=field*factor

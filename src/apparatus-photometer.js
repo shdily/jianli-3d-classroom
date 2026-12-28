@@ -57,12 +57,32 @@ export const photometer={
   const cart=named(group([X,0,Z]),'photometer-probe')
   soft([.272,.053,.581],graphite,[0,-.1105,.031],cart,.016)
   for(const s of [-1,1])named(sleeve('x',.058,.079,.342,gold,[0,guideY,s*railZ],cart),'lux-sleeve-'+s)
+  // Index the short profiles so both fittings pack with the matching
+  // metal on the moving carriage.
+  function fitting(outline,depth,paint,position){
+   const shape=new T.Shape(outline.map(([x,y])=>new T.Vector2(x,y)))
+   const geo=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false})
+   geo.setIndex(Array.from({length:geo.attributes.position.count},(_,i)=>i))
+   return k.mesh(geo,paint,position,cart)
+  }
   cyl('y',.088,.044,steel,[0,-.062,0],cart,.061)
-  cyl('y',.053,.167,chrome,[0,.0435,0],cart)
+  cyl('y',.053,.142,chrome,[0,.031,0],cart)
   cyl('y',.053,.111,red,[0,-.333,.326],cart,0).rotation.x=Math.PI
-  box([.046,.1405,.057],red,[0,-.20725,.326],cart)
-  box([.092,.034,.092],red,[0,-.12,.326],cart)
-  soft([.122,.68,.678],deep,[0,Y,0],cart)
+  box([.046,.1165,.057],red,[0,-.21925,.326],cart)
+  // Fold around the front edge, leaving a gap under the rounded slide.
+  // The pointer stays centred over the same graduation.
+  fitting([[.3215,-.1015],[.365,-.1015],[.372,-.1085],[.372,-.154],[.365,-.161],
+   [.287,-.161],[.28,-.154],[.28,-.143],[.3375,-.143],[.3375,-.1195],[.3215,-.1195]],
+   .092,red,[.046,0,0]).rotation.y=-Math.PI/2
+  const housing=soft([.122,.68,.678],deep,[0,Y,0],cart)
+  // Match the housing's actual lower facets along its straight section.
+  // A flat foot on the other side seats the entire post cross-section.
+  const rim=housing.geometry.attributes.position,contact=new Map()
+  for(let i=0;i<rim.count;i++){
+   if(Math.abs(rim.getZ(i))<.29&&rim.getY(i)<-.29)contact.set(rim.getX(i),Y+rim.getY(i))
+  }
+  const arc=[...contact].sort(([a],[b])=>a-b)
+  fitting([[arc[0][0],.102],...arc,[arc.at(-1)[0],.102]],.118,steel,[0,0,-.059])
   for(const sign of [-1,1]){
    cyl('x',.282,.031,steel,[.0765*sign,Y,0],cart)
    cyl('x',.243,.044,sign<0?amber:blue,[.114*sign,Y,0],cart)

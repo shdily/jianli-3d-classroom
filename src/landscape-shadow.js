@@ -104,14 +104,29 @@ function build(k,vs){
     const a=i*PI/3
     drum([.18*Math.cos(a),.101,.18*Math.sin(a)],.019,.018,C.silver,stick,Y,6)
    }
+   const clips=[h-.804,h-.146],pitch=(h-.46)/6
+   // Seat the two hoist clips on the nearest bands. Their separation
+   // follows the flag, even as the mast and its band spacing change.
+   const lower=Math.round((clips[0]-.34)/pitch)
    const collar=sleeve([[.047,-.0135],[.056,-.0135],[.056,.0135],[.047,.0135],[.047,-.0135]])
-   for(let i=0;i<7;i++)w.put(collar,C.navy,[0,.34+(h-.46)*i/6,0],undefined,undefined,stick)
-   // The hoist edge is fixed to two clips. The free halyard runs on the
-   // front of the mast, clear of the moving fabric at every wind phase.
-   rod([-.073,.195,.084],[-.073,h-.096,.084],.0095,C.snow,stick)
-   rod([0,h-.096,.047],[-.073,h-.096,.084],.011,C.steel,stick)
-   for(const y of [h-.804,h-.146]){
-    rod([-.047,y,0],[-.086,y,0],.013,C.steel,stick)
+   for(let i=0;i<6;i++)if(i!==lower)w.put(collar,C.navy,[0,.34+pitch*i,0],undefined,undefined,stick)
+   // A flat milled into each outer shoulder supports the whole end of
+   // the arm. The 22-sided bore still coincides with the mast facets.
+   const flat=.061
+   const seat=sleeve([[.047,-.019],[.059,-.019],[.068,-.014],[.068,.014],[.059,.019],[.047,.019],[.047,-.019]])
+   const profile=seat.attributes.position
+   for(let i=0;i<profile.count;i++)profile.setX(i,Math.max(-flat,profile.getX(i)))
+   seat.computeVertexNormals()
+   // Turn the upper support by three complete facets to meet the line
+   // in front of the mast while keeping its bore aligned.
+   const angle=3*PI/11,dx=Math.cos(angle),dz=Math.sin(angle)
+   const reach=.073*dx+.084*dz-flat,head=h-.096
+   w.put(seat,C.navy,[0,head,0],undefined,[0,angle,0],stick)
+   rod([-.073,.195,.084],[-.073,head,.084],.0095,C.snow,stick)
+   rod([-.073+reach*dx,head,.084-reach*dz],[-.073,head,.084],.011,C.steel,stick)
+   for(const y of clips){
+    w.put(seat,C.navy,[0,y,0],undefined,undefined,stick)
+    rod([-flat,y,0],[-.086,y,0],.013,C.steel,stick)
     rod([-.086,y,0],[-.073,y,.084],.009,C.snow,stick)
    }
    const flag=new T.PlaneGeometry(1.299,.658,30,10)

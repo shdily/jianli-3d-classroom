@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {Box3,Matrix4,Vector3} from 'three'
+import {Box3,Matrix4,Raycaster,Vector3} from 'three'
 import {atwood} from '../src/apparatus-atwood.js'
 import {makeKit,dispose} from '../src/primitives.js'
 import {geometryCanvas} from '../scripts/parts.mjs'
@@ -74,6 +74,25 @@ function scene(values){
     top=plate.min.y
    }
    near(top,.139-.038*stack.count)
+   // Shoot outward from the centre of the fourth plate and back from
+   // outside it. Each shoe must touch all four flats, not just one edge.
+   const seats=find('seats-'+i),ray=new Raycaster()
+   assert.equal(seats.count,i+1)
+   stack.getMatrixAt(3,m)
+   const centre=new Vector3().setFromMatrixPosition(m).applyMatrix4(stack.matrixWorld)
+   for(let j=0;j<seats.count;j++)for(const h of [-.011,.011]){
+    for(const offset of [-1.5,-.5,.5,1.5]){
+     const a=j*Math.PI/2+offset*Math.PI/14
+     const dir=new Vector3(Math.sin(a),0,Math.cos(a))
+     const origin=centre.clone().add(new Vector3(0,h,0))
+     ray.set(origin,dir)
+     const shoe=ray.intersectObject(seats,false).find(hit=>hit.instanceId===j)
+     ray.set(origin.addScaledVector(dir,.35),dir.negate())
+     const rim=ray.intersectObject(stack,false).find(hit=>hit.instanceId===3)
+     assert(shoe&&rim)
+     near(shoe.point.distanceTo(rim.point),0)
+    }
+   }
   }
   const deck=k.root.getObjectByName('machine-base')
   // The ruler flags sit on the face, outside the digit column and below
@@ -103,6 +122,20 @@ function scene(values){
      near(cable.position.y-cable.scale.y/2,load.position.y+.365)
      const box=bounds(load)
      floorGap=Math.min(floorGap,box.min.y-deck.position.y)
+     const seat=bounds(find('seats-'+j))
+     const plate=bounds(load.children.find(o=>o.geometry?.type==='BoxGeometry'))
+     near(plate.min.z-seat.max.z,0)
+     near(plate.min.z-bounds(find('stack-'+j)).max.z,.019)
+     near((seat.min.y+seat.max.y)/2,load.position.y+.006)
+     if(values[j]===100){
+      const washer=load.children.find(o=>o.isMesh&&!o.isInstancedMesh&&bounds(o).min.z<-.24)
+      near(plate.min.z-bounds(washer).max.z,.006)
+     }
+     if(j){
+      const arm=bounds(pointer)
+      near(arm.min.x,seat.max.x)
+      near(arm.max.x-load.position.x,.4865)
+     }
      // Test all surfaces of the sliding stack, clamp and eye against
      // the wheel wherever a load can reach its closest approach.
      if(t===8*T||t===0){

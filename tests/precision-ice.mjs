@@ -56,11 +56,39 @@ for(const mass of [2,12])for(const pct of [0,30,90,100])for(const area of [.12,.
   for(const foot of supports)inside(foot,deck)
   const channel=bounds(lip)
   near(channel.min.z,deck.max.z)
+  const mouths=[]
   for(const o of lip.children)for(const m of matrices(o)){
    const p=o.geometry.attributes.position,points=[]
    for(let i=0;i<p.count;i++)points.push(new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(m))
+   mouths.push(new T.Box3().setFromPoints(points.filter(v=>Math.abs(v.z-channel.min.z)<eps)))
    const top=z=>Math.max(...points.filter(v=>Math.abs(v.z-z)<eps).map(v=>v.y))
    near(top(channel.min.z)-top(channel.max.z),.61*.176)
+  }
+  const mid=pos(lip).x,center=mouths.filter(b=>b.min.x<mid&&b.max.x>mid).sort((a,b)=>a.min.y-b.min.y)
+  near(center[0].max.y,deck.max.y)
+  const film=ledge.children.find(o=>o.isInstancedMesh&&o.geometry.type==='PlaneGeometry')
+  assert.equal(!!film,pct>0&&pct<100)
+  assert.equal(center.length,film?2:1)
+  if(film){
+   const block=bounds(find('land ice')),rows=new Map()
+   const p=film.geometry.attributes.position,[m]=matrices(film)
+   for(let i=0;i<p.count;i++){
+    const v=new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(m)
+    if(!rows.has(v.z))rows.set(v.z,new T.Box3())
+    rows.get(v.z).expandByPoint(v)
+   }
+   const sections=[...rows.values()].sort((a,b)=>a.min.z-b.min.z)
+   const inlet=sections[0],end=sections.at(-1)
+   near(inlet.min.z,block.max.z)
+   assert.ok(inlet.min.x>=block.min.x&&inlet.max.x<=block.max.x&&inlet.max.y<block.max.y)
+   let previous=Infinity
+   for(const b of sections){
+    inside(b,deck)
+    near(b.min.y,deck.max.y)
+    assert.ok(b.max.y>deck.max.y&&b.max.y<previous)
+    previous=b.max.y
+   }
+   for(const corner of ['min','max'])near(end[corner].distanceTo(center[1][corner]),0)
   }
   const side=Math.cbrt(mass*(1-pct/100)/917)
   const surfaces=[0,1].map(i=>{
@@ -89,6 +117,12 @@ for(const mass of [2,12])for(const pct of [0,30,90,100])for(const area of [.12,.
   assert.ok(bounds(ledge).min.y>surfaces[1].max.y)
   assert.equal(Boolean(drops),pct>0&&pct<100)
   return t=>{
+   if(drops&&t===0){
+    const first=new T.Vector3().setFromMatrixPosition(matrices(drops)[0])
+    const ray=new T.Raycaster(new T.Vector3(first.x,5,channel.max.z-.00001),new T.Vector3(0,-1,0))
+    const [surface,bed]=ray.intersectObject(lip)
+    assert.ok(first.y<surface.point.y&&first.y>bed.point.y)
+   }
    for(const i of [0,1]){
     const ripple=find('ripple '+i)
     near(ripple.scale.x,1+.046*(1+Math.sin(3*t)))

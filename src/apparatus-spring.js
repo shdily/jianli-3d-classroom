@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {apparatus,named,tau,view,val,param,choices,preset} from './apparatus-parts.js'
 import {assemblies} from './instrument-assemblies.js'
 
@@ -22,6 +23,18 @@ class Winding extends T.Curve{
  }
 }
 const turned=(profile,n=40)=>new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),n)
+// Follow the actual facets of the post or collar across the entire seat.
+// Index the extrusion so pack() can keep it in the matching metal batch.
+function saddle(radius,segments,steps,reach,width,height){
+ const points=[]
+ for(let i=-steps;i<=steps;i++){
+  const a=tau*i/segments
+  points.push(new T.Vector2(radius*Math.sin(a),radius*Math.cos(a)))
+ }
+ points.push(new T.Vector2(width/2,reach),new T.Vector2(-width/2,reach))
+ const block=new T.ExtrudeGeometry(new T.Shape(points),{depth:height,bevelEnabled:false})
+ return mergeVertices(block.translate(0,0,-height/2).rotateX(Math.PI/2))
+}
 function measure([m,idx,g]){
  const force=m*g/1000,dx=1000*force/rates[idx]
  return [val('弹簧伸长量',dx,'mm',2),val('测力计示数',force,'N',3),val('储存的弹性势能',.5*force*dx,'mJ',3)]
@@ -51,7 +64,8 @@ export const spring={
   deck(4.71,2.198,-2.123,'01   /   FORCE',aqua)
   stand(-1.886,-.464,-2.123,4.391,.087)
   collar([-1.886,2.117,-.464],undefined,.148)
-  soft([.5975,.136,.204],deep,[-1.43925,2.117,-.464],undefined,.022)
+  mesh(saddle(.148,48,5,.20,.156,.09).rotateY(Math.PI/2),steel,[-1.886,2.117,-.464])
+  soft([.5455,.136,.204],deep,[-1.41325,2.117,-.464],undefined,.022)
   soft([.233,.138,.709],graphite,[x,2.122,-.214],undefined,.026)
   bolt([x,2.197,0],undefined,.078,'y')
   const seat=anchor-.0645
@@ -108,7 +122,11 @@ export const spring={
     bolt([offset,y,.0465],ruler,.022)
    }
   }
-  for(const y of mounts)box([1.437,.106,.114],steel,[-1.0805,y+zero,-.464],scales)
+  const shoe=saddle(.087,48,6,.15,.114,.106).rotateY(Math.PI/2)
+  for(const y of mounts){
+   mesh(shoe,graphite,[-1.886,y+zero,-.464],scales)
+   box([1.374,.106,.114],steel,[-1.049,y+zero,-.464],scales)
+  }
   // A sliding rod and hook move with the extension. The stacked discs are
   // masses in 25 g increments. Disc count is preserved even for the zero case.
   const hook=named(group([0,-.048,0],car),'spring-hook')
@@ -149,12 +167,13 @@ export const spring={
   }
   // Rear clamps leave the back plate and its vents accessible. The posts
   // lie entirely behind the case instead of passing through the dial box.
+  const panelSeat=saddle(.092,32,4,.2115,.122,.121)
   for(const sign of [-1,1]){
    const px=1.103+sign*.615
    stand(px,-.512,-2.123,3.333,.066)
    for(const y of [-1.075,1.075]){
     cylBand(.067,.092,.154,steel,[px,y,-.512],undefined,32)
-    box([.122,.121,.1195],graphite,[px,y,-.36025])
+    mesh(panelSeat,graphite,[px,y,-.512])
    }
   }
   const panel=group([1.103,0,0])

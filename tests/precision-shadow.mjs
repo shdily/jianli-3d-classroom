@@ -40,6 +40,36 @@ function scene(exp,v,run){
  }finally{dispose(k.root)}
 }
 
+// Measure each contact across the end of the real arm. An axial test
+// alone misses an arm catching the edge of a collar as the mast shortens.
+function checkHoist(mast,cloth){
+ const fittings=mast.children.filter(o=>o.geometry?.type==='LatheGeometry')
+ const bands=rows(mast,'Lathe').sort((a,b)=>a.b.min.y-b.b.min.y)
+ for(let i=1;i<bands.length;i++)assert(bands[i].b.min.y>bands[i-1].b.max.y,'杆箍之间须留空')
+ const rods=rows(mast,'Cylinder').map(r=>r.m)
+ const arms=rods.filter(m=>m.elements[4]<-.001)
+ const rope=rods.find(m=>m.elements[5]>.5&&m.elements[12]<world(mast).x-.05)
+ const end=m=>new T.Vector3(0,.5,0).applyMatrix4(m)
+ const edge=cloth.geometry.attributes.position
+ const targets=[0,edge.count-31].map(i=>new T.Vector3().fromBufferAttribute(edge,i).applyMatrix4(cloth.matrixWorld))
+ targets.push(end(rope))
+ assert.equal(arms.length,3)
+ for(const m of arms){
+  const at=targets.findIndex(v=>v.distanceTo(end(m))<1e-6)
+  assert(at>=0,'夹臂外端应接旗角或升旗绳')
+  targets.splice(at,1)
+  const out=new T.Vector3().setFromMatrixColumn(m,1).normalize()
+  const ray=new T.Raycaster(new T.Vector3(),out.clone().negate())
+  for(let j=0;j<10;j++){
+   const a=j*Math.PI/5
+   ray.ray.origin.set(Math.sin(a),-.5,Math.cos(a)).applyMatrix4(m).addScaledVector(out,.022)
+   const hit=ray.intersectObjects(fittings)[0]
+   assert(hit,'夹臂端面缺少杆箍支承')
+   near(hit.distance,.022)
+  }
+ }
+}
+
 for(let short=1;short<=2;short+=.25)for(let long=5;long<=9;long++){
  scene(shadow,[short,long],(get,frame)=>{
   const mast=get('flagpole'),rod=get('reference')
@@ -49,6 +79,7 @@ for(let short=1;short<=2;short+=.25)for(let long=5;long<=9;long++){
   const h=long/short*.551
   for(let view=0;view<4;view++){
    frame(.71*view,view)
+   checkHoist(mast,cloth)
    near(world(rod).y,world(mast).y)
    for(const [obj,L,H] of [[rod,short,.551],[mast,long,h]]){
     const rule=obj.getObjectByName(obj===rod?'stick rule':'pole rule')
@@ -79,6 +110,7 @@ for(let short=1;short<=2;short+=.25)for(let long=5;long<=9;long++){
    for(let i=0;i<position.count;i++){
     const x=position.getX(i),z=position.getZ(i)
     assert(Math.hypot(x,z)>.056)
+    assert(Math.hypot(x,z)>.068,'飘动旗面应避开夹臂安装座')
     assert(Math.hypot(x+.073,z-.084)>.0095)
     if(i%31===0){
      near(x,-.086)

@@ -68,18 +68,29 @@ function build(k,vs){
    ball(B,[.059,.123,.054],i%2?C.leaf:C.green,ridge)
   }
  }
- // Keep the moving school above the highest reef at minimum range.
+ // Stagger the lanes so even the tails clear adjacent fish as they turn.
+ // Keep the whole school above the highest reef at minimum range.
  const aqua=group([0,seaY+.851+.575*(transY-seaY-.851),-1.175],pool)
- const fishes=[]
- for(let j=0;j<7;j++){
-  const fish=group([.31*(j-3),.086*Math.sin(j*8),.563*Math.cos(j*5)],aqua)
+ const fishes=[],lanes=[.563,.03,-.52,.20,-.412,.558,-.087]
+ for(let j=0;j<lanes.length;j++){
+  const fish=group([.31*(j-3),.086*Math.sin(j*8),lanes[j]],aqua)
   ball([0,0,0],[.209,.084,.068],j%3?C.orange:C.lemon,fish)
   w.taper([-.218,0,0],.018,.092,.146,C.orange,fish,X,4)
   ball([.123,.023,.052],.021,C.ink,fish)
   fishes.push(fish)
  }
- w.actions.push(t=>{aqua.position.x=1.348+.772*Math.sin(t*.564);aqua.rotation.y=Math.atan2(-Math.sin(t*.564),Math.cos(t*.564));aqua.position.z=-.892-.53*Math.cos(t*.564)
-  for(const [i,fish] of fishes.entries())fish.rotation.y=.196*Math.sin(t*7.37+i)
+ w.actions.push(t=>{
+  const u=Math.sin(t*.564),v=Math.cos(t*.564),rx=.772,rz=.53
+  aqua.position.x=1.348+rx*u
+  aqua.rotation.y=Math.atan2(-u,v)
+  aqua.position.z=-.892-rz*v
+  // Differentiate the orbit in the rotating group's frame. Translation
+  // alone misses the velocity of each fish about the centre of the school.
+  for(const [i,fish] of fishes.entries()){
+   const dx=rx*v*v+rz*u*u-fish.position.z
+   const dz=fish.position.x+(rz-rx)*u*v
+   fish.rotation.y=-Math.atan2(dz,dx)+.196*Math.sin(t*7.37+i)
+  }
  })
  // The two colored arrows are separated only as an annotation. The measured
  // acoustic ray is vertical in both directions, on the cylinder axis.

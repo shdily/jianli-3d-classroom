@@ -70,6 +70,18 @@ export const atwood={
   // washers. One continuous inside wall replaces all hidden mating faces.
   const plate=profile([[.218,-.019],[.228,-.013],[.228,.013],[.218,.019]],28)
   const finish=mat('#ffffff',1,.69,.29)
+  // The fourth 25 g plate is present even on the lightest load. Follow
+  // four of its actual facets, keeping both clamp edges off the bevels.
+  const front=.247,seat=[]
+  for(let j=-2;j<=2;j++){
+   const a=j*tau/28
+   seat.push(new T.Vector2(.228*Math.sin(a),.228*Math.cos(a)))
+  }
+  const halfSeat=seat.at(-1).x
+  seat.push(new T.Vector2(halfSeat,front-.013),new T.Vector2(halfSeat-.013,front),
+   new T.Vector2(.013-halfSeat,front),new T.Vector2(-halfSeat,front-.013))
+  const saddle=new T.ExtrudeGeometry(new T.Shape(seat),{depth:.024,bevelEnabled:false})
+  saddle.rotateX(Math.PI/2).translate(0,.012,0)
   for(const [i,m] of [left,right].entries()){
    const side=i===0?-1:1,color=side===1?orange:aqua
    const load=named(group([side*R,H,0]),'atwood-mass-'+i)
@@ -92,15 +104,23 @@ export const atwood={
    load.add(stack)
    for(const y of [top+.0245,top-height-.0245])cyl('y',.241,.049,color,[0,y,0],load,.241,36)
    cyl('y',.074,.023,steel,[0,top-height-.059,0],load,.081,6)
-   soft([.389,.139,.052],navy,[0,0,.227],load,.019)
-   text(m+' g',.371,.11,[0,0,.26],load)
+   const seats=named(new T.InstancedMesh(saddle,steel,i+1),'atwood-seats-'+i)
+   const seatY=top-3.5*pitch
+   seats.setMatrixAt(0,transform.makeTranslation(0,seatY,0))
+   if(i)seats.setMatrixAt(1,transform.makeRotationY(Math.PI/2).setPosition(0,seatY,0))
+   load.add(seats)
+   soft([.389,.139,.052],navy,[0,0,front+.026],load,.019)
+   text(m+' g',.371,.11,[0,0,front+.059],load)
    k.bind(load,i,m===300?100:m+25)
    loads.push(load);pack(load)
    k.label(i?'右侧':'左侧',[0,.176,.209],i?'#9b4817':'#154d71',load)
   }
   const pointer=named(group([0,0,0],loads[1]),'atwood-pointer')
-  box([.211,.017,.028],orange,[.293,0,.049],pointer)
+  const shoulder=front+.016,head=.435-.103/2
+  box([.016,.028,.046],orange,[front+.008,.002,.049],pointer)
+  box([head-shoulder,.017,.028],orange,[(head+shoulder)/2,0,.049],pointer)
   cyl('x',.038,.103,orange,[.435,0,.049],pointer,0,20)
+  pack(pointer)
   const ruler=named(group([1.339,H,-.08]),'atwood-ruler')
   soft([.44,2.021,.114],cream,[0,0,0],ruler)
   for(let j=-25;j<=25;j++){

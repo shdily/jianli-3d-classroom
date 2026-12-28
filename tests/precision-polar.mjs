@@ -8,6 +8,46 @@ import {pal} from '../src/landscape-kit.js'
 const near=(a,b,eps=1e-6)=>assert(Math.abs(a-b)<eps,a+' vs '+b)
 const rad=Math.PI/180,day=new T.Color(pal.amber)
 const matrix=(mesh,i=0)=>{const m=new T.Matrix4();mesh.getMatrixAt(i,m);return m}
+function instancePoints(mesh,i){
+ const m=matrix(mesh,i),p=mesh.geometry.attributes.position
+ return Array.from({length:p.count},(_,j)=>new T.Vector3().fromBufferAttribute(p,j).applyMatrix4(m))
+}
+function checkNorthCap(core){
+ const shaft=core.children.find(o=>o.isInstancedMesh&&o.geometry.type==='CylinderGeometry'&&matrix(o).getMaxScaleOnAxis()>4)
+ const cap=core.children.find(o=>o.isInstancedMesh&&o.geometry.type==='SphereGeometry')
+ const rod=instancePoints(shaft,0),head=instancePoints(cap,0)
+ const joint=Math.max(...rod.map(p=>p.y))
+ near(Math.max(...head.map(p=>p.y)),2.674)
+ near(Math.min(...head.map(p=>p.y)),joint)
+ // The complete top rim of the spindle must mate with the cap opening.
+ const seam=rod.filter(p=>Math.abs(p.y-joint)<1e-6&&Math.hypot(p.x,p.z)>.05)
+ assert(seam.length>=32)
+ for(const p of seam)assert(head.some(v=>v.distanceTo(p)<1e-6))
+}
+function checkBoardFasteners(board){
+ const bolts=board.children.filter(o=>o.isInstancedMesh&&o.geometry.type==='CylinderGeometry')
+ const front=bolts.find(o=>matrix(o).elements[14]>0),back=bolts.find(o=>matrix(o).elements[14]<0)
+ assert.equal(front.count,4);assert.equal(back.count,4)
+ const shell=board.children.find(o=>o.isInstancedMesh&&o.geometry.type==='BoxGeometry'&&o.count===13)
+ const screen=board.children.find(o=>o.isInstancedMesh&&o.geometry.type==='BoxGeometry'&&o.count===10)
+ const outline=new T.Box3().setFromPoints(instancePoints(screen,9))
+ for(const [batch,layer,sign] of [[front,1,1],[back,0,-1]]){
+  const face=instancePoints(shell,layer),z=Math.max(...face.map(v=>v.z*sign))
+  const seat=new T.Box3().setFromPoints(face.filter(v=>Math.abs(v.z*sign-z)<1e-6))
+  for(let i=0;i<batch.count;i++){
+   const head=instancePoints(batch,i)
+   near(Math.min(...head.map(v=>v.z*sign)),z)
+   for(const p of head){
+    assert(Math.abs(p.x)<seat.max.x&&Math.abs(p.y)<seat.max.y)
+    if(sign>0)assert(Math.abs(p.y)>outline.max.y)
+   }
+  }
+ }
+ for(let i=0;i<4;i++){
+  const a=new T.Vector3().setFromMatrixPosition(matrix(front,i)),b=new T.Vector3().setFromMatrixPosition(matrix(back,i))
+  near(a.x,b.x);near(a.y,b.y)
+ }
+}
 function deckContact(group){
  let low=Infinity
  const point=new T.Vector3()
@@ -58,6 +98,8 @@ for(let lat=-85;lat<=85;lat+=5)for(let season=0;season<3;season++){
  const probeRadius=ballSize(sample),redRadius=ballSize(selected)
  k.root.updateMatrixWorld(true)
  if(!scenes){
+  checkNorthCap(core)
+  checkBoardFasteners(board)
   const pieces=core.parent.children.filter(o=>o.isGroup)
   assert.equal(pieces.length,5)
   const deck=core.parent.children.find(o=>o.isInstancedMesh&&o.geometry.type==='BoxGeometry'&&o.count===3)

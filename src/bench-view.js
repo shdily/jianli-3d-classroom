@@ -29,6 +29,7 @@ export class BenchView extends Museum {
   if(this.k){this.model?.dispose?.();this.scene.remove(this.k.root);dispose(this.k.root)}
   this.experiment=exp
   this.overview=null
+  this.poseReady=false
   this.k=next;this.model=model
   this.scene.add(next.root)
   if(this.overlay){
@@ -62,6 +63,7 @@ export class BenchView extends Museum {
   this.assemble()
   const v=this.experiment.views[n]
   this.model.setView?.(n)
+  this.poseReady=false
   this.frame=n
   this.moveTo(v,instant)
  }
@@ -69,6 +71,9 @@ export class BenchView extends Museum {
   if(this.sheet)return
   // Finish an in-flight camera move so reassembly returns to the requested shot.
   this.progress(1)
+  // Some close-ups stop the mechanism at a reading. Freeze that pose
+  // even if split was requested before the next animation frame.
+  this.sample(this.frameTime)
   this.k.flush?.()
   this.beforeSplit={yaw:this.yaw,pitch:this.pitch,scale:this.scale}
   this.sheet=new AssemblySheet(this.k.root)
@@ -106,10 +111,11 @@ export class BenchView extends Museum {
   if(t>=1)this.motion=null
  }
  sample(time){
-  if(this.sheet)return
+  if(this.sheet||(this.poseReady&&time===this.frameTime))return
   this.frameTime=time
   for(const tick of this.k.ticks)tick(time)
   this.model.update?.(time)
+  this.poseReady=true
  }
  aim(){
   const {camera,focus,yaw,pitch,height}=this

@@ -11,7 +11,7 @@ function build(k,vs){
  const w=terrain(k,12.104,7.315)
  const {soft,box,group,drum,torus,rod,floor,tag,display,scale}=w
  const base=.668,level=base+.611*rise,top=base+.611*lift
- const half=.083*length,bank=.12*width
+ const half=.083*length,bank=.12*width,capRise=.032+.106/2
  const basin=group([0,0,0]),cut=group([0,0,0]),hardware=group(),mid=group(),river=group()
  mid.name='chamber';cut.name='section wall'
  const wall=o=>unit(o,'闸墙与控制室','两侧闸墙围出固定的底面积。上升同样高度时，面积越大，需要补入的水越多。')
@@ -56,7 +56,10 @@ function build(k,vs){
     box([at,y*.506,.174*side],[.049,.944*y,.043],C.silver,g)
     if(i%2===1)drum([at,y+.146,.032*side],.05,.134,C.navy,g,undefined,12)
    }
-   barrier(w,g,[x-l/2+.111,y+.076,.139*side],[x+l/2-.111,y+.076,.139*side],.232)
+   // On the control-room wall the slab bears on the landward edge.
+   // Run the guard on the water side of the bollards, clear of the slab.
+   const guard=side<0&&x===0 ? .063 : .139*side
+   barrier(w,g,[x-l/2+.111,y+.076,guard],[x+l/2-.111,y+.076,guard],.232)
   }
   for(const sign of [-1,1]){
    const horizontal=sign*(half+(reach+.511)/2),height=sign<0?top+.066:base+.024
@@ -105,10 +108,11 @@ function build(k,vs){
    box([0,H+.098,side*(bank/2-.041)],[.166,.075,.073],C.silver,leaf)
   }
  }
- const control=w.cabin([-.081,top+.435,-bank-.92],basin)
+ const sill=top+.259+capRise,landing=top+.436,deckY=.008
+ const control=w.cabin([-.081,landing-.001,-bank-.92],basin)
  for(const x of [-.309,0,.309])box([x,.679,-.419],[.246,.348,.027],C.navy,control)
- soft([-.081,top+.353,-bank-.92],[1.788,.166,1.315],C.steel,basin)
- for(const dx of [-.72,.72])box([dx,(top+.332)/2,-bank-.93],[.129,top+.332,.169],C.steel,basin)
+ soft([-.081,(sill+landing)/2,-bank-.92],[1.788,landing-sill,1.315],C.steel,basin)
+ for(const dx of [-.72,.72])box([dx,(sill+deckY)/2,-bank-.93],[.129,sill-deckY,.169],C.steel,basin)
  k.bind(control,0,lift===4?1:lift+1)
  const mark=scale(base,top,-half+.43,bank+.409,10,pct/100,cut)
  mark.name='rise pointer'
@@ -120,7 +124,8 @@ function build(k,vs){
  const bypass=group([0,0,0],floor)
  unit(bypass,'旁通水路','两扇闸门关闭时，水经旁路从高处流到低处，直至闸室与上游水位相同。')
  const bypassZ=bank*2+.38
- w.route([[-half-1.221,.472,.262],[-half-1.221,.472,bypassZ],[.379,.472,bypassZ],[.379,.472,.308]],.082,C.teal,bypass,C.aqua,pct>0&&pct<100?8:0,.199)
+ // End just inside the chamber wall, outside the ship's draft at low water.
+ w.route([[-half-1.221,.472,.262],[-half-1.221,.472,bypassZ],[.379,.472,bypassZ],[.379,.472,bank-.16]],.082,C.teal,bypass,C.aqua,pct>0&&pct<100?8:0,.199)
  for(const x of [-half+.399,-.347]){
   w.rim([x,.472,bypassZ],.139,.087,C.silver,bypass,'x',8,.021)
   rod([x,.521,bypassZ],[x,.862,bypassZ],.025,C.navy,bypass)

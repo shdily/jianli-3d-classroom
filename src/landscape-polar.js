@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {terrain,parameter as p,options,preset as test,reading as read,camera as lens,pal as C,PI,tau,Z,rad,clamp} from './landscape-kit.js'
+import {terrain,parameter as p,options,preset as test,reading as read,camera as lens,pal as C,PI,tau,rad,clamp} from './landscape-kit.js'
 import {panel,type} from './element-tools.js'
 import {unit} from './workshop-units.js'
 
@@ -66,12 +66,16 @@ function build(k,vs){
   rod([2.731,dy,0],[3.034,dy,0],.017,C.amber,ray)
   w.taper([2.641,dy,0],.082,0,.192,C.orange,ray,'x',10)
  }
- rod([0,-2.77,0],[0,2.674,0],.052,C.steel,core,32)
+ // Match the cap opening to the spindle rim and keep the original overall height.
+ const axleR=.052,headR=.077,headY=2.674-headR,cutAngle=PI-Math.asin(axleR/headR)
+ const jointY=headY+headR*Math.cos(cutAngle)
+ rod([0,-2.77,0],[0,jointY,0],axleR,C.steel,core,32)
+ const head=new T.SphereGeometry(1,32,8,0,tau,0,cutAngle)
+ w.put(head,C.red,[0,headY,0],[headR,headR,headR],undefined,core)
  for(const s of [-1,1]){
   drum([0,s*2.158,0],.114,.058,C.steel,core)
   drum([0,s*2.244,0],.103,.14,C.silver,core)
   drum([0,s*2.342,0],.083,.134,C.navy,core)
-  if(s>0)ball([0,2.524,0],.077,C.red,core)
  }
  drum([0,deckTop-core.position.y+.018,0],1.278,.036,C.navy,core)
  drum([0,-2.717,0],1.331,.195,C.steel,core)
@@ -130,22 +134,29 @@ function build(k,vs){
  w.actions.push(t=>{probe.position.set(...at(phi,(t*2)%24,R+.154))})
  const board=group([2.986,2.823,.089],floor,[-.068,0,0]);board.name='altitude instrument'
  unit(board,'太阳高度曲线','图上高度为零的横线对应理想地平线。找出曲线高于这条线的时段，把它们的时长相加。')
+ const W=4.366,H=2.996,bezelH=3.651,glassH=H+.045
  soft([0,0,-.13],[4.841,3.792,.266],C.steel,board)
- soft([0,0,.032],[4.737,3.651,.129],C.navy,board)
+ soft([0,0,.032],[4.737,bezelH,.129],C.navy,board)
  // Back cover and louvres between the two load-bearing posts.
  soft([0,.14,-.271],[3.297,1.849,.055],C.navy,board)
  for(let j=0;j<9;j++)box([0,.86-.18*j,-.303],[3.082,.067,.059],C.steel,board,[-.28,0,0])
- for(const x of [-2.18,2.18])for(const y of [-1.633,1.633])drum([x,y,-.269],.076,.043,C.silver,board,Z,6)
+ // A flat of each hexagon faces the glass. The opposing ends of each
+ // tie bolt share an axis and sit on the flat part of the two bezels.
+ const hex=new T.CylinderGeometry(1,1,1,6,1,false,PI/6)
+ const frontFace=.032+.129/2,backFace=-.13-.266/2
+ const boltY=(glassH/2+bezelH*(.5-.052))/2
+ for(const x of [-2.042,2.042])for(const y of [-boltY,boltY]){
+  w.put(hex,C.silver,[x,y,backFace-.043/2],[.076,.043,.076],[PI/2,0,0],board)
+  w.put(hex,C.silver,[x,y,frontFace+.053/2],[.066,.053,.066],[PI/2,0,0],board,'metal')
+ }
  for(const s of [-1,1]){
   foot(board,s*1.833,.052,.542,.105,.859)
   soft([s*1.833,-2.248,-.143],[.192,1.101,.244],C.steel,board)
   soft([s*1.833,-.114,-.271],[.189,3.554,.18],C.navy,board)
   soft([s*1.833,-.129,-.354],[.11,3.419,.064],C.silver,board)
   strut(board,s*1.833,.078,-.31,-1.828,-.29,.106)
-  for(const t of [-1,1])drum([s*2.255,t*1.666,.109],.066,.053,C.silver,board,Z,6,'metal')
  }
- const W=4.366,H=2.996
- box([0,0,.102],[W+.045,H+.045,.032],C.ink,board)
+ box([0,0,.102],[W+.045,glassH,.032],C.ink,board)
  const ux=t=>.103+.856*t/24,uy=a=>.487-.327*a/90
  panel(k,'altitude per hour',[0,0,.119],[W,H],[1048,720],(ctx,width,height)=>{
   const X=h=>ux(h)*width,Y=a=>uy(a)*height
