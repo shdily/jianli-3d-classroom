@@ -2,27 +2,36 @@
 // centres of the joints. Drawings are generated here, not from CAD meshes.
 import * as T from 'three'
 import {crankState,timingState} from './combustion.js'
-import {ignition,pistonState} from './motor.js'
+import {pistonState} from './motor.js'
 import {buildMotor,valveLift} from './motor-models.js'
 import {fastenerKit} from './fasteners.js'
 import {studyPart} from './study-part.js'
+import {batchRigidParts} from './batches.js'
 const {PI,sin,cos}=Math,TAU=2*PI
 const v=a=>new T.Vector3(...a)
 // Closed axial section. The hole remains open from both ends.
 const turned=profile=>new T.LatheGeometry([...profile,profile[0]].map(([r,y])=>new T.Vector2(r,y)),40)
+// Instance only descendants fixed relative to this particular joint.
+// Its motion carries the batch, so there is no per-frame upload and the
+// logical parts remain in place for picking and individual inspection.
+const subset=nodes=>({traverse:visit=>nodes.forEach(node=>node.traverse(visit))})
+const batchAt=(joint,nodes=joint.children)=>batchRigidParts({root:joint},subset(nodes))
 function finishes(k){
  const m=(color,t=.48)=>{const x=k.mat(color,1,t,.248);x.side=T.DoubleSide;return x}
  const steel=m('#d3e1ef',.71),navy=m('#183960'),edge=m('#6687aa',.64),ivory=m('#f2f9ff',.32)
  const blue=m('#165fe5',.31),gold=m('#ffac2e',.55),orange=m('#f85a17',.36),teal=m('#00a6aa',.33)
- const graphite=m('#253345',.64),copper=m('#aa591c',.36),cyan=k.basic('#23e0fa'),ink=k.basic('#11326f')
- const screw=fastenerKit(k,steel,navy)
- const discs=new Map()
+ const graphite=m('#253345',.64),copper=m('#aa591c',.36)
+ const discs=new Map(),rings=new Map()
  const disc=(g,x,y,z,r,h,m,n=48)=>{
   const key=[r,h,n].join(',')
   if(!discs.has(key))discs.set(key,new T.CylinderGeometry(r,r,h,n))
   const o=k.mesh(discs.get(key),m,[x,y,z],g);o.rotation.x=PI/2;return o
  }
- const tor=(g,p,r,t,mat)=>k.mesh(new T.TorusGeometry(r,t,10,64),mat,p,g)
+ const tor=(g,p,r,t,mat)=>{
+  const key=r+','+t
+  if(!rings.has(key))rings.set(key,new T.TorusGeometry(r,t,10,64))
+  return k.mesh(rings.get(key),mat,p,g)
+ }
  const radial=(g,x,y,z,r,n,size,mat)=>{
   const mesh=new T.InstancedMesh(new T.BoxGeometry(...size),mat,n)
   for(let j=0;j<n;j++){
@@ -38,10 +47,11 @@ function finishes(k){
   disc(g,0,y,.157,r*.318,.016,navy,6),
   tor(g,[0,y,.154],r*.562,.009,ivory)
  ]
- return {steel,navy,edge,ivory,blue,gold,orange,teal,graphite,copper,cyan,ink,screw,disc,tor,radial,spindle}
+ return {steel,navy,edge,ivory,blue,gold,orange,teal,graphite,copper,disc,tor,radial,spindle}
 }
 function crank(k,[r,L],step){
  const c=finishes(k),{navy,steel,blue,orange,gold,teal,graphite,ivory,copper,edge}=c
+ const screw=fastenerKit(k,steel,navy)
  const scale=.0141,R=r*scale,len=L*scale
  const rig=k.group([-.354,-len/2,0]),axis=R+.23
  // Fixed graduations and light alloy guide rails.
@@ -60,7 +70,7 @@ function crank(k,[r,L],step){
  for(let i=0;i<6;i++){
   const a=TAU*(i+.5)/6,x=R*.79*sin(a),y=R*.79*cos(a)
   plate.push(c.disc(fly,x,y,.052,R*.228,.012,navy),c.tor(fly,[x,y,.063],R*.227,.009,steel))
-  c.screw(fly,[(axis-.112)*sin(a),(axis-.112)*cos(a),.05],.032,[0,0,1],'轮毂')
+  screw(fly,[(axis-.112)*sin(a),(axis-.112)*cos(a),.05],.032,[0,0,1],'轮毂')
  }
  studyPart(plate,'曲柄转盘','蓝色转盘与曲柄一起绕中心旋转。转盘转过一周，滑块完成一次下行和一次上行。')
  const arm=studyPart(k.group([0,0,.081],fly),'曲柄','转盘中心到偏心销中心的距离是曲柄半径 r。曲柄水平时，销的横向偏移达到最大值。')
@@ -94,7 +104,7 @@ function crank(k,[r,L],step){
    // Lift the lower feet clear of the pin boss at r=50, L=120.
    const y=s>0?high:len-R-.176
    guides.push(k.soft([.136,.144,.194],edge,[q*.454,y,-.079],rig,.024))
-   c.screw(rig,[q*.45,y,.019],.046,[0,0,1],'导轨支座')
+   screw(rig,[q*.45,y,.019],.046,[0,0,1],'导轨支座')
   }
  }
  studyPart(guides,'导轨与支座','两侧导轨限制滑块横移。它们中间的滑动轴线穿过曲轴中心，构成无偏置机构。')
@@ -138,6 +148,8 @@ function crank(k,[r,L],step){
   travel.text='下降 '+Number(state.descent.toFixed(2))+' mm'
  })
  k.view([-.27,-.124,.22,.018][step],[.131,.095,.168,.04][step],.982)
+ batchAt(rig,rig.children.filter(o=>o!==fly&&o!==slide&&o!==rod))
+ batchAt(fly);batchAt(slide);batchAt(rod)
  return {rod,fly,slide,rig,scale}
 }
 const camY=1.673,rollerR=.041,camBase=.269
@@ -230,7 +242,12 @@ function valves(k,[rpm,cylinder],step){
  const ferrule=turned([[.179,-.045],[.214,-.045],[.222,-.035],[.222,.035],[.214,.045],[.179,.045]])
  const seatRadius=y=>.212-(y-.4105)*.091/.075
  const seat=turned([[seatRadius(base),base],[.218,base],[.218,.497],[.14,.497],[.14,.47],[seatRadius(.47),.47]])
- const acts=[]
+ const coil=new T.CatmullRomCurve3(Array.from({length:91},(_,j)=>
+  new T.Vector3(.121*cos(TAU*j/15),.405*j/90,.121*sin(TAU*j/15))))
+ const springGeometry=new T.TubeGeometry(coil,182,.018,10)
+ springGeometry.computeBoundingBox()
+ const wire=springGeometry.boundingBox
+ const acts=[],markers=[]
  for(const s of [-1,1]){
   const x=s*.51,intake=s<0,color=intake?blue:orange
   const track=[[x,.497,0],[s*.567,.581,-.031],[s*.703,.61,-.087],[s*.879,.723,-.129],
@@ -258,10 +275,7 @@ function valves(k,[rpm,cylinder],step){
   roller.name=intake?'进气滚子':'排气滚子'
   m.disc(v,0,rollerY,0,.015,.17,navy)
   for(const side of [-1,1])k.soft([.051,.081,.021],edge,[0,1.3325,.065*side],v,.009)
-  const spring=k.tube(Array.from({length:91},(_,j)=>[.121*cos(TAU*j/15),.405*j/90,.121*sin(TAU*j/15)]),.018,gold,g)
-  spring.geometry.computeBoundingBox()
-  const wire=spring.geometry.boundingBox
-  spring.position.x=x
+  const spring=k.mesh(springGeometry,gold,[x,0,0],g)
   const guide=k.mesh(journal,edge,[x,0,0],g)
   const foot=k.soft([.118,.051,.32],edge,[x,.742,-.30],g,.011)
   const brace=k.soft([.43,.051,.1],edge,[s*.724,.742,-.51],g,.011)
@@ -278,6 +292,7 @@ function valves(k,[rpm,cylinder],step){
   const points=[...track.slice(1).reverse(),[s*.487,.509,.079],[s*.403,.352,.245],[s*.613,-.064,.391],[s*.12,-.269,.36]]
   const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)))
   const beads=Array.from({length:9},()=>k.mesh(markerGeometry,intake?teal:orange,[0,0,0],g))
+  markers.push(...beads)
   studyPart(beads,intake?'进气流向标记':'排气流向标记',intake?
    '小点沿进气道移向缸内，表示混合气流入的方向。点的数量和速度不能用来估计实际流量。':
    '小点从缸内沿排气道向外移动，表示废气排出的方向。它们只在排气门打开时出现。')
@@ -308,6 +323,7 @@ function valves(k,[rpm,cylinder],step){
    }
   })
   k.bind(cam,0,rpm>=4200?600:rpm+300)
+  batchAt(v)
  }
  k.label(cylinder+' 号缸 · '+phases(step),[0,-.258,.905],'#06b2b4',piston)
  k.label('凸轮轴 '+rpm/2+' r/min',[.526,1.677,.141],'#ef9c24',g)
@@ -321,6 +337,10 @@ function valves(k,[rpm,cylinder],step){
   light.material.opacity=Math.exp(-t*6)*.95
  })
  k.view([-.218,.126,-.132,.236][step],[.123,.084,.083,.161][step],1.118)
+ batchAt(g,[...wall,...ribs,...head])
+ batchAt(plug);batchAt(piston)
+ // Only the two flow marker sets need their instance matrices refreshed.
+ batchRigidParts(k,subset(markers))
  return {piston,gas}
 }
 const phases=i=>['进气','压缩','做功','排气'][i]
@@ -330,25 +350,26 @@ function cIndex(k,m,p){
 }
 function firing(k,[n,c],step){
  const state=timingState(n,c),order=state.order,current=order[step]
- const model=buildMotor(k,[n,c],step,true)
+ // In preview mode the motor's step is a half-turn index. Start at the
+ // power stroke and let its own tick position the mechanism exactly once.
+ const model=buildMotor(k,[n,c],step+2,true)
  model.setMode('flow')
  model.power.rear.visible=false
  model.center.position.set(0,.374,0)
- const seq=ignition.indexOf(c)*PI+TAU
+ const inactive=[],unlit=k.basic('#2c93b8')
  const steel=k.mat('#b7cee1',1,.66,.27),navy=k.mat('#183960',1,.42,.26)
  const outline=k.mat('#7baace',.675)
  const socket=turned([[.027,-.074],[.065,-.074],[.065,-.016],[.082,-.009],[.082,0],[.027,0]])
  for(const [i,unit] of model.drive.cycles.entries()){
   const chosen=current===i+1
   unit.gas.visible=true
-  const shade=chosen?'#fc8726':'#2c93b8'
   const x=unit.piston.position.x
   const post=studyPart(k.group([x,1.012,0],model.center),chosen?'做功缸标记':'其余三缸标记',
    chosen?('橙色灯和圆环标出本步开始做功的 '+current+' 号缸。曲轴再转半圈，轮到 '+order[(step+1)%4]+' 号缸。'):
     '其余三缸分别在进气、压缩和排气。和做功缸一起下行的那只活塞正处于进气冲程。')
   const rim=k.ring(.432,.023,chosen?'#f76617':'#698aab',[0,-.285,0],post)
   const radius=chosen?.114:.067
-  const lens=k.ball(radius,k.basic(shade),[0,0,0],post)
+  const lens=k.ball(radius,chosen?k.basic('#fc8726'):unlit,[0,0,0],post)
   // The indicator is carried by the rear half of the ring, keeping the
   // front of the gas column open. The tip clears the crown at top centre.
   k.mesh(socket,navy,[0,-radius,0],post)
@@ -368,10 +389,13 @@ function firing(k,[n,c],step){
     lens.scale.setScalar(ratio)
     lens.position.y=radius*(ratio-1)
    })
-  }else k.label((i+1)+' 号',[0,.053,0],'#289bd2',post)
+  }else{
+   inactive.push(post)
+   k.label((i+1)+' 号',[0,.053,0],'#289bd2',post)
+  }
   k.bind(unit.piston,1,i+1)
  }
- k.tick(t=>model.driveAt(seq+PI*(step+Math.min(t,1-1e-9))))
+ batchAt(model.center,inactive)
  k.view([-.271,-.171,.16,.251][step],[.179,.135,.201,.191][step],1.18)
  return model
 }

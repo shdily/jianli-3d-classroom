@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {wheelHeight} from './courses.js'
 import {studyPart} from './study-part.js'
 import {workshop} from './instrument-parts.js'
@@ -10,10 +12,10 @@ const reading=(value,precision)=>{
 // Sweep the circular profile at equal increments of model time. The
 // ordinary TubeGeometry resamples by arc length, which would make a timed
 // draw range surge ahead or lag behind the cabin near the crests.
-function timedCurve(k,point,slope,duration,radius,colour,trace=false){
+function timedCurve(k,point,slope,duration,radius,colour,sharedIndex){
  const rings=duration*8,sides=8,stride=3*sides
  const position=new T.BufferAttribute(new Float32Array((rings+1)*stride),3)
- const triangles=[]
+ const index=sharedIndex||new T.BufferAttribute(new Uint16Array(rings*sides*6),1)
  const profile=Array.from({length:sides},(_,i)=>[radius*Math.cos(i*tau/sides),radius*Math.sin(i*tau/sides)])
  function station(i,t){
   const [x,y,z]=point(t),angle=Math.atan(slope(t)),dx=-Math.sin(angle),dy=Math.cos(angle)
@@ -24,17 +26,19 @@ function timedCurve(k,point,slope,duration,radius,colour,trace=false){
  }
  for(let i=0;i<=rings;i++){
   station(i,duration*i/rings)
-  if(!i)continue
+  if(!i||sharedIndex)continue
   for(let j=0;j<sides;j++){
    const a=(i-1)*sides+j,b=(i-1)*sides+(j+1)%sides
-   triangles.push(a,b,a+sides,b,b+sides,a+sides)
+   const offset=a*6
+   index.array[offset]=a;index.array[offset+1]=b;index.array[offset+2]=a+sides
+   index.array[offset+3]=b;index.array[offset+4]=b+sides;index.array[offset+5]=a+sides
   }
  }
  const geometry=new T.BufferGeometry()
- geometry.setAttribute('position',position);geometry.setIndex(triangles)
+ geometry.setAttribute('position',position);geometry.setIndex(index)
  const mesh=k.mesh(geometry,k.basic(colour))
- mesh.name=trace?'sine-trace':'sine-reference'
- if(!trace)return mesh
+ mesh.name=sharedIndex?'sine-trace':'sine-reference'
+ if(!sharedIndex)return mesh
  position.setUsage(T.DynamicDrawUsage)
  let previous=0
  const update=t=>{
@@ -58,9 +62,15 @@ function timedCurve(k,point,slope,duration,radius,colour,trace=false){
 const front=(obj)=>{obj.rotation.x=PI/2;return obj}
 // Repeated fittings stay in their own assembly, with transforms relative
 // to the moving rim, the upright cabin, or the fixed support as appropriate.
-function fittings(geometry,material,parent,points){
+function fittings(geometry,material,parent,points,axis='z'){
+ // These are all untextured solids. Preserve positions, normals and indices.
+ geometry.deleteAttribute('uv')
  const item=new T.InstancedMesh(geometry,material,points.length),m=new T.Matrix4()
- points.forEach(([x,y,z,angle=0],i)=>item.setMatrixAt(i,m.makeRotationZ(angle).setPosition(x,y,z)))
+ points.forEach(([x,y,z,angle=0],i)=>{
+  if(axis==='y')m.makeRotationY(angle)
+  else m.makeRotationZ(angle)
+  item.setMatrixAt(i,m.setPosition(x,y,z))
+ })
  parent.add(item)
  return item
 }
@@ -88,7 +98,7 @@ export function wheel(k,[a,T0],step){
  const circles=new Map()
  function frontRing(radius,width,material,pos,parent){
   const key=radius+'/'+width
-  if(!circles.has(key))circles.set(key,new T.TorusGeometry(radius,width,8,120))
+  if(!circles.has(key))circles.set(key,new T.TorusGeometry(radius,width,8,120).deleteAttribute('uv'))
   return mesh(circles.get(key),material,pos,parent)
  }
  // Place the paired trestles behind the wheel. The rotating truss and
@@ -123,11 +133,12 @@ export function wheel(k,[a,T0],step){
   const o=cyl(r,r+.029,h,m,[0,yy,0],deck);o.scale.z=.79
   plinth.push(o)
  }
+ const trimShape=new RoundedBoxGeometry(.114,.039,.044,2,.012),trimPositions=[[],[]]
  for(let j=0;j<11;j++){
   const a=(j-5)*.198
-  const o=soft([.114,.039,.044],j%2?purple:neon,[1.669*Math.sin(a),-.107,1.32*Math.cos(a)],deck,.012);o.rotation.y=a
-  borders.push(o)
+  trimPositions[j%2].push([1.669*Math.sin(a),-.107,1.32*Math.cos(a),a])
  }
+ borders.push(fittings(trimShape,neon,deck,trimPositions[0],'y'),fittings(trimShape,purple,deck,trimPositions[1],'y'))
  studyPart([...plinth,...borders],'地面基座','以基座上表面为高度零点。座舱中心到达最低点时，距地面还剩 '+(10-a)+' m。')
  const cabins=[],N=12
  const spokes=[],lacing=[],pins=[],windows=[],roofs=[],ordinary=[],redBody=[],outline=[]
@@ -165,15 +176,26 @@ export function wheel(k,[a,T0],step){
  const yokeShape=new T.ExtrudeGeometry(yoke,{depth:.012,bevelEnabled:false,curveSegments:12})
  const postShape=new T.CylinderGeometry(.009,.009,.23,8)
  const corners=[-1,1].flatMap(side=>[.052,.31].map(depth=>[side*.155,.013,depth]))
+ // The sill and roof trim share a paint and a selection within each cabin.
+ // Each cabin keeps its independent pivot and all four window posts.
+ const cabinTrim=mergeGeometries([
+  new RoundedBoxGeometry(.322,.073,.322,2,.034).translate(0,-.1105,.173),
+  new RoundedBoxGeometry(.312,.02,.326,2,.01).translate(0,.101,.175)
+ ]).deleteAttribute('uv')
+ const paneShape=new RoundedBoxGeometry(.103,.086,.014,2,.007)
+ const panes=[[-.065,.013,.356],[.065,.013,.356]]
+ const spokePositions=[[],[],[]]
  for(let i=0;i<N;i++){
-  const b=i*tau/N,px=r*Math.cos(b),py=r*Math.sin(b)
+  const b=i*tau/N
   for(const [j,dz] of planes.entries()){
    const mid=(spokeEnd+.207)/2,offset=dz+(j?-.017:.017)
-   const spoke=mesh(spokeShape,i===0?coral:i%3?white:cyan,[mid*Math.cos(b),mid*Math.sin(b),offset],rim)
-   spoke.rotation.z=b-PI/2
-   if(i)spokes.push(spoke)
-   else studyPart(spoke,'观测舱半径','这根辐条指向红舱。它从水平位置转过角 θ 时，舱心相对轮心的高度是 '+a+' sin θ 米。')
+   spokePositions[i===0?0:i%3?1:2].push([mid*Math.cos(b),mid*Math.sin(b),offset,b-PI/2])
   }
+ }
+ studyPart(fittings(spokeShape,coral,rim,spokePositions[0]),'观测舱半径','这根辐条指向红舱。它从水平位置转过角 θ 时，舱心相对轮心的高度是 '+a+' sin θ 米。')
+ for(let i=0;i<N;i++){
+  const b=i*tau/N,px=r*Math.cos(b),py=r*Math.sin(b)
+  if(i===1)spokes.push(fittings(spokeShape,white,rim,spokePositions[1]),fittings(spokeShape,cyan,rim,spokePositions[2]))
   const g=group([px,py,0],rim)
   cabins.push(g)
   if(i===0)g.name='observed-cabin'
@@ -183,10 +205,9 @@ export function wheel(k,[a,T0],step){
   // leaves a continuous front window instead of burying it in the body.
   const body=i?ordinary:redBody
   body.push(mesh(yokeShape,carbon,[0,0,0],g))
-  body.push(soft([.322,.073,.322],m,[0,-.1105,.173],g,.034))
+  body.push(mesh(cabinTrim,m,[0,0,0],g))
   windows.push(soft([.301,.165,.337],i===0?porthole:glass,[0,.0085,.1805],g,.027))
-  body.push(soft([.312,.02,.326],m,[0,.101,.175],g,.01))
-  for(const s of [-1,1])windows.push(soft([.103,.086,.014],lamps[i===0?0:i%3===1?1:2],[s*.065,.013,.356],g,.007))
+  windows.push(fittings(paneShape,lamps[i===0?0:i%3===1?1:2],g,panes))
   windows.push(fittings(postShape,white,g,corners))
   roofs.push(soft([.33,.041,.357],i===0?coral:m,[0,.1315,.18],g,.02))
   body.push(soft([.192,.017,.015],i===0?coral:neon,[0,-.101,.3415],g,.006))
@@ -259,25 +280,27 @@ export function wheel(k,[a,T0],step){
  const periodText=text('T = '+T0+' s',.791,.167,[(start+firstTurn)/2,railY+.134,z-.095],k.root,'#ffdc8c')
  if(periodText)period.push(periodText)
  studyPart(period,'首圈时间尺','两端对准起点和第一次回到起点的时刻。经过 '+T0+' 秒，高度相同，运动方向也相同。')
- const path=Array.from({length:duration*8+1},(_,i)=>point(i/8))
- const positions=[],colors=[]
- for(let j=1;j<path.length;j++){
-  const b=path[j],a=path[j-1]
-  const vert=(p,t)=>{positions.push(p[0],t?p[1]:y,z-.02);colors.push(t?.12:.005,t?.95:.04,t?1:.36)}
-  vert(a,true);vert(a,false);vert(b,false);vert(a,true);vert(b,false);vert(b,true)
+ // Two vertices per time station; adjacent strips share their common edge.
+ const segments=duration*8,geo=new T.BufferGeometry()
+ const positions=new T.BufferAttribute(new Float32Array((segments+1)*6),3)
+ const colors=new T.BufferAttribute(new Float32Array((segments+1)*6),3)
+ const indices=[]
+ for(let j=0;j<=segments;j++){
+  const [px,py]=point(j/8),i=2*j
+  positions.setXYZ(i,px,py,z-.02);positions.setXYZ(i+1,px,y,z-.02)
+  colors.setXYZ(i,.12,.95,1);colors.setXYZ(i+1,.005,.04,.36)
+  if(j<segments)indices.push(i,i+1,i+3,i,i+3,i+2)
  }
- const geo=new T.BufferGeometry()
- geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ geo.setAttribute('position',positions);geo.setAttribute('color',colors);geo.setIndex(indices)
  const band=mesh(geo,new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.22,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending}))
  studyPart(band,'高度差色带','色带从 10 m 中线延伸到曲线。带子在中线上方时高度差为正，在下方时为负。')
  const slope=t=>a*.225*tau/T0*Math.cos(t*tau/T0)/scaleX
  const curve=timedCurve(k,point,slope,duration,.024,'#316da4')
- for(let j=0;j<=9;j++){
-  const pos=point(10*j);samples.push(ball(.041,ice,pos))
-  if(j===0||j===9||j===6)glow(pos,'#32adff',.37)
- }
- const trace=timedCurve(k,point,slope,duration,.036,'#09b4b3',true),dot=group()
- studyPart(samples,'十秒采样点','每隔 10 秒记录一次高度。若两个记录之间跨过最高点，采样值就会低于实际峰值。')
+ for(let j=0;j<=9;j++)samples.push(point(10*j))
+ const markers=fittings(new T.SphereGeometry(.041,32,22),ice,k.root,samples)
+ for(const j of [0,6,9])glow(samples[j],'#32adff',.37)
+ const trace=timedCurve(k,point,slope,duration,.036,'#09b4b3',curve.geometry.index),dot=group()
+ studyPart(markers,'十秒采样点','每隔 10 秒记录一次高度。若两个记录之间跨过最高点，采样值就会低于实际峰值。')
  studyPart(curve,'参考曲线','横坐标是经过的秒数，纵坐标是舱心高度。整条曲线预先给出 90 秒内的变化。')
  studyPart(trace.mesh,'已走过的曲线','亮线从出发时刻画到当前时刻。拖动红舱或读数点，观察已经走过的曲线怎样改变。')
  dot.name='sine-live'
@@ -315,6 +338,7 @@ export function wheel(k,[a,T0],step){
  if(step===2)label(10+a+' m',point(T0/4),'#f6ffc0')
  if(step===0)label('轮心 10 m',[0,0,.284],'#ffe3ac',hub).pin=[-126,27]
  label('90 s',[end,y,z],'#cdf1ff').pin=[4,50]
+ const up=new T.Vector3(0,1,0),v=new T.Vector3()
  tick(u=>{
   const t=stops[step]+u*(stops[step+1]-stops[step])
   currentTime=t
@@ -324,10 +348,10 @@ export function wheel(k,[a,T0],step){
   const depth=.388*cabins[0].scale.x
   component.position.set(f[0],(f[1]+y)/2,z-.059)
   component.scale.y=Math.abs(f[1]-y)
-  const v=new T.Vector3(f[0]-cx,0,-depth)
+  v.set(f[0]-cx,0,-depth)
   tether.position.set((cx+f[0])*.5,f[1],z+depth*.5)
   tether.scale.y=v.length()
-  tether.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize())
+  tether.quaternion.setFromUnitVectors(up,v.normalize())
   trace.update(t)
  })
  k.view([.19,.06,.01,.08][step],[.12,.08,.035,.09][step],.963)

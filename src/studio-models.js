@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {batchRigidParts} from './batches.js'
 import {favorable,timeText} from './studio.js'
 import {studyPart} from './study-part.js'
 
@@ -32,6 +33,18 @@ function cap(k,p,r,c,g){
  loop(k,r*.84,r*.117,brass,[0,0,.021],ring,32)
  disk(k,r*.67,.036,c,[0,0,.033],ring,28)
  return ring
+}
+// Keep the original nodes for picking and for the assembly sheet. The
+// static subtrees only need the initial flush, never a per-frame upload.
+function batchFixed(k,subtree){
+ batchRigidParts({root:k.root},subtree)
+}
+function repeatAt(source,positions){
+ for(const p of positions){
+  const copy=source.clone()
+  copy.position.fromArray(p)
+  source.parent.add(copy)
+ }
 }
 function raised(k,shape,h,b,m,pos,g){
  return k.mesh(new T.ExtrudeGeometry(shape,{depth:h,bevelSize:b,bevelThickness:b,bevelSegments:2,curveSegments:18}),m,pos,g)
@@ -187,15 +200,16 @@ function clock(k,[h,m],step){
  }
  k.mesh(new T.ExtrudeGeometry(cover,{depth:.036,bevelEnabled:false,curveSegments:12}),caseM,[0,0,-.532],back)
  loop(k,1.566,.027,rim,[0,0,-.522],back,112)
- for(let i=0;i<6;i++){
-  const screw=cap(k,polar((i+.5)*tau/6,1.392,-.553),.082,navy,back)
-  screw.rotation.x=PI
-  k.box([.065,.012,.006],brass,[0,0,.053],screw)
- }
+ const screw=cap(k,polar(.5*tau/6,1.392,-.553),.082,navy,back)
+ screw.rotation.x=PI
+ k.box([.065,.012,.006],brass,[0,0,.053],screw)
+ repeatAt(screw,samples(4,(_,i)=>polar((i+1.5)*tau/6,1.392,-.553)))
  const flutes=[]
+ const hubBase=new T.CylinderGeometry(.299,.299,.064,48)
+ const knob=new T.CylinderGeometry(.218,.218,.137,48)
  for(const x of [-.472,.472]){
-  disk(k,.299,.064,navy,[x,.243,-.564],back)
-  disk(k,.218,.137,rim,[x,.243,-.6645],back)
+  k.mesh(hubBase,navy,[x,.243,-.564],back).rotation.x=PI/2
+  k.mesh(knob,rim,[x,.243,-.6645],back).rotation.x=PI/2
   k.soft([.405,.095,.064],navy,[x,.243,-.765],back,.031)
   for(let j=0;j<24;j++){
    const a=j*tau/24
@@ -203,6 +217,7 @@ function clock(k,[h,m],step){
   }
  }
  trim(k,back,brass,flutes)
+ batchFixed(k,back)
  // Revolve both faces of each bell. The two small openings at the top
  // seat the mounting posts, while the rolled lip joins the inner wall.
  const dome=new T.LatheGeometry([
@@ -246,6 +261,7 @@ function clock(k,[h,m],step){
   }
  }
  trim(k,marks,brass,tips)
+ batchFixed(k,marks)
  numerals(k,numbers,navy,dial)
  const hourAngle=(h%12+m/60)*tau/12,minuteAngle=m*tau/60
  for(const [minute,angle,r,width,color] of [[false,hourAngle,.917,.113,blue],[true,minuteAngle,1.459,.061,orange]]){
@@ -520,7 +536,8 @@ function grid(k,[column,row],step){
  const deep=paint(k,navy),inner=paint(k,'#285874'),tealM=paint(k,mint)
  k.soft([6.766,4.202,.243],deep,[0,0,-.242],board,.112)
  k.soft([6.652,4.102,.107],k.basic('#cee9e9'),[0,0,-.107],board,.05)
- for(const x of [-3.223,3.223])for(const y of [-1.927,1.927])cap(k,[x,y,-.06],.05,slate,board)
+ const corner=cap(k,[-3.223,-1.927,-.06],.05,slate,board)
+ repeatAt(corner,[[-3.223,1.927,-.06],[3.223,-1.927,-.06],[3.223,1.927,-.06]])
  // Continuous key seats and rear reinforcement share the board assembly.
  trim(k,board,slate,[
   [X(4),Y(1)-.611,-.047,dx*7-.22,.329,.026],
@@ -557,6 +574,7 @@ function grid(k,[column,row],step){
    }
   }
  }
+ batchFixed(k,board)
  studyPart(numerals(k,labels,snow,board),'行列编号','两边的编号都从 1 开始。写数对时，先写下方读出的列号，再写左边读出的行号。')
  if(step!==1)studyPart(name(k.rod([X(column),Y(1)-.351,.082],[X(column),Y(5)+.317,.082],.019,k.basic(brass),area),'column-guide'),
   '列定位线','沿金色竖线从下往上看，线上五个点都在第 '+column+' 列。它们的数对里，第一个数都是 '+column+'。')
@@ -704,6 +722,9 @@ function scale(k,[d,f],step){
   k.cyl(.048,.191,.389,i%2?teal:leaf,[0,.296,0],g)
   k.cyl(.021,.142,.329,i%2?mint:'#a3d953',[0,y+.037,0],g)
  }
+ // Only the trees repeat at this point. Buildings and moving objects keep
+ // their own materials, control targets and transform hierarchies.
+ batchFixed(k,k.root)
  for(const sign of [-1,1]){
   const x=sign*right,h=sign<0?1.096:1.359
   const g=name(k.group([x,ground,z]),'building',{sign})
@@ -749,6 +770,7 @@ function scale(k,[d,f],step){
  }
  studyPart(knots,'图尺刻度点','左右两个红点是测量的起点和终点。数刻度点时要算上零点，所以点数比间隔数多 1。')
  studyPart(intervals,'一厘米标尺段','每段表示图上 1 厘米。按现在的比例尺，每段代表实际 '+f+' 厘米，也就是 '+f/100+' 米。')
+ batchFixed(k,ruler)
  studyPart(numerals(k,marks,navy,ruler),'图上厘米数','数字表示从左端零刻度起一共量了几厘米。右端读数就是两楼的图上距离。')
  const factor=badge(k,'1:'+f,[0,-.837,1.932],2.078,.39,teal)
  studyPart(factor,'比例尺牌','比例尺的两边要用同一种单位。点牌子换分母，再看图上同样长的一段代表多少米。')
@@ -767,11 +789,12 @@ function scale(k,[d,f],step){
  trim(k,bus,cream,lights)
  const wheels=[],radius=.066
  const tyre=new T.CylinderGeometry(radius,radius,.036,32)
+ const wheelHub=new T.CylinderGeometry(.035,.035,.008,16)
  for(const dx of [-.211,.205])for(const side of [-1,1]){
   k.rod([dx,radius,.13*side],[dx,radius,.137*side],.016,dark,bus)
   const wheel=k.group([dx,radius,.155*side],bus)
   k.mesh(tyre,dark,O,wheel).rotation.x=PI/2
-  disk(k,.035,.008,cream,[0,0,.022*side],wheel,16)
+  k.mesh(wheelHub,cream,[0,0,.022*side],wheel).rotation.x=PI/2
   k.box([.012,.026,.004],teal,[0,.013,.028*side],wheel)
   wheels.push(wheel)
  }

@@ -5,6 +5,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {cropShare,mixRatio} from './foundations.js'
 import {measure} from './lesson-trace.js'
 import {studyPart} from './study-part.js'
+import {batchRigidParts} from './batches.js'
 const {PI,sin,cos,min,max}=Math
 const ink='#183a47',slate='#325764',rim='#8fbec0',mint='#3bc7b0',aqua='#02aaaf',pine='#08737b'
 const orange='#f67334',papaya='#ffb435',ochre='#b7471d',cherry='#ed5655',lemon='#ffe568'
@@ -133,6 +134,8 @@ function regroup(k,[a,b],step){
   }
  }
  k.tick(animate);animate(0)
+ // Keep each socket and travelling lamp as a separate picking target.
+ batchRigidParts(k,k.root)
 }
 
 function share(k,[n,d],step){
@@ -410,6 +413,8 @@ function decimal(k,[a,b],step){
   }
  }
  k.tick(animate);animate(0)
+ // Reuse the face and inlay meshes without changing individual cell controls.
+ batchRigidParts(k,k.root)
 }
 
 

@@ -70,7 +70,7 @@ function buildGeometries(){
  const front=tray.groups.find(g=>g.materialIndex===4)
  tray.setIndex(Array.from(tray.index.array).filter((_,i)=>i<front.start||i>=front.start+front.count))
  tray.clearGroups()
- return {tray,box:new T.BoxGeometry(1,1,1),rounded:new RoundedBoxGeometry(1,1,1,1,.12),
+ return {tray,bands:new Map(),box:new T.BoxGeometry(1,1,1),rounded:new RoundedBoxGeometry(1,1,1,1,.12),
  pin:new T.CylinderGeometry(1,1,1,12).rotateX(PI/2),
  web:new T.CylinderGeometry(1,1,1,6,1,true).rotateX(PI/2),
  pipe:new T.CylinderGeometry(1,1,1,6).rotateX(PI/2),cylinder:new T.CylinderGeometry(1,1,1,32).rotateX(PI/2)}
@@ -84,19 +84,25 @@ function section(ri,ro,depth,arc,bevel=.013){
  // chord error bounded even for the wider auxiliary-ring segments.
  const curveSegments=Math.ceil(arc/(4*Math.acos(1-.00056/ro)))
  const g=new T.ExtrudeGeometry(a,{depth:depth-2*bevel,curveSegments,bevelEnabled:bevel>0,bevelThickness:bevel,bevelSize:bevel,bevelSegments:1})
- return g.translate(0,0,-depth/2+bevel)
+ return g.deleteAttribute('uv').translate(0,0,-depth/2+bevel)
 }
-function ring(k,parent,finish,r,w,z){
- const around=12*Math.ceil(12*Math.sqrt(r/1.958))
- const sides=Math.max(6,Math.ceil(PI/Math.acos(1-.00224/w)))
- return k.mesh(new T.TorusGeometry(r,w,sides,around),finish,[0,0,z],parent)
+function ring(k,parent,finish,r,w,z,bands){
+ // Both habitats use the same six untextured profiles. Share only their
+ // buffers inside this build; the meshes rotate and separate independently.
+ const key=r+'/'+w
+ if(!bands.has(key)){
+  const around=12*Math.ceil(12*Math.sqrt(r/1.958))
+  const sides=Math.max(6,Math.ceil(PI/Math.acos(1-.00224/w)))
+  bands.set(key,new T.TorusGeometry(r,w,sides,around).deleteAttribute('uv'))
+ }
+ return k.mesh(bands.get(key),finish,[0,0,z],parent)
 }
 // Close the bore with a full turn, avoiding the two almost coplanar
 // radial end faces of a 359.99 degree extrusion.
 function sleeve(k,parent,finish,ri,ro,start,end,segments=64){
  const rim=[[ri,start],[ro,start],[ro,end],[ri,end],[ri,start]]
  const g=new T.LatheGeometry(rim.map(p=>new T.Vector2(...p)),segments).rotateX(PI/2)
- return k.mesh(g,finish,zero,parent)
+ return k.mesh(g.deleteAttribute('uv'),finish,zero,parent)
 }
 function stamp(k,parent,p,words,width,height,angle=0){
  const map=texture(384,90,ctx=>{
@@ -133,7 +139,7 @@ function housingRing(k,host,m,geos,small=false){
  annular(R+.008,.214,.076,.231,small?'amber':'lapis',C/4,.107)
  annular(R+.008,.204,.039,.278,'tile',C/4,.097)
  for(const [r,w,z,finish] of [[1.533,.029,-.135,'titanium'],[1.536,.018,.091,'amber'],[1.577,.01,.14,'cyan'],[1.924,.018,-.226,'lapis'],[1.956,.017,-.082,'titanium'],[1.958,.015,.092,'teal']]){
-  ring(k,host,m[finish],r,w,z)
+  ring(k,host,m[finish],r,w,z,geos.bands)
  }
  for(let i=0;i<C;i++){
   const a=angle*i,rot=qAngles(0,0,a)
@@ -276,9 +282,8 @@ function partHeight(part){
   return 2*distance*slope/.958
  }
 }
-function solarWings(k,host,m,geos){
+function solarWings(k,host,m,geos,screw){
  const B=batch(host,m,geos)
- const screw=fastenerKit(k,m.titanium,m.amber,hardwareQuality)
  const panel=texture(512,288,ctx=>{
   const gradient=ctx.createLinearGradient(0,0,423,309)
   for(const [stop,color] of [[0,'#071f54'],[.31,'#0b3da5'],[.5,'#1959c9'],[.72,'#12348e'],[1,'#101f68']])gradient.addColorStop(stop,color)
@@ -332,7 +337,7 @@ function solarWings(k,host,m,geos){
     }
    }
    B.box([x,0,.012],[.091,.19,.196],'white',null,true)
-   for(let sign of [-1,1])screw(host,[x,.065*sign,.11],.021,[0,0,1],'太阳翼支座')
+   for(let sign of [-1,1])screw(host,[x,.065*sign,.11],.021,[0,0,1],'太阳翼支座',m.titanium)
   }
   for(const x of [.566,1.019,3.947]){
    B.box([side*x,0,0],[.156,.263,.243],'dark',null,true)
@@ -343,8 +348,7 @@ function solarWings(k,host,m,geos){
  }
  B.put()
 }
-function pressureStack(k,host,m,geos,relative){
- const screw=fastenerKit(k,m.gray,m.amber,hardwareQuality)
+function pressureStack(k,host,m,geos,relative,screw){
  const B=batch(host,m,geos)
  for(const [z,r,h,c] of [
   [-1.926,.19,.21,'dark'],[-1.82,.234,.086,'amber'],[-1.612,.244,.38,'gray'],[-1.43,.285,.133,'carbon'],
@@ -439,7 +443,7 @@ function antenna(k,host,m,geos,support){
  lathe([...rear,...profile.slice().reverse()],m.pearl).name='天线反射面'
  lathe([new T.Vector2(0,-.079),new T.Vector2(.032,-.079),
   new T.Vector2(rear[3].x,-.036),...rear.slice(0,4).reverse()],m.dark)
- ring(k,dish,m.amber,.269,.008,depth-wall/2)
+ ring(k,dish,m.amber,.269,.008,depth-wall/2,geos.bands)
  // Six tapered ribs follow the actual sampled back contour.
  const outer=rear.slice(3,16)
  const band=new T.Shape([...outer,...outer.map((p,i)=>new T.Vector2(p.x,p.y-.025+i*.0015)).reverse()])
@@ -517,8 +521,9 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
  housingRing(k,hull,m,geos)
  housingRing(k,buffer,m,geos,true)
  const relative=.705+.295*radius/100
- pressureStack(k,hub,m,geos,relative)
- solarWings(k,panels,m,geos)
+ const screw=fastenerKit(k,m.gray,m.amber,hardwareQuality)
+ pressureStack(k,hub,m,geos,relative,screw)
+ solarWings(k,panels,m,geos,screw)
  tender(k,shuttle,m,geos)
  const wings=preview&&partHeight(panels),ship=preview&&partHeight(shuttle)
  hull.scale.set(relative,relative,1)

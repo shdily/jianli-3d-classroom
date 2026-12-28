@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {measure} from './lesson-trace.js'
 import {studyPart} from './study-part.js'
 import {scienceFx} from './science-models.js'
@@ -13,10 +14,17 @@ const arc=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
 const vec=p=>new T.Vector3(...p)
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const sphere=(k,r,m,p,g)=>k.mesh(new T.SphereGeometry(r,22,15),m,p,g)
-function oval(k,p,size,m,g){
- const o=sphere(k,1,m,p,g)
+function oval(k,p,size,m,g,geometry){
+ const o=geometry?k.mesh(geometry,m,p,g):sphere(k,1,m,p,g)
  o.scale.set(...size)
  return o
+}
+// These assemblies use solid colours or vertex colours. Their selection
+// uses object identity, so no texture coordinates need to reach the GPU.
+function untextured(...groups){
+ for(const group of groups)group.traverse(o=>{
+  if(o.isMesh&&o.geometry.attributes.uv&&!o.material.map)o.geometry.deleteAttribute('uv')
+ })
 }
 function activate(k,g,index,value){
  g.name='part-'+index
@@ -57,7 +65,7 @@ function panel(k,values,selected,y,name,note){
   k.bind(tab,0,n)
  }
 }
-function wing(k,g,side,hind){
+function wing(k,g,hind){
  const shape=new T.Shape()
  if(hind){
   shape.moveTo(0,.082)
@@ -73,7 +81,6 @@ function wing(k,g,side,hind){
  const w=k.group([0,0,hind?0:.112],g)
  if(hind)studyPart(w,'后翅','靠近腹部的一对是后翅。把它和前翅一起数一数，一只成虫共有两对翅。')
  else studyPart(w,'前翅','靠近头部的一对是前翅。沿着翅上的深色翅脉找一找，翅的根部连在胸部。')
- w.scale.x=side
  const edge=k.mat('#202327',1,.06,.53)
  const surface=k.mesh(new T.ExtrudeGeometry(shape,{depth:.043,curveSegments:26,bevelEnabled:false}),edge,[0,0,0],w)
  surface.material.side=T.DoubleSide
@@ -116,7 +123,7 @@ function wing(k,g,side,hind){
  }
  specks(k,flecks,k.mat('#fff3bd'),w)
  vein(hind?[[.16,.012],[.489,-.232],[.683,-.158],[.849,.031]]:[[.117,.164],[.499,.571],[.732,.474],[.687,.222],[.12,.102]])
- k.tick(t=>w.rotation.y=side*(.244+.407*sin(tau*3*t)))
+ return w
 }
 function butterfly(k,[n],s){
  k.view([.12,-.19,.088,.04][s],[.238,.161,.112,.097][s],1.038)
@@ -140,20 +147,25 @@ function butterfly(k,[n],s){
   return g
  })
  const [egg,larva,pupa,adult]=stages
- const leaves=[oval(k,[0,-.243,0],[.56,.092,.384],'#3fa639',egg)]
+ const ovalShape=new T.SphereGeometry(1,22,15),segment=new T.SphereGeometry(.159,22,15)
+ const leaves=[oval(k,[0,-.243,0],[.56,.092,.384],'#3fa639',egg,ovalShape)]
  leaves[0].rotation.z=.163
  const shell=k.mat('#ebc773',1,.05,.296)
- oval(k,[0,.111,.023],[.212,.295,.212],shell,egg)
- for(let i=0;i<14;i++)k.tube(arc(16,t=>{
-  const u=.041*PI+.92*PI*t
-  return [.209*cos(i*tau/14)*sin(u),.111+.296*cos(u),.023+.209*sin(i*tau/14)*sin(u)]
- }),.01,ivory,egg)
- leaves.push(oval(k,[0,-.308,0],[.672,.077,.299],'#0ea965',larva))
+ oval(k,[0,.111,.023],[.212,.295,.212],shell,egg,ovalShape)
+ const ribs=Array.from({length:14},(_,i)=>{
+  const path=arc(16,t=>{
+   const u=.041*PI+.92*PI*t
+   return vec([.209*cos(i*tau/14)*sin(u),.111+.296*cos(u),.023+.209*sin(i*tau/14)*sin(u)])
+  })
+  return new T.TubeGeometry(new T.CatmullRomCurve3(path),34,.01,10).deleteAttribute('uv')
+ })
+ k.mesh(mergeGeometries(ribs),ivory,[0,0,0],egg)
+ leaves.push(oval(k,[0,-.308,0],[.672,.077,.299],'#0ea965',larva,ovalShape))
  studyPart(leaves,'植物叶片','许多蝴蝶把卵产在适合幼虫取食的植物上。刚孵出的毛毛虫身边就有食物。')
  const pads=[]
  for(let i=0;i<8;i++){
   const x=(i-3.5)*.131,rest=.053+.097*cos(1.17*i)
-  const seg=sphere(k,.159,i===7?ink:i%2?gold:lime,[x,rest,0],larva)
+  const seg=k.mesh(segment,i===7?ink:i%2?gold:lime,[x,rest,0],larva)
   k.tick(t=>seg.position.y=rest+.045*sin(tau*t-i*.59))
   if(i<7){
    k.ring(.154,.021,ink,[0,0,0],seg).rotation.z=PI/2
@@ -185,20 +197,29 @@ function butterfly(k,[n],s){
  for(let i=0;i<4;i++)k.ring(.184+i*.018,.014,i===2?gold:'#127553',[0,-.349-.082*i,0],cocoon)
  for(const sign of [-1,1])k.tube([[.117*sign,-.603,.216],[.211*sign,-.852,.197],[.069*sign,-1.106,.196]],.014,'#127553',cocoon)
  k.tick(t=>cocoon.rotation.z=.046*sin(t*tau))
- oval(k,[0,-.214,.142],[.085,.525,.096],ink,adult)
+ oval(k,[0,-.214,.142],[.085,.525,.096],ink,adult,ovalShape)
  for(let j=0;j<6;j++){
   const y=-.116-j*.093
   k.ring(.089*sqrt(1-((y+.214)/.525)**2),.008,'#6b4e34',[0,y,.142],adult)
  }
- oval(k,[0,.211,.134],[.144,.206,.164],ink,adult)
+ oval(k,[0,.211,.134],[.144,.206,.164],ink,adult,ovalShape)
  sphere(k,.124,ink,[0,.424,.158],adult)
+ const left=[wing(k,adult,true),wing(k,adult,false)]
  for(const side of [-1,1]){
-  wing(k,adult,side,true);wing(k,adult,side,false)
-  oval(k,[.084*side,.442,.231],[.052,.064,.053],'#0d303a',adult)
+  // Retain four independent pivots and their study parts. The right pair
+  // shares only the immutable geometry and finishes of its mirror image.
+  for(const original of left){
+   const w=side<0?original:original.clone()
+   if(side>0)adult.add(w)
+   w.scale.x=side
+   k.tick(t=>w.rotation.y=side*(.244+.407*sin(tau*3*t)))
+  }
+  oval(k,[.084*side,.442,.231],[.052,.064,.053],'#0d303a',adult,ovalShape)
   k.tube([[0,.429,.152],[.104*side,.67,.168],[.292*side,.841,.178]],.013,ink,adult)
   sphere(k,.032,ink,[.292*side,.841,.178],adult)
   for(let j=0;j<3;j++)k.tube([[0,.26-.093*j,.154],[.137*side,.19-j*.125,.242],[.187*side,.124-.137*j,.312]],.012,ink,adult)
  }
+ untextured(...stages)
 }
 
 // Keep the kidney-shaped section flat on the cut side. The concentric
@@ -553,11 +574,21 @@ function chloroplast(k,[n],s){
   if(stacks.some(([a,b,c],j)=>Math.hypot(x-a,z-c)<.544&&Math.abs(y-b)<counts[j]*pitch/2+.05))continue
   dots.push([[x,y,z],.021+.011*sin(i*.38)])
  }
- specks(k,dots,k.mat('#669131',.64),stroma)
+ const granule=new T.SphereGeometry(1,8,6)
+ batch(k,granule,k.mat('#669131',.64),dots,stroma)
  const rim=new T.TorusGeometry(.471,.018,7,40)
  const stackEdge=k.mat('#63c637'),surface=k.mat('#53ae31')
  const sac=new T.LatheGeometry([[0,-.054],[.432,-.054],[.466,-.042],[.477,-.022],
   [.477,.022],[.466,.042],[.432,.054],[0,.054]].map(p=>new T.Vector2(...p)),36)
+ // LatheGeometry duplicates each axial pole at every longitude. Skip only
+ // triangles with two coincident vertices, retaining both complete caps.
+ const {position}=sac.attributes,indices=sac.index.array,faces=[]
+ for(let j=0;j<indices.length;j+=3){
+  const a=indices[j],b=indices[j+1]
+  if(position.getX(a)===position.getX(b)&&position.getY(a)===position.getY(b)&&position.getZ(a)===position.getZ(b))continue
+  faces.push(a,b,indices[j+2])
+ }
+ sac.setIndex(faces)
  const textureDots=[]
  for(const [j,[x,y,z]] of stacks.entries()){
   const group=k.group([x,y,z],grana)
@@ -571,7 +602,7 @@ function chloroplast(k,[n],s){
    if(top){
     k.mesh(rim,gold,pos,d).rotation.x=PI/2
     const pigments=Array.from({length:25},(_,m)=>[[x+.386*cos(m*tau/25),y+h+.073,z+.386*sin(m*tau/25)],[.027,.036,.026]])
-    studyPart(specks(k,pigments,k.mat('#1b7433'),d),'光合色素','这些小点示意分布在类囊体膜上的光合色素，能吸收光能。小点的数目和排列只作示意。')
+    studyPart(batch(k,granule,k.mat('#1b7433'),pigments,d),'光合色素','这些小点示意分布在类囊体膜上的光合色素，能吸收光能。小点的数目和排列只作示意。')
    }else{
     bands.push([pos,1,[PI/2,0,0]])
     if(i===0||i===discs-1){
@@ -585,7 +616,7 @@ function chloroplast(k,[n],s){
   }
   batch(k,rim,stackEdge,bands,group)
  }
- specks(k,textureDots,surface,grana)
+ batch(k,granule,surface,textureDots,grana)
  // Pick two actual, fixed discs at each end. Stop inside their rounded
  // rims, with the wide axis of each lamella parallel to the disc face.
  const sheets=[]
@@ -615,7 +646,8 @@ function chloroplast(k,[n],s){
  fluid.raycast=()=>{}
  const catchment=k.mesh(new T.CircleGeometry(.394,36),k.mat(mint,.019),[.319,1.042,.042],stroma)
  catchment.scale.x=1.439
- studyPart(badge(k,pins[n-1],[.261,.262,.556,.327][n-1]),'结构标记','金环指向'+greenParts[n-1]+'。切换观察部位，比较包围整个叶绿体的膜和内部扁囊的位置。')
+ const mark=studyPart(badge(k,pins[n-1],[.261,.262,.556,.327][n-1]),'结构标记','金环指向'+greenParts[n-1]+'。切换观察部位，比较包围整个叶绿体的膜和内部扁囊的位置。')
+ untextured(...parts,mark)
  k.tick(t=>thylakoid.position.y=(s===1||n===2?.223:.046)*sin(t*PI)**2)
 }
 
@@ -783,16 +815,22 @@ function isomers(k,[i],s){
  panel(k,[1,2,3],i,-1.75,'碳骨架选择键','依次选择正戊烷、2-甲基丁烷和 2,2-二甲基丙烷。比较同样的五个碳能形成多长的主链。')
 }
 
-function sticks(k,lines,m,g,r=.035,N=10){
- const shapes=[]
- for(const [p,q] of lines){
-  const a=vec(p),b=vec(q),length=a.distanceTo(b)
-  const mid=a.clone().lerp(b,.5)
-  const rot=new T.Quaternion().setFromUnitVectors(axes[5],b.sub(a).normalize())
-  const {x,y,z}=new T.Euler().setFromQuaternion(rot)
-  shapes.push([mid.toArray(),[r,length,r],[x,y,z]])
+function sticks(geometry,lines,m,g,r){
+ // Write the final transforms directly. Do not build a second list of
+ // midpoint, scale and Euler arrays for thousands of short bonds.
+ const mesh=new T.InstancedMesh(geometry,m,lines.length)
+ const mid=new T.Vector3(),direction=new T.Vector3(),size=new T.Vector3(r,1,r)
+ const matrix=new T.Matrix4(),rot=new T.Quaternion()
+ for(let i=0;i<lines.length;i++){
+  mid.fromArray(lines[i][0])
+  direction.fromArray(lines[i][1]).sub(mid)
+  mid.addScaledVector(direction,.5)
+  size.y=direction.length()
+  rot.setFromUnitVectors(axes[5],direction.divideScalar(size.y))
+  mesh.setMatrixAt(i,matrix.compose(mid,rot,size))
  }
- return batch(k,new T.CylinderGeometry(1,1,1,N,1,true),m,shapes,g)
+ g.add(mesh)
+ return mesh
 }
 function lacquer(color,rough=.267,clear=.37){
  return new T.MeshPhysicalMaterial({color,roughness:rough,clearcoat:clear,clearcoatRoughness:.187,metalness:.081})
@@ -841,17 +879,19 @@ function membrane(k,[n],s){
   links.push(fork)
  }
  const glossy=new T.SphereGeometry(1,20,13)
+ const connector=new T.CylinderGeometry(1,1,1,10,1,true)
+ const strandLink=new T.CylinderGeometry(1,1,1,7,1,true)
  const layer=batch(k,glossy,lacquer('#00a69a',.209,.46),caps,heads)
  layer.name='polar-heads'
  studyPart([
   batch(k,new T.SphereGeometry(1,10,7),lacquer('#206c7c'),necks,heads),
-  sticks(k,bridges,k.mat('#997338',1,.28,.252),heads,.043),
-  sticks(k,links,k.mat('#bb7643',1,.23,.251),heads,.04)
+  sticks(connector,bridges,k.mat('#997338',1,.28,.252),heads,.043),
+  sticks(connector,links,k.mat('#bb7643',1,.23,.251),heads,.04)
  ],'头尾连接处','从一个亲水头部沿连接处找到两条疏水尾部。它们同属一个磷脂分子，这个分子具有两亲性。')
  const bead=new T.SphereGeometry(1,7,5)
  for(const [j,d] of core.entries()){
   const c=j?'#ffaf23':'#ef6737'
-  const chain=sticks(k,d.chains,lacquer(c),tails,.046,7)
+  const chain=sticks(strandLink,d.chains,lacquer(c),tails,.046)
   chain.name='tail-links-'+j
   const beads=batch(k,bead,k.mat(c,1,.092,.286),d.beads,tails)
   beads.name='tail-beads-'+j
@@ -873,7 +913,7 @@ function membrane(k,[n],s){
  }
  batch(k,glossy,lacquer('#eb4244'),oxygen,water).name='water-O'
  batch(k,new T.SphereGeometry(1,15,10),lacquer('#bedfeb'),hydrogen,water).name='water-H'
- sticks(k,Hbond,k.mat('#9abbd4'),water,.027)
+ sticks(connector,Hbond,k.mat('#9abbd4'),water,.027)
  const parts=[water,heads,tails]
  const pins=[[1.627,1.571,.377],[-1.286,1.112,1.063],[1.332,0,1.087]]
  parts.forEach((g,j)=>{
@@ -881,7 +921,8 @@ function membrane(k,[n],s){
   k.label(membraneParts[j],pins[j],j+1===n?gold:mint)
  })
  k.label('膜另一侧的水',[-1.837,-1.613,.474],cyan)
- studyPart(badge(k,pins[n-1],n===3?.405:.311),'膜区标记','金环指向'+membraneParts[n-1]+'。沿膜的厚度方向观察，从一侧水环境到另一侧会依次遇到哪些部分？')
+ const mark=studyPart(badge(k,pins[n-1],n===3?.405:.311),'膜区标记','金环指向'+membraneParts[n-1]+'。沿膜的厚度方向观察，从一侧水环境到另一侧会依次遇到哪些部分？')
+ untextured(...parts,mark)
  k.tick(t=>water.position.set(.067*sin(t*tau),.048*cos(2*t*tau),.059*sin(t*tau)))
 }
 

@@ -84,6 +84,10 @@ function hardware(k){
   const pts=outline.map(([x,r])=>new T.Vector2(r,x))
   const geo=new T.LatheGeometry(pts,segments,a-PI/2,d)
   geo.rotateZ(-PI/2)
+  // Turned parts use solid finishes; neither the display nor the part
+  // inspector samples a texture. Keep the original vertices and normals.
+  geo.deleteAttribute('uv')
+  if(outline.some(([,r])=>r===0))removePoleFaces(geo)
   return k.mesh(geo,m,[0,0,0],p)
  }
  const band=(p,m,x,r,w,dr=.008,a=0,d=TAU,slope=0)=>lathe(p,m,[
@@ -94,11 +98,12 @@ function hardware(k){
   const stations=[u,u+.004,...profile.map(q=>q[0]).filter(t=>t>u+.004&&t<v-.004),v-.004,v]
   return lathe(p,m,stations.map(t=>[t,radiusAt(profile,t)+(t===u||t===v?0:h)]),a,d)
  }
+ const matrix=new T.Matrix4()
  const row=(p,x,r,geo,m,n,a=0,d=TAU)=>{
   const mesh=new T.InstancedMesh(geo,m,n)
   for(let j=0;j<n;j++){
    const angle=a+j*d/n
-   mesh.setMatrixAt(j,new T.Matrix4().makeRotationX(angle).setPosition(...at(x,r,angle)))
+   mesh.setMatrixAt(j,matrix.makeRotationX(angle).setPosition(x,r*cos(angle),r*sin(angle)))
   }
   p.add(mesh);return mesh
  }
@@ -120,35 +125,37 @@ function hardware(k){
    const hw=new T.InstancedMesh(mesh.geometry,mesh.material,n)
    for(let j=0;j<n;j++){
     const angle=a+(j+.5)*d/n
-    hw.setMatrixAt(j,new T.Matrix4().makeRotationX(angle).setPosition(x,0,0).multiply(mesh.matrix))
+    hw.setMatrixAt(j,matrix.makeRotationX(angle).setPosition(x,0,0).multiply(mesh.matrix))
    }
    p.add(hw)
    Object.assign(hw.userData,mesh.userData,{outward:[0,0,1]})
   }
  }
+ const sections=[]
  const shell=(p,m,coords,a,d,edge=silver,seat)=>{
   // A strap seated on another panel needs a cut face but no duplicate
   // underside along that panel. Include any taper breaks in that face.
   const skin=lathe(p,m,seat?coords:[...coords,coords[0]],a,d)
   if(d<TAU-.0001){
    const cross=seat?coords.concat(seat.filter(([x])=>x>coords[0][0]&&x<coords.at(-1)[0]).reverse()):coords
-   const poly=new T.Shape(cross.map(([x,r])=>new T.Vector2(x,r)))
-   const section=new T.ShapeGeometry(poly)
-   for(const angle of [a,a+d]){
-    const f=k.mesh(section,edge,[0,0,0],p);f.rotation.x=angle
-   }
+   // Only the unnamed cut faces with a common parent, finish and pair
+   // of angles are rigid together. Leave all named skins independent.
+   let faces=sections.find(s=>s.p===p&&s.edge===edge&&s.a===a&&s.d===d)
+   if(!faces){faces={p,edge,a,d,shapes:[]};sections.push(faces)}
+   faces.shapes.push(new T.Shape(cross.map(([x,r])=>new T.Vector2(x,r))))
   }
   return skin
  }
- return {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,lathe,band,trim,row,bolts,shell}
+ const finishCuts=()=>{
+  for(const {p,edge,a,d,shapes} of sections)row(p,0,0,new T.ShapeGeometry(shapes),edge,2,a,2*d)
+ }
+ return {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,lathe,band,trim,row,bolts,shell,finishCuts}
 }
-function tracer(k,parent,samples,count,shade,speed,size,assembly){
- const material=k.basic(shade,.91)
- const object=new T.InstancedMesh(new T.SphereGeometry(size,8,5),material,count)
+function tracer(parent,path,count,speed,geometry,material,assembly){
+ const object=new T.InstancedMesh(geometry,material,count)
  if(assembly)object.userData.assembly=assembly
  const matrix=new T.Matrix4()
  object.frustumCulled=false;parent.add(object)
- const path=new T.CatmullRomCurve3(samples.map(p=>new T.Vector3(...p)))
  const point=new T.Vector3()
  const fn=t=>{
   for(let i=0;i<count;i++){
@@ -163,8 +170,8 @@ function tracer(k,parent,samples,count,shade,speed,size,assembly){
 }
 
 export function buildEngine(k,[core,bypass,angle],step,preview=false){
- const {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,lathe,band,trim,row,bolts,shell}=hardware(k)
- const {group,rod,tube,label,view}=k
+ const {pearl,silver,steel,dark,blue,deep,titanium,teal,copper,hot,glow,amber,lathe,band,trim,row,bolts,shell,finishCuts}=hardware(k)
+ const {group,tube,label,view}=k
  const center=group([.08,0,0])
  const intake=group(undefined,center),coldShell=group(undefined,center),front=group(undefined,center)
  const compressor=group(undefined,center),burn=group(undefined,center),turbine=group(undefined,center),duct=group(undefined,center)
@@ -362,10 +369,15 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  lathe(duct,silver,[[2.412,.914+.02*.042/.455],[2.424,.947],[2.45,.966],[2.482,.948-.026*.035/.132]],a,d)
  band(duct,teal,2.54,.948-.084*.035/.132,.027,.009,a,d,-.035/.132)
  const ribs=Math.ceil(33*d/TAU)
+ const ribRow=new T.InstancedMesh(new T.CylinderGeometry(.011,.011,Math.hypot(.476,.108),12),steel,ribs)
+ const up=new T.Vector3(0,1,0),axis=new T.Vector3(),mount=new T.Matrix4(),turn=new T.Quaternion()
  for(let i=0;i<ribs;i++){
   const t=a+(i+.5)*d/ribs
-  rod(at(2.568,.922,t),at(3.044,.814,t),.011,steel,duct)
+  axis.set(.476,-.108*cos(t),-.108*sin(t)).normalize()
+  turn.setFromUnitVectors(up,axis)
+  ribRow.setMatrixAt(i,mount.makeRotationFromQuaternion(turn).setPosition(2.806,.868*cos(t),.868*sin(t)))
  }
+ duct.add(ribRow)
  band(duct,silver,3.064,.803+.017*.11/.493,.032,.007,a,d,-.11/.493)
  const cone=lathe(duct,titanium,[[2.316,0],[2.316,.17],[2.30,.195],[2.30,.393],[2.323,.414],
   [2.469,.427],[2.595,.427],[2.73,.399],[3.197,.216],[3.45,.065],[3.466,0]])
@@ -377,14 +389,20 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  for(const [x,m,w] of [[2.622,steel,.044],[2.667,copper,.02]]){
   band(duct,m,x,.427-(x-2.595)*.028/.135,w,.008,0,TAU,-.028/.135)
  }
+ finishCuts()
  const flow=group(undefined,center),advance=[]
  const outerAir=['外涵气流','这股空气经过风扇后绕过核心机，直接向后排出。外涵质量流量等于内涵质量流量乘以涵道比。']
  const coreAir=['内涵进气','靠近轴线的空气进入压气机，增压后送入燃烧室。入口总空气流量等于内外两路流量之和。']
  const exhaust=['核心机燃气','燃烧后的高温气体通过涡轮做功，随后经尾喷管排出。示踪点的移动速度不能用来计算推力。']
+ const tracers=new Map()
  const path=(route,points,count,shade,velocity,width=.022)=>{
-  const line=tube(points,.012,k.basic(shade,.36),flow)
+  // Keep transparent routes separate for depth sorting. Their dots can
+  // follow the tube's own arc-length table instead of rebuilding a path.
+  if(!tracers.has(route))tracers.set(route,{dots:new T.SphereGeometry(width,8,5),paint:k.basic(shade,.91),ink:k.basic(shade,.36)})
+  const {dots,paint,ink}=tracers.get(route)
+  const line=tube(points,.012,ink,flow)
   if(!preview)studyPart(line,...route)
-  advance.push(tracer(k,flow,points,count,shade,velocity,width,line.userData.assembly))
+  advance.push(tracer(flow,line.geometry.parameters.path,count,velocity,dots,paint,line.userData.assembly))
  }
  for(const t of [.27,1.14,2.07,3.02]){
   const exterior=[[-3.594,1.23],[-2.12,1.208],[-1.337,1.146],[.607,1.153],[1.32,1.196],[2.81,1.216],[3.568,1.18]]

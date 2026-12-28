@@ -52,8 +52,11 @@ function dialGrip(k,pos,col,r,parent){
 }
 function rail(k,p,q,tint,g=k.root){
  const line=k.rod(p,q,.017,k.basic(tint),g)
- const n=abs(q[1]-p[1])>abs(q[0]-p[0])?[.072,0,0]:[0,.072,0]
- for(const r of [p,q])k.rod(plus(r,n),plus(r,scale(n,-1)),.015,tint,g)
+ const vertical=abs(q[1]-p[1])>abs(q[0]-p[0])
+ const stops=new T.InstancedMesh(line.geometry,k.mat(tint),2)
+ const m=new T.Matrix4().makeRotationZ(vertical?PI/2:PI)
+ m.scale(new T.Vector3(.015/.017,.144/line.geometry.parameters.height,.015/.017))
+ stops.setMatrixAt(0,m.setPosition(...p));stops.setMatrixAt(1,m.setPosition(...q));g.add(stops)
  return line
 }
 // One batch of geometry for the engraved numerals. No external font or bitmap.
@@ -157,6 +160,10 @@ function solid(k,[r,h],step,cone=false){
   const seam=k.basic('#006f63',.813),upper=k.basic('#02796d',.65)
   seam.forceSinglePass=upper.forceSinglePass=true
   const edge=new T.TorusGeometry(R,.011,6,96).rotateX(-PI/2)
+  // All of these parts use solid colours. Keep the lit normals and indices,
+  // but don't retain or upload texture coordinates for untextured surfaces.
+  for(const g of [circle,edge,sliceGeo])g.deleteAttribute('uv')
+  lid.traverse(o=>{if(o.isMesh)o.geometry.deleteAttribute('uv')})
   const separates=h>1&&step>=2
   const cutMaterial=separates?layers.map(m=>m.clone()):[]
   for(let i=0;i<h;i++){
@@ -177,7 +184,7 @@ function solid(k,[r,h],step,cone=false){
    k.bind(part,1,next(h,1,12));parts.push(part)
   }
   studyPart(base,'下底面','圆环勾出了下底面的边界。上下两个底面是大小相同的圆，面积都是 '+(r===1?'':r*r)+'π cm²。')
-  k.ring(R,.026,line,O,base)
+  k.ring(R,.026,line,O,base).geometry.deleteAttribute('uv')
   const x=R+.245,ruler=k.group()
   studyPart(ruler,'圆柱高度尺','每格表示 1 cm。各层紧贴时，上下底面之间的垂直距离就是圆柱的高，这里是 '+h+' cm。')
   rail(k,[x,-half,0],[x,half,0],ink,ruler)
@@ -364,7 +371,7 @@ function array(k,[a,b],step){
  studyPart(plate,'点阵底板','珠子在底板上排成整齐的长方形。一横排有 '+b+' 颗，一竖列有 '+a+' 颗。')
  k.bind(plate,0,next(a,2,7))
  const x=i=>(i-(b-1)/2)*d,z=i=>(i-(a-1)/2)*d
- const positions=[],geo=new T.SphereGeometry(.385*d,34,22)
+ const positions=[],geo=new T.SphereGeometry(.385*d,34,22).deleteAttribute('uv')
  const amber=enamel(k,orange,.11,.237),green=enamel(k,jade,.115,.247),pale=enamel(k,'#afcfcb',.019)
  const rowControls=k.group(),balls=k.group()
  studyPart(rowControls,'排数调节钮','每排左边都有一颗红钮。合拢后点红钮可以改变排数，每排的珠子一样多。')
@@ -384,11 +391,16 @@ function array(k,[a,b],step){
   wire.name='bead-wire'
   lanes[i].push(stands,wire)
  }
+ // Only the fixed controls repeat as a single part. The selectable bead
+ // lanes retain their independent colours, links and scaling animation.
+ const buttons=new T.InstancedMesh(new T.CylinderGeometry(.16*d,.16*d,.118,64),knob,a)
+ const radius=columns?.037:.036*d
+ const stems=new T.InstancedMesh(new T.CylinderGeometry(radius,radius,columns?-.15*d-top:.082,12),shaft,a)
+ const buttonPose=new T.Matrix4().makeRotationZ(PI/2),stemPose=new T.Matrix4().makeRotationZ(columns?0:-PI/2)
+ rowControls.add(buttons,stems)
  for(let j=0;j<a;j++){
-  const end=k.cyl(.16*d,.16*d,.118,knob,[-width/2-.255,0,z(j)],rowControls)
-  end.rotation.z=PI/2
-  if(columns)k.rod([-width/2-.255,top,z(j)],[-width/2-.255,-.15*d,z(j)],.037,shaft,rowControls)
-  else k.rod([-width/2-.196,0,z(j)],[-width/2-.114,0,z(j)],.036*d,shaft,rowControls)
+  buttons.setMatrixAt(j,buttonPose.setPosition(-width/2-.255,0,z(j)))
+  stems.setMatrixAt(j,stemPose.setPosition(-width/2-(columns?.255:.155),columns?(top-.15*d)/2:0,z(j)))
   for(let i=0;i<b;i++){
    const tint=step===0&&j?pale:(columns?i:j)%2?green:amber
    const bead=k.mesh(geo,tint,[x(i),0,z(j)],balls)

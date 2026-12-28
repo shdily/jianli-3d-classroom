@@ -58,36 +58,39 @@ function sleeve(inner,outer,x1,x2,a=0,sweep=tau,bevel=.015,count=72){
  const section=!b?[[x1,inner],[x2,inner],[x2,outer],[x1,outer]]:
                [[x1+b,inner],[x2-b,inner],[x2,inner+b],[x2,outer-b],
                 [x2-b,outer],[x1+b,outer],[x1,outer-b],[x1,inner+b]]
- const pts=[],indices=[]
  const N=arcSteps(sweep,count),sides=section.length
+ const angles=Array.from({length:N+1},(_,i)=>a+sweep*i/N)
+ const dy=angles.map(cos),dz=angles.map(sin)
+ const ends=sweep<tau?2:0
+ const pts=new Float32Array(3*sides*(2*(N+1)+ends))
+ const indices=new Uint16Array(6*N*sides+3*ends*(sides-2))
+ let v=0,t=0
+ const vertex=(x,r,i)=>{pts[v++]=x;pts[v++]=r*dy[i];pts[v++]=r*dz[i]}
+ const triangle=(a,b,c)=>{indices[t++]=a;indices[t++]=b;indices[t++]=c}
  for(let j=0;j<sides;j++){
   const [x0,r0]=section[j],[x1,r1]=section[(j+1)%sides]
-  const start=pts.length/3
   for(let i=0;i<=N;i++){
-   const angle=a+sweep*i/N
-   pts.push(...point(x0,r0,angle),...point(x1,r1,angle))
+   const n=v/3
+   vertex(x0,r0,i);vertex(x1,r1,i)
    if(i===N)continue
-   const n=start+i*2
-   indices.push(n,n+1,n+2,n+2,n+1,n+3)
+   triangle(n,n+1,n+2);triangle(n+2,n+1,n+3)
   }
  }
- if(sweep<tau){
-  for(const ang of [a,a+sweep]){
-   const start=pts.length/3
-   for(const [x,r] of section)pts.push(...point(x,r,ang))
-   for(let j=1;j<sides-1;j++)indices.push(...(ang===a?[start,start+j+1,start+j]:[start,start+j,start+j+1]))
-  }
+ if(ends)for(const i of [0,N]){
+  const start=v/3
+  for(const [x,r] of section)vertex(x,r,i)
+  for(let j=1;j<sides-1;j++)triangle(start,start+j+(i?0:1),start+j+(i?1:0))
  }
  const geometry=new T.BufferGeometry()
- geometry.setAttribute('position',new T.Float32BufferAttribute(pts,3))
- geometry.setIndex(indices);geometry.computeVertexNormals()
+ geometry.setAttribute('position',new T.BufferAttribute(pts,3))
+ geometry.setIndex(new T.BufferAttribute(indices,1));geometry.computeVertexNormals()
  return geometry
 }
 function row(parent,geo,material,locations){
  const mesh=new T.InstancedMesh(geo,material,locations.length)
- const temp=new T.Object3D()
+ const temp=new T.Matrix4()
  locations.forEach(([x,y,z,angle=0],i)=>{
-  temp.position.set(x,y,z);temp.rotation.set(angle,0,0);temp.updateMatrix();mesh.setMatrixAt(i,temp.matrix)
+  mesh.setMatrixAt(i,temp.makeRotationX(angle).setPosition(x,y,z))
  })
  parent.add(mesh)
  return mesh
@@ -160,19 +163,40 @@ function joint(p,m,locations,size,length,side,name,note,screw=false){
  return heads
 }
 function extrude(shape,depth){
- const geometry=new T.ExtrudeGeometry(shape,{depth,steps:1,bevelEnabled:false,curveSegments:34})
- return geometry.applyMatrix4(transform)
+ // Straight, untextured flange plates. Index each cap once and give every
+ // wall its own four corners to keep the flat facets and hard bore edges.
+ const {shape:outer,holes}=shape.extractPoints(34)
+ const loops=[outer,...holes],positions=[],indices=[]
+ for(const loop of loops){
+  if(T.ShapeUtils.isClockWise(loop)!==(loop===outer))loop.reverse()
+  // A full circle can end a few ulps from its first point.
+  if(loop[0].distanceToSquared(loop.at(-1))<1e-22)loop.shift()
+ }
+ const faces=T.ShapeUtils.triangulateShape(outer,holes)
+ for(const x of [0,depth])for(const loop of loops)for(const p of loop)positions.push(x,p.x,p.y)
+ const n=positions.length/6
+ for(const [a,b,c] of faces)indices.push(c,b,a)
+ for(const [a,b,c] of faces)indices.push(n+a,n+b,n+c)
+ for(const loop of loops)for(let i=loop.length-1;i>=0;i--){
+  const a=loop[i],b=loop.at(i-1),j=positions.length/3
+  positions.push(0,a.x,a.y,0,b.x,b.y,depth,b.x,b.y,depth,a.x,a.y)
+  indices.push(j,j+1,j+3,j+1,j+2,j+3)
+ }
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ geometry.setIndex(indices);geometry.computeVertexNormals()
+ return geometry
 }
 function bore(shape,y,z,r){
  const hole=new T.Path()
  hole.absarc(y,z,r,0,tau,true);shape.holes.push(hole)
 }
 // Model circular clearance holes where a detachable flange is visible.
-function flange(k,p,m,x1,x2,outer,inner,holes,r){
+function flange(depth,outer,inner,holes,r){
  const shape=new T.Shape()
  shape.absarc(0,0,outer,0,tau,false);bore(shape,0,0,inner)
  for(const [,y,z] of holes)bore(shape,y,z,r)
- return k.mesh(extrude(shape,x2-x1),m,[x1,0,0],p)
+ return extrude(shape,depth)
 }
 function fittings(k,m){
  const ring=(p,c,x1,x2,r,inner=.001,a=0,sweep=tau,edge=.015)=>k.mesh(sleeve(inner,r,x1,x2,a,sweep,edge,r<.25?36:r<.6?48:72),c,[0,0,0],p)
@@ -243,10 +267,9 @@ function stator(k,m,casing,teeth,coils,cap){
   const locations=Array.from({length:17},(_,j)=>[finAt(j),0,0])
   row(owner,fins,m.deep,locations).name='环形散热筋'
   row(owner,sleeve(1.313,1.319,-.016,.016,a,len,0),m.aluminium,locations).name='散热筋顶缘'
-  for(const x of [-2.575,.072]){
-   sector(owner,x,x+.112,1.119,1.337,m.aluminium,a,len)
-   sector(owner,x+.073,x+.095,1.31,1.347,m.blue,a,len)
-  }
+  const rims=[[-2.575,0,0],[.072,0,0]]
+  row(owner,sleeve(1.119,1.337,0,.112,a,len),m.aluminium,rims)
+  row(owner,sleeve(1.31,1.347,.073,.095,a,len),m.blue,rims)
   // The stator sleeve withdraws along the shaft in the exploded view.
   // Both end lips must clear the rotor bands as well as the bearing races.
   sector(owner,-2.588,-2.53,.688,1.235,m.steel,a,len)
@@ -278,42 +301,49 @@ function rotor(k,m,arm,shaft,bearings,endcap){
  ring(shaft,m.steel,-3.116,1.264,.177,.046).name='转轴轴身'
  for(const [x1,x2] of [[-3.054,-2.93],[-2.575,-2.405],[-.023,.038],[.077,.178],[.368,.601]])
   ring(shaft,m.bright,x1,x2,.201,.177)
- for(const [x1,x2] of [[-3.086,-3.068],[1.208,1.226]])ring(shaft,m.graphite,x1,x2,.046,.006)
+ row(shaft,sleeve(.006,.046,0,.018,0,tau,.015,36),m.graphite,[[-3.086,0,0],[1.208,0,0]])
  ring(arm,m.graphite,-2.281,-.147,.566,.177)
  const stack=Array.from({length:39},(_,i)=>[-2.234+.0538*i,0,0])
  row(arm,sleeve(.566,.588,-.014,.014,0,tau,0,48),m.steel,stack)
+ const magnet=sleeve(.588,.633,-2.224,-.18,-.291,.582,.012,76)
+ const poleFace=sleeve(.633,.646,-2.181,-.214,-.245,.49,.005,76)
+ const strip=rounded(.401,.009,.021,.004),edge=rounded(.317,.009,.017,.004)
  for(const j of [0,1]){
   const offset=j*PI/4
-  row(arm,sleeve(.588,.633,-2.224,-.18,-.291,.582,.012,76),j?m.tealEdge:m.redEdge,radial(4,0,0,offset))
-  row(arm,sleeve(.633,.646,-2.181,-.214,-.245,.49,.005,76),j?m.teal:m.red,radial(4,0,0,offset))
-  row(arm,rounded(.401,.009,.021,.004),j?m.bright:m.gold,[-1.931,-1.232,-.522].flatMap(x=>radial(4,.650,x,offset)))
-  row(arm,rounded(.317,.009,.017,.004),j?m.tealEdge:m.redEdge,[-.151,.151].flatMap(a=>radial(4,.65,-1.989,offset+a)))
+  row(arm,magnet,j?m.tealEdge:m.redEdge,radial(4,0,0,offset))
+  row(arm,poleFace,j?m.teal:m.red,radial(4,0,0,offset))
+  row(arm,strip,j?m.bright:m.gold,[-1.931,-1.232,-.522].flatMap(x=>radial(4,.650,x,offset)))
+  row(arm,edge,j?m.tealEdge:m.redEdge,[-.151,.151].flatMap(a=>radial(4,.65,-1.989,offset+a)))
  }
- for(const [x,seat] of [[-2.32,.637],[-1.64,.646],[-.805,.646],[-.108,.637]]){
-  ring(arm,m.steel2,x-.0315,x+.0315,.656,seat)
-  band(arm,m.silver,x,.663,.019,.007)
- }
+ const ends=[[-2.32,0,0],[-.108,0,0]],middle=[[-1.64,0,0],[-.805,0,0]]
+ row(arm,sleeve(.637,.656,-.0315,.0315),m.steel2,ends)
+ row(arm,sleeve(.646,.656,-.0315,.0315),m.steel2,middle)
+ row(arm,sleeve(.656,.663,-.0095,.0095,0,tau,.004),m.silver,[...ends,...middle])
+ const plateRib=rounded(.032,.302,.05,.01)
+ const plateHoles=radial(8,.48,0,PI/8),plateBody=flange(.078,.637,.187,plateHoles,.024)
  for(const [x,d] of [[-2.32,-1],[-.108,1]]){
-  const loc=radial(8,.48,x+.039*d,PI/8)
-  const plate=mark(flange(k,arm,m.aluminium,x-.039,x+.039,.637,.187,loc,.024),'转子端板',[d,0,0],'端板夹持转子铁芯。周向孔与紧固件一一对应。')
+  const loc=plateHoles.map(([,y,z,a])=>[x+.039*d,y,z,a])
+  const plate=mark(k.mesh(plateBody,m.aluminium,[x-.039,0,0],arm),'转子端板',[d,0,0],'端板夹持转子铁芯。周向孔与紧固件一一对应。')
   const face=d>0?.078:0
   // Carry the raised hub and stiffening webs with each removable end plate.
   ring(plate,m.steel2,d>0?face:-.046,d>0?face+.046:0,.249,.187)
-  row(plate,rounded(.032,.302,.05,.01),m.aluminium,radial(8,.399,face+d*.016)).name='端板加强筋'
+  row(plate,plateRib,m.aluminium,radial(8,.399,face+d*.016)).name='端板加强筋'
   ring(shaft,m.silver,x-.039-(d<0?.046:0),x+.039+(d>0?.046:0),.187,.177)
   joint(arm,m,loc,.035,.16,d,d<0?'转子后端板':'转子前端板','穿过端板，与转子端部的螺纹孔配合。图中省略内部螺纹孔的具体结构。')
  }
+ const raceBands=sleeve(.408,.424,-.0435,.0435,0,tau,.004,48)
+ const rollingElement=new T.SphereGeometry(.051,14,9)
  for(const x of [-2.67,.273]){
   const out=[Math.sign(x),0,0]
   const race=mark(ring(bearings,m.graphite,x-.123,x+.123,.408,.341),'轴承外圈',out,'安装在端盖或壳体内侧，支承滚动体。')
-  for(const side of [-1,1])band(race,m.steel2,x+side*.0795,.424,.087,.016)
+  row(race,raceBands,m.steel2,[[x-.0795,0,0],[x+.0795,0,0]])
   mark(ring(shaft,m.silver,x-.095,x+.095,.239,.177),'轴承内圈',out,'内圈装在转子轴上，示意随轴一起转动。')
-  const balls=mark(row(bearings,new T.SphereGeometry(.051,14,9),m.bright,radial(15,.29,x)),'轴承钢球',out,'滚动体沿内、外滚道之间的环形路径公转。动画省略保持架和球的自转。')
+  const balls=mark(row(bearings,rollingElement,m.bright,radial(15,.29,x)),'轴承钢球',out,'滚动体沿内、外滚道之间的环形路径公转。动画省略保持架和球的自转。')
   rollers.push(balls)
   mark(band(bearings,m.aluminium,x,.424,.072,.016),'轴承外圈定位环',out,'在壳体内给轴承外圈提供轴向定位。')
  }
  const endHoles=radial(12,1.233,-2.777,.03)
- mark(flange(k,endcap,m.aluminium,-2.777,-2.589,1.298,.426,endHoles,.034),'电机端盖法兰',[-1,0,0],'螺栓穿过周边通孔，把端盖法兰压向机壳的配合面。')
+ mark(k.mesh(flange(.188,1.298,.426,endHoles,.034),m.aluminium,[-2.777,0,0],endcap),'电机端盖法兰',[-1,0,0],'螺栓穿过周边通孔，把端盖法兰压向机壳的配合面。')
  // Seat the rear boss on the cover face. Break its spokes at the two
  // annular ribs so the machined edges remain visible from oblique views.
  ring(endcap,m.deep,-2.823,-2.777,1.167,.426)
@@ -413,7 +443,7 @@ function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio,shaft){
  ring(large,m.graphite,.982,1.002,.492*B,.41)
  row(large,rounded(.074,.216*B,.107,.017),m.steel,radial(8,.605*B,1.066))
  const seats=radial(16,.599*B,1.029,PI/16)
- mark(flange(k,large,m.deep,.982,1.029,.718*B,.492*B,seats,.033),'齿轮连接法兰',[1,0,0],'用周向紧固件将大轮的轮辐盘与差速器壳连接。法兰与大轮一起旋转。')
+ mark(k.mesh(flange(.047,.718*B,.492*B,seats,.033),m.deep,[.982,0,0],large),'齿轮连接法兰',[1,0,0],'用周向紧固件将大轮的轮辐盘与差速器壳连接。法兰与大轮一起旋转。')
  const rear=mark(ring(differential,m.steel2,.658,.746,.667*B,.447),'差速器背部法兰',[-1,0,0],'位于轮辐盘背面，为连接紧固件提供支撑。')
  const span=.655*B-.484
  row(rear,rounded(.054,span,.074,.014),m.steel,radial(8,.484+span/2,.631,phase+PI+PI/(18*ratio))).name='背部法兰筋'
@@ -661,6 +691,7 @@ export function buildDrive(k,values=[3000,3],step=0,preview=false){
  plugs(k,m,terminals)
  supports(k,m,caseOuter)
  const flow=k.group(),dots=[]
+ const pulse=new T.SphereGeometry(.058,32,22),translation=new T.Matrix4(),position=new T.Vector3()
  // Yellow and cyan moving pulses indicate transmission direction, independent
  // of magnitude. The two curved arrows below turn at the actual gear ratio.
  function path(points,c,concept){
@@ -668,10 +699,9 @@ export function buildDrive(k,values=[3000,3],step=0,preview=false){
   section.userData.concept=concept
   const route=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))
   k.mesh(new T.TubeGeometry(route,Math.max(12,points.length*5),.017,8,false),m.flowInk,[0,0,0],section)
-  repeat(3,j=>{
-   const o=k.ball(.058,c,points[0],section)
-   dots.push({o,route,offset:j/3})
-  })
+  const o=row(section,pulse,c,[points[0],points[0],points[0]])
+  o.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  dots.push({o,route})
  }
  path([[-2.276,.553,.195],[-1.742,.553,.195],[-.577,.553,.195],[.34,.559,.161],[1.26,.551,-.421]],m.signal,'转子轴')
  path([[1.304,C[1],C[2]],[1.318,C[1]-.18,C[2]+.308],[1.554,O[1]+.21,O[2]-.324],[1.654,O[1],O[2]]],m.light,'从动大齿轮')
@@ -726,7 +756,13 @@ export function buildDrive(k,values=[3000,3],step=0,preview=false){
   if(flow.visible){
    inputArrow.rotation.x=angle+.764
    outputArrow.rotation.x=2.144-angle/ratio
-   for(const {o,route,offset} of dots)o.position.copy(route.getPointAt(T.MathUtils.euclideanModulo(seconds*.69+offset,1)))
+   for(const {o,route} of dots){
+    for(let i=0;i<o.count;i++){
+     route.getPointAt(T.MathUtils.euclideanModulo(seconds*.69+i/o.count,1),position)
+     o.setMatrixAt(i,translation.setPosition(position))
+    }
+    o.instanceMatrix.needsUpdate=true;o.boundingSphere=o.boundingBox=null
+   }
   }
  }
  if(!preview){

@@ -23,7 +23,7 @@ const stations={
  D:[[-.25,-.5],[-.25,.5],[.04,.5],[.29,.24],[.29,-.24],[.04,-.5],[-.25,-.5]]
 }
 function write(k,parent,value,pos,size,color=ivory,blocks){
- const group=k.group(pos,parent),m=k.basic(color)
+ const group=k.group(pos,parent),m=color.isMaterial?color:k.basic(color)
  group.name='glyph-'+value
  group.scale.setScalar(size)
  if(stations[value]){
@@ -69,7 +69,7 @@ function plinth(k,x,y,w,d=1.8,color=ice){
  return g
 }
 function pulse(k,parent,r,pos,c,phase=0){
- const ring=k.ring(r,.024,k.basic(c,.87),pos,parent)
+ const ring=k.ring(r,.024,c.isMaterial?c:k.basic(c,.87),pos,parent)
  k.tick(t=>ring.scale.setScalar(1+.06*cos(t*tau*2+phase)))
  return ring
 }
@@ -181,7 +181,7 @@ const turned=profile=>new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y
 // hover above the glass. Keep one shared geometry per digit in this kit.
 function lensDigits(k,r,size){
  const shapes=new Map()
- return (parent,value,y,color)=>{
+ return (parent,value,y,material)=>{
   if(!shapes.has(value)){
    const points=[],indices=[]
    for(const bar of digits[value]){
@@ -198,7 +198,7 @@ function lensDigits(k,r,size){
    geo.setIndex(indices)
    shapes.set(value,geo)
   }
-  k.mesh(shapes.get(value),k.basic(color),[0,y,0],parent).name='glyph-'+value
+  k.mesh(shapes.get(value),material,[0,y,0],parent).name='glyph-'+value
  }
 }
 
@@ -218,9 +218,31 @@ function rearCovers(k){
   return cover
  }
 }
+// RoundedBoxGeometry expands the box grid to compute its bevel. Each copy
+// of a grid point on a face still has the exact same position, normal and
+// UV. Restore that grid locally, retaining all six separate face seams.
+function indexCases(root){
+ let grid,source
+ root.traverse(({geometry:g})=>{
+  if(g?.type!=='BoxGeometry'||g.index)return
+  if(!grid){
+   const p=g.parameters
+   grid=new T.BoxGeometry(1,1,1,p.widthSegments,p.heightSegments,p.depthSegments)
+   source=new Uint16Array(grid.attributes.position.count)
+   for(let j=0;j<grid.index.count;j++)source[grid.index.getX(j)]=j
+  }
+  if(g.attributes.position.count!==grid.index.count)return
+  for(const [name,attr] of Object.entries(g.attributes)){
+   const compact=grid.attributes[name].clone()
+   for(let j=0;j<source.length;j++)compact.copyAt(j,attr,source[j])
+   g.setAttribute(name,compact)
+  }
+  g.setIndex(grid.index)
+ })
+}
 function binary(k,[n],step){
  k.view(step===1?.16:-.09,.25,1.04)
- const bits=bitsOf(n)
+ const bits=bitsOf(n),blocks=casework(),finishes=[]
  const back=rearCovers(k),digit=lensDigits(k,.556,.45)
  const lip=Math.sqrt(.556**2-.445**2)
  const globeShape=new T.SphereGeometry(.556,40,22,0,tau,0,Math.acos(-.445/.556))
@@ -231,6 +253,11 @@ function binary(k,[n],step){
   '从初始视角按灯座上的数从大到小读，五盏灯写成 '+bits.join('')+'，表示十进制数 '+n+'。')
  for(const [i,w] of bitWeights.entries()){
   const on=bits[i],color=on?gold:ice
+  const finish=finishes[on]??={
+   print:k.basic(color),band:k.basic(on?gold:dim),mark:k.basic(on?base:ice),
+   glass:k.mat(on?'#ffcd3d':'#6395c8',on?.28:.16,.25,.18),
+   stem:on?led(k,color):dim,bulb:on?led(k,'#ffb431',1.05):navy,halo:k.basic(on?yellow:dim,.87)
+  }
   const x=(i-2)*1.35
   const node=k.bind(k.group([x,0,0]),0,on?n-w:n+w)
   node.name='bit-'+w
@@ -239,25 +266,34 @@ function binary(k,[n],step){
    '从初始视角最右边的 1 开始，每往左一格，灯座上的数就加倍。拨片在上表示 1，在下表示 0。灯亮或灯灭都不会改变灯座上的数。')
   k.soft([1.14,.88,1.31],navy,[0,-.685,0],seat,.125)
   k.soft([.95,.59,.05],base,[0,-.7,.678],seat,.024)
-  write(k,seat,w,[-.118,-.7,.715],.39,color)
+  // Each printed weight stays on its own lever base, including both
+  // characters of 16. Keep the original full-length printed strokes.
+  const text=String(w)
+  const weight=blocks(seat,finish.print,[...text].flatMap((n,j)=>[...digits[n]].map(bar=>{
+   const [x,y,width,height]=bars[bar]
+   return [width,height,.05,x+(j-(text.length-1)/2)*.75,y,0]
+  })))
+  weight.name='glyph-'+w
+  weight.position.set(-.118,-.7,.715)
+  weight.scale.setScalar(.39)
   k.soft([.177,.449,.04],shell,[.31,-.7,.722],seat,.019)
   const lever=k.soft([.157,.188,.098],on?gold:ice,[.31,-.7+(on?.116:-.116),.79],seat,.042)
   k.box([.099,.022,.007],base,[0,0,.049],lever)
   back(seat,-.685,-.655,.86,.59)
   k.mesh(collar,shell,undefined,node)
-  const band=k.basic(on?gold:dim)
-  for(const y of [-.069,.034])k.mesh(thread,band,[0,y,0],node).rotation.x=-PI/2
+  for(const y of [-.069,.034])k.mesh(thread,finish.band,[0,y,0],node).rotation.x=-PI/2
   k.mesh(socket,navy,undefined,node)
-  const globe=k.mesh(globeShape,k.mat(on?'#ffcd3d':'#6395c8',on?.28:.16,.25,.18),[0,.72,0],node)
+  const globe=k.mesh(globeShape,finish.glass,[0,.72,0],node)
   globe.name=on?'lit':'dark'
-  k.cyl(.105,.13,.207,on?led(k,color):dim,[0,.3785,0],node)
-  k.ball(.26,on?led(k,'#ffb431',1.05):navy,[0,.72,0],node)
+  k.cyl(.105,.13,.207,finish.stem,[0,.3785,0],node)
+  k.ball(.26,finish.bulb,[0,.72,0],node)
   if(on)k.glow([0,.72,.13],gold,1.95,node)
-  const ring=pulse(k,node,.55,[0,.72,.28],on?yellow:dim,i)
+  const ring=pulse(k,node,.55,[0,.72,.28],finish.halo,i)
   ring.rotation.x=0
   studyPart(ring,'亮灭提示环','亮环标出要计入总和的灯，暗环表示这一位贡献零。光环大小在变，灯的亮灭状态没有变。')
-  digit(node,on,.72,on?base:ice)
+  digit(node,on,.72,finish.mark)
  }
+ indexCases(k.root)
  k.label(bits.join(' ')+'  →  '+n,[0,1.35,0],yellow)
  k.label(step===2?'只加亮灯的位权':'点击任意灯',[2.71,-.63,.72],ice)
 }
@@ -474,10 +510,28 @@ function stationLetter(id,size){
  face.holes=holes.map(loop=>new T.Path(loop))
  return new T.ExtrudeGeometry(face,{bevelEnabled:false,depth:.028})
 }
+// The outline is convex (circular arcs joined by chords). Index its two
+// faces as fans, keeping separate vertices at each sharp edge of the rim.
+function tokenHousing(outline){
+ const xyz=[],index=[],n=outline.length
+ for(const z of [0,.46])for(const [x,y] of outline)xyz.push(x,y,z)
+ for(let i=0;i<n;i++){
+  const j=(i+1)%n,a=outline[i],b=outline[j],p=xyz.length/3
+  if(i&&j)index.push(0,j,i,n,n+i,n+j)
+  xyz.push(...a,0,...b,0,...b,.46,...a,.46)
+  index.push(p,p+1,p+2,p,p+2,p+3)
+ }
+ const body=new T.BufferGeometry()
+ body.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+ body.setIndex(index)
+ body.computeVertexNormals()
+ return body
+}
 // Upright tokens have flat lands where the sloping links plug in. Build the
 // rim between consecutive lands so even an oblique plug seats on a full face.
 function graphParts(k){
- const blocks=casework(),sockets=new Map()
+ const blocks=casework(),sockets=new Map(),sizes=new Map(),inks=new Map()
+ const matrix=new T.Matrix4()
  const direction=(a,b)=>new T.Vector3(...b).sub(new T.Vector3(...a)).normalize()
  const radius=r=>r*1.14,land=r=>Math.sqrt(radius(r)**2-.124**2)
  function port(a,b,r){
@@ -504,28 +558,44 @@ function graphParts(k){
  function token(id,pos,c,r,links){
   const g=k.group(pos);g.name='node-'+id
   const angles=links.map(b=>Math.atan2(b[1]-pos[1],b[0]-pos[0])).sort((a,b)=>a-b)
-  const contour=new T.Shape(),half=Math.acos(land(r)/radius(r))
+  const contour=[],half=Math.acos(land(r)/radius(r))
   for(let j=0;j<angles.length;j++){
    const start=angles[j]+half,stop=(angles[j+1]??angles[0]+tau)-half
    const segments=Math.ceil((stop-start)*48/tau)
    for(let i=0;i<=segments;i++){
     const th=start+(stop-start)*i/segments
-    contour[i||j?'lineTo':'moveTo'](radius(r)*cos(th),radius(r)*sin(th))
+    contour.push([radius(r)*cos(th),radius(r)*sin(th)])
    }
   }
-  contour.closePath()
-  const body=new T.ExtrudeGeometry(contour,{bevelEnabled:false,depth:.46})
-  k.mesh(body,shell,[0,0,-.23],g).name='housing'
-  const rim=k.basic(c),size=r*1.06,letter=initials[id]&&stationLetter(id,size)
+  k.mesh(tokenHousing(contour),shell,[0,0,-.23],g).name='housing'
+  if(!sizes.has(r)){
+   const panel=new T.CylinderGeometry(r*.99,r*1.04,.063,64)
+   // Both panels are rigidly seated against the housing even in inspection.
+   // Their full back caps fit inside the narrowest land, so keep the side
+   // and front groups only. Keep the front normals and all 64 segments.
+   const count=panel.groups.pop().start,indices=panel.index.array.slice(0,count)
+   const length=Math.max(...indices)+1
+   panel.setIndex(new T.BufferAttribute(indices,1))
+   for(const [name,attr] of Object.entries(panel.attributes)){
+    panel.setAttribute(name,new T.BufferAttribute(attr.array.slice(0,length*attr.itemSize),attr.itemSize))
+   }
+   sizes.set(r,{panel,bead:new T.TorusGeometry(r*.882,.024,10,112)})
+  }
+  if(!inks.has(c))inks.set(c,k.basic(c))
+  const rim=inks.get(c),size=r*1.06,letter=initials[id]&&stationLetter(id,size)
+  const {panel,bead}=sizes.get(r)
+  const rims=new T.InstancedMesh(bead,rim,2)
+  rims.setMatrixAt(0,matrix.makeTranslation(0,0,.317))
+  rims.setMatrixAt(1,matrix.makeRotationY(PI).setPosition(0,0,-.317))
   for(const side of [1,-1]){
    const face=k.group([0,0,side*.23],g)
    face.name=side>0?'obverse':'reverse'
    if(side<0)face.rotation.y=PI
-   k.cyl(r*.99,r*1.04,.063,base,[0,0,.0315],face).rotation.x=PI/2
-   k.ring(r*.882,.024,rim,[0,0,.087],face).rotation.x=0
+   k.mesh(panel,base,[0,0,.0315],face).rotation.x=PI/2
    if(letter)k.mesh(letter,rim,[0,0,.063],face).name='glyph-'+id
-   else write(k,face,id,[0,0,.063+size*.025],size,c,blocks)
+   else write(k,face,id,[0,0,.063+size*.025],size,rim,blocks)
   }
+  g.add(rims)
   return g
  }
  return {port,plug,token}
@@ -623,6 +693,7 @@ function shortest(k,[x,y],step){
   D:['终点站 D','三条路线都到这里结束。最少用时 '+cost+' 分钟，共有 '+best.length+' 条路线达到这个用时。']
  }
  for(const [id,p] of Object.entries(pos))studyPart(token(id,p,['A','D'].includes(id)?ivory:ice,.413,links[id]),...stations[id])
+ indexCases(k.root)
  k.label('A · 出发',pos.A,ice)
  k.label('D · '+cost+' 分钟',pos.D,signal)
  if(step===0)k.label('点击金色数字改用时',[.65,0,.31],yellow)

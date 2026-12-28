@@ -14,6 +14,47 @@ const O=[0,0,0],mul=(v,k)=>v.map(x=>x*k),plus=(a,b)=>a.map((x,i)=>x+b[i])
 const sample=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
 const cycle=(v,lo,hi,step=1)=>v+step>hi?lo:v+step
 const val=x=>(equal(x)==='≈'?'≈ ':'')+round(x)
+
+// RoundedBoxGeometry expands its BoxGeometry faces before rounding.
+// Restore that same face-local indexing, retaining the UV and normal seams.
+function indexPanels(root){
+ let layout
+ root.traverse(o=>{
+  const geo=o.geometry
+  if(geo?.type!=='BoxGeometry'||geo.index)return
+  const {widthSegments:w,heightSegments:h,depthSegments:d}=geo.parameters
+  layout??=new T.BoxGeometry(1,1,1,w,h,d)
+  if(layout.index.count!==geo.attributes.position.count)return
+  const indices=layout.index.array
+  for(const [name,source] of Object.entries(geo.attributes)){
+   const dest=new T.BufferAttribute(new Float32Array(layout.attributes.position.count*source.itemSize),source.itemSize)
+   for(let j=0;j<indices.length;j++)dest.copyAt(indices[j],source,j)
+   geo.setAttribute(name,dest)
+  }
+  geo.setIndex(layout.index)
+ })
+}
+
+// Static copies live under their own assembly. Keep the original nodes
+// on the picking layer, including each atom's individual section planes.
+function fixedCopies(parent,nodes){
+ if(nodes.length<2)return
+ const batch=new T.InstancedMesh(nodes[0].geometry,nodes[0].material,nodes.length)
+ batch.userData.helper=true
+ batch.raycast=()=>{}
+ parent.add(batch)
+ // WebGL instances must have positive determinants. Apply a common
+ // reflection to the batch instead of mirroring any of its instances.
+ if(nodes[0].matrixWorld.determinant()<0)batch.scale.x=-1
+ batch.updateWorldMatrix(true,false)
+ const inv=batch.matrixWorld.clone().invert(),mat=new T.Matrix4()
+ nodes.forEach((node,i)=>{
+  batch.setMatrixAt(i,mat.multiplyMatrices(inv,node.matrixWorld))
+  node.layers.set(1)
+  node.userData.batchSource=true
+ })
+}
+
 function frame(k,w,h,y,z=-.116){
  const parts=[k.soft([w,h,.095],k.mat('#20333b',.972,.36,.324),[0,y,z],undefined,.038)]
  const corner=enamel(k,cyan,.17,.56),back=k.mat('#344c5c',1,.58,.25)
@@ -29,6 +70,14 @@ function frame(k,w,h,y,z=-.116){
     k.mesh(pin,corner,[x-d*.064,q-s*.067,z-.018]))
   }
  }
+ k.root.updateMatrixWorld(true)
+ const rows=new Map()
+ for(const part of parts){
+  if(!rows.has(part.geometry))rows.set(part.geometry,[])
+  rows.get(part.geometry).push(part)
+ }
+ for(const row of rows.values())fixedCopies(k.root,row)
+ indexPanels(k.root)
  return parts
 }
 
@@ -478,7 +527,7 @@ function torus(k,[R,r],step){
 // A circular section swept in the normal plane of a 12-turn helix.
 // Reuse the mesh and its index. Scaling the finished tube along X would
 // squeeze its wire and move its end rings off the anchor pins.
-function springWire(k){
+function springWire(k,cable){
  const turns=12,rows=turns*24,sides=8,r=.22,wire=.033,angle=turns*full
  const geo=new T.BufferGeometry(),index=[]
  const buffer=()=>new T.BufferAttribute(new Float32Array((rows+1)*sides*3),3).setUsage(T.DynamicDrawUsage)
@@ -492,7 +541,9 @@ function springWire(k){
  geo.setIndex(index)
  geo.setAttribute('position',vertices)
  geo.setAttribute('normal',normals)
- const coil=k.mesh(geo,enamel(k,'#02e6ed',.19,.58),O)
+ const coil=k.mesh(geo,cable,O)
+ geo.boundingBox=new T.Box3()
+ geo.boundingSphere=new T.Sphere()
  let previous
  function setSpan(length){
   if(previous===length)return
@@ -508,18 +559,22 @@ function springWire(k){
    }
   }
   vertices.needsUpdate=normals.needsUpdate=true
-  geo.computeBoundingBox()
-  geo.computeBoundingSphere()
+  // The helix fits inside this cylinder for every pitch. Avoid scanning
+  // the entire dynamic buffer again for each bounding volume every frame.
+  const radial=r+wire+1e-6,pad=u*wire+1e-6
+  geo.boundingBox.min.set(-pad,-radial,-radial)
+  geo.boundingBox.max.set(length+pad,radial,radial)
+  geo.boundingSphere.center.set(length/2,0,0)
+  geo.boundingSphere.radius=Math.hypot(length/2+pad,radial)
  }
  return {coil,setSpan}
 }
 
 // Each eye wraps around a shouldered pin, leaving room for the wire
 // between its head and the centre boss. The complete right seat moves.
-function springSeat(p,parent,x,direction){
+function springSeat(p,parent,x){
  const {group,cyl,ring,steel,black,chrome,pack}=p
  const seat=group([x,0,0],parent)
- if(direction<0)seat.rotation.z=PI
  cyl('x',.18,.045,steel,[.0225,0,0],seat,.153,32)
  cyl('x',.105,.111,black,[.1005,0,0],seat,.089,24)
  cyl('z',.04,.444,steel,[.105,0,.033],seat,.04,24)
@@ -537,6 +592,13 @@ function spring(k,[m,stiffness],step){
  const {A,period,x,omega}=calc.spring(m,stiffness)
  k.view([.21,-.24,.09,.01][step],[.32,.38,.17,.08][step],1.05)
  const p=workshop(k),desk=slate(k,6.33,1.79,.41,-.54)
+ // The eight fixed corner strokes have the same unlit finish.
+ const strokes=desk.children.filter(o=>o.isMesh&&o.material.isMeshBasicMaterial&&!o.material.transparent)
+ for(const o of strokes.slice(1)){
+  o.material.dispose()
+  o.material=strokes[0].material
+ }
+ p.pack(desk)
  p.cable=enamel(k,'#02e6ed',.19,.58)
  const under=k.group([0,-.0965,0],desk)
  const anchor=k.group(),rails=[],bearers=k.group()
@@ -565,11 +627,11 @@ function spring(k,[m,stiffness],step){
  p.pack(under);p.pack(anchor);p.pack(bearers)
  studyPart(desk,'水平实验台','台面固定，提供观察滑块往返运动的参照。模型忽略摩擦和阻尼，振幅保持不变。')
  rails.push(bearers)
- const leftSeat=springSeat(p,anchor,-2.782,1)
+ const leftSeat=springSeat(p,anchor,-2.782)
  studyPart(anchor,'弹簧固定座','弹簧左端固定，只有右端随滑块运动。滑块偏离平衡位置的距离等于弹簧的形变量大小。')
  studyPart(rails,'水平导轨','导轨限定滑块沿水平直线往返。竖直方向支持力与重力平衡，水平方向只受弹簧的作用。')
  const center=.47,amplitude=1.36,left=leftSeat.position.x+.18
- const {coil,setSpan}=springWire(k)
+ const {coil,setSpan}=springWire(k,p.cable)
  studyPart(coil,'理想轻弹簧','弹簧伸长时向左拉滑块，压缩时向右推滑块。形变量相同时，劲度系数 k 越大，弹力越大。')
  coil.position.x=left
  k.bind?.(coil,1,cycle(stiffness,4,36,4))
@@ -578,7 +640,10 @@ function spring(k,[m,stiffness],step){
  k.bind?.(shell,0,cycle(m,1,4))
  const details=k.group(O,block),belt=k.mat('#0a2143',1,.58,.22),trim=k.basic(oLabel)
  k.soft([1.017,.175,1.082],belt,O,details,.028)
- const rightSeat=springSeat(p,block,-.5085,-1)
+ const rightSeat=leftSeat.clone()
+ rightSeat.position.x=-.5085
+ rightSeat.rotation.z=PI
+ block.add(rightSeat)
  for(const d of [-1,1]){
   k.rod([-.36,.29,.529*d],[.36,.29,.529*d],.014,trim,details)
   k.rod([-.36,-.29,.529*d],[.36,-.29,.529*d],.014,trim,details)
@@ -591,6 +656,7 @@ function spring(k,[m,stiffness],step){
  k.box([.05,.075,.268],p.steel,[0,-.341,.653],details)
  k.box([.022,.102,.038],trim,[0,-.4295,.754],details)
  p.pack(details)
+ indexPanels(k.root)
  k.bind?.(block,0,cycle(m,1,4))
  const zero=[center,-.48,.73]
  studyPart(k.box([.026,.005,1.58],k.basic(pLabel),[center,-.551,0]),'平衡位置标线','滑块中心经过标线时，弹簧恢复原长，回复力和加速度均为零，滑块速率达到最大。')
@@ -623,7 +689,7 @@ function crystal(k,[n],step){
  // Every cut rim uses the same angular samples as the adjacent spherical
  // patch. Tint its outer band in the cut plane, without a second decal.
  const subdivisions=18
- const octant=new T.SphereGeometry(r,subdivisions,subdivisions,0,PI/2,0,PI/2)
+ const octant=step===1||step===3?new T.SphereGeometry(r,subdivisions,subdivisions,0,PI/2,0,PI/2):null
  const section=(a,b,angle=PI/2,count=subdivisions)=>{
   const arc=sample(count,t=>plus(mul(a,r*cos(t*angle)),mul(b,r*sin(t*angle))))
   const geo=new T.BufferGeometry(),pts=[O,...arc.map(p=>mul(p,.9)),...arc]
@@ -637,17 +703,18 @@ function crystal(k,[n],step){
   geo.setIndex(tri);geo.computeVertexNormals()
   return geo
  }
- const cut=step===1||step===3?[
+ const cut=octant?[
   section([-1,0,0],[0,1,0]),section([0,1,0],[0,0,1]),section([0,0,1],[-1,0,0])
  ]:[]
  cap.vertexColors=face.vertexColors=true
- const atom=new T.SphereGeometry(r,36,24)
- const dome=new T.SphereGeometry(r,36,16,0,full,0,PI/2)
- const flat=section([1,0,0],[0,0,1],full,36)
+ const atom=step?null:new T.SphereGeometry(r,36,24)
+ const dome=step===2||step===3?new T.SphereGeometry(r,36,16,0,full,0,PI/2):null
+ const flat=dome?section([1,0,0],[0,0,1],full,36):null
  const signs=[-1,1],lit=[],internal=[]
  for(let i=0;i<n;i++){
   const shift=i-(n-1)/2,g=k.group([side*shift,0,0])
   const shared=d=>d>0?i<n-1:i>0
+  const corners=[[],[]],planes=cut.map(()=>[[],[]]),centres=[],faces=[]
   k.bind(g,0,cycle(n,1,3))
   for(const d of signs)for(const e of signs){
    for(const axis of [0,1,2]){
@@ -667,13 +734,15 @@ function crystal(k,[n],step){
    if(!step&&i>0&&x===-1)continue
    const p=mul([x,y,z],half),dot=k.group(p,g)
    dot.userData.assembly={name:'顶点原子',note:'顶点由八个晶胞共享，同一晶胞只计一个原子的八分之一。'}
-   if(!step)k.mesh(atom,amber,O,dot)
+   if(!step)corners[0].push(k.mesh(atom,amber,O,dot))
    else{
     dot.scale.set(x,-y,-z)
-    k.mesh(octant,amber,O,dot)
-    for(const piece of cut){
+    const mirror=x*y*z<0?1:0
+    corners[mirror].push(k.mesh(octant,amber,O,dot))
+    for(const [j,piece] of cut.entries()){
      const plane=k.mesh(piece,cap,O,dot)
      if(piece===cut[1]&&shared(x))internal.push(plane)
+     else planes[j][mirror].push(plane)
     }
    }
    if(!i&&x===-1&&y===1&&z===1)k.label(step?'顶点 · 1/8':'顶点',O,oLabel,dot)
@@ -683,15 +752,20 @@ function crystal(k,[n],step){
    const v=[0,0,0];v[axis]=d
    const dot=k.group(mul(v,half),g)
    dot.userData.assembly={name:'面心原子',note:'每个面心由两个相邻晶胞共享，一个晶胞计半个原子。'}
-   if(!step)k.mesh(atom,teal,O,dot)
+   if(!step)centres.push(k.mesh(atom,teal,O,dot))
    else{
     dot.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(...v).negate())
-    k.mesh(dome,teal,O,dot)
+    centres.push(k.mesh(dome,teal,O,dot))
     const plane=k.mesh(flat,face,O,dot)
     if(!axis&&shared(d))internal.push(plane)
+    else faces.push(plane)
    }
    if(i===n-1&&axis===0&&d===1)k.label(step?'面心 · 1/2':'面心',O,cLabel,dot)
   }
+  // Cell translation remains on g. Joined-face caps retain their own
+  // visibility so that splitting and rejoining never doubles a face.
+  g.updateMatrixWorld(true)
+  for(const row of [...corners,...planes.flat(),centres,faces])fixedCopies(g,row)
   if(step===1&&i===0)k.label('顶点贡献 '+n+' 个',[half,-half,half],oLabel,g)
   if(step===2&&i===0)k.label('面心贡献 '+3*n+' 个',[-half,0,0],cLabel,g)
   if(step===3&&i===n-1)k.label('合计 '+4*n+' 个原子',[0,-half,half],white,g)
@@ -718,8 +792,5 @@ function crystal(k,[n],step){
  }
  placeCells(0)
  k.tick(placeCells)
- if(!step||step===2){octant.dispose();cap.dispose()}
- if(!step||step===1){dome.dispose();flat.dispose();face.dispose()}
- if(step)atom.dispose()
 }
 export const advancedModels={cosine,incline,capacitor,determinant,saddle,torus,spring,crystal}

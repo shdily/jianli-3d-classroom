@@ -59,6 +59,14 @@ function enamel(k,color,glow=.32,metal=.36){
  m.emissive.set(color);m.emissiveIntensity=glow
  return m
 }
+// Both sides of these unlit, untextured overlays have identical RGB and
+// alpha, with no depth writes. Draw both in one pass at the original
+// transparent sort position. Lit and shaded shells keep their own passes.
+function flatTint(k,color,opacity){
+ const ink=k.basic(color,opacity)
+ ink.forceSinglePass=true
+ return ink
+}
 function lens(k,geometry,color,alpha=.7,parent=k.root,meshDensity=[0,0]){
  const mat=new T.ShaderMaterial({
   uniforms:{tone:{value:new T.Color(color)},strength:{value:alpha},density:{value:new T.Vector2(...meshDensity)}},
@@ -207,7 +215,7 @@ function projectile(k,[v,a],step){
  const path=u=>[R*(u-.5),y+H*4*u*(1-u),0]
  k.view([-.23,.16,-.25,.03][step],[.28,.15,.34,.13][step],1.08)
  const floor=y-.206
- const pitch=choose(k,k.group([0,floor,0]),0,cycle(v,12,28,2)),line=k.basic(ice,.81),marks=[]
+ const pitch=choose(k,k.group([0,floor,0]),0,cycle(v,12,28,2)),line=flatTint(k,ice,.81),marks=[]
  studyPart(pitch,'水平测距场','起点和落点的高度相同。沿地面刻线比较水平距离，刻度会随射程一起缩放。')
  k.soft([R+.84,.139,1.83],k.mat('#1c3535',.99,.39,.33),[0,-.07,0],pitch)
  const edge=k.basic('#00f4ed')
@@ -224,17 +232,20 @@ function projectile(k,[v,a],step){
   marks.push([[x,.006,.793],[x,.006,i%5?.74:.675]])
  }
  ruling(k,marks,ice,.48,pitch)
+ const post=new T.CylinderGeometry(.021,.021,.105,12)
+ const foot=new T.CylinderGeometry(.033,.04,.028,12),matrix=new T.Matrix4()
  for(const x of [-R/2,R/2]){
   const col=x>0?'#fc518c':'#02e5f3'
   const mark=x<0?part('抛出位置','球从这里以 '+a+'° 仰角飞出。计算位移时，以刚抛出时的球心为起点。'):
    part('落地位置','球心再次回到抛出高度时到达这里。量出它和抛出点的水平距离，就是射程。')
-  mark(k.ring(.224,.016,k.basic(col),[x,.015,0],pitch),
-   k.ring(.32,.009,k.basic(col),[x,.015,0],pitch),k.cyl(.21,.21,.017,k.basic(col,.36),[x,.01,0],pitch))
-  k.glow([x,0,0],col,.93,pitch)
   const paint=k.basic(col)
-  for(const z of [-.859,.859]){
-   mark(k.rod([x,0,z],[x,.105,z],.021,paint,pitch),
-    k.mesh(new T.CylinderGeometry(.033,.04,.028,12),paint,[x,.014,z],pitch))
+  mark(k.ring(.224,.016,paint,[x,.015,0],pitch),
+   k.ring(.32,.009,paint,[x,.015,0],pitch),k.cyl(.21,.21,.017,flatTint(k,col,.36),[x,.01,0],pitch))
+  k.glow([x,0,0],col,.93,pitch)
+  for(const geometry of [post,foot]){
+   const pair=new T.InstancedMesh(geometry,paint,2)
+   for(let i=0;i<2;i++)pair.setMatrixAt(i,matrix.makeTranslation(x,geometry.parameters.height/2,i?.859:-.859))
+   pitch.add(pair);mark(pair)
   }
  }
  k.ring(.495,.012,line,[0,.012,0],pitch)
@@ -244,10 +255,14 @@ function projectile(k,[v,a],step){
  curve.getPointAt=(t,out=new T.Vector3())=>out.fromArray(path(t))
  curve.getTangentAt=(t,out=new T.Vector3())=>out.set(R,4*H*(1-2*t),0).normalize()
  const tube=r=>new T.TubeGeometry(curve,segments,r,sides)
- studyPart(k.mesh(tube(.016),k.basic('#ffcc70',.86)),'抛物线轨迹','忽略空气阻力，球在水平方向做匀速运动，在竖直方向做匀变速运动，合成的轨迹是抛物线。')
+ const fixed=k.mesh(tube(.016),flatTint(k,'#ffcc70',.86))
+ studyPart(fixed,'抛物线轨迹','忽略空气阻力，球在水平方向做匀速运动，在竖直方向做匀变速运动，合成的轨迹是抛物线。')
  const track=k.mesh(tube(.033),enamel(k,'#ffae16',.54,.2))
  const {position:points,normal:normals}=track.geometry.attributes
- const initial=normals.array.slice()
+ // Both tubes use identical moving frames. The reference tube provides
+ // the untouched normals for restoring the old endpoint after a seek.
+ const initial=fixed.geometry.attributes.normal.array,stride=(sides+1)*3
+ points.setUsage(T.DynamicDrawUsage);normals.setUsage(T.DynamicDrawUsage)
  let last=0
  function cut(i,t){
   const [x,y]=path(t),dy=4*H*(1-2*t)
@@ -259,32 +274,35 @@ function projectile(k,[v,a],step){
    normals.setXYZ(j,nx,ny,w)
    points.setXYZ(j,x+.033*nx,y+.033*ny,.033*w)
   }
+  points.addUpdateRange(i*stride,stride)
+  normals.addUpdateRange(i*stride,stride)
  }
  studyPart(track,'已经飞过的弧线','这段弧线从起点延伸到球的当前位置。弧长记录路程，水平投影才对应水平位移。')
  const flashes=part('等时位置点','把飞行时间分成十六等份。相邻点之间的水平距离相等，靠近顶点时竖直间距变小。')
- const beads=[]
+ const beads=[],dots=new T.InstancedMesh(new T.SphereGeometry(.032,32,22),k.basic(ivory),5)
  for(let i=0;i<=16;i++){
   const p=path(i/16)
   beads.push([p,i%2?amber:ivory,i%2?10:15])
-  if(i%4===0)flashes(k.ball(.032,k.basic(ivory),p))
+  if(i%4===0)dots.setMatrixAt(i/4,matrix.makeTranslation(...p))
  }
+ k.root.add(dots);flashes(dots)
  lights(k,beads,k.root,flashes)
  const ball=choose(k,k.group(),1,cycle(a,20,70,5))
  studyPart(ball,'飞行中的球','观察球心的运动。上升时竖直速度逐渐减小，到顶点时球仍有向前的水平速度。')
  k.mesh(new T.SphereGeometry(.141,44,32),enamel(k,'#ff9830',.25,.15),O,ball)
- for(let j=0;j<3;j++){
-  const hoop=k.mesh(new T.TorusGeometry(.139,.009,8,56),deep,O,ball);hoop.rotation.y=j*PI/3
- }
- k.ring(.14,.01,deep,O,ball);k.glow(O,gold,1.03,ball)
+ const seam=k.mat(deep),hoops=new T.InstancedMesh(new T.TorusGeometry(.139,.009,8,56),seam,3)
+ for(let j=0;j<3;j++)hoops.setMatrixAt(j,matrix.makeRotationY(j*PI/3))
+ ball.add(hoops)
+ k.ring(.14,.01,seam,O,ball);k.glow(O,gold,1.03,ball)
  const shadow=part('球的地面投影','沿竖线找到球在地面上的投影。它匀速前进，上升和下降阶段各走完全程的一半。')
  const guide=shadow(k.group(O,pitch))
  k.rod([0,.046,-.831],[0,.046,.831],.012,k.basic(ice),guide)
  k.ring(.18,.012,k.basic(amber),[0,.046,0],guide)
- const vertical=segment(k,.01,k.basic('#00977e',.95),k.root,shadow)
+ const vertical=segment(k,.01,flatTint(k,'#00977e',.95),k.root,shadow)
  const apex=k.label(step===2?'滞空 ≈ '+round(flight)+' s':'最高点 ≈ '+round(peak)+' m',path(.5),ice)
  const landing=k.label('水平射程 ≈ '+round(range)+' m',path(1))
  if(step===3){apex.pin=[0,-36];landing.pin=[0,36]}
- studyPart(k.rod([0,y,0],path(.5),.012,k.basic(ice,.55)),'最大上升高度','从抛出时球心所在的水平面量到轨迹顶点。最高点正好在水平射程的中点上方。')
+ studyPart(k.rod([0,y,0],path(.5),.012,flatTint(k,ice,.55)),'最大上升高度','从抛出时球心所在的水平面量到轨迹顶点。最高点正好在水平射程的中点上方。')
  if(step===0){
   const origin=path(0),dx=vx/v*1.36,dy=vy/v*1.36
   studyPart(k.arrow(origin,plus(origin,[dx,dy,0]),ivory,.025),'初速度','球沿斜箭头的方向飞出。把这个速度投影到水平和竖直方向，就得到两个初速度分量。')
@@ -303,6 +321,13 @@ function projectile(k,[v,a],step){
   ball.position.set(...p);guide.position.x=p[0]
   vertical([p[0],floor+.046,0],p)
   const index=Math.ceil(t*segments)
+  // Several seeks may occur before the renderer consumes these ranges.
+  // Retain pending restores, coalescing to one upload if rendering stalls.
+  if(points.updateRanges.length>16){
+   for(const attr of [points,normals]){
+    attr.clearUpdateRanges();attr.addUpdateRange(0,attr.array.length)
+   }
+  }
   if(last!==index)cut(last,last/segments)
   cut(index,t)
   last=index
@@ -837,25 +862,37 @@ function flow(k,[ratio,m],step){
  k.view([-.46,.18,.68,-.32][step],[.32,.18,.23,.25][step],1.052)
  const tube=choose(k,k.group(),0,cycle(ratio,.5,2,.25))
  const wall=.042,run=W-2*.195
- lens(k,new T.CylinderGeometry(R,R,run,88,1,true),'#168a95',.64,tube,[16,15]).rotation.z=PI/2
- lens(k,new T.CylinderGeometry(R+wall,R+wall,run,88,1,true),'#72d5df',.28,tube).rotation.z=PI/2
+ const pipe=new T.CylinderGeometry(1,1,run,88,1,true)
+ const bore=lens(k,pipe,'#168a95',.64,tube,[16,15]),coat=lens(k,pipe,'#72d5df',.28,tube)
+ bore.rotation.z=coat.rotation.z=PI/2
+ bore.scale.set(R,1,R);coat.scale.set(R+wall,1,R+wall)
  studyPart(tube,'圆管内壁','圆管内半径是参考值的 '+ratio+' 倍。透明外层显示壁厚。管壁固定，紧贴管壁的液体相对管壁静止。')
  const base=part('水平管支架','两端支架把圆管托在同一高度。这样比较压差时，两端的重力势能差为零。')
  const pedestal=k.soft([5.478,.139,1.586],k.mat('#27333d',1,.56,.34),[0,-1.477,0])
  base(choose(k,pedestal,1,cycle(m,1,3)))
+ // These fixed pairs share one part and differ only in their x offset.
+ const paired=node=>{
+  const pair=new T.InstancedMesh(node.geometry,node.material,2)
+  node.updateMatrix()
+  pair.setMatrixAt(0,node.matrix)
+  node.position.x*=-1;node.updateMatrix()
+  pair.setMatrixAt(1,node.matrix)
+  node.removeFromParent();k.root.add(pair)
+  return pair
+ }
  // A curved saddle bears on the end sleeve, leaving the bore unobstructed.
  const seat=new T.Shape(),arc=.48
  seat.absarc(0,0,R+.122,-PI/2-arc,-PI/2+arc,false)
  seat.absarc(0,0,R+.077,-PI/2+arc,-PI/2-arc,true)
  seat.closePath()
  const saddle=new T.ExtrudeGeometry(seat,{steps:1,depth:.072,bevelEnabled:false,curveSegments:12})
+ base(paired(k.cyl(.098,.2,1.358-R-.105,'#536471',[2.328,-(1.358+R+.105)/2,0])),
+  paired(k.cyl(.258,.28,.066,'#829694',[2.328,-1.383,0])))
  for(const d of [-1,1]){
   const x=2.328*d
   const cradle=k.mesh(saddle,'#829694',[x-.036,0,0])
   cradle.rotation.y=PI/2
-  base(cradle,k.cyl(.098,.2,1.358-R-.105,'#536471',[x,-(1.358+R+.105)/2,0]),
-   k.cyl(.258,.28,.066,'#829694',[x,-1.383,0]),
-   k.rod([d*2.556,-1.448,.796],[d*1.749,-1.448,.796],.018,d===1?'#08c2aa':'#ff7623'))
+  base(cradle,k.rod([d*2.556,-1.448,.796],[d*1.749,-1.448,.796],.018,d===1?'#08c2aa':'#ff7623'))
  }
  // A local pressure-difference gauge is calibrated in multiples of Δp₀.
  const pressure=part('压差表与引压管','两根细管分别连到圆管两端。表针指示两端压强之差是基准压差的多少倍。')
@@ -870,12 +907,12 @@ function flow(k,[ratio,m],step){
  k.rod([0,0,.068],tickPoint(m,.246),.019,'#fa7417',dial);k.ball(.038,peach,[0,0,.068],dial)
  choose(k,dial,1,cycle(m,1,3))
  const chrome=k.mat('#8cb8e8',1,.73,.19),shell=k.mat('#11335e',1,.52,.27)
- for(const d of [-1,1]){
-  const tap=h=>[d*2.348,-.8*(R+h),.6*(R+h)]
-  pressure(k.rod(tap(.074),tap(.144),.044,chrome),
-   k.tube([tap(.132),tap(.208),[d*2.263,-1.289,.862],[d*2.046,-1.37,.863],[d*1.49,-1.37,.854],[d*.383,-1.37,.854]],.019,'#74868b'),
-   k.rod([d*.331,-1.37,.854],[d*.414,-1.37,.854],.044,chrome))
- }
+ const tap=h=>[2.348,-.8*(R+h),.6*(R+h)]
+ const lead=k.tube([tap(.132),tap(.208),[2.263,-1.289,.862],[2.046,-1.37,.863],[1.49,-1.37,.854],[.383,-1.37,.854]],.019,'#74868b')
+ const mirror=k.mesh(lead.geometry,lead.material)
+ mirror.scale.x=-1
+ pressure(lead,mirror,paired(k.rod(tap(.074),tap(.144),.044,chrome)),
+  paired(k.rod([.331,-1.37,.854],[.414,-1.37,.854],.044,chrome)))
  // Matching cylindrical bores continue through the stepped inlet and outlet.
  const flange=new T.LatheGeometry([[0,.041],[0,-.195],[.078,-.195],[.078,-.016],[.091,-.005],
   [.091,.027],[.077,.041],[0,.041]].map(([h,x])=>new T.Vector2(R+h,x)),88)
@@ -889,7 +926,7 @@ function flow(k,[ratio,m],step){
    part('低压出口','液体从右端流出。稳态下液体不可压缩，每秒流出的体积与入口处相同。')
   const collar=k.mesh(flange,shell,[x,0,0])
   collar.rotation.z=-side*PI/2;choose(k,collar,0,cycle(ratio,.5,2,.25))
-  const finishes=[chrome,k.basic(color),chrome,k.basic(color,.85)]
+  const finishes=[chrome,k.basic(color),chrome,flatTint(k,color,.85)]
   port(collar,ruler(k,x+.043*side,R+.072,color))
   for(const [i,[geometry,dx]] of bands.entries()){
    const band=k.mesh(geometry,finishes[i],[x+side*dx,0,0])
@@ -919,7 +956,8 @@ function flow(k,[ratio,m],step){
    colors.push(...hue,...hue)
    for(let j=0;j<3;j++){
     runners.push({y,z,speed:1-r*r,offset:(i*.112+j/3)%1})
-    for(let f=0;f<4;f++)tracers.push([O,c,(r?15:23)*(1-f*.199)])
+    const start=[0,y,z]
+    for(let f=0;f<4;f++)tracers.push([start,c,(r?15:23)*(1-f*.199)])
    }
   }
  }
@@ -932,16 +970,22 @@ function flow(k,[ratio,m],step){
  const grains=new T.InstancedMesh(new T.SphereGeometry(min(.034,.08*R),9,6),enamel(k,'#00736c',.067,.24),runners.length)
  grains.frustumCulled=false;k.root.add(grains);motion(grains)
  const grainMatrix=new T.Matrix4()
+ // Only the axial translation changes. Set every transverse coordinate
+ // once, including all four trail points belonging to the same particle.
+ runners.forEach(({y,z},i)=>grains.setMatrixAt(i,grainMatrix.makeTranslation(0,y,z)))
+ grains.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ dots.setUsage(T.DynamicDrawUsage)
  if(step===1||step===3){
   const profile=u=>[.28+1.39*(1-u*u),u*R,0]
   const curve=sample(42,t=>new T.Vector2(R*t,.28+1.39*(1-t*t)))
   const profileSurface=lens(k,new T.LatheGeometry(curve,48),'#ff455a',.64,k.root,[12,5])
   profileSurface.rotation.z=-PI/2
   studyPart([profileSurface,k.tube(sample(50,t=>profile(2*t-1)),.022,k.basic('#ff947a')),
-   rim(k,R,.28,k.basic('#ff947a',.84),.012)],
+   rim(k,R,.28,flatTint(k,'#ff947a',.84),.012)],
    '流速分布面','沿管径剖开分布面得到抛物线。管轴处的流速最大，截面平均流速为最大值的一半。')
   const speeds=part('各层流速','箭头长度表示同一截面上各处流速的相对大小。观察从管轴向两侧逐渐变短的箭头。')
-  for(let j=-3;j<=3;j++)speeds(k.arrow([.28,j/4*R,0],profile(j/4),k.basic('#ff967f'),.017))
+  const arrowColor=k.basic('#ff967f')
+  for(let j=-3;j<=3;j++)speeds(k.arrow([.28,j/4*R,0],profile(j/4),arrowColor,.017))
  }else if(step===2){
   const cut=k.cyl(R,R,.019,k.mat(mint,.51),[.96,0,0]);cut.rotation.z=PI/2
   studyPart([cut,rim(k,R,.96,k.basic(ice),.025),k.rod([.96,0,0],[.96,R,0],.028,ivory)],
@@ -955,10 +999,10 @@ function flow(k,[ratio,m],step){
  k.label(['半径 × '+ratio,'平均流速比 ≈ '+round(velocity),'R/R₀ = '+ratio,'流量比 ≈ '+round(volumeRate)][step],[.6,0,0],ice)
  k.tick(t=>{
   for(let i=0;i<runners.length;i++){
-   const {y,z,speed,offset}=runners[i]
+   const {speed,offset}=runners[i]
    const pos=W*((offset+1.42*speed*t)%1-.5)
-   grains.setMatrixAt(i,grainMatrix.makeTranslation(pos,y,z))
-   for(let j=0;j<4;j++)dots.setXYZ(i*4+j,max(-W/2,pos-.044*speed*j),y,z)
+   grains.instanceMatrix.array[i*16+12]=pos
+   for(let j=0;j<4;j++)dots.setX(i*4+j,max(-W/2,pos-.044*speed*j))
   }
   dots.needsUpdate=true;grains.instanceMatrix.needsUpdate=true
  })
@@ -1062,16 +1106,22 @@ function surface(k,[r],step){
  const {ratio}=calc.surface(r),scale=1.89/(r+3)*1.1
  const left=scale*3,right=scale*r,total=left+right+.4
  k.view([.27,.05,.21,.02][step],[.23,.14,.33,.12][step],1.08)
+ const shell=new T.SphereGeometry(1.01,64,36),pole=new T.SphereGeometry(.025,16,10)
+ const cut=Math.asin(.021/1.049)
+ const parallelShape=new T.TorusGeometry(1,.007,6,80)
+ const meridianShape=new T.TorusGeometry(1.049,.005,6,48,PI-2*cut)
  for(const [side,R,x,c] of [[0,left,left-total,ice],[1,right,total-right,amber]]){
   const g=k.group([x,0,0])
   const tint=side?'#f17a19':'#019e97'
   const membrane=k.mat(tint,step===1?.52:.19,.28,.22)
-  const skin=[k.ball(R,membrane,O,g),lens(k,new T.SphereGeometry(R*1.01,64,36),tint,.88,g)]
+  const skin=[k.ball(R,membrane,O,g),lens(k,shell,tint,.88,g)]
+  skin[1].scale.setScalar(R)
   if(side)studyPart(skin,'模型细胞膜','球形模型的表面积为 4πr²。与参考球相比，膜面积变为原来的 ('+r+'/3)² 倍。')
   else studyPart(skin,'参考细胞膜','参考球的半径固定为 3 μm，表面积是 36π μm²。用它比较不同半径下的膜面积。')
   k.glow(O,tint,2.286*R,g)
   if(side)choose(k,g,0,cycle(r,3,12))
-  const inner=k.ball(R*.97,k.mat(side?'#ec8d36':'#24879a',step===2?.72:.14),O,g)
+  const inner=k.mesh(skin[0].geometry,k.mat(side?'#ec8d36':'#24879a',step===2?.72:.14),O,g)
+  inner.scale.setScalar(.97)
   if(side)studyPart(inner,'模型细胞内部','球体积随半径的三次方增长。模型半径加倍，体积变为八倍，每单位体积对应的膜面积减半。')
   else studyPart(inner,'参考细胞内部','参考球的体积为 36π μm³。每立方微米体积对应一平方微米的膜面积。')
   const grid=k.group(O,g)
@@ -1083,19 +1133,17 @@ function surface(k,[r],step){
    const y=1-2*(i+.5)/n,h=sqrt(max(0,1-y*y)),a=i*2.399963
    return [[latitude*h*cos(a),latitude*y,latitude*h*sin(a)],c,5]
   }),grid)
-  const ink=k.basic(side?'#a4550b':'#026e6e',.49)
-  const cut=Math.asin(.021*R/longitude)
-  const parallels=new T.InstancedMesh(new T.TorusGeometry(1,.007,6,80),ink,5)
-  const meridians=new T.InstancedMesh(new T.TorusGeometry(longitude,.005*R,6,48,PI-2*cut),ink,10)
-  const matrix=new T.Matrix4(),arc=new T.Matrix4().makeRotationZ(cut-PI/2)
+  const ink=flatTint(k,side?'#a4550b':'#026e6e',.49)
+  const parallels=new T.InstancedMesh(parallelShape,ink,5)
+  const meridians=new T.InstancedMesh(meridianShape,ink,10)
+  const matrix=new T.Matrix4(),arc=new T.Matrix4().makeRotationZ(cut-PI/2).scale(new T.Vector3(R,R,R))
   for(let i=-2;i<=2;i++){
    const a=i*PI/6,scale=latitude*cos(a)
    parallels.setMatrixAt(i+2,matrix.makeRotationX(-PI/2).scale(new T.Vector3(scale,scale,scale)).setPosition(0,latitude*sin(a),0))
   }
   for(let i=0;i<10;i++)meridians.setMatrixAt(i,matrix.makeRotationY(i*tau/10).multiply(arc))
   grid.add(parallels,meridians)
-  const pole=new T.SphereGeometry(.025*R,16,10)
-  for(const sign of [-1,1])k.mesh(pole,ink,[0,sign*longitude,0],grid)
+  for(const sign of [-1,1])k.mesh(pole,ink,[0,sign*longitude,0],grid).scale.setScalar(R)
   const units=side?r:3
   const ticks=ruling(k,Array.from({length:units},(_,i)=>[[scale*(i+1),-.042,0],[scale*(i+1),.042,0]]),c,.92,g)
   studyPart([k.rod(O,[R,0,0],.023,c,g),k.ball(.047,c,O,g),ticks],'两球半径','从球心量到球面，每小格为 1 μm。参考半径是 3 μm，模型半径是 '+r+' μm，表面积与体积之比为 3/r。')

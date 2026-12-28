@@ -2,6 +2,7 @@ import * as T from 'three'
 import {systemPoint} from './foundations.js'
 import {measure} from './lesson-trace.js'
 import {studyPart} from './study-part.js'
+import {batchRigidParts} from './batches.js'
 
 const {PI,sin,cos,tan,atan2,hypot,min,max,round}=Math
 const tau=PI*2,degree=PI/180,O=[0,0,0]
@@ -116,11 +117,13 @@ function equation(k,[n,x],step){
   name(k.rod([0,0,-.226],[x,y,-.226],.021,edge,gauge),'scale-stay')
   k.rod([x,y,-.226],[x,y,-.11],.024,brassM,gauge)
  }
+ const fine=k.basic(slate),major=k.basic(gold)
  for(let j=-6;j<=6;j++){
   const q=PI/2+j*.061
-  k.rod(point(j%3?.906:.851,q,-.032),point(.992,q,-.032),j===0?.021:.013,k.basic(j===0?teal:j%3?slate:gold),gauge)
+  k.rod(point(j%3?.906:.851,q,-.032),point(.992,q,-.032),j===0?.021:.013,j===0?k.basic(teal):j%3?fine:major,gauge)
  }
  const trays=[],removed=[],surface=.0105
+ const extraFinish=step===2?null:satin(k,step===1?ruby:gold)
  for(const sign of [-1,1]){
   const left=sign<0,center=[sign*1.784,0,0]
   const tray=name(k.group(center,beam),'pan',{sign})
@@ -177,7 +180,7 @@ function equation(k,[n,x],step){
   if(step!==2){
    const extras=name(k.group([0,surface,.466],floor),'extras',{sign})
    studyPart(extras,'两盘各三个砝码','左盘的三个砝码表示加上的 3，右盘也找出三个。两边同时减去相同的数量，等量关系保持不变。')
-   stack(extras,3,satin(k,step===1?ruby:gold),2)
+   stack(extras,3,extraFinish,2)
    if(!left)k.bind(extras,0,next(n,9,19,2))
    removed.push(extras)
   }
@@ -196,6 +199,9 @@ function equation(k,[n,x],step){
   }
  }
  animate(0);k.tick(animate)
+ // Instance only the drawing. The named weights and tray joints retain
+ // their original transforms for inspection and hit testing.
+ batchRigidParts(k,k.root)
 }
 function triangle(k,[a,b],step){
  k.view(.068,.077,1.058)

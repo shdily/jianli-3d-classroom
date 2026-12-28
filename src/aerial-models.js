@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {turn,v,Y,clamp,arc,front,rear,up,down,part,weld,pattern,fasteners,studio} from './abyss-kit.js'
 import {assemblies,inclination,verticalBalance,yawMoment} from './aerial.js'
 import {studyPart} from './study-part.js'
@@ -304,28 +305,27 @@ function bladeGeometry(hand,from,to){
 function bladeSet(c,group,hand,ink){
  const {graphite,white}=c
  for(const [a,b,m] of [[0,.753,graphite],[.753,.819,white],[.819,1,ink]]){
-  const id=hand+'/'+a
-  if(!c.bladeSections.has(id)){
-   const material=m.clone();material.side=T.DoubleSide
-   c.bladeSections.set(id,{geometry:bladeGeometry(hand,a,b),material})
-  }
-  const {geometry,material}=c.bladeSections.get(id)
-  const set=new T.InstancedMesh(geometry,material,3)
+  const material=m.clone();material.side=T.DoubleSide
+  const set=new T.InstancedMesh(bladeGeometry(hand,a,b),material,3)
   for(let j=0;j<3;j++)set.setMatrixAt(j,new T.Matrix4().makeRotationY(turn*j/3))
   group.add(set)
   if(a===0)group.userData.bladeCount=3
  }
 }
-function downwash(c,hub){
- const {k,mesh}=c,flow=k.group([0,0,0],hub)
- const points=[]
- for(let i=0;i<6;i++){
+function wakeGeometry(k){
+ const points=Array.from({length:6},(_,i)=>{
   const a=turn*(i+.033)/6
-  const curve=new T.CatmullRomCurve3(arc(12,q=>v(polar(a,.581+.17*(1-q)**5-.096*q,.624-1.783*q))))
-  points.push(curve)
-  mesh(flow,new T.TubeGeometry(curve,18,.008,6),k.basic('#008dc6',.52),[0,0,0])
- }
- const dots=new T.InstancedMesh(new T.SphereGeometry(.028,9,6),k.basic('#02bfdd'),24),obj=new T.Object3D()
+  return new T.CatmullRomCurve3(arc(12,q=>v(polar(a,.581+.17*(1-q)**5-.096*q,.624-1.783*q))))
+ })
+ // Same unlit tint and opacity throughout. Keep the two transparent
+ // passes and all six original tube frames, separate from the moving dots.
+ const paths=mergeGeometries(points.map(curve=>new T.TubeGeometry(curve,18,.008,6)))
+ return {points,paths,line:k.basic('#008dc6',.52),dot:new T.SphereGeometry(.028,9,6),light:k.basic('#02bfdd')}
+}
+function downwash(c,hub){
+ const {k,mesh,wake}=c,flow=k.group([0,0,0],hub)
+ mesh(flow,wake.paths,wake.line,[0,0,0])
+ const dots=new T.InstancedMesh(wake.dot,wake.light,24),obj=new T.Object3D()
  dots.frustumCulled=false;flow.add(dots)
  flow.name='下洗气流'
  flow.traverse(o=>{o.raycast=()=>{};o.userData.helper=true})
@@ -333,11 +333,23 @@ function downwash(c,hub){
  return {flow,update:t=>{
   if(!flow.visible)return
   for(let i=0;i<24;i++){
-   points[i%6].getPoint((t*.567+i/24)%1,obj.position);obj.updateMatrix()
+   wake.points[i%6].getPoint((t*.567+i/24)%1,obj.position);obj.updateMatrix()
    dots.setMatrixAt(i,obj.matrix)
   }
   dots.instanceMatrix.needsUpdate=true
  }}
+}
+// Local geometry is identical in each copy. Clone the meshes, including
+// independent instance matrices for individually removable fasteners.
+function repeatAt(c,key,group,build){
+ const first=c.sections.get(key)
+ if(first){
+  for(const mesh of first.children)group.add(mesh.clone())
+ }else{
+  build()
+  weld(group)
+  c.sections.set(key,group)
+ }
 }
 function corner(c,s,r){
  const {k,mount,box,orb,rod,axle,band,cable,mesh,profile,white,graphite,night,saffron,tip,teal,blueSteel,accent,copper,silver}=c
@@ -380,46 +392,57 @@ function corner(c,s,r){
  }
  band(foot,[0,-.059,0],.232,.023,ink,42,Y)
  const stator=part(k.group([0,0,0],hub),'电机固定部分',down,'电机中相对机臂保持固定的部分，铜色线圈仅表示电磁元件。')
- // One flat seat per winding. The inradius, rather than the circumradius,
- // meets each bobbin's inner face. A thin lip sits on the winding ends.
- const core=.1375/cos(PI/12)
- profile(stator,[0,0,0],[[.05,-.0355],[core,-.0355],[core,.0675],[.138,.085],[.05,.085],[.05,-.0355]],night,12,Y).rotation.y=PI/12
- profile(stator,[0,0,0],[[.144,.0675],[.186,.0675],[.186,.074],[.179,.079],[.144,.079],[.144,.0675]],night,36,Y)
- const windings=new T.InstancedMesh(c.coil,copper,12)
- stator.add(windings)
- for(let j=0;j<12;j++){
-  const a=turn*j/12
-  windings.setMatrixAt(j,new T.Matrix4().makeRotationY(a).setPosition(...polar(a,.173,.016)))
-  box(stator,polar(a,.211,.017),[.005,.015,.052],night,0).rotation.y=a
- }
+ repeatAt(c,'stator',stator,()=>{
+  // One flat seat per winding. The inradius, rather than the circumradius,
+  // meets each bobbin's inner face. A thin lip sits on the winding ends.
+  const core=.1375/cos(PI/12)
+  profile(stator,[0,0,0],[[.05,-.0355],[core,-.0355],[core,.0675],[.138,.085],[.05,.085],[.05,-.0355]],night,12,Y).rotation.y=PI/12
+  profile(stator,[0,0,0],[[.144,.0675],[.186,.0675],[.186,.074],[.179,.079],[.144,.079],[.144,.0675]],night,36,Y)
+  const windings=new T.InstancedMesh(c.coil,copper,12)
+  stator.add(windings)
+  for(let j=0;j<12;j++){
+   const a=turn*j/12
+   windings.setMatrixAt(j,new T.Matrix4().makeRotationY(a).setPosition(...polar(a,.173,.016)))
+   box(stator,polar(a,.211,.017),[.005,.015,.052],night,0).rotation.y=a
+  }
+ })
  const rotor=mount(1,[x,y+.251,z],[.211*s,.565,.099*r])
  rotor.name='旋翼'
  const spin=k.group([0,0,0],rotor)
  spin.name='桨轴';spin.userData.sense=sense
- const runner=part(k.group([0,0,0],spin),'电机转动部分',down,'随桨毂转动的轴端和转动部件。在拆分图中转动部分与桨一起上移。')
- profile(runner,[0,0,0],[[.172,-.155],[.226,-.155],[.22,-.117],[.189,-.079],[.172,-.079],[.172,-.155]],blueSteel,36,Y)
- profile(runner,[0,0,0],[[.052,-.155],[.113,-.155],[.113,-.0645],[.052,-.0645],[.052,-.155]],silver,30,Y)
- for(let j=0;j<6;j++){
-  const a=turn*j/6
-  box(runner,polar(a,.142,-.113),[.066,.038,.043],blueSteel,0).rotation.y=a
- }
- band(runner,[0,-.113,0],.213,.012,ink,36,Y)
- const blades=part(k.group([0,0,0],spin),'三叶旋翼',up,'三片桨叶固接于同一桨毂。两种旋向的桨叶互为镜像，转动方向相反。')
- bladeSet(c,blades,-sense,ink)
- axle(blades,[0,0,0],.151,.129,graphite,32,Y)
- band(blades,[0,.051,0],.142,.012,silver,42,Y)
- const nose=part(k.group([0,.0645,0],spin),'桨毂端盖',up,'覆盖桨毂中心并与其一起转动，周向螺钉显示端盖的保持关系。')
- axle(nose,[0,.01425,0],.147,.0285,ink,36,Y,.14)
- orb(nose,[0,.0195,0],[.079,.048,.079],white,24)
- yScrews(c,spin,pattern(.107,3),.093,.019,.102,'桨毂端盖')
+ repeatAt(c,'spin'+sense,spin,()=>{
+  const runner=part(k.group([0,0,0],spin),'电机转动部分',down,'随桨毂转动的轴端和转动部件。在拆分图中转动部分与桨一起上移。')
+  profile(runner,[0,0,0],[[.172,-.155],[.226,-.155],[.22,-.117],[.189,-.079],[.172,-.079],[.172,-.155]],blueSteel,36,Y)
+  profile(runner,[0,0,0],[[.052,-.155],[.113,-.155],[.113,-.0645],[.052,-.0645],[.052,-.155]],silver,30,Y)
+  for(let j=0;j<6;j++){
+   const a=turn*j/6
+   box(runner,polar(a,.142,-.113),[.066,.038,.043],blueSteel,0).rotation.y=a
+  }
+  band(runner,[0,-.113,0],.213,.012,ink,36,Y)
+  const blades=part(k.group([0,0,0],spin),'三叶旋翼',up,'三片桨叶固接于同一桨毂。两种旋向的桨叶互为镜像，转动方向相反。')
+  bladeSet(c,blades,-sense,ink)
+  axle(blades,[0,0,0],.151,.129,graphite,32,Y)
+  band(blades,[0,.051,0],.142,.012,silver,42,Y)
+  const nose=part(k.group([0,.0645,0],spin),'桨毂端盖',up,'覆盖桨毂中心并与其一起转动，周向螺钉显示端盖的保持关系。')
+  axle(nose,[0,.01425,0],.147,.0285,ink,36,Y,.14)
+  orb(nose,[0,.0195,0],[.079,.048,.079],white,24)
+  yScrews(c,spin,pattern(.107,3),.093,.019,.102,'桨毂端盖')
+ })
  // Lift the guard off its fixed support below the rising rotor. Lowering
  // it instead drove the ring through the diagonal arm at high spread.
  const guard=mount(3,[x,y,z],[.211*s,.192,.099*r])
  const circle=part(k.group([0,0,0],guard),'旋翼防护外环',[s,0,r],'外环环绕叶片运动区域，固定于支条上并留有桨尖间隙。')
- const shell=profile(circle,[0,0,0],[[.989,.159],[.986,.305],[.996,.321],[1.032,.321],[1.051,.301],[1.051,.164],[1.029,.131],[1.007,.131],[.989,.159]],graphite,76,Y)
- shell.material.side=T.DoubleSide
- band(circle,[0,.319,0],1.016,.019,blueSteel,82,Y)
- band(circle,[0,.143,0],1.034,.017,ink,82,Y)
+ repeatAt(c,'ring'+sense,circle,()=>{
+  const shell=profile(circle,[0,0,0],[[.989,.159],[.986,.305],[.996,.321],[1.032,.321],[1.051,.301],[1.051,.164],[1.029,.131],[1.007,.131],[.989,.159]],graphite,76,Y)
+  shell.material.side=T.DoubleSide
+  band(circle,[0,.319,0],1.016,.019,blueSteel,82,Y)
+  band(circle,[0,.143,0],1.034,.017,ink,82,Y)
+  for(let i=0;i<4;i++){
+   const a=turn*i/4-.123,span=i%2?.468:.711
+   cable(circle,arc(10,u=>polar(a+span*(u-.5),1.047,.257)),.027,i%2?ink:white,12)
+   cable(circle,arc(10,u=>polar(a+span*(u-.5),1.014,.319)),.022,i%2?ink:white,12)
+  }
+ })
  for(let i=0;i<4;i++){
   // Clock the four stays around each arm rather than copying a single
   // orientation. The inboard pair straddles the arm through the lift.
@@ -429,11 +452,6 @@ function corner(c,s,r){
   axle(strut,polar(a,.26,-.102),.04,.022,blueSteel,12,Y)
   rod(strut,polar(a,.26,-.093),polar(a+.182,1.016,.158),.026,blueSteel)
   box(strut,polar(a+.182,1.022,.161),[.087,.093,.141],graphite,.022).rotation.y=a+.182
- }
- for(let i=0;i<4;i++){
-  const a=turn*i/4-.123,span=i%2?.468:.711
-  cable(circle,arc(10,u=>polar(a+span*(u-.5),1.047,.257)),.027,i%2?ink:white,12)
-  cable(circle,arc(10,u=>polar(a+span*(u-.5),1.014,.319)),.022,i%2?ink:white,12)
  }
  const mark=part(k.group(polar(r>0?-PI/2:PI/2,1.048,.222),guard),'外环识别灯',[0,0,r],'固定于外环的标识灯帮助观察环和叶片的相对运动。')
  box(mark,[0,0,0],[.289,.131,.075],graphite,.023)
@@ -458,7 +476,8 @@ function aircraft(k,bind=null){
   if(bind)bind(group,id)
   return group
  }
- const c={...studio(k),...finishes(k),mount,bladeSections:new Map(),coil:new RoundedBoxGeometry(.071,.103,.067,1,.016)}
+ const c={...studio(k),...finishes(k),mount,sections:new Map(),
+  coil:new RoundedBoxGeometry(.071,.103,.067,1,.016),wake:wakeGeometry(k)}
  // A single bevel on small tabs and grille slats avoids spending more
  // triangles on each millimetre of trim than on the moving blade roots.
  const blocks=new Map(),housing=c.box
@@ -523,6 +542,7 @@ function describeMount(mount,id){
 }
 function vector(k,a,b,color,r=.032,parent=k.root){
  const arrow=k.arrow(a,b,k.basic(color),r,parent)
+ weld(arrow)
  Object.assign(arrow.userData,{helper:true,start:a,end:b})
  return arrow
 }
@@ -581,6 +601,7 @@ function orientation(k,[pitch,roll]=[15,10],step=0){
  k.ball(.049,fixed,[0,2.209,0],reference)
  k.ring(1.627,.012,k.basic('#6093ac',.557),[0,0,0],reference)
  for(let j=0;j<24;j++)k.rod(polar(turn*j/24,1.58,0),polar(turn*j/24,j%3?1.662:1.716,0),.01,fixed,reference)
+ weld(reference)
  const nose=vector(k,[0,0,0],[0,0,2.457],cool,.041,craft.root)
  const span=vector(k,[0,0,0],[2.814,0,0],warm,.041,craft.root)
  const normal=vector(k,[0,0,0],[0,2.01,0],jade,.031,craft.root)
@@ -619,11 +640,13 @@ function momentArrow(k,center,radius,sign,magnitude,color,start=0){
  }
  const span=.592+.494*magnitude,stop=start+sign*span
  const path=arc(48,t=>polar(start+sign*t*span,radius,0))
- k.tube(path,.034,k.basic(color),group)
+ const paint=k.basic(color)
+ k.tube(path,.034,paint,group)
  const length=.19
  const dir=v([-sin(stop)*sign,0,-cos(stop)*sign])
- const head=k.mesh(new T.ConeGeometry(.092,length,24),k.basic(color),v(path.at(-1)).addScaledVector(dir,length*.445),group)
+ const head=k.mesh(new T.ConeGeometry(.092,length,24),paint,v(path.at(-1)).addScaledVector(dir,length*.445),group)
  head.quaternion.setFromUnitVectors(Y,dir)
+ weld(group)
  return group
 }
 function yaw(k,[a,b]=[3,3],step=0){
@@ -650,11 +673,21 @@ function yaw(k,[a,b]=[3,3],step=0){
   k.label('合力矩 '+(moment>0?'+':'')+moment+' 格',[0,.919,-.94],moment===0?jade:blue)
  }else if(step===1){
   const diagonals=[]
+  const dash=new T.CylinderGeometry(.019,.019,.072*Math.hypot(2.185,1.295),12)
   for(const s of [-1,1]){
    const color=k.basic(s>0?warm:cool,.582)
-   for(let j=0;j<14;j++){
-    const f=-1+(j+.051)/7,g=f+.072
-    diagonals.push(k.rod([s*f*2.185,.697,f*1.295],[s*g*2.185,.697,g*1.295],.019,color))
+   const q=new T.Quaternion().setFromUnitVectors(Y,v([s*2.185,0,1.295]).normalize())
+   const pose=new T.Matrix4().makeRotationFromQuaternion(q)
+   // Keep the two sides of the crossing independently depth-sorted.
+   // Each half contains only separated dashes of one translucent colour.
+   for(const offset of [0,7]){
+    const half=new T.InstancedMesh(dash,color,7)
+    for(let j=0;j<7;j++){
+     const center=-1+(offset+j+.051)/7+.036
+     half.setMatrixAt(j,pose.setPosition(s*center*2.185,.697,center*1.295))
+    }
+    k.root.add(half)
+    diagonals.push(half)
    }
   }
   studyPart(diagonals,'对角分组线','每条虚线连接两副旋向相同的桨。每组读数已包含一对旋翼传给机身的反扭矩，求和时只计一次。')

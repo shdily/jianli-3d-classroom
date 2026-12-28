@@ -15,6 +15,20 @@ const fmt=n=>(equal(n)==='≈'?'≈ ':'')+round(n)
 const point=(r,t,y=0)=>[r*cos(t),y,-r*sin(t)]
 const bind=(k,node,i,v)=>k.bind?.(node,i,v)
 
+// Poses of a single opaque part in its own parent's coordinates.
+// The parent still handles picking, motion and the assembly description.
+function copies(source,offsets){
+ const batch=new T.InstancedMesh(source.geometry,source.material,offsets.length)
+ const transform=new T.Matrix4()
+ source.updateMatrix()
+ offsets.forEach(([x,y,z,tilt=0],i)=>{
+  batch.setMatrixAt(i,transform.makeRotationX(tilt).setPosition(x,y,z).multiply(source.matrix))
+ })
+ source.parent.add(batch)
+ source.removeFromParent()
+ return batch
+}
+
 function tip(k,pos,color,r=.095,parent){
  const g=k.group(pos,parent)
  k.ball(r,enamel(k,color,.21,.23),O,g)
@@ -70,15 +84,21 @@ function spherecut(k,[R,d],step){
  k.root.position.y=-.17
  studyPart(k.mesh(new T.SphereGeometry(R*s,82,56),k.mat('#00b69b',.106,.32,.22)),'球面','球面上各点到球心的距离都等于 R。截面圆周上的点也满足这个条件。')
  const grid=[]
- for(let j=0;j<9;j++)for(let i=0;i<80;i++){
-  const a=j*PI/9,p=t=>[R*s*cos(a)*cos(t),R*s*sin(t),R*s*sin(a)*cos(t)]
-  grid.push([p(i*turn/80),p((i+1)*turn/80)])
+ for(let j=0;j<9;j++){
+  const a=j*PI/9,x=R*s*cos(a),z=R*s*sin(a)
+  let prev=[x,0,z]
+  for(let i=1;i<=80;i++){
+   const t=i*turn/80,c=cos(t),p=[x*c,R*s*sin(t),z*c]
+   grid.push([prev,p])
+   prev=p
+  }
  }
  const net=[ruling(k,grid,'#168777',.37)]
- const latitude=k.basic('#198778',.67)
+ const latitude=k.basic('#198778',.67),circles=[]
  for(let i=-2;i<=2;i++){
   const a=i*PI/6
-  const ring=k.mesh(new T.TorusGeometry(R*s*cos(a),.011,6,80),latitude,[0,R*s*sin(a),0])
+  const geo=circles[abs(i)]??=new T.TorusGeometry(R*s*cos(a),.011,6,80)
+  const ring=k.mesh(geo,latitude,[0,R*s*sin(a),0])
   ring.rotation.x=-PI/2
   net.push(ring)
   bind(k,ring,0,next(R,5,8))
@@ -95,11 +115,9 @@ function spherecut(k,[R,d],step){
  frame.holes.push(opening)
  const pane=k.mesh(new T.ShapeGeometry(frame,56),k.basic('#e38632',.069),[0,y,0])
  pane.rotation.x=-PI/2
- const plane=[pane]
- for(const i of [-1,1]){
-  plane.push(k.rod([-q,y,i*q],[q,y,i*q],.009,brass))
-  plane.push(k.rod([i*q,y,-q],[i*q,y,q],.009,brass))
- }
+ const plane=[pane,
+  copies(k.rod([-q,y,0],[q,y,0],.009,brass),[[0,0,-q],[0,0,q]]),
+  copies(k.rod([0,y,-q],[0,y,q],.009,brass),[[-q,0,0],[q,0,0]])]
  studyPart(plane,'截平面','方框只标出截平面的一部分。改变 d 时平面平行移动，球心保持不动。')
  const P=[0,y,0],end=[radius,y,0]
  bind(k,studyPart(tip(k,O,metal,.072),'球心','从球心向截平面作垂线，垂足就是截面圆心。d 为零时两心重合。'),0,next(R,5,8))
@@ -473,11 +491,23 @@ function helix(k,[R,H],step){
  bind(k,foundation,0,next(R,3,5))
  studyPart([foundation,k.ring((R+.71)*s,.013,orange,[0,baseY-.02,0])],'水平投影底板','底板承接步道的水平投影。它的外沿超出步道，测量时应认准中心线投影所在的圆。')
  studyPart(k.ring(s*R,.015,jade,[0,baseY-.016,0]),'中心线投影圆','将中心线竖直投到底板上得到半径 R 的圆。走完一圈，水平方向累计行程为 2πR。')
+ // The rails and beam at a given radius have the same tangent field.
+ // Reuse their frames, normal buffers and topology within this model.
+ const sweeps=new Map()
  const sweep=(e,dy,radius,material)=>{
   const curve=new T.Curve()
   curve.getPointAt=(t,v=new T.Vector3())=>v.set(...at(t,e,dy/s))
   curve.getTangentAt=(t,v=new T.Vector3())=>v.set(-(R+e)*sin(turn*t),H/turn,-(R+e)*cos(turn*t)).normalize()
-  return k.mesh(new T.TubeGeometry(curve,N,radius,10),material)
+  const beam=sweeps.get(e)
+  if(beam)curve.computeFrenetFrames=()=>beam
+  const tube=new T.TubeGeometry(curve,N,radius,10)
+  tube.deleteAttribute('uv') // Solid paint and bare metal have no textures.
+  if(beam){
+   delete curve.computeFrenetFrames
+   tube.setAttribute('normal',beam.attributes.normal)
+   tube.setIndex(beam.index)
+  }else sweeps.set(e,tube)
+  return k.mesh(tube,material)
  }
  studyPart(sweep(0,.021,.021,coral),'步道中心线','把中心线所在的圆柱侧面展开，螺旋线变成直线段。用 2πR 和 H 作直角边，斜边长就是一圈弧长。')
  const rails=[],supports=[],steel=k.mat(metal),beamY=-.076
@@ -499,13 +529,16 @@ function helix(k,[R,H],step){
    columns.setMatrixAt(post++,new T.Matrix4().makeScale(1,top-bottom,1).setPosition(x,(bottom+top)/2,z))
   }
   for(const t of [0,1]){
-   const z=t?-.348:.348
    const [x,y]=at(t,e,.305)
-   ties.setMatrixAt(tie++,new T.Matrix4().makeTranslation(x,y,z))
-   for(const h of [.28,.61]){
-    const p=at(t,e,h)
-    rails.push(k.rod(p,[x,p[1],z],h===.61?.026:.011,h===.61?finish:steel))
-   }
+   ties.setMatrixAt(tie++,new T.Matrix4().makeTranslation(x,y,t?-.348:.348))
+  }
+  for(const h of [.28,.61]){
+   const ends=[0,1].map(t=>{
+    const [x,y]=at(t,e,h)
+    return [x,y,t?-.174:.174,t?PI:0]
+   })
+   const bar=k.rod([0,0,-.174],[0,0,.174],h===.61?.026:.011,h===.61?finish:steel)
+   rails.push(copies(bar,ends))
   }
  }
  // Carry the upper landing from inside the well to clear the lower path.
@@ -513,10 +546,8 @@ function helix(k,[R,H],step){
  supports.push(k.rod([pier,baseY-.026,-.245],[pier,top,-.245],.04,steel),
   k.rod([pier,top,-.245],[(R+.48)*s,top,-.245],.033,steel),
   k.rod([pier,top-.238,-.245],[(R+.3)*s,top,-.245],.023,steel))
- for(const d of [-1,1]){
-  const x=(R+d*.33)*s
-  supports.push(k.rod([x,baseY-.026,.263],[x,-H*s/2-.082,.263],.035,steel))
- }
+ supports.push(copies(k.rod([0,baseY-.026,.263],[0,-H*s/2-.082,.263],.035,steel),
+  [-1,1].map(d=>[(R+d*.33)*s,0,0])))
  studyPart(supports,'步道梁柱','立柱绕轴等角度排列。沿同一侧依次比较柱高，每转过相同角度，步道升高相同的距离。')
  studyPart([...rails,ties],'内外护栏','两边扶手绕一周都升高 H，外侧的水平绕行距离更长。点选上方扶手可改变高差。')
  for(const t of [0,1]){
@@ -525,8 +556,8 @@ function helix(k,[R,H],step){
   studyPart([landing,k.rod([P[0]-.53*s,P[1],2*z],[P[0]+.53*s,P[1],2*z],.011,orange)],'起终点平台','两层平台与螺旋段相接的位置上下对齐。计算一周弧长时，只量两个接点之间的螺旋段。')
  }
  const x=(R+.92)*s
- const rise=[k.rod([x,-s*H/2,0],[x,s*H/2,0],.016,coral)]
- for(const y of [-s*H/2,s*H/2])rise.push(k.rod([x-.087,y,0],[x+.087,y,0],.015,metal))
+ const rise=[k.rod([x,-s*H/2,0],[x,s*H/2,0],.016,coral),
+  copies(k.rod([x-.087,0,0],[x+.087,0,0],.015,metal),[[0,-s*H/2,0],[0,s*H/2,0]])]
  studyPart(rise,'一圈高差标尺','上下横线分别对齐终点和起点。高差 H 垂直于投影所在的水平面，走半圈就升高 H/2。')
  studyPart(k.rod([0,baseY-.016,0],[R*s,baseY-.016,0],.015,jade),'投影半径','从圆心量到中心线的投影得到 R。转过一弧度时，中心线在水平面上的投影走过 R 米。')
  const marker=tip(k,O,coral,.083)
@@ -711,15 +742,18 @@ function cyclotron(k,[sign,field],step){
  const panel=k.cyl(2.12,2.16,.117,k.mat('#253639',1,.56,.35),[0,0,-.44])
  panel.rotation.x=PI/2;bind(k,panel,1,next(field,1,4))
  const lip=new T.TorusGeometry(2.066,.028,6,96)
- for(const d of [-1,1])k.mesh(lip,metal,[0,d*.059,0],panel).rotation.x=-PI/2
+ const rim=k.mesh(lip,metal,O,panel)
+ rim.rotation.x=-PI/2
+ copies(rim,[[0,-.059,0],[0,.059,0]])
  k.cyl(1.876,1.914,.041,ink,[0,-.076,0],panel)
  studyPart(panel,'磁场调节盘','点选背板改变磁感应强度 B。在荷质比和速率不变时，B 加倍，轨道半径和周期都会减半。')
- const vector=k.basic('#00ccad')
+ const fieldArrows=k.arrow([0,0,-.382],[0,0,-.16],k.basic('#00ccad'),.015),locations=[]
  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
   if(i*i+j*j>6||(i===0&&j===0))continue
-  const x=i*.642,y=j*.642
-  studyPart(k.arrow([x,y,-.382],[x,y,-.16],vector,.015),'匀强磁场','平行箭头表示磁场处处相同，沿正 z 方向。从正 z 轴看向原点，磁场指向观察者。')
+  locations.push([i*.642,j*.642,0])
  }
+ for(const section of [...fieldArrows.children])copies(section,locations)
+ studyPart(fieldArrows,'匀强磁场','平行箭头表示磁场处处相同，沿正 z 方向。从正 z 轴看向原点，磁场指向观察者。')
  const orbit=k.ring(R,.022,k.basic('#fdb038'))
  studyPart(orbit,'回旋轨道','速度垂直于磁场，粒子沿圆周匀速运动。画面随轨道半径缩放，比较半径时要看读数。')
  orbit.rotation.x=0
@@ -728,11 +762,10 @@ function cyclotron(k,[sign,field],step){
  const g=k.group(),col=sign>0?coral:jade
  const particle=tip(k,[R,0,0],col,.139,g)
  const polarity=k.basic(ink)
- for(const d of [-1,1]){
-  k.rod([0,0,d*.113],[0,0,d*.144],.078,stone,particle)
-  k.box([.113,.019,.009],polarity,[0,0,d*.147],particle)
-  if(sign>0)for(const side of [-1,1])k.box([.019,.046,.009],polarity,[0,side*.0325,d*.147],particle)
- }
+ copies(k.rod([0,0,-.0155],[0,0,.0155],.078,stone,particle),[[0,0,-.1285,PI],[0,0,.1285]])
+ copies(k.box([.113,.019,.009],polarity,O,particle),[[0,0,-.147],[0,0,.147]])
+ if(sign>0)copies(k.box([.019,.046,.009],polarity,O,particle),
+  [[0,-.0325,-.147],[0,.0325,-.147],[0,-.0325,.147],[0,.0325,.147]])
  studyPart(particle,'带电粒子','点选粒子切换电荷符号。从正 z 轴看向原点，正电荷顺时针转，负电荷逆时针转。')
  bind(k,particle,0,-sign)
  studyPart(k.rod([0,0,-.042],[R,0,-.042],.014,k.basic(stone),g),'回旋半径','圆心到粒子的距离满足 r＝mv/(|q|B)。只改变电荷符号时，轨道半径保持不变。')

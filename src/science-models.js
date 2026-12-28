@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {earthMask} from './earth-mask.js'
 import {gold,mint,ivory,peach} from './primitives.js'
 import {round,equal} from './courses.js'
@@ -103,7 +104,7 @@ const terrainNoise=`
 // Earth is a reference globe with a procedural cloud field, not a map.
 // Sunlight is evaluated against the model normal so the terminator stays
 // perpendicular to the arrows through every camera move.
-function sphere(k,r,pos,sun,day,night,grid=false){
+function sphere(k,r,pos,sun,day,night,grid=false,geometry){
  const m=new T.ShaderMaterial({
   uniforms:{lightDir:{value:new T.Vector3(...sun)},day:{value:new T.Color(day)},night:{value:new T.Color(night)}},
   vertexShader:`varying vec3 localN,N,V;
@@ -143,17 +144,17 @@ function sphere(k,r,pos,sun,day,night,grid=false){
   m.map=earthMask(k.root)
   m.uniforms.continents={value:m.map}
  }
- const body=k.mesh(new T.SphereGeometry(r,64,48),m,pos)
+ const body=k.mesh(geometry??new T.SphereGeometry(r,64,48),m,pos)
+ if(geometry)body.scale.setScalar(r/geometry.parameters.radius)
  if(grid){
   const lines=k.basic('#73deff',.35)
   for(let i=-2;i<=2;i++){
    const a=i*PI/6
    k.ring((r+.005)*cos(a),.005,i?lines:k.basic(pale,.8),[0,(r+.005)*sin(a),0],body)
   }
-  for(let i=0;i<6;i++){
-   const line=k.ring(r+.006,.005,lines,[0,0,0],body)
-   line.rotation.set(0,i*PI/6,0)
-  }
+  // Only the concentric meridians have the same translucent sort centre.
+  const meridians=Array.from({length:6},(_,i)=>[[0,0,0],1,[0,i*PI/6,0]])
+  batch(k,k.meridianGeometry??new T.TorusGeometry(r+.006,.005,10,112),lines,meridians,body)
   k.ball(r*1.016,shell('#1d90ff',.016,.88),[0,0,0],body)
  }
  return body
@@ -221,18 +222,20 @@ function moon(k,[i],step){
  part(batch(k,new T.BoxGeometry(),k.basic('#67a2ff',.76),ticks),'轨道刻度','长刻线把轨道分成八段。每向前走一段，地球到月球的方向就转过 45°。')
  part(k.ring(.292,.012,k.basic(yellow),pos),'当前位置圈','圆圈标出月球在轨道上的第 '+i+' 个代表位置。对照小窗，此时看到的是'+phases[i-1]+'。')
  k.glow(pos,'#ffbb55',.81)
+ const pickMaterial=k.basic(ivory,0)
+ pickMaterial.visible=false
  for(let n=0;n<8;n++){
   const angle=n*tau/8
   if(n!==i-1){
    const station=part(k.ball(.064,ivory,[x+R*cos(angle),0,-R*sin(angle)]),'月相站位','沿轨道点选不同的圆点，比较月球朝向地球的一面有多少被阳光照亮。')
    k.bind?.(station,0,n+1)
    // Expand the picking target without enlarging the orbit symbols.
-   const hit=k.ball(.165,k.basic(ivory,0),[0,0,0],station)
-   hit.material.visible=false
+   const hit=k.mesh(station.geometry,pickMaterial,[0,0,0],station)
+   hit.scale.setScalar(.165/.064)
   }
  }
- part(sphere(k,.51,[x,0,0],[1,0,0],'#3bced5','#0f2740',true),'地球','侧边圆盘展示地球观察者看见的月相。')
- const moonBody=sphere(k,.24,pos,[1,0,0],'#ffebb5','#483e44')
+ const earth=part(sphere(k,.51,[x,0,0],[1,0,0],'#3bced5','#0f2740',true),'地球','侧边圆盘展示地球观察者看见的月相。')
+ const moonBody=sphere(k,.24,pos,[1,0,0],'#ffebb5','#483e44',false,earth.geometry)
  part(moonBody,'月球','太阳始终照亮约半个月球，地球观察者看到其中的比例随站位改变。')
  k.bind?.(moonBody,0,i%8+1)
  k.label('地球',[x,0,0],pale)
@@ -656,18 +659,19 @@ function circuit(k,params,step,type){
  const anchors=path.slice(1,-1)
  if(parallel)anchors.push([-X,.06,0],[X,.06,0])
  batch(k,ferrule,metal,sockets,contacts)
- const rings=[],branchRings=[]
+ const rings=[],branchRings=[],faces=[],gasket=mat(shade)
  for(const [x,y] of anchors){
   rod([x,y,-.186],[x,y,.153],.169,metal,contacts)
   for(const side of [-1,1]){
    const face=side>0?.153:.186
-   rod([x,y,side*face],[x,y,side*(face+.02)],.133,shade,contacts)
+   faces.push([[x,y,side*(face+.01)],1,[side*PI/2,0,0]])
    const pair=y===.06?branchRings:rings
    pair.push([[x,y,side*(face+.03)]])
    lugs.push([[x,y,side*(face+.031)],[.131,.025,.018],[0,0,x<0?.62:-.62]])
   }
  }
  const recess=new T.TorusGeometry(.106,.015,7,32)
+ batch(k,new T.CylinderGeometry(.133,.133,.02,12),gasket,faces,contacts)
  batch(k,recess,basic(pale),rings,contacts)
  if(parallel)batch(k,recess,basic(yellow),branchRings,contacts)
  batch(k,new T.BoxGeometry(),metal,lugs,contacts)
@@ -678,7 +682,8 @@ function circuit(k,params,step,type){
  for(const y of [-.36,.36])rod([-.64,bottom+y,.373],[.64,bottom+y,.373],.011,basic('#38c6fc'),supply)
  const back=mat('#0b234b',1,.46,.25)
  soft([1.309,.596,.031],back,[0,bottom,-.388],supply,.014)
- for(let j=-3;j<=3;j++)soft([.085,.492,.027],metal,[j*.146,bottom,-.411],supply,.012)
+ const ribs=Array.from({length:7},(_,j)=>[[(j-3)*.146,bottom,-.411]])
+ batch(k,new RoundedBoxGeometry(.085,.492,.027,2,.012),metal,ribs,supply)
  const screws=[],slots=[]
  for(const x of [-.579,.579])for(const y of [-.211,.211]){
   screws.push([[x,bottom+y,-.409],1,[PI/2,0,0]])
@@ -688,12 +693,12 @@ function circuit(k,params,step,type){
  batch(k,new T.BoxGeometry(),back,slots,supply)
  const ends=(x,y,span)=>[-1,1].map(s=>[[x+s*span,y,0],1,[0,0,-s*PI/2]])
  batch(k,ferrule,metal,ends(0,bottom,Rterm[0]),supply)
- const polarity=basic(ivory)
+ const polarity=[]
  for(const x of [-.86,.86]){
   soft([.295,.78,.73],luminous(k,x<0?'#ff264b':'#006bcf',.33),[x,bottom,0],supply)
   for(const z of [-.379,.379]){
-   rod([x-.093,bottom,z],[x+.093,bottom,z],.024,polarity,supply)
-   if(x<0)rod([x,bottom-.093,z],[x,bottom+.093,z],.024,polarity,supply)
+   polarity.push([[x,bottom,z],1,[0,0,-PI/2]])
+   if(x<0)polarity.push([[x,bottom,z]])
   }
  }
  // Seven-segment readout is driven by the same voltage used for I = U/R.
@@ -706,12 +711,14 @@ function circuit(k,params,step,type){
   display.push([[offset+.15*x,bottom+.163*y,.45],across?[.172,.027,.012]:[.026,.143,.012]])
  }
  batch(k,new T.BoxGeometry(),basic(pale),display,supply)
+ batch(k,new T.CylinderGeometry(.024,.024,.186,12),basic(ivory),polarity,supply)
  for(const sign of [-1,1])rod([.309+.084*sign,bottom+.092,.454],[.309,bottom-.1,.454],.017,basic(pale),supply)
  label(U+' V',[0,bottom,.458],yellow)
  const collar=sleeve([[.142,0],[.202,0],[.202,.044],[.178,.071],[.142,.071],[.142,0]])
  const fin=sleeve([[.228,-.0155],[.284,-.0155],[.293,-.009],[.293,.009],
   [.284,.0155],[.228,.0155],[.228,-.0155]])
- const gasket=mat(shade)
+ const capShape=new T.CylinderGeometry(.292,.292,.135,12)
+ const bandShape=new T.CylinderGeometry(.265,.265,.032,12)
  function resistor(x,y,value,index,hot){
   const c=index===2?'#08d6bb':'#ff8315'
   const body=luminous(k,c,hot?.62:.21,.56)
@@ -723,11 +730,10 @@ function circuit(k,params,step,type){
   rod([x-n+.05,y,0],[x+n-.05,y,0],.238,body,resistor)
   batch(k,ferrule,metal,ends(x,y,pin),resistor)
   batch(k,collar,gasket,ends(x,y,n+.085),resistor)
-  const edge=basic(index===2?pale:yellow)
+  batch(k,capShape,metal,ends(x,y,n+.0175),resistor)
+  batch(k,bandShape,basic(index===2?pale:yellow),ends(x,y,n-.068),resistor)
   for(const dir of [-1,1]){
-   rod([x+dir*(n-.05),y,0],[x+dir*(n+.085),y,0],.292,metal,resistor)
    rod([x+dir*(n+.085),y,0],[x+dir*pin,y,0],.14,metal,resistor)
-   rod([x+dir*(n-.084),y,0],[x+dir*(n-.052),y,0],.265,edge,resistor)
   }
   // Fins rather than decorative color-code bands.
   const fins=arc(10,t=>[[x+(t-.5)*n*1.52,y,0],1,[0,0,PI/2]])
@@ -973,7 +979,14 @@ function cell(k,[opacity],step,plant){
  k.tick(t=>particles.position.z=.015*sin(4*PI*t))
 }
 function lungs(k,[p],step){
- const {view,ball,mat,rod,label,tube,basic}=k
+ const {view,mat,label,tube,basic}=k
+ // A single kit-local sphere buffer, with separate transparent meshes so
+ // each sac keeps its own depth sort, part selection and material.
+ const ball=(r,m,pos)=>{
+  const body=k.ball(1,m,pos)
+  body.scale.setScalar(r)
+  return body
+ }
  view([-.24,.113,-.096,.025][step],[.163,.138,.062,.088][step],1.09)
  // Cutaway of one alveolus and its closely apposed capillary.
  const pink=shell('#f87983',.254,.85),lining=shell('#ffb778',.164,.63)

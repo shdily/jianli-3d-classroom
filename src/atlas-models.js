@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {batchRigidParts} from './batches.js'
 import {studyPart as part} from './study-part.js'
 import {round} from './courses.js'
 import {latitude,longitude,terms,sunLat,zone,hour,local,shadowLength,arrivals,boundaries,driven,reactions,lift} from './atlas.js'
@@ -115,10 +116,12 @@ function graticule(k,[lat,lon],s){
   k.ball(.091,a>0?orange:fog,[0,.12,0],cap)
   part(cap,'南北极标记','上端指示北极，下端指示南极。每条经线都连接这两极。')
  }
+ const parallels=new Map()
  for(const i of range(11)){
   const a=(i-5)*15,x=a*rad,active=a===lat
-  const geo=new T.TorusGeometry(R*cos(x),active?.031:a===0?.022:.009,6,84).rotateX(-PI/2)
-  const ring=named(k.mesh(geo,active?k.basic(ice):a===0?sand:steel,[0,R*sin(x),0]),'parallel-'+a)
+  const width=active?.031:a===0?.022:.009,key=Math.abs(a)+'/'+width
+  if(!parallels.has(key))parallels.set(key,new T.TorusGeometry(R*cos(x),width,6,84).rotateX(-PI/2))
+  const ring=named(k.mesh(parallels.get(key),active?k.basic(ice):a===0?sand:steel,[0,R*sin(x),0]),'parallel-'+a)
   if(!a)part(ring,'赤道','赤道是零度纬线，将地球分成南北两个半球，也是最长的纬线。')
   else part(ring,active?'浮标所在纬线':'纬线网',active?'浮标沿这条线向东或向西移动时，经度改变，纬度保持不变。':'模型每隔十五度绘一条纬线。离赤道越远，纬线圈越小。')
  }
@@ -132,6 +135,9 @@ function graticule(k,[lat,lon],s){
   if(!a)part(arc,'本初子午线','从这条零度经线起，向东量东经，向西量西经，各到一百八十度。')
   else part(arc,active?'浮标所在经线':'经线网',active?'沿这条经线向北或向南移动浮标，纬度改变，经度保持不变。':'模型每隔十五度绘一条经线。相邻经线间的地面距离越靠近两极越小。')
  }
+ // Only the grid is rigid. Bake its instance matrices once, retaining
+ // the named source nodes for picking and individual part inspection.
+ batchRigidParts({root:k.root},k.root)
  const p=globePt(rm,lat,lon)
  const buoy=named(k.group(p),'buoy')
  part(buoy,'定位浮标','浮标标出经线和纬线的交点。拖动它，观察两项坐标怎样一起确定位置。')
@@ -244,6 +250,9 @@ function timezone(k,[h,z],s){
  const caseRing=turned([[1.484,.10],[1.59,.10],[1.59,.147],[1.561,.182],[1.507,.182],[1.484,.159],[1.484,.10]],80)
  const back=turned([[1.27,-.32],[1.27,-.345],[1.32,-.363],[1.439,-.363],[1.467,-.32]],72)
  const pin=new T.CylinderGeometry(.044,.044,.022,10).rotateX(PI/2)
+ const track=(r,w)=>turned([[r+w,.148],[r+w,.156],[r-w,.156],[r-w,.148]],72)
+ const outer=track(.96,.014),inner=track(.69,.011),grip=k.basic(ink,0)
+ const screwMetal=k.mat(fog)
  // A flat hand clears the travelling bead. Its two circular ends
  // seat on the centre spindle and under the illuminated hour cap.
  const outline=new T.Shape()
@@ -260,14 +269,13 @@ function timezone(k,[h,z],s){
   disk(k,1.59,.42,ink,[0,0,-.11],shell)
   k.mesh(caseRing,steel,undefined,shell)
   k.mesh(back,steel,undefined,shell)
-  const screws=new T.InstancedMesh(pin,k.mat(fog),6)
+  const screws=new T.InstancedMesh(pin,screwMetal,6)
   for(let i=0;i<6;i++)screws.setMatrixAt(i,new T.Matrix4().setPosition(...pt(4*i,1.375,-.374)))
   shell.add(screws)
   disk(k,.309,.051,steel,[0,0,-.3455],shell)
   disk(k,.203,.08,teal,[0,0,-.411],shell)
   part(disk(k,1.482,.048,'#243f4d',[0,0,.124],g),j?'当地时间表盘':'UTC 基准表盘',j?'右盘给出基准时刻加上时区偏移后的当地时间，跨过零时还要核对日期。':'左盘采用协调世界时，一圈表示二十四小时。点选刻度可设定基准时刻。')
-  const track=(r,w,m)=>k.mesh(turned([[r+w,.148],[r+w,.156],[r-w,.156],[r-w,.148]],72),m,undefined,g)
-  part([track(.96,.014,teal),track(.69,.011,steel)],'读时内圈','两条同心圆围出时数标注区，沿同一半径向外可找到对应的整点刻度。')
+  part([k.mesh(outer,teal,undefined,g),k.mesh(inner,steel,undefined,g)],'读时内圈','两条同心圆围出时数标注区，沿同一半径向外可找到对应的整点刻度。')
   // Only the left face has individual hit targets.
   const fixed=j?new T.InstancedMesh(new T.BoxGeometry(),k.mat('#ffffff'),23):null
   if(fixed){
@@ -288,11 +296,13 @@ function timezone(k,[h,z],s){
    part(tick,j?'当地整点刻度':'基准整点刻度',j?'读右盘亮起的刻度。沿顺时针方向从二十三时再走一格，就到了次日零时。':'左盘相邻刻度相差一小时。点选任一整点，两只钟会同时更新。')
    k.box(size,active?led(k,c,.5):cardinal?sand:fog,[0,0,0],tick)
    if(j===0){
-    // Wider invisible hit area keeps each one-hour increment touchable.
-    k.box([.28,.54,.12],k.basic(ink,0),[0,0,0],tick)
+    // The stage raycaster also sees layer 1. Keep the entire enlarged
+    // touch target without submitting transparent faces to the camera.
+    k.box([.28,.54,.12],grip,[0,0,0],tick).layers.set(1)
     k.bind(tick,0,i)
    }
   }
+  if(!j)batchRigidParts({root:g},g)
   const hand=named(k.mesh(handShape,led(k,c,.29),[0,0,.341],g),'hand-'+j)
   hand.rotation.z=-hourValue*tau/24
   const tip=named(disk(k,.082,.038,k.basic(c),pt(hourValue,1.29,.386),g),'hour-'+j)
@@ -591,26 +601,25 @@ function lens(k,p,r,depth,c,parent){
 // Equal-module external spur gears. Split the involute at its exact pitch
 // point, sampling by roll angle rather than radius near the base circle.
 const moduleSize=.105
-function toothWheel(k,z,x,c,name){
+function wheelProfile(z){
  const rp=z*moduleSize/2,base=rp*cos(20*rad),tip=rp+moduleSize,root=rp-1.25*moduleSize
- const gear=named(k.group([x,0,0]),name)
- const driver=name==='driver'
  const inv=a=>Math.tan(a)-a
  const half=r=>PI/(2*z)+inv(20*rad)-inv(Math.acos(base/Math.max(base,r)))
  const points=[]
  const add=(r,a)=>points.push(new T.Vector2(r*cos(a),r*sin(a)))
  const roll=Math.tan(20*rad),end=sqrt((tip/base)**2-1)
  const flank=range(13).map(i=>i===6?rp:base*Math.hypot(1,i<6?roll*i/6:roll+(end-roll)*(i-6)/6))
+ const offsets=flank.map(half)
  const relief=Math.min(.013,.7*(base-root))
  for(const j of range(z)){
   const angle=j*tau/z
-  const start=angle-half(base),finish=angle+half(base)
+  const start=angle-offsets[0],finish=angle+offsets[0]
   add(root,start-relief/root)
   add(root+.293*relief,start-.293*relief/root)
   add(root+relief,start)
-  for(const r of flank)add(r,angle-half(r))
+  for(let i=0;i<flank.length;i++)add(flank[i],angle-offsets[i])
   add(tip,angle)
-  for(const r of flank.slice().reverse())add(r,angle+half(r))
+  for(let i=flank.length-1;i>=0;i--)add(flank[i],angle+offsets[i])
   add(root+relief,finish)
   add(root+.293*relief,finish+.293*relief/root)
   add(root,finish+relief/root)
@@ -620,50 +629,62 @@ function toothWheel(k,z,x,c,name){
  const inner=.618*rp
  bore(outline,0,0,inner)
  const geometry=plate(outline,.403,48)
- const teeth=named(k.mesh(geometry,k.mat(c,1,.46,.281),[0,0,0],gear),'teeth')
- part(teeth,driver?'主动轮齿圈':'从动轮齿圈',driver?'左轮每转一圈有十八个齿经过啮合处。点选左轮改变输入转速。':'右轮的齿依次受到左轮推动。点选右轮改变齿数，比较它每分钟转过的圈数。')
  // The flared ends of a spoke share the polygonal arcs of the hub and
  // rim. There is no solid bar extending through the shaft.
  const arc=(r,n)=>range(2*n+1).map(i=>new T.Vector2(r*cos((i-n)*tau/96),r*sin((i-n)*tau/96)))
  const rimArc=arc(inner,Math.ceil(Math.asin(.104/inner)*96/tau))
  const hubArc=arc(.31,6)
  const spoke=plate(new T.Shape([...rimArc,...hubArc.reverse()]),.24)
- const washer=turned([[.028,-.009],[.053,-.009],[.057,-.005],[.057,.005],[.049,.009],[.028,.009],[.028,-.009]],12)
- const boltHead=new T.CylinderGeometry(.028,.028,.029,6).rotateX(PI/2)
- const pair=(geometry,d)=>mergeGeometries([geometry.clone().translate(0,0,d),geometry.clone().rotateY(PI).translate(0,0,-d)])
- const seats=pair(washer,.2105),heads=pair(boltHead,.216)
+ return {rp,geometry,spoke,mark:new T.TorusGeometry(.664*rp,.016,8,96)}
+}
+function toothWheel(k,{rp,geometry,spoke,mark},{washer,boltHead,hub,boss,shaft,pin,seatMetal,headMetal},x,c,name){
+ const gear=named(k.group([x,0,0]),name)
+ const driver=name==='driver'
+ const teeth=named(k.mesh(geometry,k.mat(c,1,.46,.281),[0,0,0],gear),'teeth')
+ part(teeth,driver?'主动轮齿圈':'从动轮齿圈',driver?'左轮每转一圈有十八个齿经过啮合处。点选左轮改变输入转速。':'右轮的齿依次受到左轮推动。点选右轮改变齿数，比较它每分钟转过的圈数。')
+ // Six rear fasteners and five front ones travel with this wheel alone.
+ // The sixth front seat belongs to the counting marker.
+ const seats=new T.InstancedMesh(washer,seatMetal,11),heads=new T.InstancedMesh(boltHead,headMetal,11)
+ const pose=new T.Matrix4()
  for(const j of range(6)){
   const a=j*tau/6,g=k.group([0,0,0],gear)
   part(g,'轮辐','轮辐连接中心轮毂和外侧齿圈。同一个轮上的各部分一起转过相同的角度。')
   g.rotation.z=a
   k.mesh(spoke,c,[0,0,0],g)
   const bx=.762*rp*cos(a),by=.762*rp*sin(a)
-  const fasteners=[]
-  if(j)fasteners.push(k.mesh(seats,ink,[bx,by,0],gear),k.mesh(heads,fog,[bx,by,0],gear))
-  else{
-   const back=k.mesh(washer,ink,[bx,by,-.2105],gear)
-   back.rotation.y=PI
-   fasteners.push(back,k.mesh(boltHead,fog,[bx,by,-.216],gear))
-   const seat=k.mesh(washer,ink,[bx,by,.2105],gear)
+  seats.setMatrixAt(j,pose.makeRotationY(PI).setPosition(bx,by,-.2105))
+  heads.setMatrixAt(j,pose.makeRotationY(j?PI:0).setPosition(bx,by,-.216))
+  if(j){
+   seats.setMatrixAt(5+j,pose.identity().setPosition(bx,by,.2105))
+   heads.setMatrixAt(5+j,pose.setPosition(bx,by,.216))
+  }else{
+   gear.add(seats,heads)
+   part([seats,heads],'轮辐连接件','两面都能看到轮辐与齿圈的连接位置。比较传动比时，要数外缘的齿，不能数连接件。')
+   const seat=k.mesh(washer,seatMetal,[bx,by,.2105],gear)
    const index=named(lens(k,[bx,by,.249],.07,.0343,cream,gear),'index')
    part([seat,index],driver?'主动轮计圈点':'从动轮计圈点',driver?'跟着左轮亮点看，亮点绕轴心一周就记一圈。再与右轮亮点比较转向。':'从同一侧观察，右轮亮点与左轮亮点转向相反。比较相同时间里两点各走几圈。')
   }
-  part(fasteners,'轮辐连接件','两面都能看到轮辐与齿圈的连接位置。比较传动比时，要数外缘的齿，不能数连接件。')
  }
- const mark=new T.TorusGeometry(.664*rp,.016,8,96)
  for(const side of [-1,1])part(k.mesh(mark,ink,[0,0,side*.208],gear),'齿圈内缘标线','标线沿齿圈内缘分布。观察时把它和外侧经过轮齿的节圆区分开。')
- const hub=turned([[.255,-.281],[.285,-.281],[.31,-.256],[.31,.256],[.285,.281],[.255,.281],[.255,-.281]],96)
- const boss=turned([[.17,-.313],[.234,-.313],[.255,-.292],[.255,.292],[.234,.313],[.17,.313],[.17,-.313]],96)
  part([k.mesh(hub,ink,[0,0,0],gear),k.mesh(boss,c,[0,0,0],gear)],'轮毂','轮毂位于中央，将轴和轮辐连接起来，使同一齿轮的各部分同步转动。')
- const shaft=turned([[.109,-.368],[.154,-.368],[.17,-.352],[.17,.352],[.154,.368],[.109,.368],[.109,-.368]],96)
- const pin=new T.CylinderGeometry(.109,.109,.769,96).rotateX(PI/2)
  part([k.mesh(shaft,steel,[0,0,0],gear),k.mesh(pin,ink,[0,0,0],gear)],'齿轮轴','两根平行轴确定齿轮的转动中心。右轮齿数改变时，模型也会调整轴间距。')
  return gear
 }
 function gears(k,[z,n],s){
  k.view([-.32,.06,0,.2][s],[.2,.1,.025,.16][s],z===36?.97:z===30?1.1:1.24)
  const left=18*moduleSize/2,right=z*moduleSize/2
- const a=toothWheel(k,18,-right,sea,'driver'),b=toothWheel(k,z,left,orange,'follower')
+ const hardware={
+  washer:turned([[.028,-.009],[.053,-.009],[.057,-.005],[.057,.005],[.049,.009],[.028,.009],[.028,-.009]],12),
+  boltHead:new T.CylinderGeometry(.028,.028,.029,6).rotateX(PI/2),
+  seatMetal:k.mat(ink),headMetal:k.mat(fog),
+  hub:turned([[.255,-.281],[.285,-.281],[.31,-.256],[.31,.256],[.285,.281],[.255,.281],[.255,-.281]],96),
+  boss:turned([[.17,-.313],[.234,-.313],[.255,-.292],[.255,.292],[.234,.313],[.17,.313],[.17,-.313]],96),
+  shaft:turned([[.109,-.368],[.154,-.368],[.17,-.352],[.17,.352],[.154,.368],[.109,.368],[.109,-.368]],96),
+  pin:new T.CylinderGeometry(.109,.109,.769,96).rotateX(PI/2)
+ }
+ const profile=wheelProfile(18)
+ const a=toothWheel(k,profile,hardware,-right,sea,'driver')
+ const b=toothWheel(k,z===18?profile:wheelProfile(z),hardware,left,orange,'follower')
  k.bind(a,1,n===100?20:n+20)
  k.bind(b,0,z===36?18:z+6)
  k.tick(t=>{

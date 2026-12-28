@@ -70,7 +70,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
    const sheen=.61+.265*Math.cos(2*q-1.34)+.101*Math.cos(6*q-1.19)+.103*Math.sin(4*q+.21)
    const band=.55*Math.pow(Math.cos(q+.317),22)+.265*Math.pow(Math.sin(q-.12),27)
    const intensity=Math.max(.29,sheen+band)
-   tint.set([intensity,intensity,intensity],i*3)
+   tint[i*3]=tint[i*3+1]=tint[i*3+2]=intensity
   }
   geo.setAttribute('color',new T.BufferAttribute(tint,3))
   return polished.get(m)
@@ -123,10 +123,13 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   }
   return repeat(g,geo,m,locs)
  }
- function relief(g,points,z,h,m,bevel=.006,holes=[]){
+ const stampings=new Map()
+ function relief(g,points,z,h,m,bevel=.006,holes=[],stamp){
+  if(stamp&&stampings.has(stamp))return k.mesh(stampings.get(stamp),m,[0,0,z-h/2],g)
   const shape=points instanceof T.Shape?points:new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)))
   shape.holes.push(...holes)
   const geo=new T.ExtrudeGeometry(shape,{depth:h,steps:1,bevelEnabled:bevel>0,bevelSegments:1,bevelThickness:bevel,bevelSize:bevel,curveSegments:points instanceof T.Shape?24:5})
+  if(stamp)stampings.set(stamp,geo)
   return k.mesh(geo,m,[0,0,z-h/2],g)
  }
  function wire(g,pts,r,m){
@@ -171,9 +174,16 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   }
  }
  // Clamping screws and plain locating pins are independent parts. Threads are visual aids only.
+ const screwStock=new Map()
  function fastener(parent,pos,name,r,length,angle=0,dir=1){
   const f=piece(k.group(pos,parent),name,'一字槽头部压住被连接件，螺杆与下方的内螺纹配合。螺纹轮廓和螺距为示意。',[0,0,dir])
   f.rotation.set(dir<0?P:0,0,angle,'ZXY')
+  const size=[r,length].join()
+  if(screwStock.has(size)){
+   // Reuse the head and helical thread buffers, retaining separate pickable screws.
+   for(const mesh of screwStock.get(size))f.add(mesh.clone(false))
+   return f
+  }
   const slot=new T.Shape()
   slot.absarc(0,0,r,0,Tau)
   slot.closePath()
@@ -184,6 +194,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   disc(f,r*.392,-length*.5,length,steel,24)
   const helix=Array.from({length:103},(_,i)=>shift(.408*r,7*Tau*i/102,-length*(.21+.75*i/102)))
   wire(f,helix,.059*r,chrome)
+  screwStock.set(size,f.children)
   return f
  }
  const back=part('表壳与表链',[0,0,-.285]),body=part('表壳与表链')
@@ -316,11 +327,11 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   for(const sign of [-1,1]){
    const lug=k.group([0,0,.013],links)
    lug.rotation.x=sign===1?0:P
-   const base=relief(lug,[[1.38,.421],[1.935,.421],[1.975,.51],[1.96,.676],[1.444,.869],[1.345,.822]],0,.244,steel,.026,[hole(1.804,.567,.065)])
+   const base=relief(lug,[[1.38,.421],[1.935,.421],[1.975,.51],[1.96,.676],[1.444,.869],[1.345,.822]],0,.244,steel,.026,[hole(1.804,.567,.065)],'表耳座')
    const socket=k.group([1.89,.3815,-.085*sign-base.position.z],base)
    socket.rotation.x=-P/2
    rim(socket,.024,.036,0,.027,gun,.002,24).name='生耳衬套'
-   relief(lug,[[1.543,.501],[1.878,.491],[1.909,.568],[1.859,.645],[1.542,.735]],sign*.1645,.023,gun,.005,[hole(1.804,.567,.05)])
+   relief(lug,[[1.543,.501],[1.878,.491],[1.909,.568],[1.859,.645],[1.542,.735]],sign*.1645,.023,gun,.005,[hole(1.804,.567,.05)],'表耳盖')
    const pin=piece(k.group([1.804,.567,.194*sign],lug),'表耳螺钉座','为示意固定螺钉提供端面支承。',[0,0,sign])
    rim(pin,.031,.069,0,.026,rose,.005,36)
    fastener(lug,[1.804,.567,.206*sign],'表耳螺钉',.05,.176,.54*sign,sign)
@@ -663,14 +674,16 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   const t=oscillatorTime*1.77,phase=Tau*t,amplitude=1.14*Math.sin(phase)
   rimMass.rotation.z=amplitude;balanceStaff.rotation.z=amplitude
   // Hairspring deforms with the staff, while its outer point remains stationary.
-  const {position:attr,normal}=spring.geometry.attributes,base=springBase
-  for(let i=0;i<attr.count;i++){
-   const fade=1-Math.floor(i/8)/(attr.count/8-1)
-   const angle=amplitude*fade,c=Math.cos(angle),s=Math.sin(angle)
-   const x=base[i*3],y=base[i*3+1]
-   attr.setXY(i,x*c-y*s,y*c+x*s)
-   const nx=springNormals[i*3],ny=springNormals[i*3+1]
-   normal.setXY(i,nx*c-ny*s,ny*c+nx*s)
+  // The entire wire cross-section shares the same angular displacement.
+  for(let ring=0;ring<=tubularSegments;ring++){
+   const angle=amplitude*(1-ring/tubularSegments),c=Math.cos(angle),s=Math.sin(angle)
+   const start=ring*(radialSegments+1)
+   for(let i=start;i<=start+radialSegments;i++){
+    const x=springBase[i*3],y=springBase[i*3+1]
+    attr.setXY(i,x*c-y*s,y*c+x*s)
+    const nx=springNormals[i*3],ny=springNormals[i*3+1]
+    normal.setXY(i,nx*c-ny*s,ny*c+nx*s)
+   }
   }
   attr.needsUpdate=normal.needsUpdate=true
   const beats=2*t+.05,fragment=beats-Math.floor(beats)
@@ -678,8 +691,10 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   star.rotation.z=-(Math.floor(beats)+jump)*P/15
   lever.rotation.z=.108*Math.tanh(7*Math.sin(phase))
  }
- const springBase=spring.geometry.attributes.position.array.slice()
- const springNormals=spring.geometry.attributes.normal.array.slice()
+ const {radialSegments,tubularSegments}=spring.geometry.parameters
+ const {position:attr,normal}=spring.geometry.attributes
+ attr.setUsage(T.DynamicDrawUsage);normal.setUsage(T.DynamicDrawUsage)
+ const springBase=attr.array.slice(),springNormals=normal.array.slice()
  if(!preview){
   k.groundY=-3.29
   k.view(step===0?.31:.08,step===0?.145:.055,step===0?.66:step===3?.71:1.01)
@@ -708,6 +723,9 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  // Omit parts hidden by the mode switch from both model and exhibition hit tests.
  root.traverse(o=>{
   if(!o.isMesh)return
+  // The watch uses solid colours and vertex satin shading only.
+  // None of its materials or part hit tests samples texture coordinates.
+  o.geometry.deleteAttribute('uv')
   const cast=o.raycast
   o.raycast=function(ray,hits){
    for(let node=this;node;node=node.parent)if(!node.visible)return

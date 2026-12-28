@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {pipeTone} from './music.js'
 
 const pi=Math.PI,turn=2*pi
@@ -18,10 +19,14 @@ export function pipeDisplacement(s,harmonic){
 // the grain and the lengths of the eight barrels are individual.
 function turnings(k){
  const cache=new Map()
- return function lathe(parent,points,material,y=0,half=false,grain=0){
-  const key=half+':'+points.join(';')
+ return function lathe(parent,points,material,y=0,half=false,grain=0,extra=[]){
+  const profiles=[points,...extra]
+  const key=half+':'+profiles.map(p=>p.join(';')).join('|')
   if(!grain&&cache.has(key))return k.mesh(cache.get(key),material,[0,y,0],parent)
-  const geo=new T.LatheGeometry(points.map(([r,h])=>new T.Vector2(r,h)),half?32:64,half?pi/2:0,half?pi:turn)
+  // Keep each profile's original edge normals. Disjoint brass rings
+  // share a draw, without introducing faces between the turnings.
+  const strips=profiles.map(p=>new T.LatheGeometry(p.map(([r,h])=>new T.Vector2(r,h)),half?32:64,half?pi/2:0,half?pi:turn))
+  const geo=strips.length===1?strips[0]:mergeGeometries(strips)
   if(grain){
    const colors=[],uv=geo.attributes.uv
    for(let i=0;i<uv.count;i++){
@@ -31,15 +36,17 @@ function turnings(k){
    }
    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   }else cache.set(key,geo)
+  // These finishes use solid colours or the grain baked above.
+  geo.deleteAttribute('uv')
   return k.mesh(geo,material,[0,y,0],parent)
  }
 }
 
 // Form both sawn edges directly from the turning profile, including the
 // bevels. The open side of the section is at z=0, facing the observer.
-function edges(k,parent,points,material,y=0){
- const faces=[-1,1].map(side=>new T.Shape(points.map(([x,h])=>new T.Vector2(side*x,h))))
- k.mesh(new T.ShapeGeometry(faces),material,[0,y,0],parent)
+function edges(k,parent,profiles,material){
+ const faces=profiles.flatMap(points=>[-1,1].map(side=>new T.Shape(points.map(([x,h])=>new T.Vector2(side*x,h)))))
+ k.mesh(new T.ShapeGeometry(faces).deleteAttribute('uv'),material,origin,parent)
 }
 
 // Concave seats match the vertices of the 64-sided barrel. Their flat
@@ -87,30 +94,31 @@ export function panpipes(k,[pipe,mode],step){
   const rim=active?teal:ivory
   const shell=lathe(parent,[[R,foot],[R,top-.056]],color,0,half,grain)
   if(!half)shell.name='sounding-length'
-  lathe(parent,lip,rim,top,half)
-  lathe(parent,[[r,top-.056],[r,foot]],dark,0,half)
+  const band=(y,h)=>[[R,y-h/2],[R+.008,y-h/2+.006],[R+.008,y+h/2-.006],[R,y+h/2]]
+  const neck=band(-.13,.056),cuff=band(.12,.104),trim=band(-.2,.022)
+  const rings=[band(.042,.026),band(.198,.021)]
+  lathe(parent,lip,rim,top,half,0,active?[neck]:[])
+  if(!active)lathe(parent,neck,wood,top)
+  lathe(parent,trim,brass,top,half)
+  // The bore has a straight wall with radial normals. All eight full
+  // bores use one unit mesh, scaled only along the pipe axis.
+  lathe(parent,[[r,0],[r,-1]],dark,top-.056,half).scale.y=L-.056
   lathe(parent,[[R,-.06],[R,0]],color,foot,half,grain)
-  if(half){
-   edges(k,parent,lip,rim,top)
-   edges(k,parent,[[R,-.06],[R,L-.056],[r,L-.056],[r,-.06]],ivory)
-  }
   // Only the inset stem of the plug reaches the acoustic stop. The outer
   // shoulder supports the wall below it, with a stepped brass shoe beneath.
   const plug=[[.65*R,-.095],[R-.013,-.095],[R,-.082],[R,-.06],[r,-.06],[r,0],[0,0]]
   const shoe=[[.44*R,-.112],[.59*R,-.112],[.65*R,-.101],[.65*R,-.095]]
   const heel=[[0,-.124],[.40*R,-.124],[.44*R,-.119],[.44*R,-.112]]
   lathe(parent,plug,wood,foot,half).name='closed-foot'
-  lathe(parent,shoe,brass,foot,half)
-  lathe(parent,heel,navy,foot,half)
+  lathe(parent,shoe,brass,foot,half,0,rings)
+  lathe(parent,heel,navy,foot,half,0,active?[]:[cuff])
+  if(active)lathe(parent,cuff,teal,foot,half)
   if(half){
-   edges(k,parent,[[0,-.095],...plug],navy)
-   edges(k,parent,[[0,-.112],...shoe,[0,-.095]],brass)
-   edges(k,parent,[...heel,[0,-.112]],navy)
-  }
-  for(const [y,h,m] of [[top-.13,.056,active?teal:wood],[top-.2,.022,brass],[foot+.12,.104,active?teal:navy],[foot+.042,.026,brass],[foot+.198,.021,brass]]){
-   const band=[[R,-h/2],[R+.008,-h/2+.006],[R+.008,h/2-.006],[R,h/2]]
-   lathe(parent,band,m,y,half)
-   if(half)edges(k,parent,band,m,y)
+   const upper=points=>points.map(([x,y])=>[x,top+y])
+   edges(k,parent,[upper(lip),upper(neck),cuff],rim)
+   edges(k,parent,[[[R,-.06],[R,L-.056],[r,L-.056],[r,-.06]]],ivory)
+   edges(k,parent,[[[0,-.095],...plug],[...heel,[0,-.112]]],navy)
+   edges(k,parent,[[[0,-.112],...shoe,[0,-.095]],upper(trim),...rings],brass)
   }
  }
  k.view([-.17,.07,.015,.12][step],[.32,.18,.08,.21][step],1.02)

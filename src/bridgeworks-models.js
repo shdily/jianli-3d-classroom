@@ -3,6 +3,7 @@ import {bridgeworksCalc as calc} from './bridgeworks.js'
 import {studyGeometry} from './college-models.js'
 import {round,equal} from './courses.js'
 import {studyPart as part} from './study-part.js'
+import {batchRigidParts} from './batches.js'
 
 const {enamel,ruling,sheet}=studyGeometry
 const {PI,sin,cos,atan2,sqrt,min,max,abs,floor,hypot}=Math,tau=2*PI
@@ -14,9 +15,11 @@ const next=(x,a,b,h=1)=>x+h>b+1e-8?a:+(x+h).toFixed(6)
 const fmt=x=>(equal(x)==='≈'?'≈ ':'')+round(x)
 const bind=(k,node,i,v)=>{k.bind(node,i,v);return node}
 
-function marker(k,pos,color,r=.085,parent){
+function marker(k,pos,color,r=.085,parent,unitSphere){
  const g=k.group(pos,parent)
- k.ball(r,enamel(k,color,.24,.15),O,g)
+ const paint=enamel(k,color,.24,.15)
+ if(unitSphere)k.mesh(unitSphere,paint,O,g).scale.setScalar(r)
+ else k.ball(r,paint,O,g)
  k.glow(O,color,r*4,g)
  return g
 }
@@ -306,9 +309,11 @@ function opticalBed(k,width,y,stations,fitted=false){
  return base
 }
 // Closed radial section. The centre stays open for an axle or optical element.
+function turnedGeometry(profile,segments){
+ return new T.LatheGeometry([...profile,profile[0]].map(p=>new T.Vector2(...p)),segments)
+}
 function turned(k,profile,color,pos,parent,axis,segments=64){
- const points=[...profile,profile[0]].map(p=>new T.Vector2(...p))
- const obj=k.mesh(new T.LatheGeometry(points,segments),color,pos,parent)
+ const obj=k.mesh(turnedGeometry(profile,segments),color,pos,parent)
  if(axis==='z')obj.rotation.x=PI/2
  if(axis==='x')obj.rotation.z=-PI/2
  return obj
@@ -378,7 +383,7 @@ function flux(k,[B,angle],step){
 function fixedCopies(parent,geometry,material,positions){
  const copies=new T.InstancedMesh(geometry,material,positions.length)
  const matrix=new T.Matrix4()
- positions.forEach((pos,i)=>copies.setMatrixAt(i,matrix.makeTranslation(...pos)))
+ positions.forEach((pos,i)=>copies.setMatrixAt(i,pos.isMatrix4?pos:matrix.makeTranslation(...pos)))
  parent.add(copies)
  return copies
 }
@@ -685,7 +690,9 @@ function doppler(k,[frequency,speed],step){
   k.soft([.179,.212,.242],steel,[side*2.2715,.1075,track],bench,.024)
   k.rod([side*2.361,.136,track],[side*2.397,.136,track],.056,ink,bench)
  }
- k.ball(.132,tone,O,source);k.ring(.158,.022,ink,O,source).rotation.z=PI/2
+ batchRigidParts(k,bench)
+ k.ball(1,tone,O,source).scale.setScalar(.132)
+ k.ring(.158,.022,ink,O,source).rotation.z=PI/2
  k.cyl(.061,.071,.104,steel,[.165,0,0],source).rotation.z=-PI/2
  k.rod([.217,0,0],[.232,0,0],.045,ink,source)
  bind(k,source,1,next(speed,0,136,34))
@@ -699,15 +706,21 @@ function doppler(k,[frequency,speed],step){
  }
  bind(k,halo,0,next(frequency,300,600,100))
  part(k.rod([-2.786,0,0],[2.786,0,0],.008,k.basic(steel,.61)),'前后观测轴','这条轴穿过两个静止的接收器和声源。沿轴比较声源前后相邻两个波峰的间隔。')
+ const grille=new T.CylinderGeometry(.016,.016,.168,12).rotateZ(-PI/2)
+ const grilleInk=k.mat(ink),bars=seq(4,(_,i)=>[0,(i-2)*.064,.134])
+ // The upright ends meet the receiver body, collar and foot. Both
+ // circular end faces of each shaft are permanently inside its assembly.
+ const foot=deck+.0015
+ const stem=new T.CylinderGeometry(.041,.041,.716-.2205,12,1,true)
+ const pedestal=new T.CylinderGeometry(.068,.075,-.782-foot-.116,64,1,true)
  for(const d of [-1,1]){
   const mic=k.group([d*2.626,0,0])
   if(d>0)part(mic,'前方接收器',speed?'声源向它靠近，波峰抵达的间隔缩短。用声速除以前方波长，得到约 '+round(high)+' Hz。':'声源静止时，前方波峰按发出的时间间隔抵达，接收频率等于声源频率。')
   else part(mic,'后方接收器',speed?'声源离它越来越远，波峰抵达的间隔变长。后方听到的频率约为 '+round(low)+' Hz。':'声源静止时，两侧的波峰间距相等，后方接收器和前方接收器读数相同。')
   k.soft([.278,.441,.236],steel,O,mic)
-  for(let i=-2;i<=2;i++)k.rod([-.084,i*.064,.134],[.084,i*.064,.134],.016,ink,mic)
-  k.rod([0,-.2205,0],[0,-.716,0],.041,silver,mic)
-  const foot=deck+.0015
-  k.cyl(.068,.075,-.782-foot-.116,ink,[0,(foot+.116-.782)/2,0],mic)
+  fixedCopies(mic,grille,grilleInk,bars)
+  k.mesh(stem,silver,[0,-(.2205+.716)/2,0],mic).rotation.z=PI
+  k.mesh(pedestal,ink,[0,(foot+.116-.782)/2,0],mic)
   k.cyl(.084,.084,.066,orange,[0,-.749,0],mic)
   k.cyl(.199,.254,.116,steel,[0,foot+.058,0],mic)
   k.rod([0,0,-.118],[0,0,-.16],.077,ink,mic)
@@ -719,7 +732,7 @@ function doppler(k,[frequency,speed],step){
   k.rod(O,[d*length,0,0],.018,d===1?red:jade,marks)
   for(const j of [0,d*length])k.rod([j,-.088,0],[j,.088,0],.019,steel,marks)
   bind(k,marks,0,next(frequency,300,600,100))
-  k.ball(.047,enamel(k,d>0?red:jade,.31),[0,.255,0],mic)
+  k.ball(1,enamel(k,d>0?red:jade,.31),[0,.255,0],mic).scale.setScalar(.047)
   bind(k,mic,0,next(frequency,300,600,100))
   k.label((d>0?'前方 ':'后方 ')+fmt(d>0?high:low)+' Hz',[0,.26,0],d>0?red:jade,mic)
  }
@@ -729,10 +742,12 @@ function doppler(k,[frequency,speed],step){
  k.rod([0,deck+.337,-.144],[0,-.261,-.144],.035,steel,cart)
  k.cyl(.088,.114,.112,ink,[0,-.205,-.144],cart)
  k.rod([0,-.149,-.144],[0,-.108,-.088],.041,silver,cart)
- for(let i=0;i<8;i++){
-  const a=i*PI/4
-  k.rod([-.126,.093*cos(a),.093*sin(a)],[.061,.135*cos(a),.135*sin(a)],.012,steel,source)
- }
+ const ribs=Array.from({length:8},(_,i)=>{
+  const a=i*PI/4,dir=new T.Vector3(.187,.042*cos(a),.042*sin(a)).normalize()
+  const q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir)
+  return new T.Matrix4().makeRotationFromQuaternion(q).setPosition(-.0325,.114*cos(a),.114*sin(a))
+ })
+ fixedCopies(source,new T.CylinderGeometry(.012,.012,hypot(.187,.042),12),k.mat(steel),ribs)
  k.label('声源 '+frequency+' Hz',[0,-.14,0],orange,source)
  k.tick(f=>{
   const time=f*dt
@@ -756,11 +771,11 @@ function gaswork(k,[pressure,change],step){
  const shell=k.mesh(new T.CylinderGeometry(.854,.854,2.76,72,1,true),k.mat('#74c6be',.143,.29,.18),[x,y+1.38,0])
  bind(k,shell,0,next(pressure,80,160,20))
  cylinder.push(shell,turned(k,[[.854,-.04],[.97,-.04],[.97,.011],[.953,.033],[.854,.033]],steel,[x,y+2.76,0]))
- const nut=new T.CylinderGeometry(.046,.053,.034,6)
+ const nut=new T.CylinderGeometry(.046,.053,.034,6),stud=k.mat(silver)
  for(const q of [-1,1]){
   const side=x+q*.918
   cylinder.push(k.rod([side,y,0],[side,y+2.72,0],.036,steel))
-  cylinder.push(k.mesh(nut,silver,[side,y+2.81,0]))
+  cylinder.push(k.mesh(nut,stud,[side,y+2.81,0]))
  }
  part(cylinder,'等截面气缸','缸筒各处的横截面积相等，活塞每升高相同的距离，气体就增加相同的体积。')
  const ticks=[]
@@ -770,7 +785,8 @@ function gaswork(k,[pressure,change],step){
  k.cyl(.821,.821,.13,k.mat(silver,1,.52,.31),[0,.065,0],piston)
  turned(k,[[.821,-.026],[.846,-.026],[.853,-.017],[.853,.017],[.846,.026],[.821,.026]],orange,[0,.079,0],piston)
  k.cyl(.183,.207,.034,steel,[0,.147,0],piston)
- k.cyl(.117,.133,.304,ink,[0,.316,0],piston)
+ // Both ends of this shaft are covered by the wider, co-moving plates.
+ k.mesh(new T.CylinderGeometry(.117,.133,.304,64,1,true),ink,[0,.316,0],piston)
  k.cyl(.375,.423,.096,steel,[0,.516,0],piston)
  k.cyl(.075,.091,.021,silver,[0,.5745,0],piston)
  fixedCopies(piston,nut,k.mat(steel),Array.from({length:6},(_,i)=>[.67*cos(i*tau/6),.147,.67*sin(i*tau/6)]))
@@ -793,7 +809,8 @@ function gaswork(k,[pressure,change],step){
  for(let p=80;p<=160;p+=4)marks.push([point(p,p%20?.313:.268),point(p,.365)])
  ruling(k,marks,paper,.97,dial)
  k.rod([0,0,.078],point(pressure,.314),.016,enamel(k,orange),dial)
- k.ball(.046,orange,[0,0,.09],dial)
+ const unitSphere=new T.SphereGeometry(1,32,22)
+ k.mesh(unitSphere,orange,[0,0,.09],dial).scale.setScalar(.046)
  bind(k,dial,0,next(pressure,80,160,20))
  const ringMaterial=k.basic(steel,.7)
  for(let i=1;i<=3;i++)volumeMarks.push(k.ring(.864,.009,ringMaterial,[x,y+i*h,0]))
@@ -816,14 +833,17 @@ function gaswork(k,[pressure,change],step){
  bind(k,area,1,next(change,.5,2.5,.5))
  const path=k.rod(xy(1,pressure,-.13),xy(end,pressure,-.13),.021,orange)
  part(k.rod(xy(1,0,-.13),xy(1,pressure,-.13),.011,orange),'初始体积线','竖线在 1 L 处标出积分下限。计算功时，只取从这里开始增加的体积。')
- const endpoint=marker(k,xy(end,pressure,-.1),orange,.083)
+ const endpoint=marker(k,xy(end,pressure,-.1),orange,.083,k.root,unitSphere)
  part(endpoint,'膨胀终点','左右拖动终点改变终态体积，上下拖动改变压强。比较两种操作怎样改变矩形面积。')
  k.dragXY(endpoint,(x,y)=>({0:(y+1.176)/.0142,1:(x-.11)/.715-1}))
- const cursor=marker(k,xy(1,pressure),paper,.062)
+ const cursor=marker(k,xy(1,pressure),paper,.062,k.root,unitSphere)
  part([path,cursor],'等压过程线','亮点向右移动时体积逐渐增加，纵坐标保持不变。它与左侧活塞的位置一一对应。')
  k.label('p = '+pressure+' kPa',xy(0,pressure),jade)
  k.label('V₂ = '+end+' L',xy(end,0),orange)
  k.label(step===3?'W = '+work+' J':'ΔV = '+change+' L',xy(1+change/2,pressure/2),jade)
+ // The cylinder and chart use separate fastener finishes so that no batch
+ // crosses the two inspection groups. The moving piston has its own nuts.
+ batchRigidParts(k,k.root)
  k.tick(t=>{
   const V=1+t*change,height=h*V
   piston.position.set(x,y+height,0)
@@ -841,7 +861,16 @@ function electricTrace(k,a,b,size,axis,col,name,note){
  const tube=new T.CylinderGeometry(r,r,b-a,sides,n,true)
  tube.rotateZ(-PI/2)
  const position=tube.attributes.position,normal=tube.attributes.normal
- const origin=position.array.slice(),original=normal.array.slice()
+ position.setUsage(T.DynamicDrawUsage)
+ normal.setUsage(T.DynamicDrawUsage)
+ // All 145 cross sections use the same ten transverse offsets. Only
+ // their displacement and the longitudinal part of the normal vary.
+ const stride=sides+1,vertices=position.array,normals=normal.array
+ const section=Array.from({length:stride},(_,j)=>{
+  const y=normal.getY(j),z=normal.getZ(j)
+  return {dy:position.getY(j),dz:position.getZ(j),y,z,dot:axis[1]*y+axis[2]*z,len2:y*y+z*z}
+ })
+ for(let i=0;i<=n;i++)for(let j=0;j<stride;j++)position.setX(i*stride+j,b-i*(b-a)/n)
  const mesh=k.mesh(tube,enamel(k,col,.28))
  mesh.frustumCulled=false
  const pulse=marker(k,O,col,.04)
@@ -852,12 +881,15 @@ function electricTrace(k,a,b,size,axis,col,name,note){
   pulse.position.set(u,A*axis[1],A*axis[2])
   for(let i=0;i<=n;i++){
    const x=b-i*(b-a)/n
-   const E=wave(x,t),gradient=size*tau/1.21*cos(tau*(x/1.21-t*2))
-   for(let j=0;j<=sides;j++){
-    const p=(sides+1)*i+j,y=original[3*p+1],z=original[3*p+2]
-    const q=-gradient*(axis[1]*y+axis[2]*z),d=hypot(q,y,z)
-    position.setXYZ(p,x,origin[3*p+1]+E*axis[1],origin[3*p+2]+E*axis[2])
-    normal.setXYZ(p,q/d,y/d,z/d)
+   const phase=tau*(x/1.21-t*2),E=size*sin(phase),gradient=size*tau/1.21*cos(phase)
+   const y0=E*axis[1],z0=E*axis[2]
+   for(let j=0,p=i*stride*3;j<stride;j++,p+=3){
+    const row=section[j],q=-gradient*row.dot,inv=1/sqrt(q*q+row.len2)
+    vertices[p+1]=row.dy+y0
+    vertices[p+2]=row.dz+z0
+    normals[p]=q*inv
+    normals[p+1]=row.y*inv
+    normals[p+2]=row.z*inv
    }
   }
   position.needsUpdate=normal.needsUpdate=true
@@ -870,7 +902,8 @@ function polarizer(k,[input,angle],step){
  k.view([.558,-.727,.454,.348][step],[.237,.183,.193,.133][step],1.001)
  k.root.position.y=.194
  const deck=-1.712,postStart=deck+.3095
- opticalBed(k,6.796,deck,[-3.094,0,3.094],true)
+ const stand=opticalBed(k,6.796,deck,[-3.094,0,3.094],true)
+ batchRigidParts(k,stand)
  const post=k.rod([0,postStart,0],[0,-1.313,0],.084,steel)
  part(k.rod([-3.13,0,0],[3.13,0,0],.014,steel),'光的传播轴','光沿这条直线从入射端传到出射端。电场在垂直于传播轴的平面内振动。')
  const disc=k.group(),angles=[],direction=[]
@@ -879,11 +912,15 @@ function polarizer(k,[input,angle],step){
  const metal=k.mat(steel,1,.574,.23)
  turned(k,[[1.222,-.116],[1.264,-.116],[1.283,-.097],[1.283,.097],[1.264,.116],[1.222,.116]],metal,O,disc,'x',96)
  rim(k,1.298,.015,ink,O,disc).rotation.y=PI/2
+ const retainer=turnedGeometry([[1.194,-.026],[1.334,-.026],[1.334,.026],[1.194,.026]],96)
+ fixedCopies(disc,retainer.rotateZ(-PI/2),k.mat(ink),[[-.142,0,0],[.142,0,0]])
+ fixedCopies(disc,new T.TorusGeometry(1.209,.014,10,112).rotateY(PI/2),k.mat(silver),[[-.182,0,0],[.182,0,0]])
+ if(angle){
+  const bend=new T.CatmullRomCurve3(seq(48,t=>new T.Vector3(0,1.119*cos(t*a),1.119*sin(t*a))))
+  angles.push(fixedCopies(disc,new T.TubeGeometry(bend,98,.023,10),k.mat(orange),[[-.183,0,0],[.183,0,0]]))
+ }
  for(const d of [-1,1]){
-  turned(k,[[1.194,-.026],[1.334,-.026],[1.334,.026],[1.194,.026]],ink,[.142*d,0,0],disc,'x',96)
-  rim(k,1.209,.014,silver,[.182*d,0,0],disc).rotation.y=PI/2
   const arc=(t,r)=>[d*.183,r*cos(t),r*sin(t)]
-  if(angle)angles.push(k.tube(seq(48,t=>arc(t*a,1.119)),.023,orange,disc))
   angles.push(k.rod(arc(0,1.039),arc(0,angle?1.194:1.096),.015,steel,disc))
   angles.push(k.rod(arc(a,angle?1.039:1.096),arc(a,1.194),.02,orange,disc))
  }
@@ -910,12 +947,14 @@ function polarizer(k,[input,angle],step){
  const incoming=electricTrace(k,-2.997,-.12,size,[0,1,0],orange,'入射电场','入射光是线偏振光，电场沿竖直方向振动。光强与电场振幅的平方成正比。')
  bind(k,incoming,0,next(input,4,20,4))
  if(factor>0)electricTrace(k,.12,2.997,size*factor,axis,jade,'透射电场','电场沿透振轴振动。振幅乘以 cos θ，光强就乘以 cos² θ，夹角增大到 90° 时透射光消失。')
+ const housing=turnedGeometry([[.996,-.093],[1.12,-.093],[1.135,-.078],[1.135,.078],[1.12,.093],[.996,.093]],96)
+ const windowMaterial=k.mat('#315057',.53,.29,.3)
  for(const d of [-1,1]){
   const p=[3.094*d,0,0],sensor=k.group(p)
   if(d<0)part(sensor,'入射光强表','外圈的弧长表示入射光强，满圈为 20 W/m²。中间的线段标出电场方向和振幅范围。')
   else part(sensor,'透射光强表',factor?'与入射表使用同一量程。当前透射光强约为 '+round(output)+' W/m²，可对比两表的弧长。':'透振轴与入射电场垂直，投影为零。此时输出为零，表上没有亮弧。')
-  k.cyl(.996,.996,.102,k.mat('#315057',.53,.29,.3),O,sensor).rotation.z=PI/2
-  turned(k,[[.996,-.093],[1.12,-.093],[1.135,-.078],[1.135,.078],[1.12,.093],[.996,.093]],ink,O,sensor,'x',96)
+  k.cyl(.996,.996,.102,windowMaterial,O,sensor).rotation.z=PI/2
+  k.mesh(housing,ink,O,sensor).rotation.z=-PI/2
   rim(k,1.146,.011,silver,O,sensor).rotation.y=PI/2
   const level=d===-1?input:output
   const marks=[],glow=enamel(k,d===-1?orange:jade)

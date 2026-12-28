@@ -162,10 +162,17 @@ function capsule(ctx){
   }
   rod(cabin,[side*.578,-.192,.169],[side*.604,.041,.286],.027,silver)
   orb(cabin,[side*.604,.041,.286],.052,night)
-  const sideWall=k.group([side*.648,.223,.061],cabin)
+  const sideWall=new T.Group()
+  sideWall.position.set(side*.648,.223,.061)
   sideWall.rotation.z=side*-.357
   box(sideWall,[0,0,0],[.165,.47,.13],slate)
   for(let i=0;i<7;i++)box(sideWall,[0,.177-.061*i,.071],[.104,.022,.017],i%4===0?led:steel,0)
+  // Bake just the fixed wall fittings into the cabin's material batches.
+  sideWall.updateMatrix()
+  for(const fitting of sideWall.children.slice()){
+   fitting.applyMatrix4(sideWall.matrix)
+   cabin.add(fitting)
+  }
  }
  box(cabin,[0,.653,.228],[.661,.102,.15],night)
  box(cabin,[0,.654,.312],[.574,.039,.028],light)
@@ -249,11 +256,11 @@ function saddle(hoop,half){
  ]
 }
 
-function drive(ctx,sign){
- const {k,mount,mesh,axle,orb,box,band,rod,profile,orange,yellow,slate,steel,silver,blue,night,body,brass}=ctx
- const x=sign*driveX,y=driveY,z=driveZ
- const g=mount('双推进器',[x,y,z],[sign*.372,.055,-.162])
- // Annular duct, intake lip, hub and stator. Counter-rotating, mirrored rotors.
+// Both sides use the same stationary duct. Clone its logical parts and
+// per-bolt instance matrices, sharing only immutable geometry and materials.
+function fixedDuct(ctx){
+ const {k,mesh,axle,box,band,profile,orange,yellow,slate,steel,silver,blue,night}=ctx
+ const g=new T.Group()
  const housing=[
   [.588,.44],[.606,.44],[.634,.44],[.667,.44],...barrel,[.636,-.449],
   [.604,-.453],[.583,-.437],[.574,-.393],[.574,.356],[.58,.418],[.588,.44]
@@ -309,6 +316,14 @@ function drive(ctx,sign){
   box(base,[0,0,0],[.301,.079,.479],blue)
   for(let i=0;i<3;i++)box(base,[-.083+i*.083,.044*q,.062],[.031,.016,.309],silver,0)
  }
+ weld(g)
+ return g
+}
+
+function drive(ctx,sign,duct){
+ const {k,mount,mesh,axle,orb,band,night,body,brass}=ctx
+ const g=mount('双推进器',[sign*driveX,driveY,driveZ],[sign*.372,.055,-.162])
+ g.add(...duct.children.slice())
  const rotor=k.group([0,0,.18],g)
  rotor.name='impeller'
  const bronze=k.mat('#c47c2c',1,.573,.24)
@@ -363,8 +378,26 @@ function jumper(sign){
  return new T.TubeGeometry(path,24,.028,10)
 }
 
+// Repeated fins stay inside their selectable cover. Instancing keeps the
+// rounded profile once instead of expanding it into a merged triangle list.
+function fins(prototype,positions){
+ const row=new T.InstancedMesh(prototype.geometry,prototype.material,positions.length)
+ const matrix=new T.Matrix4()
+ positions.forEach((p,i)=>row.setMatrixAt(i,matrix.makeTranslation(...p)))
+ prototype.parent.add(row)
+ prototype.removeFromParent()
+}
+
 function framework(ctx){
  const {mount,slide,k,box,axle,band,rod,cable,plate,profile,night,steel,slate,silver,blue,yellow,orange,body,rubber,brass,led}=ctx
+ const flangePos=[[-.193,.269],[.193,.269],[-.193,-.173],[.193,-.173]]
+ const rearCap=part(new T.Group(),'侧舱检修面板',rear,'侧舱后面的可见盖板，面板与外罩的连接用于示意检修分区。')
+ rearCap.position.z=-.99
+ rearCap.rotation.y=PI
+ box(rearCap,[0,.042,-.041],[.498,.557,.081],blue,.033)
+ fins(box(rearCap,[0,0,0],[.361,.029,.031],steel,.009),
+  Array.from({length:6},(_,j)=>[0,-.131+.071*j,.007]))
+ fasteners(ctx,rearCap,flangePos,0,.018,.067,'侧舱检修面板')
  const jumpers=[jumper(-1),jumper(1)]
  const frame=mount('承载框架',[0,0,0],[0,-.244,0])
  for(const z of [-.841,.781]){
@@ -451,12 +484,7 @@ function framework(ctx){
   part(cable(shell,[[-side*.189,.48,-.71],[-side*.188,.671,-.706],[-side*.188,.682,.636],[-side*.188,.492,.713]],.034,silver,32),'罩板提手',up,'位于上方的弧形提手，仅表示模块的抓持位置。')
   box(shell,[0,-.233,1.047],[.524,.097,.056],night,.018)
   for(let j=0;j<8;j++)box(shell,[-.21+j*.06,-.233,1.075],[.024,.068,.026],j%4===1?led:steel,.004)
-  const flangePos=[[-.193,.269],[.193,.269],[-.193,-.173],[.193,-.173]]
-  const rearCap=part(k.group([0,0,-.99],shell),'侧舱检修面板',rear,'侧舱后面的可见盖板，面板与外罩的连接用于示意检修分区。')
-  rearCap.rotation.y=PI
-  box(rearCap,[0,.042,-.041],[.498,.557,.081],blue,.033)
-  for(let j=0;j<6;j++)box(rearCap,[0,-.131+.071*j,.007],[.361,.029,.031],steel,.009)
-  fasteners(ctx,rearCap,flangePos,0,.018,.067,'侧舱检修面板')
+  shell.add(side<0?rearCap.clone():rearCap)
   for(let j=0;j<5;j++){
    const z=-.718+.246*j
    box(shell,[.333*side,.286,z],[.053,.174,.124],slate,.015).rotation.z=-side*.513
@@ -466,9 +494,10 @@ function framework(ctx){
  box(frame,[0,-1.142,.069],[1.708,.312,1.388],blue,.052)
  const shield=part(k.group([0,-1.299,.068],frame),'底部设备护板',down,'位于两条滑橇之间。翻到侧面看，滑橇下缘比护板更低，落底时可以先接触地面。')
  box(shield,[0,0,0],[1.59,.066,1.308],slate,.032)
+ fins(box(shield,[0,0,0],[.584,.043,.039],steel,.013),
+  [-1,1].flatMap(s=>Array.from({length:9},(_,j)=>[s*.386,-.067,-.471+j*.117])))
  for(const s of [-1,1]){
   box(shield,[s*.386,-.033,0],[.682,.057,1.164],night,.025)
-  for(let j=0;j<9;j++)box(shield,[s*.386,-.067,-.471+j*.117],[.584,.043,.039],steel,.013)
   box(shield,[s*.76,-.048,0],[.051,.049,1.155],orange,.019)
  }
  for(let j=-2;j<=2;j++)axle(shield,[0,-.047,j*.238],.032,.038,silver,6,Y)
@@ -554,13 +583,23 @@ function manipulator(ctx,side,claw){
  const g=mount('机械臂',[side*1.182,-.486,.768],[.345*side,-.218,.238])
  const points=[[0,0,0],[.587*side,-.556,.339],[1.049*side,-.327,.512],[1.288*side,-.449,.591]]
  const pivot=(p,n)=>{
-  const r=[.211,.177,.132][n],hub=k.group(p,g),holes=pattern(r*.814,6)
+  const r=[.211,.177,.132][n]
+  // Fixed trims use the same arm frame as the struts. Let weld fold
+  // them into the arm's static batches, outside the removable parts.
+  band(g,[p[0],p[1],p[2]+.184],r*.565,.012,steel,38)
+  axle(g,[p[0],p[1],p[2]+.229],r*.28,.01,blue,20)
+  if(ctx.joints[n]){
+   const hub=ctx.joints[n].clone()
+   hub.position.fromArray(p)
+   g.add(hub)
+   return
+  }
+  const hub=k.group(p,g),holes=pattern(r*.814,6)
   part(axle(hub,[0,0,-.029],r,.263,night,30),'机械臂关节体',rear,'相邻臂段在关节处连接，关节体围护传动件。')
   flange(ctx,hub,.143,.081,r*.559,r*1.049,holes,.007,orange,'关节端盖','孔位环绕中心销轴，端盖与关节体由一圈螺钉连接。')
   fasteners(ctx,hub,holes,.1835,.012,.123,'关节端盖')
   part(axle(hub,[0,0,.018],r*.469,.417,silver,24),'关节销轴',front,'穿过臂段的铰接中心，标出相对转动的轴线。')
-  band(hub,[0,0,.184],r*.565,.012,steel,38)
-  axle(hub,[0,0,.229],r*.28,.01,blue,20)
+  ctx.joints[n]=hub
  }
  for(let i=0;i<3;i++){
   const p=v(points[i]),q=v(points[i+1]),dir=q.clone().sub(p),length=dir.length()
@@ -614,10 +653,11 @@ export function buildSubmarine(k,[depth=3000,spread=0]=[],step=0,preview=false){
   if(!preview)k.bind?.(g,1,spread?0:100)
   return g
  }
- const ctx={...studio(k),mount,slide}
+ const ctx={...studio(k),mount,slide,joints:[]}
  const crew=capsule(ctx)
  framework(ctx);instruments(ctx)
- const drives=[drive(ctx,-1),drive(ctx,1)]
+ const duct=fixedDuct(ctx)
+ const drives=[drive(ctx,-1,duct.clone()),drive(ctx,1,duct)]
  const claw=clawGeometry(ctx)
  const fingers=[manipulator(ctx,-1,claw),manipulator(ctx,1,claw)]
  groups.forEach(weld)

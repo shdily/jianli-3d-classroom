@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {batchRigidParts} from './batches.js'
 import {studyPart} from './study-part.js'
 import {round,equal} from './courses.js'
 import {winds,circuitClosed,storage,echoTime,imageHeight,period,effort,stopDistance,sky,eclipseView,sight} from './atelier.js'
@@ -230,6 +231,18 @@ function weathercock(k,[i],s){
 }
 
 
+// The copies live under the same parent as their sources. Local transforms
+// are fixed, so even the drum and bucket need just the initial upload.
+function fixedCopies(root){
+ batchRigidParts({root},root)
+}
+// These rigs use solid material colours. Halos are separate textured
+// sprites and retain their UVs. Geometry is owned by the current kit.
+function solidBuffers(k){
+ k.root.traverse(o=>{
+  if(o.isMesh&&!o.material.map&&o.geometry.hasAttribute('uv'))o.geometry.deleteAttribute('uv')
+ })
+}
 function circuit(k,[a,b],s){
  k.view([.232,-.303,.17,.024][s],[.64,.547,.426,.729][s],1.016)
  k.grounded=true
@@ -255,6 +268,7 @@ function circuit(k,[a,b],s){
   // A pair of low chocks stops the round cell rolling off its contacts.
   for(const side of [-1,1])k.soft([.18,.104,.119],iron,[sign*.437,-.29,side*.31],cell,.009)
  }
+ fixedCopies(cell)
  k.label('电池',[0,h,z],aqua)
  // A bulb with separate insulated contacts, a wire filament, and glass.
  const lamp=k.group([0,h,-z])
@@ -290,6 +304,7 @@ function circuit(k,[a,b],s){
  }
  const filament=name(k.tube(coil,.017,k.basic(on?ivory:graphite),lamp),'filament')
  studyPart(filament,'螺旋灯丝','两只开关都闭合时，电流通过细灯丝，灯丝发热发光。任意一处断开，灯丝就会熄灭。')
+ fixedCopies(lamp)
  if(on)k.glow([0,1.013,0],amber,1.83,lamp)
  k.label(on?'灯亮':'灯灭',[0,1.37,0],on?amber:silver,lamp)
  for(const [i,sign] of [-1,1].entries()){
@@ -323,6 +338,7 @@ function circuit(k,[a,b],s){
     k.mesh(junction,wire,[0,0,e*z],sw)
    ],'连接导线','每段导线连接两个接点。沿着它们绕一圈，经过两个开关和小灯泡，中途没有岔路。')
   }
+  fixedCopies(sw)
  }
  if(on){
   const track=new T.CurvePath()
@@ -351,6 +367,7 @@ function circuit(k,[a,b],s){
    k.tick(t=>cue.scale.setScalar(1+.183*sin(t*tau*2)))
   }
  }
+ solidBuffers(k)
 }
 
 function watershed(k,[a,b],s){
@@ -382,6 +399,7 @@ function watershed(k,[a,b],s){
  studyPart(frame,'池沿和立柱','立柱从池底一直伸到池沿。水装到池沿时，池中刚好有 100 立方米水。')
  for(const i of range(11))scale.push(k.box([i===5?.591:.253,.023,.04],i===5?amber:iron,[1.237,bottom+.24*i,d/2+.069]))
  studyPart(scale,'水量刻度','满池分成十格，每格 10 立方米。中间的长线标出一天开始时的 50 立方米。')
+ fixedCopies(k.root)
  const water=name(k.box([w,1,d],k.mat('#12b4ac',.75,.27,.26)),'water')
  studyPart(water,'池中蓄水','从半池水开始，先加上流入的水量，再减去流出的水量。进出一样多时，水面不升也不降。')
  const label=k.label('50 m³',[-1,bottom,1],aqua)
@@ -409,6 +427,7 @@ function watershed(k,[a,b],s){
    const a=j*PI/2
    k.rod([.074*sin(a),.566,.074*cos(a)],[.296*sin(a),.566,.296*cos(a)],.039,c,valve)
   }
+  fixedCopies(valve)
   k.label((i?'出水 ':'入水 ')+v+' m³',[0,.541,0],i?amber:aqua,valve)
   studyPart(k.arrow([-.639,0,.391],[.639,0,.391],i?amber:turquoise,.055,valve),
    '水流方向箭头','两个箭头都朝右。看箭头和池子的位置，左边指向池内，右边指向池外。')
@@ -433,6 +452,7 @@ function watershed(k,[a,b],s){
   const height=bottom+unit*(50+t*(a-b))
   stream.scale.y=outletY-.024-height;stream.position.y=(height+outletY-.024)/2
  })
+ solidBuffers(k)
 }
 
 function echo(k,[d],s){
@@ -826,24 +846,37 @@ function screw(k,[p,n],s){
 // fixed pickup plane, leaving one extra quarter turn for the moving arc.
 // Only the 16 short segments between drum and tangent change each frame.
 function winding(k,drum,R,H,x,radius){
+ const circle=range(8).map(j=>{
+  const u=tau*j/8,s=sin(u)
+  return {c:cos(u),s,r:R+radius*s}
+ })
  function tube(count,parent){
-  const geo=new T.BufferGeometry(),idx=[]
+  const geo=new T.BufferGeometry(),idx=new Uint16Array(count*8*6)
   const pos=new T.BufferAttribute(new Float32Array((count+1)*8*3),3)
   const normal=new T.BufferAttribute(new Float32Array(pos.array.length),3)
+  if(!parent){
+   pos.setUsage(T.DynamicDrawUsage)
+   normal.setUsage(T.DynamicDrawUsage)
+  }
+  let offset=0
   for(let i=0;i<count;i++)for(let j=0;j<8;j++){
    const a=8*i+j,b=8*i+(j+1)%8
-   idx.push(a,a+8,b,b,a+8,b+8)
+   idx[offset++]=a;idx[offset++]=a+8;idx[offset++]=b
+   idx[offset++]=b;idx[offset++]=a+8;idx[offset++]=b+8
   }
-  geo.setIndex(idx)
+  geo.setIndex(new T.BufferAttribute(idx,1))
   geo.setAttribute('position',pos);geo.setAttribute('normal',normal)
   const mesh=k.mesh(geo,brass,[0,parent?0:H,0],parent)
+  let previous
   const update=angle=>{
+   if(angle===previous)return
+   previous=angle
    for(let i=0;i<=count;i++){
     const t=i/48,a=angle*i/count
     const offset=parent?(t<.05?.9*t*t:t<.75?.09*(t-.025):.06525+.06*(t-.75)):0
     const sy=sin(a),cz=cos(a)
     for(let j=0;j<8;j++){
-     const u=tau*j/8,c=cos(u),s=sin(u),r=R+radius*s
+     const {c,s,r}=circle[j]
      pos.setXYZ(i*8+j,x-offset+radius*c,r*sy,r*cz)
      normal.setXYZ(i*8+j,c,s*sy,s*cz)
     }
@@ -883,6 +916,7 @@ function winch(k,[r,w],s){
    '轴承座','两边的轴承座托住同一根转轴。转轴可以转动，轴心的高度保持不变。')
  }
  studyPart(support,'绞盘支架','两根立柱固定在底座上。以立柱为参照，看水桶升起时和卷筒之间的距离怎样变。')
+ fixedCopies(k.root)
  const drum=name(k.group([0,H,0]),'drum')
  const axle=k.mesh(new T.CylinderGeometry(.101,.101,3.028,48),graphite,[-.044,0,0],drum)
  axle.rotation.z=-PI/2
@@ -893,6 +927,7 @@ function winch(k,[r,w],s){
  for(const x of [-.86,.86])studyPart(turned(k,[[.101,-.056],[.379,-.056],[.399,-.036],
   [.399,.036],[.379,.056],[.101,.056],[.101,-.056]],brass,[x,0,0],drum,true),
   '卷筒挡边','两端的挡边拦住绳圈，内侧的压块固定绳头。计算收绳长度要用绳圈的半径。')
+ fixedCopies(drum)
  const takeUp=winding(k,drum,R,H,x0,cord)
  const handle=name(k.group([-1.645,0,0],drum),'crank')
  k.bind(handle,0,next(r,20,50,10))
@@ -932,6 +967,8 @@ function winch(k,[r,w],s){
   const a=radius(y-.022),b=radius(y+.022)
   turned(k,[[a,-.022],[a+.02,-.022],[b+.02,.022],[b,.022],[a,-.022]],graphite,[0,y,0],bucket)
  }
+ fixedCopies(bucket)
+ solidBuffers(k)
  k.label(r+' cm · '+effort(r/10,w)+' N',[-.376,0,L],aqua,handle)
  k.label('桶重 '+w+' N',[0,-.556,0],amber,bucket)
  k.label('卷筒半径 10 cm',[.842,H+.309,0],silver)

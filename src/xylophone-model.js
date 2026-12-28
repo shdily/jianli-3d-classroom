@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {barTone} from './music.js'
 
 const {PI,sin,cos,cosh}=Math
@@ -22,8 +23,26 @@ function assembly(o,name,note){
 
 // One continuous turned surface, even at changes of finish. The section
 // runs from the base up the outside and back down any open bore.
-function turned(profile,sides=32){
+function turned(profile,sides=32,shared){
  const g=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),sides)
+ // These turned parts use vertex colours only. All eight pipe profiles
+ // have the same topology and finish, but different positions and normals.
+ g.deleteAttribute('uv')
+ if(shared){
+  g.setIndex(shared.index)
+  g.setAttribute('color',shared.attributes.color)
+  return g
+ }
+ // At a pole one triangle of the quad collapses onto the axis. Keep
+ // the complete fan and all its original vertices and smooth normals.
+ const index=g.index.array
+ let write=0
+ for(let i=0;i<index.length;i+=3){
+  const a=index[i],b=index[i+1],c=index[i+2]
+  if(!profile[a%profile.length][0]&&!profile[b%profile.length][0])continue
+  index[write++]=a;index[write++]=b;index[write++]=c
+ }
+ if(write<index.length)g.setIndex(new T.BufferAttribute(index.subarray(0,write),1))
  const colors=new T.BufferAttribute(new Float32Array(g.attributes.position.count*3),3)
  const swatches=profile.map(([, ,tint])=>new T.Color(tint))
  for(let i=0;i<colors.count;i++){
@@ -47,20 +66,37 @@ const stamp={
  5:'11111/10000/10000/11110/00001/00001/11110',
  6:'01110/10000/10000/11110/10001/10001/01110'
 }
-const endRows=32,texHeight=384
-function grain(note,length){
- const w=128,h=texHeight,bytes=new Uint8Array(w*h*4)
+const endRows=32,texHeight=384,texWidth=128
+function grainPattern(){
+ const w=texWidth,h=texHeight,bytes=new Uint8Array(w*h*4)
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   const x=i/w,y=(j-endRows)/(h-endRows),p=x+.018*sin(8*y+x*9)+.004*sin(14*x-28*y)
-  const a=(x-.5)*width,b=(y-.5)*length
-  const col=Math.floor(a/.027+5.5),row=Math.floor((b-.383*length)/.027+3.5)
-  const engraved=col>=0&&col<11&&col!==5&&stamp[note[col<5?0:1]].split('/')[row]?.[col%6]==='1'
-  const dot=Math.hypot(a,b+.382*length)
   // End grain occupies its own strip in the same wood texture.
   const g=j<endRows?177+21*cos(94*Math.hypot(x-.28,.35+j/w))+6*sin(i*19+j*63):
-   engraved||dot<.029||Math.abs(dot-.067)<.008?32:208+14*sin(61*p)+9*sin(182*p+1.2)+6*cos(360*p)+4*sin(i*57+j*44)
+   208+14*sin(61*p)+9*sin(182*p+1.2)+6*cos(360*p)+4*sin(i*57+j*44)
   const k=(i+j*w)*4
   bytes[k]=g;bytes[k+1]=g;bytes[k+2]=g;bytes[k+3]=255
+ }
+ return bytes
+}
+// Reuse the unmarked wood within this build. Only the two small bands
+// containing the stamp and registration dot depend on the bar.
+function grain(note,length,pattern){
+ const w=texWidth,h=texHeight,bytes=pattern.slice()
+ const glyphs=[stamp[note[0]].split('/'),stamp[note[1]].split('/')]
+ for(let j=endRows;j<h;j++){
+  const b=((j-endRows)/(h-endRows)-.5)*length
+  const row=Math.floor((b-.383*length)/.027+3.5),dy=b+.382*length
+  if((row<0||row>=7)&&Math.abs(dy)>.075)continue
+  for(let i=0;i<w;i++){
+   const a=(i/w-.5)*width,col=Math.floor(a/.027+5.5)
+   const engraved=col>=0&&col<11&&col!==5&&glyphs[col<5?0:1][row]?.[col%6]==='1'
+   const dot=Math.hypot(a,dy)
+   if(engraved||dot<.029||Math.abs(dot-.067)<.008){
+    const k=(i+j*w)*4
+    bytes[k]=bytes[k+1]=bytes[k+2]=32
+   }
+  }
  }
  const tex=new T.DataTexture(bytes,w,h)
  tex.generateMipmaps=true;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter
@@ -114,6 +150,7 @@ function resonators(k,frame,metal,ocean,ink){
  tray.moveTo(-3.5,-.306);tray.lineTo(3.5,-.306)
  tray.lineTo(3.5,.306);tray.lineTo(-3.5,.306);tray.closePath()
  const blue='#147882',brass='#ffbd59',inside='#123044',dark='#091928'
+ let finish
  for(let i=1;i<=8;i++){
   const hole=new T.Path()
   hole.absarc(centre(i),0,.208,0,2*PI,true)
@@ -129,10 +166,14 @@ function resonators(k,frame,metal,ocean,ink){
    [.222,lip-.02,brass],[.222,lip-.009,brass],[.211,lip,brass],
    [.19,lip,brass],[.18,lip-.01,brass],[.18,lip-.021,inside],
    [.18,base+.036,dark],[.167,base+.023,dark],[0,base+.023,dark]
-  ]),metal,[centre(i),0,0],frame)
+  ],32,finish),metal,[centre(i),0,0],frame)
+  finish=pipe.geometry
   pipe.name='wood-resonator-'+i
  }
- const rack=k.mesh(new T.ExtrudeGeometry(tray,{depth:.05,bevelEnabled:false,curveSegments:16}),ink,[0,seat-.05,0],frame)
+ const plate=new T.ExtrudeGeometry(tray,{depth:.05,bevelEnabled:false,curveSegments:16})
+ plate.deleteAttribute('uv')
+ const rack=k.mesh(mergeVertices(plate,1e-8),ink,[0,seat-.05,0],frame)
+ plate.dispose()
  rack.rotation.x=-PI/2
  rack.name='wood-rack'
  for(const s of [-1,1]){
@@ -141,10 +182,22 @@ function resonators(k,frame,metal,ocean,ink){
  }
 }
 
+// One fixed row per finish. Positions are local to the original assembly.
+function posts(parent,positions,layers){
+ const transform=new T.Matrix4()
+ for(const [top,base,h,y,material,open=false] of layers){
+  const geometry=new T.CylinderGeometry(top,base,h,64,1,open)
+  geometry.deleteAttribute('uv')
+  const row=new T.InstancedMesh(geometry,material,positions.length)
+  positions.forEach(([x,z],i)=>row.setMatrixAt(i,transform.makeTranslation(x,y,z)))
+  parent.add(row)
+ }
+}
+
 // Bridge the padded sections at the nodes. The cord turns towards the
 // centre of the frame at each gap to pass beside the projecting stop pin.
 function lacing(k,supports,gold,ocean){
- const y=-.102,z=i=>node*span(i),cords=[]
+ const y=-.102,z=i=>node*span(i),cords=[],anchors=[]
  const middle=(z(1)+z(8))/2,slope=(z(8)-z(1))/(7*pitch)
  for(let j=0;j<=8;j++){
   const x=(j-4)*pitch,atPin=middle+slope*x-.095
@@ -159,12 +212,10 @@ function lacing(k,supports,gold,ocean){
   cords.push(new T.TubeGeometry(path,12,.018,8,false))
   if(j===0||j===8){
    const end=j===0?from:to
-   for(const s of [-1,1]){
-    k.cyl(.055,.06,.128,ocean,[end,-.166,s*atPin],supports)
-    k.cyl(.054,.055,.041,gold,[end,y+.0205,s*atPin],supports)
-   }
+   for(const s of [-1,1])anchors.push([end,s*atPin])
   }
  }
+ posts(supports,anchors,[[.055,.06,.128,-.166,ocean],[.054,.055,.041,y+.0205,gold]])
  const cordGeometry=mergeGeometries(cords)
  for(const segment of cords)segment.dispose()
  const twine=k.mat('#e9b967',1,.06,.74)
@@ -205,7 +256,13 @@ export function xylophone(k,[bar,force],step){
  stops.add(pins)
  lacing(k,supports,gold,ocean)
  const bolt=new T.CylinderGeometry(.047,.047,.015,6)
- let pin=0
+ const saddle=new RoundedBoxGeometry(.514,.084,.118,2,.015)
+ saddle.deleteAttribute('uv')
+ const saddles=new T.InstancedMesh(mergeVertices(saddle,1e-8),ocean,16)
+ saddle.dispose()
+ supports.add(saddles)
+ const transform=new T.Matrix4()
+ let pin=0,seatIndex=0
  for(const side of [-1,1]){
   // A gently tapered pair of rails, with small individual saddles at the nodes.
   const z=i=>side*node*span(i),slope=(z(8)-z(1))/(7*pitch)
@@ -218,7 +275,7 @@ export function xylophone(k,[bar,force],step){
   box([len-.14,.013,.011],gold,[0,.063,.1755*side],rail)
   for(let j=0;j<=8;j++){
    const u=(j-4)*pitch
-   pins.setMatrixAt(pin++,new T.Matrix4().makeTranslation(u,-.23,middle+u*slope))
+   pins.setMatrixAt(pin++,transform.makeTranslation(u,-.23,middle+u*slope))
   }
   for(const i of [1,8]){
    // Seat the washers on the teal rail strip, normal to the tapered rail.
@@ -232,33 +289,32 @@ export function xylophone(k,[bar,force],step){
   }
   for(let i=1;i<=8;i++){
    const a=group([centre(i),-.23,z(i)],supports)
-   soft([.514,.084,.118],ocean,[0,.042,0],a,.015)
+   saddles.setMatrixAt(seatIndex++,transform.makeTranslation(centre(i),-.23+.042,z(i)))
    const support=k.mesh(cushion,pad,[0,.128,0],a)
    support.name='wood-support'
   }
  }
+ const feet=[]
  for(const side of [-1,1]){
   const u=side*footX
   const dz=node*span(side<0?1:8)+.138
   soft([.325,.142,2*dz],ocean,[u,-.629,0],frame,.037)
-  for(const s of [-1,1]){
-   const z=s*(dz-.159)
-   cyl(.136,.136,.031,gold,[u,-.7155,z],frame)
-   cyl(.117,.135,.122,pad,[u,-.792,z],frame)
-   cyl(.149,.149,.025,ink,[u,-.8655,z],frame)
-  }
+  for(const s of [-1,1])feet.push([u,s*(dz-.159)])
  }
+ // The rubber meets wider solid disks at both ends (y=-.731 and -.853).
+ posts(frame,feet,[[.136,.136,.031,-.7155,gold],[.117,.135,.122,-.792,pad,true],[.149,.149,.025,-.8655,ink]])
  // Rear and underside bracing.
  for(const s of [-1,1]){
   rod([.1625-footX,-.634,s*.681],[footX-.1625,-.634,s*.46],.042,ink,frame)
  }
  resonators(k,frame,metal,ocean,ink)
  let active
+ const pattern=grainPattern()
  const palette=['#874429','#a0532c','#b86232','#9b4a26','#b76637','#ad522b','#cc7a43','#ae5428']
  for(let i=1;i<=8;i++){
   const {note,length}=barTone(i,force),L=span(i)
   const wood=mat(i===bar?'#ffb13a':palette[i-1],1,.075,.355)
-  wood.map=grain(note,L)
+  wood.map=grain(note,L,pattern)
   const g=assembly(group([centre(i),top,0]),'音条 '+i+' · '+note,
    '长约 '+(100*length).toFixed(1)+' 厘米。在材料、厚度相同的条件下，音条越短，基音越高。')
   const piece=k.mesh(board(L,i===bar),wood,[0,0,0],g)
@@ -299,18 +355,22 @@ export function xylophone(k,[bar,force],step){
  handle.name='wood-handle'
  handle.quaternion.copy(hammerHead.quaternion)
  k.bind(hammer,0,bar)
- const g=active.geometry,p=g.attributes.position,rest=p.array.slice(),weights=[]
- for(let i=0;i<p.count;i++)weights.push(bend(p.getZ(i)/span(bar)))
+ const g=active.geometry,p=g.attributes.position,rest=p.array.slice()
  const n=g.attributes.normal,restNormal=n.array.slice()
- const slopes=weights.map((_,i)=>{
-  const z=p.getZ(i)/span(bar)
-  return (bend(z+.0001)-bend(z-.0001))/(.0002*span(bar))
- })
+ const length=span(bar),baseFrequency=barTone(1,1).frequency
+ const weights=new Float64Array(p.count),slopes=new Float64Array(p.count)
+ const sections=new Map()
+ for(let i=0;i<p.count;i++){
+  const z=p.getZ(i)/length
+  if(!sections.has(z))sections.set(z,[bend(z),(bend(z+.0001)-bend(z-.0001))/(.0002*length)])
+  const section=sections.get(z)
+  weights[i]=section[0];slopes[i]=section[1]
+ }
  const direction=new T.Vector3()
  k.tick(t=>{
   const u=t*4%1
   hammer.rotation.x=(.21+.096*force)*sin(PI*u)
-  const amplitude=force*.027*Math.exp(-3.8*u)*(1-u)**2*sin(2*PI*2.45*tone.frequency/barTone(1,1).frequency*u)
+  const amplitude=force*.027*Math.exp(-3.8*u)*(1-u)**2*sin(2*PI*2.45*tone.frequency/baseFrequency*u)
   for(let i=0;i<p.count;i++){
    p.setY(i,rest[i*3+1]+amplitude*weights[i])
    direction.fromArray(restNormal,i*3)

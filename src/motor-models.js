@@ -87,12 +87,25 @@ function components(kit){
  }
  const rounded=roundedBoxes()
  k.soft=(size,m,p,g,r=.055)=>k.mesh(geometry('soft'+[...size,r],()=>rounded(size,r)),m,p,g)
- k.box=(size,m,p,g)=>k.mesh(geometry('box'+size,()=>new T.BoxGeometry(...size)),m,p,g)
- const cyl=(g,p,r,h,m,axis='y',n=r<.045?16:r<.12?28:r<.26?40:48,r2=r)=>{
-  const geom=geometry('c'+[r,h,n,r2],()=>new T.CylinderGeometry(r,r2,h,n))
-  const o=k.mesh(geom,m,p,g)
+ // Share straight stock across sizes in the existing rigid-part batches.
+ // Scale on local axes before rotating, keeping every original facet and UV.
+ const box=new T.BoxGeometry()
+ k.box=(size,m,p,g)=>{
+  const o=k.mesh(box,m,p,g)
+  o.scale.fromArray(size)
+  return o
+ }
+ const sides=r=>r<.045?16:r<.12?28:r<.26?40:48
+ const cylinder=(r,h,n,r2=r)=>geometry('c'+[r,h,n,r2],()=>new T.CylinderGeometry(r,r2,h,n))
+ const turned=(g,p,r,h,m,axis='y',n=sides(r),r2=r)=>{
+  const o=k.mesh(cylinder(r,h,n,r2),m,p,g)
   if(axis==='x')o.rotation.z=-PI/2
   if(axis==='z')o.rotation.x=PI/2
+  return o
+ }
+ const cyl=(g,p,r,h,m,axis,n=sides(r))=>{
+  const o=turned(g,p,1,1,m,axis,n)
+  o.scale.set(r,h,r)
   return o
  }
  const rim=(g,p,r,w,m,axis='x')=>{
@@ -113,7 +126,10 @@ function components(kit){
   }
   g.add(obj);return obj
  }
- const circular=(g,x,y,z,r,n,size,m)=>repeat(g,new T.BoxGeometry(...size),m,n,t=>new T.Matrix4().makeRotationX(t).setPosition(x,y+r*cos(t),z+r*sin(t)))
+ const circular=(g,x,y,z,r,n,size,m)=>{
+  const scale=new T.Vector3(...size)
+  return repeat(g,box,m,n,t=>new T.Matrix4().makeRotationX(t).scale(scale).setPosition(x,y+r*cos(t),z+r*sin(t)))
+ }
  const palette=finish(k)
  // Eighteen positions around each bolt, three per hexagonal socket face.
  // All ten turns of the original helical thread are retained.
@@ -136,7 +152,7 @@ function components(kit){
   o.userData.concept=id
   return studyPart(o,id,parts[id])
  }
- return {k,geometry,...palette,cyl,rim,repeat,circular,screw,group,annulus,conduit}
+ return {k,geometry,...palette,cyl,turned,cylinder,rim,repeat,circular,screw,group,annulus,conduit}
 }
 
 // The two half skirts meet on the Z axis. At either side of the wrist
@@ -284,7 +300,7 @@ function powertrain(c,base){
   piece(k.soft([.221,.044,.248],alloy,[0,-.178,0],rod,.012),tag('连杆盖示意件'),[0,-1,0],'连杆大头分合面的下侧。此处用单独的盖板示意，实际曲柄销周围的轮廓随发动机设计而异。')
   const gas=studyPart(k.group([x,.71,0],base),'缸内气体','色块高度随活塞升降而变化。橙色表示做功冲程，其余颜色区分进气、压缩和排气，不表示实测温度。')
   const mix=new T.MeshBasicMaterial({color:0x4b97ff,transparent:true,opacity:.33,side:T.DoubleSide,depthWrite:false})
-  cyl(gas,[0,-.5,0],.394,1,mix)
+  c.turned(gas,[0,-.5,0],.394,1,mix)
   const light=k.glow([0,-.54,.262],'#ff710c',.74,gas)
   const glow=k.glow([0,-.231,.331],'#ffdc80',.635,gas)
   const update=theta=>{
@@ -539,11 +555,12 @@ function twinCam(c,base){
    studyPart(valve,v===-1?'进气门':'排气门',valve.userData.assemblyNote)
    fittings.push({g:valve,cylinder:i+1,intake:v===-1,phase})
    cyl(valve,[0,1.00375,0],.022,.5035,chrome)
-   cyl(valve,[0,.736,0],.079,.032,v===-1?c.blue:c.copper,'y',28,.093)
-   cyl(valve,[0,1.285,0],.083,.015,steel,'y',24)
-   cyl(valve,[0,1.2665,0],.076,.022,v===-1?c.blue:c.copper,'y',24)
+   // Keep physical dimensions in the contact surfaces themselves.
+   c.turned(valve,[0,.736,0],.079,.032,v===-1?c.blue:c.copper,'y',28,.093)
+   c.turned(valve,[0,1.285,0],.083,.015,steel,'y',24)
+   c.turned(valve,[0,1.2665,0],.076,.022,v===-1?c.blue:c.copper,'y',24)
    rim(valve,[0,1.2715,0],.081,.005,chrome,'y')
-   const roller=cyl(valve,[0,rollerY,0],rollerRadius,.108,chrome,'x',32)
+   const roller=c.turned(valve,[0,rollerY,0],rollerRadius,.108,chrome,'x',32)
    roller.name='挺柱滚子'
    for(const sign of [-1,1]){
     const x=sign*.065
@@ -710,7 +727,8 @@ function transmission(c,base){
   screw(g,[-.141,0,0],r*.201,[-1,0,0],type+'中心',chrome)
   rim(g,[-.092,0,0],r*.817,.009,chrome)
   if(teeth)circular(g,0,0,0,r*.942,teeth,[.152,r*.108,.721*TAU*r/teeth],steel)
-  repeat(g,new T.CylinderGeometry(r*.098,r*.098,.03,12).rotateZ(PI/2),graphite,6,t=>new T.Matrix4().makeTranslation(-.115,r*.55*cos(t),r*.55*sin(t)))
+  const bolt=new T.Matrix4().makeRotationZ(PI/2).scale(new T.Vector3(r*.098,.03,r*.098))
+  repeat(g,c.cylinder(1,1,12),graphite,6,t=>bolt.setPosition(-.115,r*.55*cos(t),r*.55*sin(t)))
   k.box([.024,.03,r*.245],brass,[-.11,0,.814*r],g)
   spin.push([g,ratio]);return g
  }

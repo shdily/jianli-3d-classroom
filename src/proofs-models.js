@@ -849,11 +849,21 @@ function trigsum(k,[a,b],s){
  }
  if(s>=2){
   const y1=-.362,y2=-.636
-  studyDrawing(h,'投影辅助线','把转折点和合成终点竖直引到下方，读出两段位移各自的水平变化。',()=>{
-   dash(k,[pivot[0],pivot[1],.054],[pivot[0],y1,.054],blue,h,12)
-   dash(k,[pivot[0],y1,.054],[pivot[0],y2,.054],slate,h,3)
-   dash(k,[end[0],end[1],.054],[end[0],y2,.054],teal,h,12)
-  })
+  // All three projections are fixed vertical dashes of the same gauge.
+  const runs=[[pivot[0],pivot[1],y1,blue,12],[pivot[0],y1,y2,slate,3],[end[0],end[1],y2,teal,12]]
+  const dots=new T.InstancedMesh(new T.CylinderGeometry(.012,.012,1,12),k.mat('#ffffff'),27)
+  const matrix=new T.Matrix4()
+  let next=0
+  for(const [x,from,to,color,n] of runs){
+   const step=(from-to)/n,paint=new T.Color(color)
+   matrix.makeScale(-1,-.6*step,1)
+   for(let j=0;j<n;j++){
+    dots.setMatrixAt(next,matrix.setPosition(x,from-(j+.3)*step,.054))
+    dots.setColorAt(next++,paint)
+   }
+  }
+  h.add(dots)
+  studyPart(dots,'投影辅助线','把转折点和合成终点竖直引到下方，读出两段位移各自的水平变化。')
   studyPart(k.arrow([0,y1,.214],[pivot[0],y1,.214],blue,.018,h),'向右投影','第一段位移的长度是 cos β，再乘 u 的横坐标，得到正项 cos α cos β。')
   studyPart(k.arrow([pivot[0],y2,.214],[end[0],y2,.214],teal,.018,h),'向左投影','第二段位移向左投影，水平位移为 −sin α sin β，和角公式的减号由此产生。')
   measure(k,[[0,y1,.364],[pivot[0],y1,.364],[pivot[0],y2,.364],[end[0],y2,.364]],{parent:h})
@@ -1009,6 +1019,9 @@ function riemannpair(k,[L,n],s){
  const stud=new T.CylinderGeometry(.0425,.0425,.035,16).rotateX(PI/2)
  const bezel=new T.TorusGeometry(.0335,.004,6,18)
  const tip=new T.SphereGeometry(.027,12,8)
+ const studPaint=k.mat(ink),bezelPaint=k.mat(snow)
+ const curve=new T.CatmullRomCurve3(around(64,i=>new T.Vector3(w*i/63,h*(i/63)**2,.282)))
+ const graph=new T.TubeGeometry(curve,128,.027,9,false)
  for(let row=0;row<=1;row++){
   const g=k.group([row?.409:-3.261,base,0]),c=row?orange:teal
   const support=k.group(undefined,g)
@@ -1025,10 +1038,19 @@ function riemannpair(k,[L,n],s){
   for(let j=1;j<=4;j++)lines.push([[0,j*h/4,-.47],[w,j*h/4,-.47]])
   studyPart(lattice(k,lines,steel,.635,g),'等分网格','竖线对齐各个分点，横线按相同的高度间距排列。对照两图可以检查取样点的高度差。')
   const step=w/n,paint=enamel(k,row?gold:teal,.162)
+  const coats=[enamel(k,c),enamel(k,row?gold:sky)]
+  // Sampling points stay on the curve while the rectangles grow.
+  // Batch only the fixed hardware on each side, keeping each panel pickable.
+  const spot=k.group()
+  const markers=[new T.InstancedMesh(stud,studPaint,n),new T.InstancedMesh(bezel,bezelPaint,n),new T.InstancedMesh(tip,paint,n)]
+  const position=new T.Matrix4()
+  spot.add(...markers)
+  if(row)studyPart(spot,'右端采样点','依次选取 Δx、2Δx 直到 L 处的函数值，包含最右端的高度 L²。')
+  else studyPart(spot,'左端采样点','从原点开始取样，最后一点在 L−Δx 处。内部采样点在右图中也各出现一次。')
   for(let i=0;i<n;i++){
    const y=h*((i+row)/n)**2
    if(y>0){
-    const panel=named(k.box([step,y,.538],enamel(k,i%2?(row?gold:sky):c),[step*(i+.5),y*.5,-.059],g),'rectangle-'+row+'-'+i,{y,dx,height:((i+row)*dx)**2})
+    const panel=named(k.box([step,y,.538],coats[i%2],[step*(i+.5),y*.5,-.059],g),'rectangle-'+row+'-'+i,{y,dx,height:((i+row)*dx)**2})
     k.bind(panel,1,n===16?2:n+2)
     if(s===0)k.tick(t=>{
      const u=.041+.959*ease(t,.41*i/n,.584+.41*i/n)
@@ -1040,15 +1062,10 @@ function riemannpair(k,[L,n],s){
     if(row)studyPart([panel,edge],'右端上和矩形','每段取右端的函数值作高。由于 x² 在区间上递增，矩形上边不低于相应曲线。')
     else studyPart([panel,edge],'左端下和矩形','每段取左端的函数值作高。矩形上边不高于相应曲线，第一段高度为零，面积也是零。')
    }
-   const spot=k.group([step*(i+row),y,.345],g)
-   k.mesh(stud,ink,[0,0,-.018],spot)
-   k.mesh(bezel,snow,O,spot)
-   k.mesh(tip,paint,O,spot)
-   if(row)studyPart(spot,'右端采样点','依次选取 Δx、2Δx 直到 L 处的函数值，包含最右端的高度 L²。')
-   else studyPart(spot,'左端采样点','从原点开始取样，最后一点在 L−Δx 处。内部采样点在右图中也各出现一次。')
+   if(i===0)g.add(spot)
+   for(const marker of markers)marker.setMatrixAt(i,position.makeTranslation(step*(i+row),y,marker.geometry===stud?.327:.345))
   }
-  const graph=around(64,i=>[w*i/63,h*(i/63)**2,.282])
-  studyPart(track(k,graph,ink,.027,g),'被积函数曲线','两图的曲线都是 y＝x²。曲线下的面积 L³/3 夹在两组矩形面积和之间。')
+  studyPart(k.mesh(graph,ink,O,g),'被积函数曲线','两图的曲线都是 y＝x²。曲线下的面积 L³/3 夹在两组矩形面积和之间。')
   if(s>0){
    const q=cap(k,0,0,.462,c,.086,g)
    studyPart(q,'同步比较点','两点同步经过相同的横坐标，对照上、下两组矩形的顶边，检查曲线所在的位置。')
@@ -1128,13 +1145,25 @@ function cavsphere(k,[r,f],s){
  // The coloured faces and both moving points occupy one horizontal plane.
  // At either limit share a single bead between coincident boundaries.
  const revolve=(points,n=segments)=>new T.LatheGeometry(points.map(([x,y])=>new T.Vector2(x,y)),n)
+ const rims=new Map()
  const edge=(x,y,radius,color,width=.02,from=0,to=tau)=>{
-  const n=round(8*(to-from)/tau)
-  const path=around(n+1,i=>{
-   const b=mix(from,to,i/n)
-   return [radius+width*cos(b),width*sin(b)]
-  })
-  return k.mesh(revolve(path),color,[x,y,0])
+  // Share equal profiles, never the complementary half-rims at the limits.
+  const key=[radius,width,from,to].join('/')
+  if(!rims.has(key)){
+   const n=round(8*(to-from)/tau)
+   rims.set(key,revolve(around(n+1,i=>{
+    const b=mix(from,to,i/n)
+    return [radius+width*cos(b),width*sin(b)]
+   })))
+  }
+  return k.mesh(rims.get(key),color,[x,y,0])
+ }
+ const radial=(x,geometry,color,count,span=tau)=>{
+  const array=new T.InstancedMesh(geometry,k.mat(color),count),m=new T.Matrix4()
+  for(let i=0;i<count;i++)array.setMatrixAt(i,m.makeRotationY(i*span/count))
+  array.position.set(x,base,0)
+  k.root.add(array)
+  return array
  }
  // Open bases expose the underside of a section. The cross rail holds
  // both centres and the height scale on one common datum.
@@ -1167,8 +1196,7 @@ function cavsphere(k,[r,f],s){
    const geo=revolve(profile)
    studyPart(k.mesh(geo,outer,[x,base,0]),'半球外表面','球心位于底面中心，球面上的每一点到球心的距离都等于半径 R。')
    const meridian=new T.TorusGeometry(a,.008,5,48,PI)
-   const arcs=mergeGeometries(around(8,i=>meridian.clone().rotateY(PI*i/8)))
-   studyPart(k.mesh(arcs,slate,[x,base,0]),'半球经线','用经过竖轴的平面剖开半球，可见半圆弧。沿弧向上，水平截面的半径逐渐减小。')
+   studyPart(radial(x,meridian,slate,8,PI),'半球经线','用经过竖轴的平面剖开半球，可见半圆弧。沿弧向上，水平截面的半径逐渐减小。')
    const mat=enamel(k,blue);mat.side=T.DoubleSide
    const cross=named(k.mesh(new T.CircleGeometry(rho*u,segments),mat,[x,plane,0]),'hemisphere-slice',{radius:rho,slice})
    studyPart(cross,'半球截面','高度为 z 的水平截面是半径为 ρ 的圆面。只计算面积 πρ²，图中薄片的厚度不计。')
@@ -1185,12 +1213,10 @@ function cavsphere(k,[r,f],s){
    studyPart(k.mesh(new T.CylinderGeometry(a,a,a,segments,1,true),outer,[x,base+a/2,0]),'圆柱外壁','圆柱的高和半径都为 R。没挖空时，每个水平截面的面积都是 πR²。')
    studyPart(k.mesh(new T.CylinderGeometry(a,0,a,segments,1,true),inner,[x,base+a/2,0]),'圆锥空腔','圆锥尖端在底面中心，底圆与圆柱顶面重合。计算剩余体积时要扣除锥内空间。')
    studyPart(edge(x,base+a,a,ink,.02,f===100?PI:0),'顶面公共圆周','圆锥底圆与圆柱顶面边界重合。到达高度 R 时，外圆和内圆的面积恰好相抵。')
-   const array=(geometry,color)=>k.mesh(mergeGeometries(around(10,i=>
-    geometry.clone().rotateY(i*tau/10))),color,[x,base,0])
    const vertical=new T.CylinderGeometry(.007,.007,a,8).translate(a,a/2,0)
    const slope=new T.CylinderGeometry(.01,.01,a*Math.SQRT2,8).rotateZ(-PI/4).translate(a/2,a/2,0)
-   studyPart(array(vertical,slate),'圆柱母线','这些母线平行于竖轴，说明无论取多高的水平截面，外半径都保持为 R。')
-   studyPart(array(slope,orange),'圆锥母线','从锥尖连接到底圆周。由相似三角形可知，内半径与高度之比为 R/R＝1。')
+   studyPart(radial(x,vertical,slate,10),'圆柱母线','这些母线平行于竖轴，说明无论取多高的水平截面，外半径都保持为 R。')
+   studyPart(radial(x,slope,orange,10),'圆锥母线','从锥尖连接到底圆周。由相似三角形可知，内半径与高度之比为 R/R＝1。')
    const mat=enamel(k,teal);mat.side=T.DoubleSide
    const face=f?new T.RingGeometry(h,a,segments):new T.CircleGeometry(a,segments)
    const cross=named(k.mesh(face,mat,[x,plane,0]),'cylinder-slice',{innerRadius:z,slice})
@@ -1213,7 +1239,11 @@ function cavsphere(k,[r,f],s){
   }
  }
  studyPart(k.rod([0,base,0],[0,base+a,0],.034,slate),'截面高度尺','从两底面所在的平面量到顶部，整段高度为 R。两侧始终取相同的截面高度 z。')
- for(let j=0;j<=10;j++)studyPart(k.rod([-.081,base+j*a/10,0],[.081,base+j*a/10,0],.011,ink),'高度等分刻度','从底到顶分成十格，每升高一格，截面相对高度就增加 10 个百分点。')
+ const ticks=new T.InstancedMesh(new T.CylinderGeometry(.011,.011,.162,12).rotateZ(-PI/2),k.mat(ink),11)
+ const shift=new T.Matrix4()
+ for(let j=0;j<=10;j++)ticks.setMatrixAt(j,shift.makeTranslation(0,base+j*a/10,0))
+ k.root.add(ticks)
+ studyPart(ticks,'高度等分刻度','从底到顶分成十格，每升高一格，截面相对高度就增加 10 个百分点。')
  const control=handle(k,'section-height',0,plane,.251,(_,yy)=>({1:100*(yy-base)/a}))
  k.rod([0,0,-.251],[0,0,-.056],.021,steel,control)
  studyPart(control,'截面高度','上下拖动标记，改变两侧截面的高度 z。对照圆面和圆环面积如何一起趋于零。')

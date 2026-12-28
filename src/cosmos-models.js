@@ -3,6 +3,7 @@
 // independent display scales. Time is normalized separately for each scene.
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {batchRigidParts} from './batches.js'
 import {round} from './courses.js'
 import {studyPart} from './study-part.js'
 import {parsecs,transitDepth,systemMass,fluxRatio,geoSpeed,parcelTemperature,riverSlope,coastShift,runData,storage} from './cosmos.js'
@@ -43,22 +44,26 @@ function dial(k,r,h,parent,recess=0){
  }
  k.ring(r-.04,.019,gold,[0,-.02,0],obj)
  k.ring(r-.27,.009,'#5392b5',[0,0,0],obj)
+ // Use two exact lengths. Subtracting polar endpoints produces subtly
+ // different floating-point lengths and defeats the kit's geometry cache.
+ const up=new T.Vector3(0,1,0),direction=new T.Vector3()
  for(let i=0;i<48;i++){
-  const a=i*TAU/48,long=i%4===0
-  k.rod(polar(r-.105,a),polar(r-(long?.23:.17),a),long?.015:.009,long?gold:ice,obj)
+  const a=i*TAU/48,long=i%4===0,length=long?.125:.065
+  const mark=k.rod([0,0,0],[0,length,0],long?.015:.009,long?gold:ice,obj)
+  mark.position.fromArray(polar(r-.105-length/2,a))
+  mark.quaternion.setFromUnitVectors(up,direction.set(-cos(a),0,-sin(a)))
  }
  return obj
 }
 function orb(k,r,a,b,pos,p,photosphere){
  const obj=k.group(pos,p),geo=new T.SphereGeometry(r,64,40),point=geo.attributes.position
- const rgb=[],start=new T.Color(a),finish=new T.Color(b)
+ const rgb=new Float32Array(point.count*3),start=new T.Color(a),finish=new T.Color(b),color=new T.Color()
  for(let i=0;i<point.count;i++){
   const x=point.getX(i)/r,y=point.getY(i)/r,z=point.getZ(i)/r
   const v=clamp(.57+.24*sin(12*x+5*z+sin(13*y))+.19*sin(20*y+cos(7*z)*3)+.11*sin(60*z+cos(12*x)))
-  const c=start.clone().lerp(finish,v)
-  rgb.push(c.r,c.g,c.b)
+  color.copy(start).lerp(finish,v).toArray(rgb,i*3)
  }
- geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+ geo.setAttribute('color',new T.BufferAttribute(rgb,3))
  const mat=photosphere??k.mat(0xffffff,1,.04,.74)
  if(!photosphere){mat.vertexColors=true;mat.emissive.set(a);mat.emissiveIntensity=.61}
  k.mesh(geo,mat,[0,0,0],obj)
@@ -133,17 +138,19 @@ function parallax(k,[q],step){
  const earth=named(k.group(),'earth')
  studyPart(earth,'地球','观测者随地球沿轨道运动，指向同一颗近星的视线也随站位改变。')
  k.ball(.193,azure,[0,0,0],earth)
- const terrain=new T.IcosahedronGeometry(1,1)
+ const terrain=new T.IcosahedronGeometry(1,1).scale(.058,.015,.074)
  for(let i=0;i<7;i++){
   const a=1.9*i,el=.96*sin(i*.91),c=cos(el)
   const normal=new T.Vector3(cos(a)*c,sin(el),sin(a)*c)
   const patch=k.mesh(terrain,mint,normal.clone().multiplyScalar(.185),earth)
-  patch.scale.set(.058,.015,.074)
   patch.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),normal)
  }
  const rim=k.ring(.223,.012,cream,[0,0,0],earth)
  rim.rotation.set(.8,.08,.25)
  for(const d of [-1,1])k.rod([0,d*.184,0],[0,d*.222,0],.012,cream,rim)
+ // Only local transforms are static. The planet and both stars still
+ // move independently, with the original meshes available for inspection.
+ for(const root of [plate,earth,sun,target])batchRigidParts({root},root)
  const stations=[],sights=[],baseline=[]
  const segment=new T.CylinderGeometry(.012,.012,.58*r/9,12)
  for(const dir of [-1,1]){
@@ -297,6 +304,7 @@ function binarystars(k,[a,t],step){
   index.scale.x=.32
  }
  studyPart(plate,'公转方位盘','用盘沿刻度比较一年转过的角度。四个金色尖标相隔四分之一圈。周期越长，同样时间转过的角度越小。')
+ batchRigidParts({root:plate},plate)
  const bearing=k.group()
  k.cyl(.084,.12,.65,gold,[0,-.162,0],bearing)
  k.ball(.122,gold,[0,.135,0],bearing)
@@ -802,6 +810,7 @@ function voxels(k,[n,l,bits],step){
   studyPart(tab,'层号标记','每层角上都有一个标记。点选改变切片层数，标记本身不占用体素的数据空间。')
   k.bind(tab,1,cycle(l,2,6))
   repeat(k,dot,midnight,Array.from({length:j+1},(_,i)=>[[(i-j/2)*.04,0,.067]]),tab)
+  batchRigidParts({root:layer},layer)
  }
  const panel=k.group([2.046,-.04,.085])
  studyPart(panel,'单格位数面板','面板表示一个体素需要的存储位数。按亮起的位数计容量，颜色深浅不改变每格所占空间。')
@@ -820,6 +829,22 @@ function voxels(k,[n,l,bits],step){
  }
  k.soft([.816,.051,.052],cream,[0,1.024,.118],panel)
  k.soft([.816,.051,.052],cream,[0,-1.024,.118],panel)
+ batchRigidParts({root:panel},panel)
+ // RoundedBoxGeometry unrolls its six 5 × 5 grids into triangle soup.
+ // Recover the original face-local indices, retaining all UV seams.
+ const grid=new T.BoxGeometry(1,1,1,5,5,5)
+ const source=new Uint16Array(grid.attributes.position.count)
+ grid.index.array.forEach((vertex,i)=>{source[vertex]=i})
+ k.root.traverse(({geometry:g})=>{
+  if(!(g instanceof RoundedBoxGeometry)||g.index||g.attributes.position.count!==grid.index.count)return
+  for(const [name,attr] of Object.entries(g.attributes)){
+   const compact=new T.BufferAttribute(new Float32Array(source.length*attr.itemSize),attr.itemSize)
+   for(let i=0;i<source.length;i++)compact.copyAt(i,attr,source[i])
+   g.setAttribute(name,compact)
+  }
+  g.setIndex(grid.index)
+ })
+ grid.dispose()
  tick(k,u=>{
   const phase=sin(PI*u)**2
   groups.forEach((layer,j)=>{

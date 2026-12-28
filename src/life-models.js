@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {scienceFx} from './science-models.js'
 import {rootParts,earParts,ionNames,isoNames,pressureAt,diversityIndex} from './life.js'
 import {round,equal} from './courses.js'
@@ -45,16 +46,23 @@ function stomata(k,[d],s){
  // including when the two inner walls touch at the closed setting.
  const cells=[],walls=[k.mat('#5dbb77',.79,.08,.39),k.mat('#69c489',.77,.08,.4)]
  const skin=part(k.group(),'周围的表皮细胞','这些表皮细胞围绕在一对保卫细胞的外侧，中间留出气孔所在的位置。')
- const boundary=(col,u)=>[(1.21+.081*d)*Math.max(0,1-u*u)**.58+.019,2+.12*sin(9*u),2.862][col]
+ const boundary=(col,u)=>col===0?(1.21+.081*d)*Math.max(0,1-u*u)**.58+.019:col===1?2+.12*sin(9*u):2.862
+ // Keep a separate mesh for transparent sorting, but share each matching
+ // extrusion and its reflected counterpart within this build.
+ const halves=[],speck=new T.SphereGeometry(1,8,6)
  for(const side of [-1,1])for(let i=0;i<5;i++){
   const line=(col,t,inset=0)=>{
    const u=2*(i+.008+.984*t)/5-1
    return new T.Vector2(side*(boundary(col,u)+inset),1.53*u)
   }
   for(const col of [0,1]){
-   const points=[...arc(16,t=>line(col,t,.005)),...arc(16,t=>line(col+1,1-t,-.005))]
-   const geo=new T.ExtrudeGeometry(new T.Shape(points),{depth:.482,bevelEnabled:false})
-   k.mesh(geo,walls[(i+col)%2],[0,0,-.497],skin)
+    if(side<0){
+     const points=[...arc(16,t=>line(col,t,.005)),...arc(16,t=>line(col+1,1-t,-.005))]
+     const geo=new T.ExtrudeGeometry(new T.Shape(points),{depth:.482,bevelEnabled:false})
+     geo.deleteAttribute('uv')
+     halves.push(geo)
+    }
+    k.mesh(halves[2*i+col],walls[(i+col)%2],[0,0,-.497],skin).scale.x=-side
    const center=line(col,.5).lerp(line(col+1,.5),.5)
    cells.push([[center.x,center.y,-.211],[.118,.096,.079]])
   }
@@ -75,7 +83,12 @@ function stomata(k,[d],s){
   batch(k,new T.TubeGeometry(new T.CatmullRomCurve3(path),80,.009,7),seam,surfaces,skin)
  }
  for(const y of [-1.716,1.716])for(let x=-3;x<=3;x++)k.soft([.802,.346,.485],walls[Math.abs(x)%2],[x*.816,y,-.252],skin)
- specks(k,cells,k.mat('#497849',.72),skin)
+ batch(k,speck,k.mat('#497849',.72),cells,skin)
+ const mat=shell('#19c04d',.72,1.22);mat.side=T.DoubleSide
+ const chloroplast=luminous(k,'#3ca432'),core=luminous(k,'#b1e737',.18)
+ const edge=arc(48,t=>[gap*(1-(t*2-1)**2)**.58,(t*2-1)*1.526,0])
+ const innerWall=new T.TubeGeometry(new T.CatmullRomCurve3(edge.map(from)),edge.length*2,.021,10)
+ k.tick(t=>mat.uniforms.power.value=1.16+.16*sin(tau*t))
  for(const side of [-1,1]){
   const pos=[],tri=[],n=42,m=26
   for(let i=0;i<=n;i++)for(let j=0;j<=m;j++){
@@ -84,14 +97,14 @@ function stomata(k,[d],s){
    pos.push(side*(inner+thickness*.5*(1+cos(a))),1.53*u,.45*w*sin(a))
    if(i&&j){
     const h=i*(m+1)+j
-    if(side<0)tri.push(h-m-2,h-m-1,h,h-m-2,h,h-1)
-    else tri.push(h-m-2,h,h-m-1,h-m-2,h-1,h)
+    // At the poles a whole ring collapses to one point.
+    if(i>1)tri.push(h-m-2,side<0?h-m-1:h,side<0?h:h-m-1)
+    if(i<n)tri.push(h-m-2,side<0?h:h-1,side<0?h-1:h)
    }
   }
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   geo.setIndex(tri);geo.computeVertexNormals()
-  const mat=shell('#19c04d',.72,1.22);mat.side=T.DoubleSide
   const guard=k.mesh(geo,mat)
   const points=[],half=.605-.0485*d,center=gap+half
   guard.name='guard'
@@ -110,14 +123,12 @@ function stomata(k,[d],s){
    const z=Math.abs(u)<.25?.241:.164*sin(j*2.3)
    points.push([[side*w*x,1.53*u,z*w],[.095*w,.11,.078*w],[0,0,tilt]])
   }
-  const edge=arc(48,t=>[side*gap*(1-(t*2-1)**2)**.58,(t*2-1)*1.526,0])
-  if(d||side===1)k.tube(edge,.021,'#136b41',guard)
-  const nucleus=egg(k,[side*center,0,-.11],[.208,.28,.194],luminous(k,'#b1e737',.18),guard)
-  specks(k,points,luminous(k,'#3ca432'),guard)
+  if(d||side===1)k.mesh(innerWall,'#136b41',[0,0,0],guard).scale.x=side
+  const nucleus=egg(k,[side*center,0,-.11],[.208,.28,.194],core,guard)
+  batch(k,speck,chloroplast,points,guard)
   k.dragXY?.(nucleus,x=>({0:clamp(Math.round((Math.abs(x)-.605)/.1295),0,4)}))
   const slot=gap+.605-.0485*d
   if(side===-1)k.label('保卫细胞',[side*slot,0,.364],lime)
-  k.tick(t=>mat.uniforms.power.value=1.16+.16*sin(tau*t))
  }
  k.label(d?'孔隙 · 第 '+d+' 档':'已闭合',[0,0,.034],gold)
  if(d>0&&s>=2){
@@ -619,24 +630,31 @@ function ecosystem(k,[a,b],s){
  const platforms=[]
  const silhouette=new T.SphereGeometry(1,20,14)
  const form=(p,r,c,parent)=>{const o=k.mesh(silhouette,c,p,parent);o.scale.set(...r);return o}
+ const speck=new T.SphereGeometry(1,8,6),round=new T.SphereGeometry(1,32,22)
+ const finish=k.mat('#ffffff'),plain=k.basic('#ffffff'),color=new T.Color()
+ // Only rigid pieces with the same finish and parent share a draw call.
+ const tinted=(shape,items,parent,material=finish)=>{
+  const mesh=batch(k,shape,material,items,parent)
+  items.forEach((item,i)=>mesh.setColorAt(i,color.set(item[3])))
+ }
+ const gravel=arc(45,t=>{
+  const r=.28+.574*Math.abs(sin(t*126.65))
+  return [[r*cos(t*66),.054,r*sin(t*66)],[.062,.04,.061],undefined,'#b69153']
+ })
+ const moss=arc(33,t=>{
+  const r=.5+.288*(1+cos(t*78))*.5
+  return [[r*cos(t*47),.08,r*sin(t*47)],[.088,.129,.071],[0,t*4,.427*cos(t*33)],'#74ad24']
+ })
+ const ground=[...gravel,...moss],rim=k.mat('#305059',1,.58,.28),soil=k.mat('#745334',1,.1,.68)
  for(let j=0;j<3;j++){
   const x=(j-1)*2.43,y=-1.306+.692*j,g=k.group([x,y,0])
   platforms.push(g)
   g.name='level-'+j
   part(g,levels[j],['植物','食叶幼虫','食虫鸟'][j]+'所在的营养级获得 '+energy[j]+' kJ 能量。比较能量大小请读数，台座尺寸相同。')
-  k.cyl(.943,.789,.269,k.mat('#305059',1,.58,.28),[0,-.158,0],g)
-  k.cyl(.932,.946,.088,k.mat('#745334',1,.1,.68),[0,.001,0],g)
+  k.cyl(.943,.789,.269,rim,[0,-.158,0],g)
+  k.cyl(.932,.946,.088,soil,[0,.001,0],g)
   k.ring(.945,.028,luminous(k,colors[j],.29),[0,-.039,0],g)
-  const gravel=arc(45,t=>{
-   const r=.28+.574*Math.abs(sin(t*126.65))
-   return [[r*cos(t*66),.054,r*sin(t*66)],[.062,.04,.061]]
-  })
-  specks(k,gravel,k.mat('#b69153'),g)
-  const moss=arc(33,t=>{
-   const r=.5+.288*(1+cos(t*78))*.5
-   return [[r*cos(t*47),.08,r*sin(t*47)],[.088,.129,.071],[0,t*4,.427*cos(t*33)]]
-  })
-  specks(k,moss,k.mat('#74ad24'),g)
+  tinted(speck,ground,g)
   k.label(levels[j]+' '+energy[j]+' kJ',[0,0,.91],colors[j],g)
   if(j===0)continue
   const rate=j===1?a:b,fromX=x-1.725
@@ -656,14 +674,14 @@ function ecosystem(k,[a,b],s){
   part(rail,'第'+j+'段效率调节器','这一段的传递效率为 '+rate+'%，将上一级的能量乘以该比例得到本级能量。')
   k.soft([1.75,.289,.253],ink,[0,0,0],rail)
   for(const dx of [-.506,.506])k.rod([dx,.12,-.049],[dx,.367,-.131],.043,ink,rail)
-  const marks=[[],[]]
+  const marks=[]
   for(let i=1;i<=4;i++){
    const q=5*i,dx=.413*(i-2.5)
    const notch=k.soft([.357,.21,.133],q===rate?colors[j]:'#4b7471',[dx,0,.151],rail)
    k.bind?.(notch,j-1,q)
-   for(let n=0;n<i;n++)marks[q===rate?1:0].push([[dx+.068*(n-(i-1)/2),0,.221],.022])
+   for(let n=0;n<i;n++)marks.push([[dx+.068*(n-(i-1)/2),0,.221],.022,undefined,q===rate?ink:ivory])
   }
-  marks.forEach((row,i)=>specks(k,row,k.basic(i?ink:ivory),rail))
+  tinted(speck,marks,rail,plain)
   const pointer=k.cyl(.081,0,.152,luminous(k,colors[j],.15),[(rate/5-2.5)*.413,.207,.117],rail)
   const project=u=>({[j-1]:5*clamp(Math.round((u-x)/.413+2.5),1,4)})
   project.planeZ=rail.position.z+pointer.position.z
@@ -691,9 +709,9 @@ function ecosystem(k,[a,b],s){
   const seg=form([x,.384+(j===0?.147:y*.366),0],[.199,.221,.237],j===0?gold:j%2?'#77c42a':'#20ac60',larva)
   const rest=seg.position.y
   k.tick(t=>seg.position.y=rest+.058*sin(j*.868+tau*t))
-  if(j===0)for(const z of [-1,1]){
-   k.ball(.164,ink,[-.54,.237,z*.758],seg)
-   k.tube([[-.353,.631,.464*z],[-.498,1.01,.653*z],[-.763,1.42,.709*z]],.074,ink,seg)
+  if(j===0){
+   batch(k,round,k.mat(ink),[-1,1].map(z=>[[-.54,.237,z*.758],.164]),seg)
+   for(const z of [-1,1])k.tube([[-.353,.631,.464*z],[-.498,1.01,.653*z],[-.763,1.42,.709*z]],.074,ink,seg)
   }
   if(j>0)for(const z of [-1,1]){
    const foot=[x-.033,.085,z*.23]
@@ -709,7 +727,7 @@ function ecosystem(k,[a,b],s){
    feet.push([foot,[.065,.04,.051]])
   }
  }
- specks(k,feet,k.mat('#743f22'),larva).name='larva-feet'
+ batch(k,speck,k.mat('#743f22'),feet,larva).name='larva-feet'
  const bird=platforms[2],body=k.group([0,.757,0],bird)
  for(const z of [-1,1]){
   const heel=[-.073,.075,z*.165]
@@ -717,20 +735,21 @@ function ecosystem(k,[a,b],s){
   k.rod([-.291,.075,z*.165],[.026,.075,z*.165],.03,'#d27d31',bird).name='bird-foot'
   k.rod(heel,[-.252,.068,z*.258],.023,'#d27d31',bird)
  }
- const chest=form([0,0,0],[.528,.436,.366],gold,body)
- chest.rotation.z=-.56
+ const plumage=[[[0,0,0],[.528,.436,.366],[0,0,-.56],gold]],feathers=[]
  const head=k.group([-.312,.327,0],body)
- k.ball(.336,'#007f8f',[0,0,0],head)
+ const face=[[[0,0,0],.336,undefined,'#007f8f']],glints=[]
  k.cyl(0,.134,.352,gold,[-.446,-.047,0],head).rotation.z=PI/2
  for(const q of [-1,1]){
-  k.ball(.101,ivory,[-.134,.073,.276*q],head)
-  k.ball(.065,ink,[-.159,.069,.346*q],head)
-  k.ball(.017,k.basic(ivory),[-.18,.099,.399*q],head)
-  form([.112,.027,.285*q],[.457,.212,.103],'#007c98',body).rotation.z=-.234
-  const feathers=arc(2,t=>[[.173+.156*t,.095-.09*t,.359*q],[.186,.033,.042],[0,0,-.32]])
-  batch(k,new T.SphereGeometry(1,14,8),k.mat(mint),feathers,body)
+  face.push([[-.134,.073,.276*q],.101,undefined,ivory],[[-.159,.069,.346*q],.065,undefined,ink])
+  glints.push([[-.18,.099,.399*q],.017])
+  plumage.push([[.112,.027,.285*q],[.457,.212,.103],[0,0,-.234],'#007c98'])
+  feathers.push(...arc(2,t=>[[.173+.156*t,.095-.09*t,.359*q],[.186,.033,.042],[0,0,-.32]]))
  }
- for(let i=-1;i<=1;i++)form([.568,-.158,.087*i],[.421,.063,.081],i?'#166f7b':ink,body).rotation.z=.23+i*.103
+ for(let i=-1;i<=1;i++)plumage.push([[.568,-.158,.087*i],[.421,.063,.081],[0,0,.23+i*.103],i?'#166f7b':ink])
+ tinted(round,face,head)
+ batch(k,round,k.basic(ivory),glints,head)
+ tinted(silhouette,plumage,body)
+ batch(k,new T.SphereGeometry(1,14,8),k.mat(mint),feathers,body)
  k.tick(t=>head.rotation.z=.147*sin(tau*t))
 }
 
@@ -821,29 +840,46 @@ function diversity(k,[a,b],s){
  const sclera=k.mat(ivory),posts=[],sides=[-1,1]
  const floor=-1.228+.113/2,level=1.511
  for(const x of sides)for(const z of sides)posts.push([[1.034*x,.1925,.419*z],[.033,2.732,.033]])
+ const lip=sides.map(sign=>[[0,level-.022,sign*.446],[2.056,.016,.012]])
+ const bubbles=arc(15,t=>[[.83*sin(91*t),1.207*cos(27*t)+.18,-.33],.018+(.012*cos(64*t))])
+ const gravel=Array.from({length:33},(_,i)=>{
+  const row=Math.floor(i/11),x=(i%11-5)*.184
+  return [[x+.013*sin(i*7),floor+.08,(row-1)*.269+.032*cos(i*5)],[.096,.08,.081]]
+ })
+ const postShape=new T.CylinderGeometry(1,1,1,10),railShape=new T.BoxGeometry()
+ const speck=new T.SphereGeometry(1,8,6),air=k.mat('#7ce4cf',.46)
+ // All three tanks have the same rooted plants. Only the fish and the
+ // bubbles move, and each tank still owns its own selectable assembly.
+ const plants=mergeGeometries([0,1,2].map(i=>{
+  const x0=.728-.087*i
+  const path=arc(9,t=>new T.Vector3(x0-.162*t+.046*sin(9*t),floor+t*(.384-.054*i),-.374))
+  return new T.TubeGeometry(new T.CatmullRomCurve3(path),20,.046,10)
+ }))
  for(let j=0;j<3;j++){
   const x=2.319*(j-1),N=counts[j],tone=tones[j]
   const tank=k.group([x,0,0])
   part(tank,'观察水箱','三个水箱分别显示三个物种，便于比较各自的个体数量。')
   k.soft([2.121,level-floor,.915],water,[0,(floor+level)/2,0],tank,.048)
   for(const yy of [-1.228,1.613])k.soft([2.152,.113,.951],glass,[0,yy,0],tank)
-  batch(k,new T.CylinderGeometry(1,1,1,10),glass,posts,tank)
-  const lip=[]
-  for(const sign of sides)lip.push([[0,level-.022,sign*.446],[2.056,.016,.012]])
-  batch(k,new T.BoxGeometry(),glass,lip,tank)
-  const bubbles=arc(15,t=>[[.83*sin(91*t),1.207*cos(27*t)+.18,-.33],.018+(.012*cos(64*t))])
-  const bubble=specks(k,bubbles,k.mat('#7ce4cf',.46),tank)
+  batch(k,postShape,glass,posts,tank)
+  batch(k,railShape,glass,lip,tank)
+  const bubble=batch(k,speck,air,bubbles,tank)
   k.tick(t=>bubble.position.y=.065*sin(tau*t))
-  const gravel=Array.from({length:33},(_,i)=>{
-   const row=Math.floor(i/11),x=(i%11-5)*.184
-   return [[x+.013*sin(i*7),floor+.08,(row-1)*.269+.032*cos(i*5)],[.096,.08,.081]]
-  })
-  specks(k,gravel,rock,tank).name='gravel'
-  for(let i=0;i<3;i++){
-   const x0=.728-.087*i
-   k.tube(arc(9,t=>[x0-.162*t+.046*sin(9*t),-1.1715+t*(.384-.054*i),-.374]),.046,'#58ad3c',tank).name='aquatic-plant'
-  }
+  batch(k,speck,rock,gravel,tank).name='gravel'
+  k.mesh(plants,'#58ad3c',[0,0,0],tank).name='aquatic-plant'
   const body=luminous(k,tone,.19,.18),trim=k.mat(j===1?'#2ad6bd':'#ffcb57',1,.13,.28)
+  const h=[.167,.138,.221][j]
+  const fins=[],pale=[],markings=[],lobes=[[[0,0,0],[.08,.062,.048]]]
+  for(const sign of sides){
+   lobes.push([[-.098,.061*sign,0],[.117,.062,.051],[0,0,-.511*sign]])
+   pale.push([[.186,.037,.092*sign],.06])
+   markings.push([[.206,.034,.134*sign],.038])
+   markings.push([[.116,0,.107*sign],[.009,.41*h,.012],[0,0,-.12]])
+   fins.push([[-.008,-.041,sign*.112],[.075,.032,.024],[0,.15*sign,.309]])
+  }
+  if(j===0)for(const u of [-.103,.073])pale.push([[u,0,0],[.04,u<0?.16:.173,.12]])
+  if(j===1)fins.push([[-.056,.103,0],[.136,.062,.047],[0,0,-.202]])
+  if(j===2)fins.push([[.018,.028,0],[.085,.122,.117]])
   for(let f=0;f<N;f++){
    const left=f%2===0,odd=N%2===1&&f===N-1
    const X=odd?0:left?-.476:.476,Y=.204+((Math.ceil(N/2)-1)/2-Math.floor(f/2))*.608
@@ -851,21 +887,8 @@ function diversity(k,[a,b],s){
    part(fish,names[j]+'种鱼','这个物种共有 '+N+' 尾，占样本总数的 '+N+'/'+(a+b+4)+'。')
    fish.name='fish-'+j
    fish.rotation.y=left?PI:0
-   const h=[.167,.138,.221][j]
    k.mesh(bodyShape,body,[.038,0,0],fish).scale.set(.288,h,.113)
    const tail=k.group([-.207,0,0],fish)
-   const fins=[],pale=[],markings=[],lobes=[[[0,0,0],[.08,.062,.048]]]
-   for(const sign of sides){
-    lobes.push([[-.098,.061*sign,0],[.117,.062,.051],[0,0,-.511*sign]])
-    pale.push([[.186,.037,.092*sign],.06])
-    markings.push([[.206,.034,.134*sign],.038])
-    // Slender gill covers behind each eye, visible from either side.
-    markings.push([[.116,0,.107*sign],[.009,.41*h,.012],[0,0,-.12]])
-    fins.push([[-.008,-.041,sign*.112],[.075,.032,.024],[0,.15*sign,.309]])
-   }
-   if(j===0)for(const u of [-.103,.073])pale.push([[u,0,0],[.04,u<0?.16:.173,.12]])
-   if(j===1)fins.push([[-.056,.103,0],[.136,.062,.047],[0,0,-.202]])
-   if(j===2)fins.push([[.018,.028,0],[.085,.122,.117]])
    batch(k,small,trim,lobes,tail)
    batch(k,small,sclera,pale,fish)
    batch(k,small,eye,markings,fish)

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {stringTone} from './music.js'
 
 const {PI,sin,cos}=Math
@@ -62,21 +63,21 @@ function winding(k,from,post,r,m,g,index){
 
 // Uniformly spaced grain in model coordinates, including the curved sides.
 // Data textures keep the model usable by the offline geometry checker.
-function timber(k,color){
+function grainMap(){
  const w=192,h=256,bytes=new Uint8Array(w*h*4)
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const a=2*PI*x/w,b=2*PI*y/h
   const q=b+.016*sin(a)*cos(4*b)+.008*cos(3*a+b)
   const v=Math.round(231+11*sin(53*q)+8*cos(82*q)+5*cos(9*q))
-  bytes.set([v,v,v,255],4*(y*w+x))
+  const offset=4*(y*w+x)
+  bytes[offset]=bytes[offset+1]=bytes[offset+2]=v
+  bytes[offset+3]=255
  }
  const tex=new T.DataTexture(bytes,w,h)
  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(.22,.5)
  tex.generateMipmaps=true;tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter
  tex.needsUpdate=true
- const m=k.mat(color,1,.03,.35)
- m.map=tex
- return m
+ return tex
 }
 
 function outline(){
@@ -109,6 +110,32 @@ function edging(r,atNeck=false){
  return new T.Shape(open(shape.getPoints(16)).concat(open(inset).reverse()))
 }
 function polygon(points){return new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)))}
+
+// Extruded boards and rounded fittings arrive as flat triangle lists.
+// Compact the exact records in place. The sum selects a candidate only:
+// collisions, hard edges and UV seams always retain separate vertices.
+function indexWood(g){
+ if(g.index)return
+ const {position:p,normal:n,uv}=g.attributes
+ if(!uv||!n||p.count>65535)return
+ const seen=new Map(),indices=new Uint16Array(p.count)
+ let count=0
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i),key=x+y+z
+  let j=seen.get(key)
+  if(j===undefined||x!==p.getX(j)||y!==p.getY(j)||z!==p.getZ(j)||
+   n.getX(i)!==n.getX(j)||n.getY(i)!==n.getY(j)||n.getZ(i)!==n.getZ(j)||
+   uv.getX(i)!==uv.getX(j)||uv.getY(i)!==uv.getY(j)){
+   j=count++
+   seen.set(key,j)
+   p.copyAt(j,p,i);n.copyAt(j,n,i);uv.copyAt(j,uv,i)
+  }
+  indices[i]=j
+ }
+ for(const [name,a] of Object.entries(g.attributes))
+  g.setAttribute(name,new T.BufferAttribute(a.array.slice(0,count*a.itemSize),a.itemSize))
+ g.setIndex(new T.BufferAttribute(indices,1))
+}
 
 // The pin bores and string slots share one continuous wall through the
 // bridge, soundboard and backing plate. The string exits towards the saddle.
@@ -171,12 +198,17 @@ function fretWire(){
 function sounding(k,start,end,r,m,g,name){
  const points=Array.from({length:65},(_,i)=>start.map((v,j)=>T.MathUtils.lerp(v,end[j],i/64)))
  const mesh=strand(k,points,r,m,g,name)
- const pos=mesh.geometry.attributes.position,coords=pos.array.slice()
+ const pos=mesh.geometry.attributes.position.setUsage(T.DynamicDrawUsage)
+ const rest=Float32Array.from({length:pos.count},(_,i)=>pos.getY(i))
+ const modes=Float64Array.from({length:64},(_,i)=>sin(PI*i/64))
  mesh.frustumCulled=false
+ let previous=0
  const deform=amp=>{
+  if(amp===previous)return
+  previous=amp
   for(let i=1;i<64;i++){
-   const offset=amp*sin(PI*i/64)
-   for(let j=i*8;j<i*8+8;j++)pos.setY(j,coords[3*j+1]+offset)
+   const offset=amp*modes[i]
+   for(let j=i*8;j<i*8+8;j++)pos.setY(j,rest[j]+offset)
   }
   pos.needsUpdate=true
  }
@@ -187,8 +219,12 @@ function sounding(k,start,end,r,m,g,name){
 export function guitar(k,[fret,tension],step){
  const {base,frequency,length}=stringTone(fret,tension)
  const stop=bridge+scale*length/.65
- const {soft,rod,mesh,group,mat}=k
- const maple=timber(k,'#ffbb5a'),rose=timber(k,'#71301e'),spruce=timber(k,'#e29b47')
+ const {soft,mesh,group,mat}=k
+ // The three finishes tint the same grain. Keep its texture local to
+ // this instrument so reloading a lesson cannot dispose a live map.
+ const grain=grainMap()
+ const timber=color=>Object.assign(mat(color,1,.03,.35),{map:grain})
+ const maple=timber('#ffbb5a'),rose=timber('#71301e'),spruce=timber('#e29b47')
  const ebony=mat('#251d28',1,.06,.38),ivory=mat('#fff0c4',1,.12,.29)
  const nickel=mat('#d8e2ee',1,.76,.235),brass=mat('#f8af42',1,.72,.27)
  const blue=mat('#126796',1,.51,.32),cyan=k.basic('#02b4c1'),active=k.basic('#ff6316')
@@ -202,14 +238,32 @@ export function guitar(k,[fret,tension],step){
  function slab(shape,z,d,m,g){
   return mesh(new T.ExtrudeGeometry(shape,{depth:d,steps:1,curveSegments:16,bevelEnabled:false}),m,[0,0,z],g)
  }
+ // Only anonymous rigid fittings within a single assembly share a draw.
+ // Named pins, posts and fret wires keep their individual transforms.
+ function repeat(geometry,material,centres,parent,name='',orient){
+  const parts=new T.InstancedMesh(geometry,material,centres.length)
+  const matrix=new T.Matrix4()
+  parts.name=name
+  centres.forEach((center,i)=>{
+   orient?.(matrix,i)
+   parts.setMatrixAt(i,matrix.setPosition(...center))
+  })
+  parent.add(parts)
+ }
  const disks=new Map()
- function disk(x,y,z,r,d,m,g){
+ function diskGeometry(r,d){
   // Small inlays and hardware do not need the full 64 sides of a large drum.
   const sides=r<=.016?12:r===postRadius?turnSteps:24,key=r+':'+d
   if(!disks.has(key))disks.set(key,new T.CylinderGeometry(r,r,d,sides))
-  const part=mesh(disks.get(key),m,[x,y,z+d/2],g)
+  return disks.get(key)
+ }
+ function disk(x,y,z,r,d,m,g){
+  const part=mesh(diskGeometry(r,d),m,[x,y,z+d/2],g)
   part.rotation.x=PI/2
   return part
+ }
+ function inlays(points,z,r,d,m,g){
+  repeat(diskGeometry(r,d),m,points.map(([x,y])=>[x,y,z+d/2]),g,'',t=>t.makeRotationX(PI/2))
  }
  function bearing(profile,width,parent,name){
   // Extrude a longitudinal cut through the saddle / nut across all six strings.
@@ -224,10 +278,10 @@ export function guitar(k,[fret,tension],step){
  for(const [r,w,m] of [[.351,.007,ebony],[.373,.008,rose],[.398,.014,blue],[.423,.005,ebony],[.436,.006,ivory]]){
   k.ring(r,w,m,[soundHole,0,.300+w],board).rotation.x=0
  }
- for(let j=0;j<24;j++){
+ inlays(Array.from({length:24},(_,j)=>{
   const a=2*PI*j/24
-  disk(soundHole+.398*cos(a),.398*sin(a),.328,.012,.003,ivory,board)
- }
+  return [soundHole+.398*cos(a),.398*sin(a)]
+ }),.328,.012,.003,ivory,board)
  const guard=new T.Shape()
  guard.moveTo(-1.96,-.346)
  guard.bezierCurveTo(-1.55,-.72,-1.19,-.326,-1.138,-.302)
@@ -261,22 +315,17 @@ export function guitar(k,[fret,tension],step){
  for(const s of [-1,1])soft([3.145,.014,.041],ivory,[.54,.2895*s,.367],neck,.006)
  const keys=section('品丝与上弦枕','空弦从上弦枕起振。按弦后，所选品丝成为新端点。每升一品，有效弦长除以 2 的十二次方根。')
  bearing([[nut,.3],[nut+.062,.3],[nut+.062,.409],[nut,.442]],.472,keys,'nut')
- const fretGroup=group([0,0,0],keys),crown=fretWire(),markers=[]
+ const fretGroup=group([0,0,0],keys),crown=fretWire(),markers=[],dots=[]
  for(let n=1;n<=20;n++){
   const x=fretAt(n)
   const wire=mesh(crown,n===fret?active:nickel,[x,0,.424],fretGroup)
   wire.name='fret-'+n
   if([3,5,7,9,12,15,17,19].includes(n))for(const y of n===12?[-.081,.081]:[0]){
-   disk((x+fretAt(n-1))/2,y,.409,.029,.002,ivory,keys)
+   dots.push([(x+fretAt(n-1))/2,y])
    markers.push([(x+fretAt(n-1))/2+y*.43,.2975,.367])
   }
  }
- function repeat(geometry,material,centres,parent,name){
-  const parts=new T.InstancedMesh(geometry,material,centres.length)
-  parts.name=name
-  centres.forEach((center,i)=>parts.setMatrixAt(i,new T.Matrix4().makeTranslation(...center)))
-  parent.add(parts)
- }
+ inlays(dots,.409,.029,.002,ivory,keys)
  repeat(new T.CylinderGeometry(.0105,.0105,.002,12),ebony,markers,keys,'side-dots')
  // Click anywhere in a fret space. The transparent targets are excluded
  // from the visible inspection groups, but remain raycastable.
@@ -313,7 +362,7 @@ export function guitar(k,[fret,tension],step){
  slab(bored(patch),plateBottom,.256-plateBottom,maple,tail).name='bridge-plate'
  bearing([[bridge-.037,.404],[bridge+.023,.404],[bridge+.023,.498],
   [bridge,.515],[bridge-.037,.465]],.711,tail,'saddle')
- for(const y of [-.493,.493])disk(bridge-.073,y,.404,.043,.008,ivory,tail)
+ inlays([[bridge-.073,-.493],[bridge-.073,.493]],.404,.043,.008,ivory,tail)
  const strings=section('其余五根琴弦','各弦的构造和线密度不同。这里保留它们的位置作参照，只对第五弦进行音高计算。')
  const fifth=section('第五弦','高亮段在两个固定端之间振动。上方的放大曲线只演示基频振型，方便看清位移。')
  // Two circular segments leave a real screwdriver slot over the dark bed.
@@ -325,27 +374,26 @@ export function guitar(k,[fret,tension],step){
  const bearings=[],pegs=[],anchors=[]
  const profile=(points,sides=24)=>new T.LatheGeometry(points.map(([r,z])=>new T.Vector2(r,z)),sides)
  const cap=profile([[0,0],[.039,0],[.039,.014],[.037,.025],[.03,.033],[.022,.037],[0,.037]])
+ const tuners=Array.from({length:6},(_,i)=>[2.396+.378*Math.min(i,5-i),i<3?.235:-.235])
+ for(const [z,r,d,m] of [[.3,.094,.025,brass],[.473,.033,.01,brass],[-.021,.103,.087,nickel],
+  [-.037,.07,.016,brass],[-.04,.041,.003,ebony]])inlays(tuners,z,r,d,m,head)
+ repeat(slot,nickel,tuners.map(([x,y])=>[x,y,-.049]),head,'',(t,i)=>t.makeRotationZ(.36+i*.4))
+ const buttons=y=>tuners.map(([x,v])=>[x,Math.sign(v)*y,.021])
+ repeat(new T.CylinderGeometry(.031,.031,.1155,12),nickel,buttons(.39575),head,'',
+  (t,i)=>t.makeRotationZ(i<3?0:PI))
+ repeat(new RoundedBoxGeometry(.192,.099,.118,2,.026),ivory,buttons(.503),head)
  let vibrating
  for(let i=0;i<6;i++){
-  const s=i<3?1:-1,j=Math.min(i,5-i),x=2.396+.378*j,y=s*.235
+  const [x,y]=tuners[i]
   const selected=i===1,g=selected?fifth:strings,r=gauge(i),m=selected?active:i<3?brass:nickel
-  disk(x,y,.3,.094,.025,brass,head)
   const post=disk(x,y,.325,postRadius,.148,nickel,head)
   post.name='post-'+i
-  disk(x,y,.473,.033,.01,brass,head)
-  disk(x,y,-.021,.103,.087,nickel,head)
-  disk(x,y,-.037,.07,.016,brass,head)
-  disk(x,y,-.04,.041,.003,ebony,head)
-  mesh(slot,nickel,[x,y,-.049],head).rotation.z=.36+i*.4
-  rod([x,y+s*.103,.021],[x,s*.4535,.021],.031,nickel,head)
-  soft([.192,.099,.118],ivory,[x,s*.503,.021],head,.026)
   const a=[bridge,lineY(i,bridge),.515+r],b=[nut,lineY(i,nut),.442+r]
   const entry=pinX+.039+r,tilt=1.08
   const bend=[pinX+.039+r*sin(tilt),a[1],.429,0,tilt]
   const pin=mesh(cap,ivory,[pinX,a[1],.404],tail)
   pin.name='pin-'+i
   pin.rotation.x=PI/2
-  disk(pinX,a[1],.441,.016,.005,ebony,tail)
   pegs.push([pinX,a[1],.304])
   anchors.push([entry,a[1],plateBottom-.023])
   strand(k,[[entry,a[1],plateBottom-.004,0,PI/2],[entry,a[1],.409,0,PI/2],bend],r,m,g,'anchor-'+i,-1)
@@ -360,6 +408,7 @@ export function guitar(k,[fret,tension],step){
   marker.rotation.x=0
  }
  nutShoulders(k,bearings,ivory,keys)
+ inlays(pegs,.441,.016,.005,ebony,tail)
  repeat(new T.CylinderGeometry(.026,.018,.2,20).rotateX(PI/2),ivory,pegs,tail,'pin-shanks')
  // The two flanges bear on the underside of the plate. The string ends
  // in the central groove, leaving the small axial bore open.
@@ -375,6 +424,9 @@ export function guitar(k,[fret,tension],step){
   for(let n=0;n<9;n++)dashes.push([x,.405+.132*n,z])
  }
  repeat(new T.CylinderGeometry(.0065,.0065,.07,12),blue,dashes,guide,'length-guides')
+ wood.traverse(o=>{
+  if(o.geometry?.type==='ExtrudeGeometry'||o.geometry?.type==='BoxGeometry')indexWood(o.geometry)
+ })
  k.tick(u=>{
   const cycle=(4*u)%1
   const signal=sin(2*PI*3*frequency/110*cycle)*Math.exp(-2.9*cycle)*(1-cycle**6)

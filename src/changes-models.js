@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {batchRigidParts} from './batches.js'
 import {studyPart} from './study-part.js'
 import {heatBudget,phaseBudget,entities,instantaneousRates,elements,respirationCounts,plantBudget,lastCount,lightBudget,powerOfTen} from './changes.js'
 
@@ -14,6 +16,11 @@ const plus=x=>x>0?'+'+x:String(x),fmt=x=>Number(x.toFixed(2))
 function part(k,name,pos=[0,0,0],parent){
  const g=k.group(pos,parent);g.name=name;return g
 }
+// Batch in the owner's coordinates once. Picking and inspection still use
+// the source nodes, and the whole owner can move without matrix uploads.
+function fixedChildren(root){
+ batchRigidParts({root},root)
+}
 function orb(k,g,p,size,color,quality=17){
  const o=k.mesh(new T.SphereGeometry(1,quality,Math.ceil(quality*.68)),color,p,g)
  if(typeof size==='number')o.scale.setScalar(size)
@@ -28,9 +35,12 @@ function ring(k,g,p,radius,width,m,face=false){
 function ax(k,g,p,r,h,m,top=r,n=36){
  return k.mesh(new T.CylinderGeometry(top,r,h,n),m,p,g)
 }
-function pipe(k,g,points,r,m,detail=32){
+function tubeShape(points,r,detail){
  const path=new T.CatmullRomCurve3(points.map(v))
- return k.mesh(new T.TubeGeometry(path,detail,r,8),m,[0,0,0],g)
+ return new T.TubeGeometry(path,detail,r,8)
+}
+function pipe(k,g,points,r,m,detail=32){
+ return k.mesh(tubeShape(points,r,detail),m,[0,0,0],g)
 }
 function rack(k,g,p,width,depth,color){
  const [x,y,z]=p
@@ -41,16 +51,19 @@ function rack(k,g,p,width,depth,color){
   ax(k,g,[x+.396*width*a,y-.086,z+.324*depth*b],.079,.073,ink)
  }
 }
-function cue(k,g,p,color){
+function cue(k,g,p,color,forms={}){
  const cursor=part(k,'刻度指针',p,g)
- const knob=ax(k,cursor,[0,0,.087],.106,.086,navy,.128,26);knob.rotation.x=PI/2
- orb(k,cursor,[0,0,.159],[.079,.079,.043],color)
- ring(k,cursor,[0,0,.129],.098,.013,silver,true)
+ forms.knob??=new T.CylinderGeometry(.128,.106,.086,26)
+ forms.stud??=new T.SphereGeometry(1,17,12)
+ forms.rim??=new T.TorusGeometry(.098,.013,9,68)
+ k.mesh(forms.knob,navy,[0,0,.087],cursor).rotation.x=PI/2
+ k.mesh(forms.stud,color,[0,0,.159],cursor).scale.set(.079,.079,.043)
+ k.mesh(forms.rim,silver,[0,0,.129],cursor)
  return cursor
 }
-function beadBatch(k,g,name,coords,size,color){
+function beadBatch(k,g,name,coords,size,color,shape){
  if(!coords.length)return
- const batch=new T.InstancedMesh(new T.SphereGeometry(1,11,7),k.mat(color,1,.16,.314),coords.length)
+ const batch=new T.InstancedMesh(shape??new T.SphereGeometry(1,11,7),k.mat(color,1,.16,.314),coords.length)
  const o=new T.Object3D()
  o.scale.set(...size)
  coords.forEach((p,i)=>{o.position.set(...p);o.updateMatrix();batch.setMatrixAt(i,o.matrix)})
@@ -499,7 +512,7 @@ function phscale(k,[a,b],step){
  const colors=['#d92746','#ea5237','#ef8616','#e5ae13','#32b846','#00a19d','#0383db','#5957d9','#9360c4']
  const x=n=>(n-7)*.64
  // Leave a clear channel for the brass uprights between neighbouring keys.
- const dots=new T.SphereGeometry(.028,9,7)
+ const dots=new T.SphereGeometry(.028,9,7),forms={}
  const swatches=colors.map(c=>k.mat(c,1,.183,.147))
  const border=new T.Shape()
  border.moveTo(-.344,-.354).lineTo(.344,-.354).lineTo(.344,.354).lineTo(-.344,.354).closePath()
@@ -534,12 +547,13 @@ function phscale(k,[a,b],step){
   studyPart(handle,'选中刻度框','分别读出上下两个金框内的 pH。两个框上下对齐时，两份溶液的氢离子活度相同。')
   handle.userData.ph=n
   k.mesh(bezel,gold,[0,0,.1225],handle)
-  const finger=cue(k,handle,[0,i===0?.372:-.372,.2525],colors[n-3])
+  const finger=cue(k,handle,[0,i===0?.372:-.372,.2525],colors[n-3],forms)
   studyPart(finger,'读数调节钮','合拢后左右拖动调节钮，固定另一排的读数，观察两份溶液的氢离子活度比怎样变化。')
   const project=u=>({[i]:fit(u/.64+7,3,11)})
   project.planeZ=handle.position.z+finger.position.z+.159
   k.dragXY?.(finger,project)
   k.label((i===0?'甲':'乙')+' · pH '+n,[0,i===0?.358:-.358,.326],colors[n-3],handle)
+  fixedChildren(lane)
  }
  const l=Math.min(a,b),r=Math.max(a,b)
  const travel=part(k,'指数间隔')
@@ -548,7 +562,9 @@ function phscale(k,[a,b],step){
   k.rod([x(j),-.169,.143],[x(j),.169,.143],.018,steel,travel)
   if(j<r)k.rod([x(j),0,.153],[x(j+1),0,.153],.023,amber,travel)
  }
- const glow=orb(k,travel,[x(a),0,.292],.094,gold)
+ fixedChildren(travel)
+ const glow=k.mesh(forms.stud,gold,[x(a),0,.292],travel)
+ glow.scale.setScalar(.094)
  studyPart(glow,'活度比较光点','从甲走到乙，向右说明甲的活度较大，向左说明甲的活度较小。两者相同时光点留在原位。')
  const tag=['每格相差 10 倍','a甲 = '+powerOfTen(-a),'相差 '+(r-l)+' 格','活度比 '+powerOfTen(b-a)][step]
  k.label(tag,[(x(a)+x(b))*.5,0,.205],gold)
@@ -669,11 +685,15 @@ function leafBlade(k,g,base,tip,width,color,bend=0){
  shape.setIndex(triangles);shape.computeVertexNormals()
  const m=k.mat(color,1,.053,.37);m.side=T.DoubleSide
  studyPart(k.mesh(shape,m,[0,0,0],g),'受光叶片','叶片通过光合作用把一部分光能转化为有机物中的化学能。下方十格合起来表示固定的能量。')
- const veins=[pipe(k,g,line(12,t=>point(.965*t,0)),.012,lime,15)]
+ // The seven veins on a blade form a single stationary inspection part.
+ const veins=[tubeShape(line(12,t=>point(.965*t,0)),.012,15)]
  for(const s of [.22,.43,.64])for(const side of [-1,1]){
-  veins.push(pipe(k,g,line(5,t=>point(s+.154*t,side*.78*t)),.006,lime,7))
+  veins.push(tubeShape(line(5,t=>point(s+.154*t,side*.78*t)),.006,7))
  }
- studyPart(veins,'叶脉','沿叶片中央的主脉找两侧的分支。叶脉能向叶片输送水，也能把光合作用形成的糖运往其他部位。')
+ for(const tube of veins)tube.deleteAttribute('uv')
+ const network=k.mesh(mergeGeometries(veins),lime,[0,0,0],g)
+ for(const tube of veins)tube.dispose()
+ studyPart(network,'叶脉','沿叶片中央的主脉找两侧的分支。叶脉能向叶片输送水，也能把光合作用形成的糖运往其他部位。')
  return point
 }
 function lightSource(k,pos){
@@ -684,6 +704,7 @@ function lightSource(k,pos){
   const a=j*turn/12,r=j%2?.519:.608
   k.rod([.392*cos(a),.392*sin(a),0],[r*cos(a),r*sin(a),0],.028,gold,source)
  }
+ fixedChildren(source)
  return source
 }
 function productivity(k,[G,P],step){
@@ -708,28 +729,31 @@ function productivity(k,[G,P],step){
  }
  const bloom=part(k,'花盘',[.014,1.94,.023],plant)
  studyPart(bloom,'花盘','花盘生长需要有机物。净生产可供植株生长和繁殖，不能把全部净生产都算作花盘的增长。')
- orb(k,bloom,[0,0,-.043],[.198,.201,.086],'#428121')
+ const disk=new T.SphereGeometry(1,17,12)
+ k.mesh(disk,'#428121',[0,0,-.043],bloom).scale.set(.198,.201,.086)
  const petal=new T.SphereGeometry(1,16,10),seed=new T.SphereGeometry(.024,9,7)
  for(let i=0;i<12;i++){
   const a=i*turn/12
   const o=k.mesh(petal,i%2?gold:amber,[.237*cos(a),.237*sin(a),0],bloom)
   o.scale.set(.171,.084,.071);o.rotation.z=a
  }
- orb(k,bloom,[0,0,.067],[.189,.191,.071],'#734122')
+ k.mesh(disk,'#734122',[0,0,.067],bloom).scale.set(.189,.191,.071)
  for(let i=0;i<15;i++){
   const a=i*2.399,r=.14*sqrt(i/15)
   k.mesh(seed,gold,[r*cos(a),r*sin(a),.067+.071*sqrt(1-(r/.189)**2)],bloom)
  }
+ fixedChildren(bloom)
  const sun=lightSource(k,[-2.254,1.077,-.11])
  studyPart(sun,'太阳','太阳是光合作用的能量来源。题目给的是植物已经固定的能量，不能直接用全部入射光能代替。')
- const paths=[]
+ const paths=[],packet=new T.SphereGeometry(1,14,10)
  for(let j=0;j<3;j++){
   const target=targets[j]
   const start=target.clone().sub(sun.position).setLength(.584).add(sun.position)
   start.z=-.008
   const path=new T.LineCurve3(start,target)
   const ray=k.mesh(new T.TubeGeometry(path,24,.013,7),gold,[0,0,0])
-  const pulse=orb(k,k.root,[0,0,0],.059,gold,14)
+  const pulse=k.mesh(packet,gold,[0,0,0])
+  pulse.scale.setScalar(.059)
   studyPart([ray,pulse],'入射光路','沿金色光点找到受光叶片。光点表示能量传入的方向，不能按光点数计算固定的能量。')
   paths.push([path,pulse])
  }
@@ -751,6 +775,7 @@ function productivity(k,[G,P],step){
   k.soft([.41,.026,.373],cost?gold:lime,[0,tokenScale+.013,0],g,.013)
   k.bind?.(g,1,bounded((i+1)*10,10,80))
  }
+ fixedChildren(rows)
  const output=part(k,'呼吸消耗示意',[1.627,.184,.033])
  studyPart(output,'呼吸消耗方向','植物呼吸释放有机物中的能量，一部分供生命活动利用，一部分以热散出。具体消耗量读橙色格。')
  for(let j=0;j<3;j++){
@@ -898,12 +923,21 @@ function canopy(k,[a,b],step){
   const x=-1.177+j*.478,z=.517+.136*sin(j*2.142)
   tree(k,low,[x,0,z],.283+.206*(j%2),['#208932','#72a821','#a4da11'],woodland)
  }
- const cover=seq(10,j=>orb(k,forest,[-1.279+.267*j,.116,.951],[.083,.087,.098],j%2?lime:mint,12))
+ fixedChildren(high)
+ fixedChildren(low)
+ const turf=new T.SphereGeometry(1,12,9)
+ const cover=seq(10,j=>{
+  const o=k.mesh(turf,j%2?lime:mint,[-1.279+.267*j,.116,.951],forest)
+  o.scale.set(.083,.087,.098)
+  return o
+ })
  studyPart(cover,'林下地被','前排低矮的地被标出林下位置。这里读的是穿过上面两层的光量，没有再扣除地被截留的光。')
  k.bind?.(high,0,a===90?10:a+10)
  k.bind?.(low,1,b===90?10:b+10)
  const {middle,floor}=lightBudget(a,b)
- const shafts=[]
+ const shafts=[],pulse=new T.SphereGeometry(1,17,12)
+ const bead=new T.SphereGeometry(1,11,7),fastener=new T.CylinderGeometry(.049,.049,.019,12)
+ const points=seq(100,i=>[(i%20-9.5)*.127,.284-Math.floor(i/20)*.141,.098])
  // Two continuous rear rails hold the three equal-count panels. Keep the
  // front edges clear so the rightmost column remains visible at every step.
  const rails=k.group([1.633,.049,0])
@@ -917,18 +951,18 @@ function canopy(k,[a,b],step){
   k.soft([2.769,.867,.193],navy,[0,0,0],tile,.072)
   k.box([1.946,.019,.012],color,[0,.349,.1025],tile)
   for(const side of [-1,1]){
-   const head=ax(k,tile,[1.107*side,0,-.19],.049,.019,silver,.049,12)
+   const head=k.mesh(fastener,silver,[1.107*side,0,-.19],tile)
    head.rotation.x=PI/2
    k.box([.055,.011,.004],ink,[1.107*side,0,-.2015],tile)
   }
-  const points=seq(100,i=>[(i%20-9.5)*.127,.284-Math.floor(i/20)*.141,.098])
-  const lit=beadBatch(k,tile,'光量 '+name,points.slice(0,n),[.051,.051,.052],color)
+  fixedChildren(tile)
+  const lit=beadBatch(k,tile,'光量 '+name,points.slice(0,n),[.051,.051,.052],color,bead)
   studyPart(lit,name+'光量',[
    '把上方入射光定为一百份。每个金色亮点代表其中一份，也是另两块板上每个亮点的计量单位。',
    '穿过上层树冠的光到达灌木层。用中板亮点数除以上板亮点数，就能求出上层透光率。',
    '蓝色亮点表示最后到达林下的光。用它除以层间光量得到下层透光率，除以上方光量得到两层总透光率。'
   ][j])
-  const dim=beadBatch(k,tile,'暗格 '+name,points.slice(n),[.031,.031,.026],steel)
+  const dim=beadBatch(k,tile,'暗格 '+name,points.slice(n),[.031,.031,.026],steel,bead)
   if(dim)studyPart(dim,'未透光暗格','每个暗格表示上方入射光中未到达这一高度的一份。它可能被吸收，也可能被反射。')
   if(j===2){
    // Only mark positions that were lit on the middle panel. Keep the full
@@ -946,7 +980,8 @@ function canopy(k,[a,b],step){
   const guide=part(k,'光线 '+name,[-.164,y+.076,.537])
   studyPart(guide,'下行光路','沿移动的光点从上向下读三块光量板。光点只指示传播方向，透过的份数要数板上的亮点。')
   k.rod([0,.338,0],[0,-.382,0],.024,k.mat(color,.316),guide)
-  const q=orb(k,guide,[0,.196,0],[.063,.097,.061],color)
+  const q=k.mesh(pulse,color,[0,.196,0],guide)
+  q.scale.set(.063,.097,.061)
   shafts.push(q)
  }
  for(let i=0;i<6;i++){

@@ -42,7 +42,7 @@ function panel(k,points,c,alpha,g){
  geo.setIndex(indices);geo.computeVertexNormals()
  return k.mesh(geo,k.basic(c,alpha),O,g)
 }
-function engraving(k,items,color,g){
+function engravingShape(items){
  const digits=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg']
  const parts={a:[-.289,.5,.289,.5],b:[.289,.5,.289,0],c:[.289,0,.289,-.5],d:[-.289,-.5,.289,-.5],e:[-.289,0,-.289,-.5],f:[-.289,.5,-.289,0],g:[-.289,0,.289,0]}
  const data=[]
@@ -58,7 +58,10 @@ function engraving(k,items,color,g){
  }
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.Float32BufferAttribute(data,3))
- return k.mesh(geo,k.basic(color),O,g)
+ return geo
+}
+function engraving(k,items,color,g){
+ return k.mesh(engravingShape(items),k.basic(color),O,g)
 }
 function segments(k,list,color,opacity=.92,g=k.root){
  const geom=new T.BufferGeometry()
@@ -419,7 +422,8 @@ function arithmetic(k,[n,d],step){
  const metal=[paint(k,blue),paint(k,gold)],groups=[]
  const marker=[],indices=Array.from({length:n},(_,i)=>i)
  const spine=[paint(k,navy),paint(k,amber)]
- const badge=new RoundedBoxGeometry(1.91,1.511,.204,1,.089)
+ const badge=new RoundedBoxGeometry(1.91,1.511,.204,1,.089).scale(1,1,.157)
+ const ink=k.mat(navy),lettering=k.basic(snow),numbers=new Map()
  for(let i=0;i<n;i++){
   const x=(i-(n-1)/2)*pitch,length=2+i*d
   marker.push([i+1,x,base-.143,.509,.127])
@@ -438,9 +442,12 @@ function arithmetic(k,[n,d],step){
    // Its end faces are the exact integer multiples used by the lesson.
    k.box([pitch*.726,1,.565],spine[layer],[0,unit*count/2,0],col).scale.y=unit*count
    const labelY=count*unit/2,size=min(.157,count*unit*.421)
-   for(const side of [-1,1])k.mesh(badge,navy,[0,labelY,side*.367],col).scale.set(size,size,.157)
-   const numeral=engraving(k,[[count,0,labelY,.385,size]],snow,col)
-   k.mesh(numeral.geometry,numeral.material,O,col).rotation.y=PI
+   // A column and its reversed copy use the same number at the same
+   // local height. Keep the two faces in their own movable column.
+   const plates=copies(col,badge,ink,[-1,1],(o,side)=>o.position.z=side*.367)
+   plates.scale.set(size,size,1);plates.position.y=labelY
+   if(!numbers.has(count))numbers.set(count,engravingShape([[count,0,labelY,.385,size]]))
+   copies(col,numbers.get(count),lettering,[0,PI],(o,q)=>o.rotation.y=q)
    k.bind(col,layer?1:0,layer?next(d,1,3):next(n,3,9))
    pair.push({col,y})
   }
@@ -558,7 +565,7 @@ function turned(profile,n=48){
 function spinmoment(k,[rf,w],step){
  k.view(.227,.641,1.049)
  const m=paint(k,navy,.068,.58),silver=paint(k,steel,.087,.691),brass=paint(k,gold,.146,.617)
- const deck=paint(k,blue,.087,.42),radius=2.003
+ const deck=paint(k,blue,.087,.42),slotInk=k.mat(navy),radius=2.003
  const base=studyPart(k.group(),'固定支座','支座托住转台，提供静止的参照。计算转动惯量时只计随轴旋转的部分和配重。')
  k.cyl(1.549,1.707,.238,m,[0,-1.076,0],base)
  // Underside spindle retainer and three feet on the same support plane.
@@ -566,11 +573,10 @@ function spinmoment(k,[rf,w],step){
  k.cyl(.341,.313,.042,m,[0,-1.275,0],base)
  k.mesh(new T.CylinderGeometry(.166,.166,.052,6),brass,[0,-1.315,0],base)
  const foot=turned([[.172,-.092],[.198,-.074],[.21,.002],[.169,.002],[.15,-.069],[.172,-.092]],24)
- for(let i=0;i<3;i++){
-  const a=(i+.25)*tau/3,x=1.337*cos(a),z=1.337*sin(a)
-  k.cyl(.24,.216,.077,silver,[x,-1.232,z],base)
-  k.mesh(foot,m,[x,-1.27,z],base)
- }
+ const supports=[0,1,2].map(i=>(i+.25)*tau/3)
+ const footPlane=y=>(o,a)=>o.position.set(1.337*cos(a),y,1.337*sin(a))
+ copies(base,new T.CylinderGeometry(.24,.216,.077,64),silver,supports,footPlane(-1.232))
+ copies(base,foot,m,supports,footPlane(-1.27))
  k.ring(1.611,.039,brass,[0,-.978,0],base)
  k.cyl(.986,1.434,.25,silver,[0,-.836,0],base)
  k.cyl(2.379,2.273,.278,m,[0,-.593,0],base)
@@ -593,31 +599,32 @@ function spinmoment(k,[rf,w],step){
  k.cyl(2.126,2.147,.158,deck,[0,-.362,0],rotor)
  k.cyl(2.067,2.101,.074,m,[0,-.257,0],rotor)
  for(const r of [.721,1.228,1.748,2.046])k.ring(r,r>2?.023:.011,steel,[0,-.217,0],rotor)
- const screws=[],head=new T.CylinderGeometry(.046,.051,.041,16)
- for(let i=0;i<12;i++){
-  const q=(i+.5)*tau/12,x=1.893*cos(q),z=1.893*sin(q)
-  const screw=k.mesh(head,silver,[x,-.202,z],rotor)
-  const slot=k.box([.061,.009,.015],navy,[x,-.18,z],rotor)
+ const head=new T.CylinderGeometry(.046,.051,.041,16)
+ const positions=Array.from({length:12},(_,i)=>(i+.5)*tau/12)
+ const screws=positions.map(q=>k.mesh(head,silver,[1.893*cos(q),-.202,1.893*sin(q)],rotor))
+ screws.push(copies(rotor,new T.BoxGeometry(.061,.009,.015),slotInk,positions,(slot,q)=>{
+  slot.position.set(1.893*cos(q),-.18,1.893*sin(q))
   slot.rotation.y=q
-  screws.push(screw,slot)
- }
+ }))
  studyPart(screws,'盘面固定螺钉','这一圈螺钉随盘面一起转动，离轴距离保持不变，可以和沿导轨移动的配重对照。')
  const railY=-.036,railZ=.158
  const guides=[
   k.soft([4.65,.117,.516],silver,[0,-.165,0],rotor,.029),
-  k.box([4.55,.012,.208],navy,[0,-.104,0],rotor)
+  k.box([4.55,.012,.208],slotInk,[0,-.104,0],rotor)
  ]
  // A shaft pair ends in two fixed saddles on either side of the hub.
+ const saddlePins=[]
  for(const sign of [-1,1]){
   for(const z of [-railZ,railZ])
    guides.push(k.rod([sign*.427,railY,z],[sign*2.283,railY,z],.034,brass,rotor))
   for(const r of [.427,2.283]){
    const x=sign*r
    guides.push(k.soft([.092,.19,.473],m,[x,-.019,0],rotor,.021))
-   for(const z of [-railZ,railZ])
-    guides.push(k.rod([x,.075,z],[x,.091,z],.031,silver,rotor))
+   for(const z of [-railZ,railZ])saddlePins.push([x,z])
   }
  }
+ guides.push(copies(rotor,new T.CylinderGeometry(.031,.031,.016,12),silver,saddlePins,
+  (o,[x,z])=>o.position.set(x,.083,z)))
  studyPart(guides,'径向滑轨','导轨沿直径布置，约束配重相对盘面沿径向移动。径向速度对绕轴角动量的贡献为零。')
  const centre=studyPart(k.group([0,0,0],rotor),'中心轴毂','轴毂与盘面一起转动。两块配重到轴心的距离相同，读半径时要从轴心量到配重中心。')
  k.cyl(.308,.372,.291,silver,[0,-.08,0],centre)
@@ -630,6 +637,7 @@ function spinmoment(k,[rf,w],step){
  ],'竖直转轴方向','竖直箭头标出转轴方向。系统所受外力矩沿该轴的分量为零，绕轴角动量守恒。')
  k.bind(centre,1,next(w,1,4))
  const sliders=[],radiusTicks=[]
+ const weightRing=new T.TorusGeometry(.264,.021,10,112)
  const bushing=turned([[.038,-.202],[.059,-.202],[.064,-.197],[.064,-.167],[.059,-.16],
   [.059,.16],[.064,.167],[.064,.197],[.059,.202],[.038,.202],[.038,-.202]],24)
  for(const sign of [-1,1]){
@@ -646,10 +654,12 @@ function spinmoment(k,[rf,w],step){
   k.box([.035,.172,.044],color,[0,-.051,-.288],slide)
   k.box([.035,.025,.205],color,[0,-.136,-.368],slide)
   k.cyl(.269,.282,.343,color,[0,.33,0],slide)
-  for(const y of [.19,.446])k.ring(.264,.021,brass,[0,y,0],slide)
+  copies(slide,weightRing,brass,[.19,.446],(o,y)=>{
+   o.position.y=y;o.rotation.x=-PI/2
+  })
   k.cyl(.207,.231,.047,m,[0,.512,0],slide)
   k.cyl(.103,.104,.053,silver,[0,.549,0],slide)
-  k.soft([.151,.012,.037],navy,[0,.577,0],slide,.004)
+  k.soft([.151,.012,.037],slotInk,[0,.577,0],slide,.004)
   k.bind(slide,0,next(rf,.4,1,.1))
   sliders.push(slide)
  }
@@ -672,20 +682,19 @@ function rolling(k,[R,v],step){
  const road=studyPart(k.group([0,ground,0]),'固定路面','路面是静止的参照。无滑动时，轮胎此刻与路面接触的质点相对地面的速度为零。')
  k.soft([7.177,.202,1.123],dark,[0,-.14,0],road,.035)
  k.soft([7.066,.043,1.067],gray,[0,-.0215,0],road,.018)
- for(const x of [-3.165,0,3.165]){
-  k.soft([.453,.069,.973],steelM,[x,-.272,0],road,.021)
-  for(const z of [-.358,.358])k.cyl(.097,.085,.049,dark,[x,-.329,z],road)
- }
+ const feet=[-3.165,0,3.165]
+ copies(road,new RoundedBoxGeometry(.453,.069,.973,2,.021),steelM,feet,(o,x)=>o.position.set(x,-.272,0))
+ copies(road,new T.CylinderGeometry(.097,.085,.049,64),dark,
+  feet.flatMap(x=>[-.358,.358].map(z=>[x,z])),(o,[x,z])=>o.position.set(x,-.329,z))
  const graduations=Array.from({length:35},(_,i)=>i-17)
  const roadMarks=[false,true].map(major=>{
   const len=major?.331:.188
   return copies(road,new T.BoxGeometry(.023,.011,len),major?brass:steelM,
    graduations.filter(i=>(i%5===0)===major),(o,i)=>o.position.set(s*i*.11,.004,.477-len/2))
  })
- for(const side of [-1,1]){
-  roadMarks.push(copies(road,new T.BoxGeometry(.075,.112,.02),brass,
-   graduations.filter(i=>i%5===0),(o,i)=>o.position.set(s*i*.11,-.135,side*.567)))
- }
+ roadMarks.push(copies(road,new T.BoxGeometry(.075,.112,.02),brass,
+  graduations.filter(i=>i%5===0).flatMap(i=>[-.567,.567].map(z=>[i,z])),
+  (o,[i,z])=>o.position.set(s*i*.11,-.135,z)))
  studyPart(roadMarks,'位移刻度','路面每小格代表 0.11 米。沿刻度比较轮心的起点和终点，这半秒共向右移动 '+v*.5+' 米。')
  k.bind(road,1,next(v,1,4))
  const dolly=named(k.group([0,ground+r,0]),'centre',{s,r,ground})
@@ -703,22 +712,28 @@ function rolling(k,[R,v],step){
  k.mesh(turned([[.722,-.082],[.735,-.111],[.801,-.111],[.819,-.095],
   [.819,.095],[.801,.111],[.735,.111],[.722,.082],[.722,-.082]],84),brass,O,rimBody).rotation.x=PI/2
  const flange=new T.TorusGeometry(.768,.025,8,84)
- for(const side of [-1,1])k.mesh(flange,steelM,[0,0,.113*side],rimBody)
+ copies(rimBody,flange,steelM,[-.113,.113],(o,z)=>o.position.z=z)
  disc(k,.728,.065,k.mat('#6adfd0',.17,.33,.208),O,rimBody)
  const pin=new T.CylinderGeometry(.047,.047,.221,16)
+ const bead=new T.CylinderGeometry(.013,.013,.612-.276,12),trim=k.mat(cream)
  for(let j=0;j<8;j++){
   const g=k.group(O,wheel);g.rotation.z=j*PI/4
   studyPart(g,'径向轮辐','相邻轮辐相隔 45°。跟随金色轮辐可以看出车轮向右滚动时，轮体正绕轮心顺时针转动。')
   k.soft([.629,.109,.171],j===0?brass:accent,[.456,0,0],g,.031)
-  for(const z of [-.089,.089])k.rod([.276,0,z],[.612,0,z],.013,cream,g)
+  copies(g,bead,trim,[-.089,.089],(o,z)=>{
+   o.position.set(.444,0,z);o.rotation.z=-PI/2
+  })
   k.mesh(pin,steelM,[.663,0,0],g).rotation.x=PI/2
  }
  const stripe=new T.CylinderGeometry(.011,.011,hypot(.942*cos(.022)-.884,.942*sin(.022),.014),8)
  const positions=Array.from({length:40},(_,i)=>i),rubber=k.mat(gray)
- for(const side of [-1,1])for(const major of [false,true]){
-  copies(wheel,stripe,major?brass:rubber,positions.filter(i=>(i%5===0)===major),(o,i)=>{
+ for(const major of [false,true]){
+  const ribs=positions.filter(i=>(i%5===0)===major).flatMap(i=>[-1,1].map(side=>[i,side]))
+  const a=new T.Vector3(),b=new T.Vector3()
+  copies(wheel,stripe,major?brass:rubber,ribs,(o,[i,side])=>{
    const q=(i+.5)*tau/40+(i===0?.019:i===39?-.019:0)
-   const a=new T.Vector3(...polar(.884,q,.137*side)),b=new T.Vector3(...polar(.942,q+.022,.123*side))
+   a.set(.884*cos(q),.884*sin(q),.137*side)
+   b.set(.942*cos(q+.022),.942*sin(q+.022),.123*side)
    o.position.lerpVectors(a,b,.5)
    o.quaternion.setFromUnitVectors(up,b.sub(a).normalize())
   })
@@ -728,10 +743,10 @@ function rolling(k,[R,v],step){
  const bearing=new T.CylinderGeometry(.19,.19,.047,48)
  const washer=new T.CylinderGeometry(.126,.126,.023,32)
  const nut=new T.CylinderGeometry(.097,.097,.056,6)
- for(const side of [-1,1]){
-  k.mesh(bearing,dark,[0,0,.158*side],axle).rotation.x=PI/2
-  k.mesh(washer,steelM,[0,0,.19*side],axle).rotation.x=PI/2
-  k.mesh(nut,brass,[0,0,.227*side],axle).rotation.x=PI/2
+ for(const [geo,material,offset] of [[bearing,dark,.158],[washer,steelM,.19],[nut,brass,.227]]){
+  copies(axle,geo,material,[-offset,offset],(o,z)=>{
+   o.position.z=z;o.rotation.x=PI/2
+  })
  }
  studyPart(jewel(k,[.855,0,.159],.073,coral,wheel),'随轮标记点','这个点固定在轮上，略靠轮缘内侧。它随轮心向右平移，又绕轮心转动，离地高度不断变化。')
  k.bind(wheel,0,next(R,.3,.8,.1))
