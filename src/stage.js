@@ -138,7 +138,9 @@ export class Stage {
  }
  locate(){
   const V=new T.Vector3(),w=this.w,h=this.h,max=h-this.dock-12
-  const rects=[]
+  // Project every visible anchor before placing the first label. A later
+  // callout's dot must remain visible even when the earlier text is long.
+  const points=[],rects=[]
   for(const l of this.k.labels){
    const el=l.el
    l.anchor.getWorldPosition(V);V.project(this.camera)
@@ -148,17 +150,39 @@ export class Stage {
    el.hidden=!show;if(!show)continue
    const b=el.firstChild
    if(b.textContent!==String(l.text)){b.textContent=l.text;l.width=0}
-   if(!l.width)l.width=b.offsetWidth
-   const ww=l.width,hh=27
+   points.push({l,b,x,y})
+  }
+  // Batch layout reads, including after crossing a responsive breakpoint.
+  for(const {l,b} of points)if(!l.width||l.measuredAt!==w){
+   l.width=b.offsetWidth;l.measuredAt=w
+  }
+  for(const {l,b,x,y} of points){
+   const el=l.el,ww=l.width,hh=27
    const left=x<w/2?x-ww-26:x+25,right=x<w/2?x+25:x-ww-26
    let chosen,best=Infinity
-   for(const dx of [left,right,x-ww/2,...(l.pin?[x+l.pin[0]-ww/2]:[])])for(const dy of [-49,23,-78,53,-12,...(l.pin?[l.pin[1]-hh/2]:[])]){
+   const consider=(dx,dy)=>{
     const a=clamp(dx,8,w-ww-8),j=clamp(y+dy,61,max-hh),bx=a+ww/2,by=j+hh/2
     let cost=Math.hypot((x-bx)*.58,y-by)+Math.abs(dx-a)+Math.abs(y+dy-j)+(dx===left?0:22)+(dy===-49?0:8)
     if(l.pin)cost+=Math.hypot(bx-x-l.pin[0],by-y-l.pin[1])*1.4
+    // On narrow stages, put the text outside the model when an anchor
+    // is near its lower edge (e.g. the mallet and the inverted image).
+    else if(w<420&&by<y+16)cost+=clamp((y-(61+max)/2-24)*1.25,0,24)
     if(Math.abs(bx-x)<ww/2+9&&Math.abs(by-y)<hh/2+8)cost+=98
-    for(const r of rects)if(a<r[2]+6&&a+ww>r[0]-6&&j<r[3]+6&&j+hh>r[1]-6)cost+=600
+    for(const p of points)if(p.x>a-6&&p.x<a+ww+6&&p.y>j-6&&p.y<j+hh+6){cost+=1000;break}
+    for(const r of rects)if(a<r[2]+6&&a+ww>r[0]-6&&j<r[3]+6&&j+hh>r[1]-6)cost+=5000
     if(cost<best){chosen=[a,j,bx,by];best=cost}
+   }
+   const xs=[left,right,x-ww/2],ys=[-49,23,-78,53,-12]
+   if(l.pin){xs.push(x+l.pin[0]-ww/2);ys.push(l.pin[1]-hh/2)}
+   for(const dx of xs)for(const dy of ys)consider(dx,dy)
+   // Only search the free strips at the edges on crowded views.
+   if(best>=1000){
+    xs.push(8,w-ww-8)
+    for(const dx of xs){
+     consider(dx,61-y)
+     consider(dx,max-hh-y)
+    }
+    if(best>=1000)for(const dx of xs)for(let j=69;j<max-hh;j+=8)consider(dx,j-y)
    }
    const [a,j,bx,by]=chosen
    rects.push([a,j,a+ww,j+hh]);el.style.transform='translate('+x+'px,'+y+'px)'
