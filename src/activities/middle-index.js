@@ -16,4 +16,5 @@ import {activities as environment} from './middle-environment.js'
 import {activities as devices} from './middle-devices.js'
 import {activities as deduction} from './middle-deduction.js'
 import {activities as matter} from './middle-matter.js'
-export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction,...matter]
+import {activities as logic} from './middle-logic.js'
+export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction,...matter,...logic]
