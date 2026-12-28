@@ -24,6 +24,18 @@
 .freeStage{position:relative;isolation:isolate;border:1px solid #d9e4f2;border-radius:18px;background:radial-gradient(ellipse at 43% 38%,#ffffff70,transparent 76%),linear-gradient(160deg,#f8fbff,#e4edf8 80%,#dae5f3);overflow:hidden}
 .freeStage canvas{display:block;width:100%;height:clamp(310px,min(44vh,31vw),540px);touch-action:none;cursor:grab}
 .freeStage canvas:active{cursor:grabbing}
+.freeFrame{position:relative;container-type:inline-size}
+.freeFrame.dual canvas{height:clamp(284px,41cqw,500px)}
+.freeCaptions{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;pointer-events:none;color:var(--accent);font-size:13px;font-weight:600;text-align:center}
+.freeCaptions span{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0 8px;line-height:28px;background:linear-gradient(#ffffffc9 28px,transparent 28px)}
+.freeCaptions span:first-child{color:#425874;border-right:1px solid #b7c8db}
+.freeBar #freeTwin{color:var(--accent);padding-inline:12px;border:1px solid var(--surface)}
+.freeBar #freeTwin[aria-pressed=true]{background:var(--accent);color:white}
+@container (max-width:620px){
+ .freeFrame.dual canvas{height:clamp(376px,125cqw,650px)}
+ .freeCaptions{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+ .freeCaptions span:first-child{border-right:0;border-bottom:1px solid #b7c8db}
+}
 .freeBar{padding:10px 14px;color:#314967;font-size:14px}
 .freeBar span{gap:6px;font-size:13px}
 .freeBar>div{gap:5px}
@@ -107,6 +119,8 @@
  .freeAfter{margin-top:16px}
 }
 @media(max-width:365px){
+ .freeBar:not(.freeTransport)>span{font-size:0}
+ .freeBar:not(.freeTransport)>span:before{content:'拖动旋转';font-size:12px}
  .freeBar>span .icon{display:none}
  .freeBar button{padding:6px;min-width:30px}
  .freeBar>div{gap:3px}

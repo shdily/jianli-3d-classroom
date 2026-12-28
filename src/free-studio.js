@@ -2,6 +2,7 @@ import {$,$$,esc,icon,read,save,download,toast} from './ui.js'
 import {Museum,bindOrbit} from './museum.js'
 import {dispose} from './primitives.js'
 import {preferredLevel} from './levels.js'
+import {dualView} from './free-dual.js'
 
 import {benches,levels,loadBench} from './free-catalog.js'
 const same=(a,b)=>a.length===b.length&&a.every((n,i)=>b[i]===n)
@@ -45,9 +46,13 @@ function mount(shelf,key,lab,investigations,audio){
     <div class="freeMain">
      <div class="freeStage">
       <div class="freeBar"><span>${icon('Rotate3D')}拖动旋转 · 点选器材</span><div>
+       <button id="freeTwin" aria-pressed="false">同屏对照</button>
        ${btn('freeOut','Minus','缩小')}${btn('freeIn','Plus','放大')}${btn('freeReset','Focus','恢复视角')}
       </div></div>
-      <canvas aria-label="${esc(title)}三维装置，所有选择也可在器材面板完成"></canvas>
+      <div class="freeFrame">
+       <canvas aria-label="${esc(title)}三维装置，所有选择也可在器材面板完成"></canvas>
+       <div class="freeCaptions" hidden aria-live="polite"><span></span><span></span></div>
+      </div>
       <div class="freeBar freeTransport"><div><button id="freePlay"></button>${btn('freeReplay','RotateCcw','从头演示')}</div>
        <span id="freeActive"></span><div><button id="freeFront">正面</button><button id="freeTop">俯视</button></div></div>
      </div>
@@ -76,6 +81,7 @@ function mount(shelf,key,lab,investigations,audio){
   </section>`
  const q=s=>$(s,shelf),all=s=>$$(s,shelf)
  const canvas=q('canvas'),view=new Museum(canvas,true)
+ const dual=dualView(view,q('.freeFrame'),lab)
  view.config={width:9.3,height:5.7,pose,airborne:true}
  view.reset()
  let model,elapsed=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,raf=0,last=0
@@ -112,7 +118,7 @@ function mount(shelf,key,lab,investigations,audio){
   window.addEventListener('pagehide',silence)
  }
  function draw(){
-  if(!stopped&&model){model.update(elapsed);view.draw()}
+  if(!stopped&&model)dual.draw(elapsed)
  }
  function tick(now){
   if(last)elapsed=Math.min(duration(),elapsed+Math.min(.09,(now-last)/1000))
@@ -120,7 +126,31 @@ function mount(shelf,key,lab,investigations,audio){
   if(elapsed<duration())raf=requestAnimationFrame(tick)
   else playback()
  }
- const duration=()=>model?.duration??Infinity
+ const duration=()=>Math.max(model?.duration??Infinity,dual.duration)
+ const startTime=()=>!playing&&Number.isFinite(duration())?duration():0
+ function twinStatus(){
+  const trial=current&&!reference
+  const b=q('#freeTwin')
+  b.textContent=dual.active?'回到单屏':trial?'A/B 同屏':'同屏对照'
+  b.title=dual.active?'保留当前搭配，回到单屏':trial?'同时观察 A 和 B':reference?'同时观察固定和当前两组':'固定当前搭配，在另一个画面换器材'
+  b.setAttribute('aria-pressed',String(dual.active))
+  dual.describe(values,trial&&same(values,current.b))
+ }
+ function stopTwin(){
+  dual.close()
+  elapsed=Math.min(elapsed,duration())
+  twinStatus();playback();draw()
+ }
+ q('#freeTwin').onclick=()=>{
+  if(dual.active)return stopTwin()
+  if(!reference&&!current)pin(values)
+  dual.open(reference||current.a)
+  if(!reference&&!same(values,current.b))apply(current.b)
+  else{
+   elapsed=startTime()
+   twinStatus();playback();draw()
+  }
+ }
  function schedule(){
   cancelAnimationFrame(raf);last=0
   if(playing&&active&&!document.hidden&&!stopped&&elapsed<duration())raf=requestAnimationFrame(tick)
@@ -137,7 +167,9 @@ function mount(shelf,key,lab,investigations,audio){
  }
  function zoom(n){view.scale=Math.min(4,Math.max(.55,view.scale*n));draw()}
  const pick=(x,y)=>{
-  for(const hit of view.hit(x,y))for(let o=hit.object;o;o=o.parent){
+  const point=dual.local(x,y)
+  if(!point)return toast('这组搭配已固定，请在另一组点选器材。')
+  for(const hit of view.hit(...point))for(let o=hit.object;o;o=o.parent){
    const sel=selectors[o.userData.slot]
    if(!sel)continue
    if(Number.isInteger(o.userData.value)&&sel.options[o.userData.value]){
@@ -184,7 +216,8 @@ function mount(shelf,key,lab,investigations,audio){
    if(changed)playPipe()
   }
   save(storage+'.setup',values)
-  elapsed=!playing&&Number.isFinite(duration())?duration():0;last=0
+  elapsed=startTime();last=0
+  twinStatus()
   playback()
   selectors.forEach((s,i)=>{s.value=String(values[i])})
   all('[data-example]').forEach(b=>b.setAttribute('aria-pressed',String(same(presets[b.dataset.example].values,values))))
@@ -201,7 +234,9 @@ function mount(shelf,key,lab,investigations,audio){
   draw()
  }
  function pin(v){
+  if(dual.active)stopTwin()
   reference=v?.slice()||null
+  twinStatus()
   const b=q('#freePin')
   b.setAttribute('aria-pressed',String(!!reference))
   b.innerHTML=reference?icon('X')+'结束对比':icon('Layers3')+'固定这组读数'
@@ -273,7 +308,9 @@ function mount(shelf,key,lab,investigations,audio){
   markTrial()
  }
  const setTask=x=>{
+  if(dual.active&&!reference)stopTwin()
   current=x
+  twinStatus()
   history.replaceState(null,'','#experiments/free/'+key+(x?'?task='+x.id:''))
   renderTask()
  }
@@ -335,6 +372,6 @@ function mount(shelf,key,lab,investigations,audio){
    window.removeEventListener('pagehide',silence)
    document.removeEventListener('visibilitychange',silence)
   }
-  view.dispose()
+  dual.close();view.dispose()
  }
 }
