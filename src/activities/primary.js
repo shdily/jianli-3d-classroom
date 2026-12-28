@@ -151,7 +151,7 @@ export const activities=[
   explain:'两支温度计刻度相同。从 10 ℃ 到 20 ℃ 相差 10 ℃，中间有 5 个相等的空格，每格表示 2 ℃。先比液柱顶端的高低，判断温度变化的方向。再把相隔的格数乘 2，就能算出变了多少摄氏度。',
   expected:'A 从 12 ℃ 到 6 ℃，向下 3 格，降了 6 ℃。B 从 12 ℃ 到 20 ℃，向上 4 格，升了 8 ℃。B 的温度变化比 A 多 2 ℃。',
   limit:'A 和 B 分别与左边的 12 ℃ 比较。模型给出的温差只表示相差多少度，单看这个数无法分辨升温或降温。',
-  source:['英国开放大学 · 读温度计上的等分刻度','https://www.open.edu/openlearn/mod/oucontent/view.php?id=81976&section=5.1']
+  source:['芝加哥大学《日常数学》 · 从温度计刻度读出温度','https://everydaymath.uchicago.edu/parents/2nd-grade/em-at-home/G2U1L12P1ReadingAThermometer.pdf#page=1']
  },
  {
   id:'p-vane-upwind',course:'weathercock',title:'风向标的箭头和风吹去的方向',step:3,a:[1],b:[4],
@@ -214,7 +214,7 @@ export const activities=[
   explain:'数对里第一个数指列，第二个数指行。列不变，空间站就在同一条竖线上。行号从下往上增加，往上一行就跨过一个间隔。把出发位置也算进去会数到五个点，但从第一个点走到第二个点才算走了一步。',
   expected:'A 在 (3, 1)，B 在 (3, 5)。竖线仍在第 3 列，横线向上移。第二个数从 1 变到 5，共跨过 5 − 1 = 4 个间隔。',
   limit:'这张图从左下方的 (1, 1) 开始编号。按图上的列号和行号定位，转动视角后先认清两排编号。',
-  source:['弗吉尼亚州教育厅 · 六年级数学中的数对与水平、竖直位置','https://www.doe.virginia.gov/home/showpublisheddocument/31718/638047069925030000#page=24']
+  source:['澳大利亚数学科学研究所 · 六年级数学中的数对与位置','https://www.amsi.org.au/ESA_middle_years/Year6/Year6_2aS/Year6_2aS_R1_pg1.html']
  },
  {
   id:'p-wing-fold',course:'mirror',title:'沿蝴蝶中线对折检查斑点',step:3,a:[3,1],b:[3,3],
