@@ -26,8 +26,10 @@ export function handLabel(item,hubX,hubY,radius,width,clear){
 
 export function layoutLabels(items,width,height,{blocked=[],clear=[],gap=width<530?9:13,top=5,bottom=height-5}={}){
  const boxes=blocked.slice()
+ const limit=width<530?72:90
  for(const p of items){
   const {x,y,w,h}=p
+  if(w>width-10||h>bottom-top){p.box=undefined;continue}
   const distance=p.gap??gap
   // Existing, model-specific pins are direction preferences, not lengths.
   const dx=p.pin?.[0]??(x-width/2),dy=p.pin?.[1]??(y-(top+bottom)/2)
@@ -38,7 +40,7 @@ export function layoutLabels(items,width,height,{blocked=[],clear=[],gap=width<5
    const upper=clamp(t,top,bottom-h),lower=upper+h
    const endX=clamp(x,left,right),endY=clamp(y,upper,lower)
    const reach=Math.hypot(x-endX,y-endY)
-   if(reach<6)return
+   if(reach<6||reach>limit)return
    const vx=left+w/2-x,vy=upper+h/2-y
    const align=(vx*dx+vy*dy)/(Math.hypot(vx,vy)*length)
    // A small hysteresis lets an orbiting point keep its side at diagonals.
@@ -73,8 +75,11 @@ export function layoutLabels(items,width,height,{blocked=[],clear=[],gap=width<5
   if(score>17)ring(distance+15)
   if(score>34)ring(distance+32)
   if(!best){
-   for(let t=top;t<=bottom-h;t+=6)
-    for(let l=5;l<=width-w-5;l+=10)tryBox(l,t,12)
+   // A point under a toolbar should not look for free space across the
+   // whole screen. Retry locally on the next frame when it moves back.
+   const maxY=Math.min(bottom-h,y+limit),maxX=Math.min(width-w-5,x+limit)
+   for(let t=Math.max(top,y-h-limit);t<=maxY;t+=6)
+    for(let l=Math.max(5,x-w-limit);l<=maxX;l+=10)tryBox(l,t,12)
   }
   p.box=best
   if(best){p.side=best.side;boxes.push(best)}

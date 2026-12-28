@@ -92,7 +92,16 @@ export class Stage {
  setTime(t){this.u=clamp(t,0,1);this.ask()}
 
  ask(){
-  if(!this.raf)this.raf=requestAnimationFrame(t=>{this.raf=0;this.draw(t)})
+  if(!this.raf)this.raf=requestAnimationFrame(t=>{
+   this.raf=0
+   // A wrapped caption can grow the stage. Resize outside ResizeObserver
+   // and position camera controls before measuring label obstacles.
+   if(this.controlsHeight!==this.dock){
+    this.controlsHeight=this.dock
+    this.host.parentElement?.style.setProperty('--controls-height',this.dock+'px')
+   }
+   this.draw(t)
+  })
  }
  draw(t){
   if(!this.k||!this.w)return
