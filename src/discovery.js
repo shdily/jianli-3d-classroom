@@ -54,7 +54,7 @@ const names={
  '信息技术 信息科技 计算机 二进制 数据编码':'binary pixel runlength logic voxels',
  '计算机 编程 算法 数据结构':'stack bubble tree shortest growth'
 }
-export const purpose={lesson:'学原理',experiment:'做实验',lab:'拆结构'}
+export const purpose={lesson:'学原理',experiment:'定量实验',lab:'拆结构',inquiry:'模型探究',studio:'自由实验'}
 export const stages=['大学','高中','初中','小学']
 const otherGrades=['','一年级','二年级','三年级','四年级','五年级','六年级','初一','初二','初三','高一','高二','高三']
 export function normalizeTerm(v){
@@ -62,7 +62,7 @@ export function normalizeTerm(v){
 }
 const extra={}
 for(const [phrase,list] of Object.entries(names))for(const id of list.split(' '))extra[id]=(extra[id]||'')+' '+phrase
-export function createIndex(domains,experiments,exhibits,words){
+export function createIndex(domains,experiments,exhibits,words,practice={inquiry:[],studio:[]}){
  const all=[],lessons={}
  for(const domain of domains)for(const topic of domain.topics)for(const c of topic.lessons){
   const terms=words[c.id]?.terms||[]
@@ -85,10 +85,27 @@ export function createIndex(domains,experiments,exhibits,words){
    more:[...linked.more,...(c.courses||[]).map(id=>lessons[id]?.title),'拆解 机构 零件 螺钉 工程实验室'],
    img:'show-'+c.id,url:'./lab.html#'+c.id})
  }
+ for(const [id,course,title,question,variable] of practice.inquiry){
+  const c=lessons[course]
+  all.push({...c,id,title,question,kind:'inquiry',terms:[variable,c.title],more:[...c.terms,otherGrades[c.grade],'实验 对照'],
+   url:'./lesson.html?activity='+id+'#'+course})
+ }
+ const studioRows=[]
+ for(const [bench,stage,section,slots,questions] of practice.studio){
+  const domain=['hoist','transient'].includes(bench)?'engineering':'physics'
+  const area=domains.find(d=>d.id===domain).name
+  for(const [order,[id,title,question,index]] of questions.entries()){
+   studioRows.push({id,title,question,kind:'studio',stage,grade:0,gradeLabel:stage,domain,area,section,order,
+    subject:'自由实验室',topic:'bench-'+bench,bench,terms:[slots[index],section],more:[...slots,'自由搭配 器材 对照'],
+    url:'#experiments/free/'+bench+'?task='+id})
+  }
+ }
+ // Offer a first experiment on each apparatus before its follow-up trials.
+ all.push(...studioRows.sort((a,b)=>a.order-b.order))
  const rows=all.map(x=>{
   const headline=normalizeTerm(x.title),words=normalizeTerm(x.terms.join(' '))
   const topic=normalizeTerm([x.subject,x.area,x.section,x.stage,x.gradeLabel,purpose[x.kind],x.kind==='experiment'?'实验仪器':''].join(' '))
-  const expansion=normalizeTerm(extra[x.id])
+  const expansion=normalizeTerm(extra[x.kind==='inquiry'?x.img:x.id])
   const content=normalizeTerm([x.id,x.question,...x.more].join(' '))
   return {...x,headline,words,topicText:topic,expansion,content}
  })

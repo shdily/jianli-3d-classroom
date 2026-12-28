@@ -500,7 +500,10 @@ body.portal{background:white;color:var(--ink)}
  .wordList>*{white-space:nowrap;flex:none}
  .finderPanel{padding:8px 11px 12px;border-radius:14px}
  .facet{display:block;margin:3px 0}
- .facet b{display:none}.facet>div{flex-wrap:nowrap;overflow:auto;scrollbar-width:none;gap:3px}
+ .facet b{display:none}.facet>div{flex-wrap:wrap;gap:3px}
+ #types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ #types button{padding:8px 3px}
+ .facet+.facet{border-top:1px solid var(--line);padding-top:3px}
  .facet button{flex:none;gap:4px;font-size:13px;padding:8px}
  .facet small{display:none}.extraFacets{gap:9px;flex-wrap:wrap;padding-top:10px;margin-top:7px}
  .extraFacets label{font-size:0;flex:1;min-width:0;gap:0}

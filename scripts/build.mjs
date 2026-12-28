@@ -12,6 +12,8 @@ import {missions} from '../src/missions.js'
 import {groupCatalog} from '../src/subjects.js'
 import {cards,summaries} from './workshops.mjs'
 import {exhibits} from '../src/showcase.js'
+import {activities} from '../src/activities.js'
+import {benches,levels,loadBench} from '../src/free-catalog.js'
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const read=f=>fs.readFileSync(f,'utf8'),write=(f,x)=>fs.writeFileSync(f,x)
 const version=JSON.parse(read('package.json')).version
@@ -37,9 +39,23 @@ for(const c of catalog)if(!models[c.id]||!packs[c.id]||!missions[c.id])throw new
 const slim=catalog.map(({id,title,subject,grade})=>({id,title,subject,grade,stage:stageOf(grade)})).sort((a,b)=>b.grade-a.grade)
 const compact=catalog.map(c=>({...slim.find(x=>x.id===c.id),gradeLabel:gradeOf(c.grade),question:c.build().question}))
 const finder={}
+// Only put question titles, prompts and control names in the lazy search chunk.
+// Keep the detailed explanations and 3D apparatus in their own course bundles.
+const practice={inquiry:[],studio:[]}
 for(const c of catalog){
  const text=c.build()
  finder[c.id]={terms:terms[c.id]||[],words:[...c.params.map(p=>p.label),...text.steps.flatMap(s=>[s.title,s.formula])].join(' ')}
+}
+const byId=new Map(catalog.map(c=>[c.id,c]))
+const axis=x=>x.a.findIndex((n,i)=>n!==x.b[i])
+for(const x of activities){
+ const variable=byId.get(x.course).params[axis(x)].label
+ practice.inquiry.push([x.id,x.course,x.title,x.question,variable])
+}
+for(const [key,{level}] of Object.entries(benches)){
+ const {lab,investigations}=await loadBench(key)
+ const questions=investigations.map(x=>[x.id,x.title,x.question,axis(x)])
+ practice.studio.push([key,levels[level],lab.title,lab.slots.map(slot=>slot.name),questions])
 }
 const dir=path.resolve('dist'),assets=dir+'/assets',temp=path.resolve('.cache/assets-'+process.pid)
 fs.mkdirSync(assets,{recursive:true})
@@ -48,7 +64,7 @@ const compiler=webpack({
  context:process.cwd(),mode:'production',devtool:false,target:['web','es2020'],
  entry:{home:'./src/home.js',lesson:'./src/app.js',lab:'./src/lab.js',experiment:'./src/experiment.js'},
  output:{path:temp,filename:'[name].[contenthash:10].js',chunkFilename:'[name].[contenthash:10].js',publicPath:'assets/',chunkLoading:'jsonp',chunkLoadTimeout:15000,uniqueName:'jianli3d'},
- plugins:[new webpack.DefinePlugin({__MODEL_PACKS__:JSON.stringify(packs),__GUIDE_FILES__:JSON.stringify(guides),__FINDER__:JSON.stringify(finder),__CATALOG__:JSON.stringify(compact),__EXPERIMENTS__:JSON.stringify(cards),__VERSION__:JSON.stringify(version)})],
+ plugins:[new webpack.DefinePlugin({__MODEL_PACKS__:JSON.stringify(packs),__GUIDE_FILES__:JSON.stringify(guides),__FINDER__:JSON.stringify(finder),__PRACTICE__:JSON.stringify(practice),__CATALOG__:JSON.stringify(compact),__EXPERIMENTS__:JSON.stringify(cards),__VERSION__:JSON.stringify(version)})],
  optimization:{moduleIds:'deterministic',chunkIds:'deterministic',minimize:false,splitChunks:{chunks:'all',minSize:8500,cacheGroups:{
    three:{name:'webgl',test:/[\\/]node_modules[\\/]three[\\/]/,priority:50,enforce:true,reuseExistingChunk:true},
    icons:{name:'icons',test:/[\\/]node_modules[\\/]lucide[\\/]/,priority:48,enforce:true,reuseExistingChunk:true},
