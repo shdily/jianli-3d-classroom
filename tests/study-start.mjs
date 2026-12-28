@@ -69,7 +69,9 @@ try{
  }
  async function check(state){
   const {query='',stage='',kind='',domain='',topic=''}=state
-  const hash=new URL(page.url()).hash
+  // replaceState runs in the input event. Playwright's cached page.url()
+  // can still be one change behind when fill() returns.
+  const hash=await page.evaluate(()=>location.hash)
   assert.match(hash,/^#discover\?/)
   const params=new URLSearchParams(hash.split('?')[1])
   for(const [key,value] of Object.entries({stage,domain,kind,topic,q:query}))assert.equal(params.get(key)||'',value,key)

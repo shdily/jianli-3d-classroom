@@ -15,7 +15,7 @@ try{
  const base=new URL('../dist/index.html#experiments/free/trigbench',import.meta.url)
  await page.goto(new URL('../dist/index.html#discover?stage=高中&q=正弦函数',import.meta.url).href)
  await q('.foundBenches a[href$="/trigbench"]').click()
- assert.equal(page.url(),base.href)
+ assert.equal(await page.evaluate(()=>location.href),base.href)
  await q('.freeStudio[data-ready=trigbench]').waitFor()
  assert.equal(await q('[data-chapter]').count(),8)
  for(const width of [1360,320]){
