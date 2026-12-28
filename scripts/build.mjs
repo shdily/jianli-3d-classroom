@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import webpack from 'webpack'
 import {fileURLToPath} from 'node:url'
-import {transform} from 'esbuild'
+import {transform,build} from 'esbuild'
+import {createHash} from 'node:crypto'
 import {catalog,stageOf,gradeOf} from '../src/library.js'
 import {models} from '../src/models.js'
 import {missions} from '../src/missions.js'
@@ -70,7 +71,7 @@ try{
  write('dist/THIRD-PARTY.txt',(fs.existsSync('LICENSE')?read('LICENSE')+'\n\n':'')+notices)
  fs.mkdirSync('dist/art',{recursive:true})
  // Only the public catalogue and the two sets of subject art are deliverable.
- const images=new Set([...cards.map(c=>'exp-'+c.id),...catalog.map(c=>c.id),...exhibits.map(e=>'show-'+e.id),
+ const images=new Set([...cards.map(c=>'exp-'+c.id),...catalog.map(c=>c.id),...exhibits.flatMap(e=>['show-'+e.id,'motion-'+e.id]),
   ...groupCatalog(catalog).flatMap(d=>['subject-'+d.id,'subject-'+d.id+'-alt'])])
  for(const slug of images){
   const f=slug+'.webp',src='art/'+f
@@ -79,6 +80,16 @@ try{
  }
  write('dist/experiments.json',JSON.stringify(summaries,null,2))
  write('dist/catalog.json',JSON.stringify(slim,null,2))
+ // Give the small opening script the exact dependencies of the selected
+ // scene, including common split chunks. Keep unrelated lesson code lazy.
+ const jsFiles=key=>stats.compilation.namedChunkGroups.get(key).getFiles().filter(f=>f.endsWith('.js'))
+ const opening=exhibits.map(({id,name,subject,prompt,modes,width,height})=>({
+  id,name,subject,prompt,modes,width,height,stage:slim.find(c=>c.id===id).stage,files:jsFiles('model-'+packs[id])
+ }))
+ const entry=await build({entryPoints:['src/hero-start.js'],bundle:true,write:false,minify:true,charset:'utf8',
+  target:'es2020',define:{__OPENING_SCENES__:JSON.stringify(opening),__VIEWER_ASSETS__:JSON.stringify(jsFiles('exhibit'))}})
+ const boot=entry.outputFiles[0].contents,first='opening.'+createHash('sha256').update(boot).digest('hex').slice(0,10)+'.js'
+ write(assets+'/'+first,boot);active.add(first)
  for(const [name,file] of [['home','index'],['lesson','lesson'],['lab','lab'],['experiment','experiment']]){
   const cssFiles=name==='experiment'?['app','instrument','experience','experiment']:name==='lab'?['app','instrument','experience','lab']:name==='home'?['app','instrument','experience','home']:['app','themes','instrument','experience','study','field-guide']
   if(name==='home')cssFiles.push('free-studio')
@@ -87,7 +98,9 @@ try{
   const styled=(await transform(css,{loader:'css',minify:true,target:['chrome100','safari16']})).code
   const style=name+'.css';write(assets+'/'+style,styled);active.add(style)
   const scripts=stats.compilation.entrypoints.get(name).getFiles().filter(f=>f.endsWith('.js'))
-  const page=read('src/'+file+'.html').replace('<!--STYLES-->','<link href="./assets/'+style+'" rel="stylesheet">')
+  const page=read('src/'+file+'.html')
+    .replace('<!--OPENING-->','<script defer fetchpriority="high" src="./assets/'+first+'"></script>')
+    .replace('<!--STYLES-->','<link href="./assets/'+style+'" rel="stylesheet">')
     .replace('<!--SCRIPTS-->',scripts.map(f=>'<script defer src="./assets/'+f+'"></script>').join('\n'))
   write('dist/'+file+'.html',page)
   console.log(file+'.html',Math.round(Buffer.byteLength(page)/1024*10)/10+' KiB','| 入口脚本',scripts.join(', '))

@@ -4,6 +4,10 @@ import {$,$$,icon,toast} from './ui.js'
 
 export async function mountExhibit({items,choose,initial,chooseIndex,coverCopy}){
  const host=$('#heroViewport'),canvas=document.createElement('canvas')
+ const image=$('.heroFallback')
+ // Let the browser paint the selected assembly before WebGL context creation.
+ // A slow or missing preview must not block interaction.
+ if(!image.dataset.start)await Promise.race([image.decode().catch(()=>{}),new Promise(resolve=>setTimeout(resolve,60))])
  const scene=new Museum(canvas)
  const readout=$('.demoReadout')
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -24,12 +28,16 @@ export async function mountExhibit({items,choose,initial,chooseIndex,coverCopy})
  const draw=()=>{request=true;if(!raf)raf=requestAnimationFrame(loop)}
  const resize=()=>{
   if(!host.clientWidth)return
-  scene.resize(host.clientWidth,host.clientHeight,Math.max(1.25,Math.min(window.devicePixelRatio||1,2)));scene.draw();draw()
+  const w=host.clientWidth,h=host.clientHeight,dpr=Math.max(1.25,Math.min(window.devicePixelRatio||1,2))
+  const old=scene.dimensions
+  if(old&&w===old[0]&&h===old[1]&&dpr===old[2])return
+  scene.resize(w,h,dpr)
+  if(scene.engine)draw()
  }
  const zoom=ratio=>{scene.scale=Math.min(3.75,Math.max(.78,scene.scale*ratio));draw()}
  const hide=()=>readout.hidden=true
  $('button',readout).onclick=hide
- bindOrbit(canvas,scene,{draw,zoom,change:hide,pick:(x,y)=>{
+ bindOrbit(canvas,scene,{draw,zoom,wheelZoom:false,change:hide,pick:(x,y)=>{
   const info=scene.pick(x,y)
   if(!info)return hide()
   $('.detailJump').href='./lab.html#'+items[slide].id+'/'+encodeURIComponent(info[0])
@@ -66,10 +74,32 @@ export async function mountExhibit({items,choose,initial,chooseIndex,coverCopy})
   if(order!==sequence)return
   time=config.start
   scene.load(config,config.coverMode||config.alt||'cut')
+  if(!canvas.isConnected){
+   // Never swap a transparent, unpainted canvas for the preview. The GPU may
+   // still be linking materials long after the first render call returns.
+   const gl=scene.renderer.getContext()
+   const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+   if(fence){
+    gl.flush()
+    while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED&&!gl.isContextLost()){
+     await new Promise(requestAnimationFrame)
+    }
+    gl.deleteSync(fence)
+   }
+   if(gl.isContextLost())throw Error('三维上下文未就绪')
+   if(run&&image.dataset.start&&image.getAttribute('src').includes('/motion-')){
+    time+=((performance.now()-Number(image.dataset.start))/1000)%.5
+   }
+   resize()
+   scene.update(time,0)
+   host.append(canvas)
+  }
   slide=i;goal=0;spread=0
   coverCopy(i)
   host.removeAttribute('aria-busy')
-  $('.heroFallback').hidden=true
+  image.hidden=true
+  image.onload=image.onerror=null
+  image.removeAttribute('src')
   $('#exhibit').dataset.scene=config.id
   mode(scene.mode);split(0);draw()
  }
@@ -77,8 +107,7 @@ export async function mountExhibit({items,choose,initial,chooseIndex,coverCopy})
   toast('未能打开场景，请检查课堂资源文件是否完整。');host.removeAttribute('aria-busy')
  })
  resize()
- await changeSlide(initial)
- host.append(canvas)
+ try{await changeSlide(initial)}catch(error){scene.dispose();throw error}
  new ResizeObserver(resize).observe(host)
  new IntersectionObserver(entries=>{active=entries[0].isIntersecting;if(active)draw()}).observe(host)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)draw()})

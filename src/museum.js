@@ -109,7 +109,7 @@ export class Museum {
   this.env.dispose();this.renderer.dispose()
  }
 }
-export function bindOrbit(canvas,view,{draw,pick,zoom,change}){
+export function bindOrbit(canvas,view,{draw,pick,zoom,change,wheelZoom=true}){
  const points=new Map()
  let held
  canvas.addEventListener('pointerdown',e=>{
@@ -142,5 +142,5 @@ export function bindOrbit(canvas,view,{draw,pick,zoom,change}){
   points.delete(e.pointerId);held=null
  }
  for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,up)
- if(zoom)canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-.00165*e.deltaY))},{passive:false})
+ if(zoom&&wheelZoom)canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-.00165*e.deltaY))},{passive:false})
 }

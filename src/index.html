@@ -9,6 +9,7 @@
 <meta name="description" content="从小学到大学，可以拆开、转动、改变条件的三维互动课堂。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%232d61f0'/%3E%3Cpath stroke='white' stroke-width='3' d='M10 11l8-4 8 4v13l-8 4-8-4zm0 0 8 5 8-5m-8 5v11' fill='none'/%3E%3C/svg%3E">
 <title>见理 3D · 互动课堂</title>
+<!--OPENING-->
 <!--STYLES-->
 <!--HOST-->
 </head>
@@ -41,25 +42,24 @@
  <section class="hero" aria-label="精选可交互模型">
   <div class="heroGrid wrap">
    <div class="intro">
-    <div class="feature"><span></span>精选模型<i></i><b>大学 · 汽车工程</b></div>
-    <h1>直列四缸发动机</h1>
-    <p>四个活塞轮流做功，曲轴为什么能连续转动？打开缸体，跟随连杆看往复运动如何变成旋转。</p>
+    <div class="feature"><span></span>精选模型<i></i><b>大学 · 精密机械</b></div>
+    <h1>机械腕表机芯</h1>
+    <p>一枚腕表怎样把发条的能量变成有节奏的指针运动？穿过表盘，沿轮系找到擒纵与摆轮。</p>
     <div class="demoActions">
-     <a class="launch" href="lesson.html#piston">进入互动课堂<i data-icon="ArrowUpRight"></i></a>
+     <a class="launch" href="lesson.html#watch">进入互动课堂<i data-icon="ArrowUpRight"></i></a>
      <button class="separate" aria-pressed="false"><i data-icon="Layers3"></i><span>拆解模型</span></button>
     </div>
     <div class="aiNotice featureNotice"><span>AI 生成，可能不准确</span><button id="correctHero">提交纠错</button></div>
-   <div class="slide"><button data-delta="-1" aria-label="上一个场景" title="上一个场景"><i data-icon="ChevronLeft"></i></button><span class="slideCount">01 / 07</span><button data-delta="1" aria-label="下一个场景" title="下一个场景"><i data-icon="ChevronRight"></i></button><button id="selectScene"><i data-icon="Box"></i>切换封面</button><button id="shuffleScene" title="随机换一个场景"><i data-icon="Shuffle"></i>随机换一台</button></div>
+   <div class="slide"><button data-delta="-1" aria-label="上一个场景" title="上一个场景"><i data-icon="ChevronLeft"></i></button><span class="slideCount">04 / 07</span><button data-delta="1" aria-label="下一个场景" title="下一个场景"><i data-icon="ChevronRight"></i></button><button id="selectScene"><i data-icon="Box"></i>切换封面</button><button id="shuffleScene" title="随机换一个场景"><i data-icon="Shuffle"></i>随机换一台</button></div>
    </div>
-   <div id="exhibit" data-scene="piston">
-    <div class="hudRing" aria-hidden="true"></div>
-    <div id="heroViewport" tabindex="0" role="group" aria-label="直列四缸发动机，可拖动或用方向键旋转模型">
-     <img class="heroFallback" alt="直列四缸发动机" fetchpriority="high" hidden>
+   <div id="exhibit" data-scene="watch">
+    <div id="heroViewport" tabindex="0" role="group" aria-label="机械腕表机芯，可拖动或用方向键旋转模型">
+     <img class="heroFallback" alt="机械腕表机芯" fetchpriority="high" hidden>
     </div>
-    <div class="demoReadout" hidden aria-live="polite"><strong></strong><span></span><a class="detailJump" href="./lab.html#piston">放大看这个部件 <i data-icon="ArrowUpRight"></i></a><button title="关闭部件说明" aria-label="关闭部件说明"><i data-icon="X"></i></button></div>
-    <div class="exhibitTools"><a class="partsLink" href="./lab.html#piston"><i data-icon="Maximize2"></i>放大拆看</a>
-     <div class="modeSwitch"><button data-mode="cut" aria-pressed="true">剖面</button><button data-mode="flow">曲轴</button><button data-mode="shell">整机</button></div>
-     <button class="heroSpin" title="暂停转子" aria-label="暂停转子"><i data-icon="Pause"></i></button>
+    <div class="demoReadout" hidden aria-live="polite"><strong></strong><span></span><a class="detailJump" href="./lab.html#watch">放大看这个部件 <i data-icon="ArrowUpRight"></i></a><button title="关闭部件说明" aria-label="关闭部件说明"><i data-icon="X"></i></button></div>
+    <div class="exhibitTools"><a class="partsLink" href="./lab.html#watch"><i data-icon="Maximize2"></i>放大拆看</a>
+     <div class="modeSwitch"><button data-mode="cut" aria-pressed="true">机芯</button><button data-mode="flow">传动</button><button data-mode="shell">整表</button></div>
+     <button class="heroSpin" title="暂停演示" aria-label="暂停演示"><i data-icon="Pause"></i></button>
      <button class="heroReset" title="复位视角" aria-label="复位视角"><i data-icon="RotateCcw"></i></button>
     </div>
     <span class="dragIndicator"><i data-icon="Rotate3D"></i>拖动旋转 · 点选部件</span>

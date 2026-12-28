@@ -65,7 +65,7 @@ try{
  }
  // Take only public, flat project folders into the throw-away fixture. No
  // dependency directory, repository metadata or adjacent project is copied.
- for(const folder of ['src','src/covers','src/evidence','src/guides','src/activities','tests','scripts','docs','examples','art','dist','dist/assets','dist/art']){
+ for(const folder of ['src','src/covers','src/evidence','src/guides','src/activities','src/free','tests','scripts','docs','examples','art','dist','dist/assets','dist/art']){
   const src=path.join(root,folder)
   if(!fs.existsSync(src))continue
   assert.ok(fs.lstatSync(src).isDirectory())
@@ -116,7 +116,7 @@ try{
   assert.equal(source.has(item),false,item)
   assert.equal(runtime.has(item.replace(/^dist\//,'')),false,item)
  }
- for(const key of ['src/activities.js','src/activities/primary.js','src/activities/middle.js','src/activities/high.js','src/activities/college.js','src/studio-reflections.js','src/studio-reflections-data.js','src/drive-models.js','src/guides/drive.js','src/evidence/drive.js','scripts/pack.mjs',
+ for(const key of ['src/free/primary.js','src/free/pipes-lessons.js','src/hero-start.js','src/activities.js','src/activities/primary.js','src/activities/middle.js','src/activities/high.js','src/activities/college.js','src/studio-reflections.js','src/studio-reflections-data.js','src/drive-models.js','src/guides/drive.js','src/evidence/drive.js','scripts/pack.mjs',
   'docs/核对记录.csv','docs/核对记录.json','docs/本地打包.md','tests/pack.mjs','examples/样例.json','LICENSE','.gitignore']){
   assert.ok(source.has(key),key)
  }
@@ -125,6 +125,7 @@ try{
  const art=[...runtime.keys()].filter(k=>k.startsWith('art/'))
  assert.equal(art.filter(k=>k.includes('subject-')).length,12)
  assert.equal(art.filter(k=>k.endsWith('-alt.webp')).length,6)
+ assert.ok(art.includes('art/motion-watch.webp'))
  assert.ok(art.includes('art/show-edrive.webp')&&art.includes('art/show-drone.webp'))
  for(const key of art)assert.deepEqual(runtime.get(key),source.get(key))
  for(const {id} of JSON.parse(runtime.get('experiments.json').toString()))assert.ok(runtime.has('art/exp-'+id+'.webp'),id)

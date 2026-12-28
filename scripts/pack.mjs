@@ -129,6 +129,7 @@ function runtimeFiles(source){
  for(const [,id] of exhibits){
   if(!ids.has(id))fail('展品未在课程目录登记 '+id)
   pictures.add('show-'+id)
+  pictures.add('motion-'+id)
  }
  for(const slug of ['math','physics','chemistry','biology','engineering','earth']){
   pictures.add('subject-'+slug)
