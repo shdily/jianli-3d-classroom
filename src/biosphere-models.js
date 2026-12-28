@@ -460,12 +460,12 @@ function directionGauge(k,g,a,b,r,color,name,note){
  if(normal.lengthSq()<1e-9)normal.set(...(a.x?[0,0,1]:[1,0,-1]))
  normal.normalize()
  const lift=normal.clone().multiplyScalar(normal.z<0||normal.z===0&&normal.y<0?-.143:.143)
- const scale=moleculePart(k.group(lift,g),name,note)
+ const scale=moleculePart(k.group(lift,g),name,note),supports=[]
  // The ruler is parallel to the plane of the measured angle, supported
  // at both rays. This keeps the moving pointer clear of the bond shafts.
  for(const u of [a,b]){
   const end=u.clone().multiplyScalar(r+.082)
-  k.rod(end.clone().sub(lift),end,.014,color,scale)
+  supports.push(k.rod(end.clone().sub(lift),end,.014,color,scale))
  }
  const at=t=>a.clone().applyAxisAngle(normal,t*theta)
  k.tube(arc(48,t=>at(t).multiplyScalar(r)),.022,luminous(k,color,.09),scale)
@@ -480,6 +480,7 @@ function directionGauge(k,g,a,b,r,color,name,note){
  const bead=beacon(k,at(0).multiplyScalar(r),color,scale,.061)
  bead.name='夹角指示点'
  k.tick(t=>bead.position.copy(at(t)).multiplyScalar(r))
+ return {supports,bead}
 }
 const tetra=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(p=>vec(p).normalize())
 const axes=[[1,0,0],[0,0,1],[-1,0,0],[0,0,-1],[0,-1,0],[0,1,0]].map(vec)
@@ -732,22 +733,29 @@ function vsepr(k,[n],s){
  k.view(n<4?.07:[.309,-.253,.482,.228][s],n<4?.135:[.241,.115,.289,.134][s],1.035)
  const center=k.ball(.291,luminous(k,ink,.084),[0,0,0],g)
  center.name='domain-center'
- moleculePart(center,'中心原子','以它为角的顶点。这里只有 '+n+' 个成键电子域，没有孤电子对，所有成键方向按理想构型排列。')
+ moleculePart(center,'中心原子','从中央的深色球向外数，共有 '+n+' 个成键电子域。这里省略孤电子对，按理想构型排布。比较两根粗杆时，角的顶点都在球心。')
  const dirs=sites.map(u=>u.clone().multiplyScalar(length))
  for(let i=0;i<n;i++){
   const col=n===5&&i<2?gold:mint
   const o=k.ball(.235,luminous(k,col,.143),dirs[i],g)
   o.name='domain'
-  if(n===5&&i<2)moleculePart(o,'轴向电子域','两个轴向位置相对，夹角为 180°。每个轴向方向都与三个赤道方向垂直。')
-  else if(n===5)moleculePart(o,'赤道电子域','三个方向围着中心排成一圈，任意两个赤道方向都成 120°。')
+  if(n===5&&i<2)moleculePart(o,'轴向电子域','上、下两个金色球分居中心两侧，方向相反，夹角为 180°。从任一轴向转到三个赤道方向中的任何一个，都要转 90°。')
+  else if(n===5)moleculePart(o,'赤道电子域','沿上、下两球所在的轴观察，其余三个球围着中心均匀排开。一周 360° 分成三份，任意两个赤道方向的夹角都是 120°。')
   else moleculePart(o,geometries[n-2][0]+'电子域','这些球标出 '+n+' 个电子域的方向。以中心为顶点，能找到的夹角有 '+geometries[n-2][1]+'。')
   moleculePart(bondRod(k,center.position,dirs[i],.291,.235,.054,'#157187',g),'成键方向','每根粗杆标出一个成键方向。单键、双键和三键都只占一个成键电子域。')
   for(let j=0;j<i;j++){
-   if(n>2&&sites[i].dot(sites[j])>-.99)moleculePart(bondRod(k,dirs[i],dirs[j],.235,.235,.013,'#6b9f9e',g),'构型轮廓','细线依次连接相邻的顶点，只用来辨认'+geometries[n-2][0]+'的外形。判断成键方向时只数中心伸出的粗杆。')
+   if(n<=2||sites[i].dot(sites[j])<=-.99)continue
+   const edge=bondRod(k,dirs[i],dirs[j],.235,.235,.013,'#6b9f9e',g)
+   moleculePart(edge,'构型轮廓',n===5?
+    '细线勾出三角双锥，赤道上的三条边围成两个锥共用的三角形。要读出 120°，看中心指向两个赤道顶点的粗杆。':
+    '细线依次连接相邻的顶点，只用来辨认'+geometries[n-2][0]+'的外形。判断成键方向时只数中心伸出的粗杆。')
   }
  }
- directionGauge(k,g,sites[0],sites[n===5?2:1],.633,gold,'电子域夹角尺',
-  '金色弧线从一个成键方向转向另一个，每 10° 一道刻度。'+(n===5?'这里从轴向转到赤道方向，正好转过 90°。':n===6?'这里选的是相邻方向，夹角为 90°。相对方向成 180°。':'两方向的夹角为 '+geometries[n-2][1]+'。'))
+ const {supports,bead}=directionGauge(k,g,sites[0],sites[n===5?2:1],.633,gold,'电子域夹角尺',
+  '从金色弧线的起点数，每整格为 10°。'+(n===4?'前十格合计 100°，末格略短，正四面体的理想夹角约为 109.47°。':
+   n===5?'从轴向转到赤道方向正好走过九格，夹角为 90°。':n===6?'这里选的是相邻方向，夹角为 90°。相对方向成 180°。':'沿弧走完 '+(n===2?18:12)+' 格，两方向的夹角为 '+geometries[n-2][1]+'。'))
+ studyPart(supports,'夹角尺支杆','沿弧线两端的短支杆找到它们连接的两根粗杆。支杆把刻度托到一旁，便于看清读数。数成键方向时只数从中心伸出的粗杆。')
+ studyPart(bead,'夹角指示点','跟着亮点从弧线一端走到另一端，观察它扫过的角度。粗杆始终不动，亮点只演示这次选定的两个方向之间的转角。')
  k.label(geometries[n-2][0],[0,.241,0],mint,g)
  k.label(geometries[n-2][1],dirs[n===5?2:0],gold,g)
  panel(k,[2,3,4,5,6],n,-1.782,'电子域数量键','数圆点选择两个到六个电子域，再观察中心周围的方向和夹角怎样变化。')
@@ -843,7 +851,7 @@ function lacquer(color,rough=.267,clear=.37){
 function membrane(k,[n],s){
  k.view([-.326,.193,-.227,.048][s],[.253,.333,.074,.117][s],1.056)
  const water=k.group(),heads=k.group(),tails=k.group()
- studyPart(water,membraneParts[0],'双层的上下两侧都有水。每个水分子由一个氧原子和两个氢原子组成，图中的短线表示分子内的共价键。')
+ studyPart(water,membraneParts[0],'双层两侧都能找到水分子，每个水分子含一个氧原子和两个氢原子。观察它们靠近哪一排亲水头部，画面中的移动不表示实际扩散速率。')
  studyPart(heads,membraneParts[1],'磷脂的极性头部能与水发生有利的相互作用。沿膜的上下表面各能看到一排朝向水的头部。')
  studyPart(tails,membraneParts[2],'两层磷脂的非极性尾部相向排列，形成疏水核心。带电离子直接穿过这一区域在能量上很不利。')
  const core=Array.from({length:2},()=>({chains:[],beads:[]}))
@@ -886,9 +894,10 @@ function membrane(k,[n],s){
  layer.name='polar-heads'
  studyPart([
   batch(k,new T.SphereGeometry(1,10,7),lacquer('#206c7c'),necks,heads),
-  sticks(connector,bridges,k.mat('#997338',1,.28,.252),heads,.043),
-  sticks(connector,links,k.mat('#bb7643',1,.23,.251),heads,.04)
+  sticks(connector,bridges,k.mat('#997338',1,.28,.252),heads,.043)
  ],'头尾连接处','从一个亲水头部沿连接处找到两条疏水尾部。它们同属一个磷脂分子，这个分子具有两亲性。')
+ studyPart(sticks(connector,links,k.mat('#bb7643',1,.23,.251),heads,.04),'尾链起点连线',
+  '找出横跨两条尾链起点的短线。它帮你认出哪两条尾链属于同一个磷脂，不能据此推断两条尾链之间另有化学键。')
  const bead=new T.SphereGeometry(1,7,5)
  for(const [j,d] of core.entries()){
   const c=j?'#ffaf23':'#ef6737'
@@ -914,7 +923,8 @@ function membrane(k,[n],s){
  }
  batch(k,glossy,lacquer('#eb4244'),oxygen,water).name='water-O'
  batch(k,new T.SphereGeometry(1,15,10),lacquer('#bedfeb'),hydrogen,water).name='water-H'
- sticks(connector,Hbond,k.mat('#9abbd4'),water,.027)
+ studyPart(sticks(connector,Hbond,k.mat('#9abbd4'),water,.027),'水分子内的键',
+  '看膜两侧的小球，每个红色氧原子用两条短杆连着两个浅蓝色氢原子。短杆表示水分子内部的共价键，随水分子一起移动。')
  const parts=[water,heads,tails]
  const pins=[[1.627,1.571,.377],[-1.286,1.112,1.063],[1.332,0,1.087]]
  parts.forEach((g,j)=>{

@@ -219,7 +219,7 @@ function powertrain(c,base){
  for(let i=0;i<4;i++){
   const x=xOf(i),angle0=ignition.indexOf(i+1)*PI
   const pair=k.group([x,0,0],shaft);pair.rotation.x=-angle0
-  cyl(pair,[0,cr,0],.121,.66,chrome,'x')
+  const pin=[cyl(pair,[0,cr,0],.121,.66,chrome,'x')]
   for(let side of [-1,1]){
    const tx=.276*side
    const cheek=k.group([tx,0,0],pair)
@@ -247,7 +247,9 @@ function powertrain(c,base){
    const face=c.annulus(pair,[side*.19,cr,0],.122,.135,.012,brass)
    face.rotation.z=PI/2
    face.name='曲柄销止推面'
+   pin.push(face)
   }
+  studyPart(pin,'曲柄销','看连杆大头内的横销。销心绕曲轴轴线画圆，从最高点转半圈到最低点，活塞随之走完一个冲程，行程等于偏心距的两倍。')
   const tag=(kind)=>String(i+1)+' 号缸'+kind
   const piston=piece(group('活塞与活塞环',base,[x,0,0]),tag('活塞体'),[0,1,0],parts.活塞与活塞环)
   // A hollow skirt allows the connecting rod to swing about the wrist
@@ -266,6 +268,7 @@ function powertrain(c,base){
   const wrist=c.annulus(piston,[0,0,0],.046,.081,.789,brass)
   wrist.rotation.z=PI/2
   piece(wrist,tag('活塞销'),[1,0,0],'穿过活塞和连杆小头，轴线与曲轴平行。连杆能绕这根销摆动，活塞仍沿气缸轴线移动。')
+  studyPart(wrist,'活塞销',wrist.userData.assemblyNote)
   for(const side of [-1,1])rim(piston,[side*.389,0,0],.094,.008,dark)
   for(const t of [-.15,-.127])rim(piston,[0,t,0],.387,.009,white,'y')
   for(const [y,mat] of [[.125,c.slate],[.108,chrome],[.093,white]])rim(piston,[0,y,0],.393,.0055,mat,'y')
@@ -280,6 +283,7 @@ function powertrain(c,base){
   const bearing=c.annulus(rod,origin,.122,.145,.366,bronze)
   bearing.rotation.z=PI/2
   piece(bearing,tag('连杆轴瓦示意环'),[1,0,0],'位于曲柄销和连杆大头之间。用整环示意滑动配合，省略上下两片之间的接缝。')
+  studyPart(bearing,'连杆轴瓦','连杆大头内的轴瓦随连杆摆动，曲柄销能在瓦内相对转动。做功时连杆通过轴瓦把力传给曲柄销。整环省略了分片接缝。')
   c.annulus(rod,[0,link,0],.082,.135,.187,alloy).rotation.z=PI/2
   const outline=new T.Shape()
   outline.moveTo(-.113,.173);outline.lineTo(-.063,.293);outline.lineTo(-.051,.875);outline.lineTo(-.078,.932)
@@ -379,6 +383,7 @@ function casting(c,base){
   cyl(body,[x,-.157,-.867],.071,.031,gun,'z',6)
   k.mesh(shell,dark,[x,.08725,0],body)
   const sleeve=piece(k.mesh(liner,tint,[x,.088,0],body),String(i+1)+' 号缸套剖面',[0,1,0],'活塞环沿缸套内表面往复滑动，观察环与缸壁的相对位置。这里只保留后半圆。')
+  studyPart(sleeve,'缸套剖面','从剖开的一侧看，活塞环沿缸套内壁滑动，缸套限制活塞横移。切换观察气缸，比较各缸活塞相对固定缸口的高度。')
   for(const sign of [-1,1]){
    const lip=c.geometry('bore-edge'+sign,()=>{
     const h=sign===1?.0095:-.011
@@ -511,7 +516,8 @@ function camSaddle(){
 function twinCam(c,base){
  const {k,cyl,rim,steel,gun,white,alloy,black,brass,copper,bronze,chrome,blue,red,crimson,dark,graphite,group,screw}=c
  const assembly=piece(group('缸盖和凸轮轴',base),'气缸盖',[0,1,0],'缸盖封闭气缸上端，支承气门和凸轮轴。上方可拆开的红色盖件为缸盖罩。')
- const lid=piece(group('缸盖和凸轮轴',base),'缸盖罩',[0,1,0],'红色罩盖位于配气机构上方，隔离异物并限制机油飞溅。移开罩盖可看两根凸轮轴和气门弹簧。')
+ const lid=piece(k.group(origin,base),'缸盖罩',[0,1,0],'红色罩盖位于配气机构上方，隔离异物并限制机油飞溅。移开罩盖可看两根凸轮轴和气门弹簧。')
+ lid.userData.concept='缸盖和凸轮轴'
  studyPart(lid,'缸盖罩',lid.userData.assemblyNote)
  const intake=piece(group('进气歧管',assembly),'进气歧管',[0,0,-1],parts.进气歧管)
  const exhaust=piece(group('排气歧管',assembly),'排气歧管',[0,0,1],parts.排气歧管)
@@ -546,6 +552,9 @@ function twinCam(c,base){
    // A cam lobe points down at maximum lift in its associated stroke.
    const phase=ignition.indexOf(i+1)*PI+(v===-1?.5:3.5)*PI
    const g=k.group([x,0,0],cam)
+   studyPart(g,v===-1?'进气凸轮':'排气凸轮',v===-1?
+    '每缸的两个蓝色凸轮同时压开进气门。进气冲程中，活塞下行，凸轮凸起转向滚子，气门在冲程中点开得最大。':
+    '铜色凸轮在排气冲程压开排气门，让上行的活塞推出废气。曲轴转两圈，同一个凸轮的凸起才再次转到滚子处。')
    g.rotation.x=-phase/2
    const lobe=k.mesh(c.geometry('valveCam',valveCam),v===-1?c.blue:c.copper,origin,g)
    lobe.name='配气凸轮'
@@ -562,13 +571,16 @@ function twinCam(c,base){
    rim(valve,[0,1.2715,0],.081,.005,chrome,'y')
    const roller=c.turned(valve,[0,rollerY,0],rollerRadius,.108,chrome,'x',32)
    roller.name='挺柱滚子'
+   const follower=[roller]
    for(const sign of [-1,1]){
     const x=sign*.065
-    k.box([.016,.0445,.036],gun,[x,1.31475,0],valve)
-    cyl(valve,[x,rollerY,0],.018,.016,gun,'x',16)
-    cyl(valve,[sign*.0555,rollerY,0],.009,.003,brass,'x',8)
-    cyl(valve,[sign*.077,rollerY,0],.009,.008,brass,'x',8)
+    follower.push(
+     k.box([.016,.0445,.036],gun,[x,1.31475,0],valve),
+     cyl(valve,[x,rollerY,0],.018,.016,gun,'x',16),
+     cyl(valve,[sign*.0555,rollerY,0],.009,.003,brass,'x',8),
+     cyl(valve,[sign*.077,rollerY,0],.009,.008,brass,'x',8))
    }
+   studyPart(follower,'滚子挺柱','气门顶端的滚子沿凸轮轮廓滚动。凸起转到下方时，挺柱随滚子一起下移，气门开度增大，气门弹簧同时缩短。')
    for(const [y,h,r,m] of [[1.014,.038,.086,steel],[1.03675,.0075,.078,gun]]){
     const guide=c.geometry('valveGuide'+r,()=>{
      const edge=[[.024,0],[r,0],[r,h],[.024,h],[.024,0]]
@@ -739,6 +751,7 @@ function transmission(c,base){
   cyl(timing,[-2.178,y,z],r*.414,.22,chrome,'x')
  }
  const belt=piece(k.group(origin,timing),'正时带',[-1,0,0],'用同一根同步带保持曲轴和两根凸轮轴的相位关系。沿带追踪标记可观察传动方向。')
+ studyPart(belt,'正时带','沿黑色带上的金色标记追踪传动方向。曲轴带轮每转一圈带过 16 个齿，上方两个 32 齿带轮各转半圈，保持配气正时。')
  const route=timingBelt(k,belt,-2.303,rollers,.145,graphite)
  const mark=k.soft([.169,.027,.048],brass,[0,0,0],belt,.009)
  cyl(timing,[-2.453,cy,0],.131,.549,steel,'x')

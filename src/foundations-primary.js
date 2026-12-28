@@ -177,20 +177,23 @@ function share(k,[n,d],step){
   const left=-deck/2-.033
   named(tile([deck+.607,.09,.598],ink,[0,.105,0],truck,.038),'chassis')
   tile([deck+.62,.139,.61],i===0?mint:aqua,[0,.2195,0],truck,.038)
-  named(tile([deck+.04,.02,.519],milk,[dx,.299,0],truck,.009),'load-bed')
-  tile([.522,.39,.582],milk,[left,.484,0],truck,.088)
+  studyPart(named(tile([deck+.04,.02,.519],milk,[dx,.299,0],truck,.009),'load-bed'),
+   '装货板','看车头后面的长板，货箱在这里排成一行。把每车箱数调大，板也跟着变长，就能多放几箱。')
   // A clear windshield and a pair of eyes distinguish the cab from the cargo.
-  tile([.337,.216,.061],ink,[left-.026,.473,.274],truck,.031)
-  tile([.334,.169,.028],slate,[left,.495,-.294],truck,.013)
-  for(const sign of [-1,1])puck(.038,.023,white,[left-.026+sign*.079,.482,.311],truck)
-  tile([.376,.081,.437],pine,[left,.671,0],truck)
-  tile([.114,.081,.092],cherry,[left-.07,.752,0],truck,.034)
+  const cab=[tile([.522,.39,.582],milk,[left,.484,0],truck,.088),
+   tile([.337,.216,.061],ink,[left-.026,.473,.274],truck,.031),
+   tile([.334,.169,.028],slate,[left,.495,-.294],truck,.013)]
+  for(const sign of [-1,1])cab.push(puck(.038,.023,white,[left-.026+sign*.079,.482,.311],truck))
+  cab.push(tile([.376,.081,.437],pine,[left,.671,0],truck),
+   tile([.114,.081,.092],cherry,[left-.07,.752,0],truck,.034))
+  studyPart(cab,'驾驶室','找找车顶带红色小方块的驾驶室。每辆车只有一个驾驶室，数车头就能数出装满了几辆车。数货箱时要跳过车头。')
   const shafts=[-1,1].map(side=>[side*(deck/2+.061),0,0])
   const wheels=shafts.flatMap(([x])=>[[x,0,-.405],[x,0,.405]])
-  named(copies(bearing,slate,shafts,truck),'axle-saddles')
-  named(copies(axle,pine,shafts,truck),'axles')
-  named(copies(tyre,dark,wheels,truck),'tyres')
-  named(copies(rim,cloud,wheels,truck),'wheel-rims')
+  studyPart([named(copies(bearing,slate,shafts,truck),'axle-saddles'),
+   named(copies(axle,pine,shafts,truck),'axles'),
+   named(copies(tyre,dark,wheels,truck),'tyres'),
+   named(copies(rim,cloud,wheels,truck),'wheel-rims')],
+  '车轮与车轴','从车底看，一根车轴两头各有一个轮子。前后两根车轴托住同一辆车，车上的箱子合起来算一组。')
   for(const j of range(d))cargo(truck,i*d+j,dx+center(j,d,pitch))
  }
  const drop=named(k.group([0,0,(rows-1)*spacing/2+.858],scene),'remaining')
@@ -200,7 +203,8 @@ function share(k,[n,d],step){
  tile([d*pitch+.142,.091,.648],milk,[0,.244,0],drop,.04)
  for(const j of range(d)){
   const x=center(j,d,pitch)
-  tile([.407,.018,.455],j<r?papaya:rim,[x,.297,0],drop)
+  studyPart(tile([.407,.018,.455],j<r?papaya:rim,[x,.297,0],drop),
+   '余货格','一格放一箱。数一数空格，就知道还差几箱能再装满一辆车。剩下的箱数加上空格数，正好是每车的箱数。')
   if(j<r)cargo(drop,q*d+j,x,true)
  }
  k.label(step===0?'每车 '+d+' 箱':'装满 '+q+' 辆',[-d*pitch*.5,.768,-.128],mint,vehicles[0]).pin=[-57,-36]
@@ -545,26 +549,29 @@ function ratio(k,[n,r],step){
   packs.push(g)
   tile([w-.093,.283,depth],edge,[0,-.106,0],g,.123)
   tile([w-.166,.151,depth-.076],milk,[0,.029,0],g,.069)
-  named(tile([w-.27,.094,depth-.181],slate,[0,.109,0],g,.044),'cell-bed')
+  const bed=named(tile([w-.27,.094,depth-.181],slate,[0,.109,0],g,.044),'cell-bed')
   const pts=range(a).map(j=>[center(j%cols,cols,pitch),center(Math.floor(j/cols),rows,pitch)])
   const at=y=>pts.map(([x,z])=>[x,y,z])
-  named(copies(socket,ink,at(.156),g),'cell-sockets')
+  const seats=named(copies(socket,ink,at(.156),g),'cell-sockets')
+  studyPart([bed,seats],'电池定位板','圆座把电池排成整齐的几行，一座放一节。比较各盘的圆座数，只有每盘装得一样多，才能用盘数表示份数。')
   const bases=named(copies(negative,rim,at(.171),g),'negative-ends')
   const cells=named(copies(disk(.163,.379,true),c,at(.3755),g),'batteries-'+i)
   cells.userData.count=a
-  const batteries=[bases,cells,
-   named(copies(dash,white,at(.262),g),'negative-marks'),
+  const minus=named(copies(dash,white,at(.262),g),'negative-marks')
+  const batteries=[cells,
    named(copies(cap,light,at(.565),g),'cell-collars'),
-   named(copies(insulator,milk,at(.654),g),'insulating-discs'),
+   named(copies(insulator,milk,at(.654),g),'insulating-discs')]
+  studyPart([bases,minus,
    named(copies(button,edge,at(.672),g),'positive-ends'),
-   named(copies(plus,white,at(.722),g),'positive-marks')]
+   named(copies(plus,white,at(.722),g),'positive-marks')],
+  '电池两极','顶端的加号标出正极，侧面靠近底端的减号标出负极。一对标记属于同一节电池，核对每份节数时只数加号就够了。')
   if(i===0)studyPart(batteries,'甲队电池','从上方看，每个加号对应一节电池。数一排有几节，再乘排数，就能核对甲队这一份。')
   else studyPart(batteries,'乙队电池','乙队每盘的电池数都和甲队那一盘相同。用每盘的节数乘乙队的盘数，就得到乙队的电池总数。')
   // The repeated equal trays are the "parts" of a ratio. Their contents are
   // shown individually rather than replaced with a generic battery icon.
-  tile([.761,.19,.138],edge,[0,-.048,depth/2+.029],g)
+  const plate=tile([.761,.19,.138],edge,[0,-.048,depth/2+.029],g)
   const tally=k.group([0,-.012,depth/2+.153],g)
-  studyPart(tally,'每份节数','盘前的数字表示这一盘有多少节电池。所有盘的数字都应该相同，加起来应当等于电池总数。')
+  studyPart([plate,tally],'每份节数','盘前的数字表示这一盘有多少节电池。所有盘的数字都应该相同，加起来应当等于电池总数。')
   tally.rotation.x=-.416
   digits(k,String(a),.166,white,tally)
  }

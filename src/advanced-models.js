@@ -244,7 +244,7 @@ function incline(k,[degrees,m],step){
 function capacitor(k,[A,d],step){
  const {side,pf}=calc.capacitor(A,d),size=side*.207,y=d*.29
  k.view([.47,.31,.73,.44][step],[.34,.83,.16,.38][step],.99)
- const arrows=[],field=k.basic(oLabel),ink=k.basic(white),thickness=.113
+ const arrows=[],terminals=[],edges=[],field=k.basic(oLabel),ink=k.basic(white),thickness=.113
  const contact=enamel(k,'#ffd27e',.083,.72),insulator=k.mat('#173746')
  // Each terminal opens outwards. Its collar and well remain entirely on
  // the far side of the plate, even at the smallest separation.
@@ -252,11 +252,12 @@ function capacitor(k,[A,d],step){
   [.038,.103],[.038,.025],[.078,.025]].map(([r,h])=>new T.Vector2(r,h)),24)
  for(const s of [-1,1]){
   const col=s>0?pink:cyan,board=k.group([0,s*(y+thickness/2),0])
-  if(s>0)studyPart(board,'正极板','上板带正电。点选板面可同步改变两板的正对面积，板间距不变时面积越大，电容越大。')
-  else studyPart(board,'负极板','下板带负电，电荷量的绝对值与上板相等。点选下板可调节板间距。')
+  if(s>0)studyPart(board,'正极板','上板带正电。点选板面可同步改变两板的正对面积。保持板间距不变，正对面积加倍，电容也加倍。')
+  else studyPart(board,'负极板','下板带负电，电荷量的绝对值与上板相等。点选下板可调节板间距。保持面积不变，间距加倍，电容减半。')
   const slab=k.soft([size,thickness,size],k.mat(s>0?'#ff3065':'#166ffd',s>0?.38:.72,.36,.21),O,board,.042)
   k.bind?.(slab,s>0?0:1,s>0?cycle(A,100,400,50):cycle(d,1,4))
   const post=k.group([0,s*thickness/2,-size*.38],slab)
+  terminals.push(post)
   if(s<0)post.rotation.x=PI
   k.cyl(.111,.134,.038,insulator,[0,.016,0],post)
   k.mesh(socket,contact,O,post)
@@ -274,8 +275,8 @@ function capacitor(k,[A,d],step){
    {depth:thickness-.002,bevelEnabled:false}).center().rotateX(PI/2)
   for(const e of [-1,1]){
    const h=size/2-.022
-   k.rod([h*e,0,-h],[h*e,0,h],.022,edge,board)
-   k.rod([-h,0,h*e],[h,0,h*e],.022,edge,board)
+   edges.push(k.rod([h*e,0,-h],[h*e,0,h],.022,edge,board),
+    k.rod([-h,0,h*e],[h,0,h*e],.022,edge,board))
    for(const t of [-1,1]){
     const corner=[size*.39*e,0,size*.39*t]
     signs.push(k.mesh(stamp,ink,corner,slab))
@@ -285,6 +286,8 @@ function capacitor(k,[A,d],step){
   studyPart(signs,'极性标志','加号和减号分别标明两块极板所带电荷的正负，符号个数不表示电荷量。')
   k.label(s>0?'正极板 +':'负极板 −',[s*size/2,0,0],s>0?pLabel:cLabel,board)
  }
+ studyPart(terminals,'接线柱','两只金色接线柱分别连到正、负极板。计算电容时，电压取两端之间的电势差，电荷量取一块极板带电量的绝对值。')
+ studyPart(edges,'极板边框','从上方看，两圈边框完全对齐。它们围出的正方形是两板的重叠区域，边长加倍时，正对面积变为原来的四倍。')
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
   const x=i*.255*size,z=j*.255*size
   arrows.push(k.arrow([x,y-.028,z],[x,-y+.028,z],field,.021))
@@ -711,7 +714,7 @@ function crystal(k,[n],step){
  const atom=step?null:new T.SphereGeometry(r,36,24)
  const dome=step===2||step===3?new T.SphereGeometry(r,36,16,0,full,0,PI/2):null
  const flat=dome?section([1,0,0],[0,0,1],full,36):null
- const signs=[-1,1],lit=[],internal=[]
+ const signs=[-1,1],lit=[],internal=[],edges=[],cornerCuts=[],faceCuts=[]
  for(let i=0;i<n;i++){
   const shift=i-(n-1)/2,g=k.group([side*shift,0,0])
   const shared=d=>d>0?i<n-1:i>0
@@ -724,17 +727,19 @@ function crystal(k,[n],step){
     if(axis===2)a.unshift(a.pop())
     const b=a.slice();b[(3-axis)%3]=half
     const edge=k.rod(a,b,.012,wire,g)
+    edges.push(edge)
     if(axis&&a[0]>0&&i<n-1)internal.push(edge)
    }
   }
   const transparent=k.basic('#20b89d',.043)
   // Inset the translucent panes slightly behind the atom cut faces.
   const boundary=k.mesh(new T.BoxGeometry(side-.005,side-.005,side-.005),transparent,O,g)
+  studyPart(boundary,'连续晶胞调节件','半透明边界围出常规晶胞。合拢后点选可改变连续晶胞数。每增加一个晶胞，按共享比例分摊的原子数就增加 4 个。')
   boundary.renderOrder=1
   if(step!==2)for(const x of signs)for(const y of signs)for(const z of signs){
    if(!step&&i>0&&x===-1)continue
    const p=mul([x,y,z],half),dot=k.group(p,g)
-   dot.userData.assembly={name:'顶点原子',note:'顶点由八个晶胞共享，同一晶胞只计一个原子的八分之一。'}
+   studyPart(dot,'顶点原子','金色原子位于立方体的顶点。每个顶点由八个晶胞共享，一个晶胞从八个顶点各分得八分之一，合计一个原子。')
    if(!step)corners[0].push(k.mesh(atom,amber,O,dot))
    else{
     dot.scale.set(x,-y,-z)
@@ -742,6 +747,7 @@ function crystal(k,[n],step){
     corners[mirror].push(k.mesh(octant,amber,O,dot))
     for(const [j,piece] of cut.entries()){
      const plane=k.mesh(piece,cap,O,dot)
+     cornerCuts.push(plane)
      if(piece===cut[1]&&shared(x))internal.push(plane)
      else planes[j][mirror].push(plane)
     }
@@ -752,12 +758,13 @@ function crystal(k,[n],step){
    if(!step&&!axis&&d===-1&&i>0)continue
    const v=[0,0,0];v[axis]=d
    const dot=k.group(mul(v,half),g)
-   dot.userData.assembly={name:'面心原子',note:'每个面心由两个相邻晶胞共享，一个晶胞计半个原子。'}
+   studyPart(dot,'面心原子','青色原子位于正方形面的中心。每个面心由两个相邻晶胞共享，一个晶胞从六个面心各分得一半，合计三个原子。')
    if(!step)centres.push(k.mesh(atom,teal,O,dot))
    else{
     dot.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(...v).negate())
     centres.push(k.mesh(dome,teal,O,dot))
     const plane=k.mesh(flat,face,O,dot)
+    faceCuts.push(plane)
     if(!axis&&shared(d))internal.push(plane)
     else faces.push(plane)
    }
@@ -772,6 +779,9 @@ function crystal(k,[n],step){
   if(step===3&&i===n-1)k.label('合计 '+4*n+' 个原子',[0,-half,half],white,g)
   lit.push({g,shift,transparent,boundary})
  }
+ studyPart(edges,'晶胞棱线','沿深色棱线找出一个立方体的八个顶点。相邻晶胞共用一个面，面上的四条棱和四个顶点也随之重合。')
+ studyPart(cornerCuts,'顶点原子切面','观察顶点处的扇形切面。三个互相垂直的晶胞边界面都通过球心，每个面将份额对半分，留下球体的八分之一。')
+ studyPart(faceCuts,'面心原子切面','面心处的圆形切面通过球心。拉开相邻晶胞可以看见相对的两个圆面，合拢后两半正好拼成一个原子。')
  // Count sites on the front face without moving an atom off its lattice site.
  const q=half,z=half+r+.096
  for(const {g} of lit){

@@ -525,18 +525,22 @@ function dryparcel(k,[t,h],step){
  }
  studyPart(heights,'抬升高度尺','相邻刻度相差 500 米，对应约 4.9 °C 的干绝热降温。点选零以上的刻度设置终点。')
  const parcel=named(k.group(),'parcel')
- studyPart(parcel,'未饱和气块','跟随金环观察同一团空气。抬升时外界气压降低，气块膨胀做功，温度随之下降。')
+ studyPart(parcel,'未饱和气块','跟随金环观察同一团空气。绝热抬升时外界气压降低，气块膨胀并对外做功，内能减少，温度随之下降。')
  const surface=k.mat(red,.67,.04,.32)
  k.ball(.356,surface,[0,0,0],parcel)
- k.ring(.413,.027,gold,[0,0,0],parcel).rotation.x=-1.35
- const speck=new T.SphereGeometry(.027,12,8)
- for(let i=0;i<13;i++)k.mesh(speck,i%2?cream:gold,polar(.207,i*2.35,sin(i)*.16),parcel)
+ const tracker=k.ring(.413,.027,gold,[0,0,0],parcel)
+ tracker.rotation.x=-1.35
+ studyPart(tracker,'气块跟踪环','金环随气块一起上升。用环心对照高度尺，环心每升高一格，温度柱示值就下降约 4.9 °C。')
+ const speck=new T.SphereGeometry(.027,12,8),markers=[]
+ for(let i=0;i<13;i++)markers.push(k.mesh(speck,i%2?cream:gold,polar(.207,i*2.35,sin(i)*.16),parcel))
+ studyPart(markers,'气块内标点','观察气块内部各点的间距。上升时外界气压降低，同一团空气膨胀，标点随之分散。点数只用于示意。')
  k.dragXY(parcel,(_,Y)=>({1:clamp(Math.round((Y-y(0))/.4515)*500,500,3000)}))
  const tempY=value=>floor+.27+(value+20)*.056
- const scale=[k.soft([.86,3.23,.236],midnight,[2.078,.046,0]),
+ const support=[k.soft([.86,3.23,.236],midnight,[2.078,.046,0]),
   k.soft([1.044,.106,.578],slate,[2.078,soil+.086,0],undefined,.037),
-  k.soft([.347,2.989,.049],slate,[1.978,.083,-.127],undefined,.018),
-  k.box([.025,2.826,.044],slate,[2.146,tempY(5),.135])]
+  k.soft([.347,2.989,.049],slate,[1.978,.083,-.127],undefined,.018)]
+ studyPart(support,'温标支架','右侧底座和背板固定温标。气块上升时，用同一把尺读出红柱顶端的起止温度，初温减去末温就是降温量。')
+ const scale=[k.box([.025,2.826,.044],slate,[2.146,tempY(5),.135])]
  const meter=named(k.cyl(.108,.108,1,red,[1.978,0,.16]),'temperature')
  studyPart([meter,k.ball(.154,red,[1.978,tempY(-20)-.061,.16])],'气块温度柱','柱顶指示气块此刻的温度。点选柱身改初温，比较同一抬升高度下的降温量。')
  k.bind(meter,0,cycle(t,12,30,6))
@@ -805,9 +809,10 @@ function voxels(k,[n,l,bits],step){
   }
   // Each layer sits on its own thin transparent carrier. The numbered
   // index tab lies entirely beyond the cells, including the 6 × 6 case.
-  k.soft([2.45,.026,2.565],tray,[0,-.183,.067],layer,.011)
+  studyPart(k.soft([2.45,.026,2.565],tray,[0,-.183,.067],layer,.011),
+   '透明切片托板','每块透明托板承托一层彩色体素。切片分开时，托板和整层一起移动。计算容量时只数彩格，托板不占数据位。')
   const tab=k.soft([.295,.227,.129],j%2?gold:red,[1.039,-.0565,1.281],layer,.026)
-  studyPart(tab,'层号标记','每层角上都有一个标记。点选改变切片层数，标记本身不占用体素的数据空间。')
+  studyPart(tab,'层号标记','从底层往上看，角标上的圆点数表示层号。点选角标改变层数，每增加一层就多存一整张切片，角标本身不计入容量。')
   k.bind(tab,1,cycle(l,2,6))
   repeat(k,dot,midnight,Array.from({length:j+1},(_,i)=>[[(i-j/2)*.04,0,.067]]),tab)
   batchRigidParts({root:layer},layer)
@@ -817,7 +822,7 @@ function voxels(k,[n,l,bits],step){
  panel.rotation.y=.61
  k.soft([1.154,2.478,.235],midnight,[0,0,0],panel)
  k.soft([.956,2.241,.071],slate,[0,0,-.143],panel,.031)
- k.box([.033,1.902,.026],teal,[0,0,.121],panel)
+ const dividers=[k.box([.033,1.902,.026],teal,[0,0,.121],panel)]
  const screws=[]
  for(const d of [-1,1])for(const side of [-1,1])screws.push([[.396*d,side*1.034,-.18]])
  repeat(k,new T.CylinderGeometry(.033,.033,.018,6).rotateX(PI/2),ice,screws,panel)
@@ -827,8 +832,9 @@ function voxels(k,[n,l,bits],step){
   else studyPart(bit,'扩展字节位灯','点选切换每格位数。右列八盏灯亮起时每格增至两个字节，同样的体素数量占用加倍。')
   k.bind(bit,2,24-bits)
  }
- k.soft([.816,.051,.052],cream,[0,1.024,.118],panel)
- k.soft([.816,.051,.052],cream,[0,-1.024,.118],panel)
+ dividers.push(k.soft([.816,.051,.052],cream,[0,1.024,.118],panel),
+  k.soft([.816,.051,.052],cream,[0,-1.024,.118],panel))
+ studyPart(dividers,'位灯分栏线','上下横线之间的竖线隔开两列位灯。左列亮满表示每格占 8 位，两列都亮满时每格占 16 位，合 2 字节。')
  batchRigidParts({root:panel},panel)
  // RoundedBoxGeometry unrolls its six 5 × 5 grids into triangle soup.
  // Recover the original face-local indices, retaining all UV seams.

@@ -379,33 +379,35 @@ function rainfall(k,[h,a],s){
  k.view([.32,.56,-.31,.16][s],[.16,.54,.27,.26][s],a===4&&s===1?.95:1.06)
  const d=1.29,w=a*d,y=-1.29,H=.043*h,wall=1.18
  const box=named(k.group([0,y,0]),'tray')
- part(box,'集雨盘框架','框架围出接雨的开口。点选集雨盘改变开口面积，观察相同降雨量下能收多少水。')
+ part(box,'集雨盘框架','立柱和底边固定住透明盘壁。点选集雨盘让框架变宽，同一场雨中接到的水更多，水深保持不变。')
  k.bind(box,1,a%4+1)
- part([k.soft([w+.24,.195,d+.24],ink,[0,-.1625,0],box),named(k.box([w+.152,.065,d+.152],steel,[0,-.0325,0],box),'tray-floor')],'水平盘底','盘底平整，接到的水均匀铺开。量水深时要从盘底的上表面量起。')
+ part(k.soft([w+.24,.195,d+.24],ink,[0,-.1625,0],box),'盘底托座','从侧面看，深色托座在盘底下面，托住整个集雨盘。量水深时如果从托座底下量起，读数就会偏大。')
+ part(named(k.box([w+.152,.065,d+.152],steel,[0,-.0325,0],box),'tray-floor'),'水平盘底','盘底平整，雨水能均匀铺开。找出盘底接触水的那一面，从这里向上量到水面，得到积水的深度。')
  // Let one surface define the exact depth. Keep just the four vertical
  // faces of the water volume, removing coincident transparent end caps.
  const volume=new T.BoxGeometry(w,H,d),sides=volume.index.array
  volume.setIndex([...sides.slice(0,12),...sides.slice(24)]);volume.clearGroups()
- part(named(k.mesh(volume,k.mat('#159aa6',.8,.08,.22),[0,H/2,0],box),'water'),'积水层','每平方米积一毫米深的水就是一升。把每格收集到的水加起来，得到总水量。')
+ part(named(k.mesh(volume,k.mat('#159aa6',.8,.08,.22),[0,H/2,0],box),'water'),'积水层','每平方米积一毫米深的水就是一升。看一格上方的水层有几毫米深，这一格就接到几升水。把各格水量相加得到总水量。')
  const top=k.mesh(new T.PlaneGeometry(w,d),k.mat('#47d7cb',.9),[0,H,0],box)
  top.rotation.x=-PI/2
- part(named(top,'water-surface'),'水面','水面到盘底的高度表示降雨量。图中放大了水深，读数要看毫米刻度。')
+ part(named(top,'water-surface'),'水面','水面到盘底的高度表示这场雨的降雨量。图中放大了水深，要对照盘壁上的毫米刻度读数。')
  const pane=k.mat('#a5ede7',.122,.2,.13)
  for(const b of [-1,1]){
-  part([k.box([w+.004,wall-.044,.021],pane,[0,wall/2,b*(d/2+.0125)],box),k.box([.021,wall-.044,d+.046],pane,[b*(w/2+.0125),wall/2,0],box)],'透明盘壁','竖直盘壁让开口和盘底面积相同。透过侧壁可以比较水面和刻度的位置。')
+  part([k.box([w+.004,wall-.044,.021],pane,[0,wall/2,b*(d/2+.0125)],box),k.box([.021,wall-.044,d+.046],pane,[b*(w/2+.0125),wall/2,0],box)],'透明盘壁','盘壁竖直，开口和盘底能盛水的部分面积相同。透过侧壁看水面，读出的水深就是这场雨的降雨量。')
   for(const j of [.011,wall-.011]){
-   k.box([w+.144,.022,.072],steel,[0,j,b*(d/2+.036)],box)
-   k.box([.072,.022,d],steel,[b*(w/2+.036),j,0],box)
+   const rail=k.box([w+.144,.022,.072],steel,[0,j,b*(d/2+.036)],box)
+   const end=k.box([.072,.022,d],steel,[b*(w/2+.036),j,0],box)
+   if(j>wall/2)part([rail,end],'接雨口边框','从上方沿边框的内侧看，围出的长方形就是接雨的开口。计算接雨面积时，只算开口里的方格。')
   }
  }
  for(const i of range(a+1)){
   const x=-w/2+d*i
   for(const b of [-1,1])k.box([i===0||i===a?.067:.038,wall-.044,.044],ink,[x,wall/2,b*(d/2+.045)],box)
-  part(k.rod([x,wall+.022,-d/2-.036],[x,wall+.022,d/2+.036],.022,steel,box),'面积分格线','相邻两根横杆之间的开口面积是一平方米。数一数有几格，就知道接雨面积。')
+  part(k.rod([x,wall+.022,-d/2-.036],[x,wall+.022,d/2+.036],.022,steel,box),'面积分格线','相邻两根横杆之间的开口面积是一平方米。数一数横杆之间有几格，接雨面积就有几平方米。')
  }
- for(const n of range(5))part(k.box([.21,.025,.016],(n+1)*5===h?k.basic(amber):steel,[w/2-.139,(n+1)*.215,d/2+.031],box),'水深刻度','从盘底向上，每格表示五毫米。看水面与哪条刻线齐平，读出降雨量。')
+ for(const n of range(5))part(k.box([.21,.025,.016],(n+1)*5===h?k.basic(amber):steel,[w/2-.139,(n+1)*.215,d/2+.031],box),'水深刻度','从盘底向上，每格表示五毫米。找出和水面齐平的亮色刻线，从盘底数到这条线就能读出降雨量。')
  const cloud=k.group([0,1.22,0])
- part(cloud,'雨云','点选雨云改变降雨量。保持接雨面积不变，比较水深和总水量怎样一起变化。')
+ part(cloud,'雨云','保持接雨面积不变，点选雨云改变降雨量。降雨量加倍时，每格的积水深度都加倍，总水量也随之加倍。')
  k.bind(cloud,0,h===25?5:h+5)
  const c=k.mat('#a7c2cc',1,.08,.65)
  const puff=new T.SphereGeometry(1,18,12)
@@ -516,34 +518,35 @@ function plates(k,[m,v],s){
  // Fixed section through a schematic crust. Only the marker motion is used
  // to measure displacement, so rock blocks never pass through one another.
  const edge=m===1?.18:.047,boundaryTop=m===1?.159:top
- part([named(k.soft([6.34,.39,depth+.08],'#b95631',[0,base-.195,0]),'rock-seat'),k.soft([6.4,.132,depth+.14],ink,[0,base-.456,0])],'剖面底座','底座托住两侧岩块。模型把岩层剖面固定，只放大地表标记的移动来比较位移。')
+ part([named(k.soft([6.34,.39,depth+.08],'#b95631',[0,base-.195,0]),'rock-seat'),k.soft([6.4,.132,depth+.14],ink,[0,base-.456,0])],'剖面底座','底座托住两侧岩块，岩层剖面保持固定。模型放大了地表标记的移动，实际位移要用速率和时间计算。')
  part(named(k.box([2*edge,boundaryTop-base,depth-.02],m===1?led(k,orange):ink,[0,(base+boundaryTop)/2,0]),'boundary'),boundaries[m-1]+'型边界',[
-  '两侧板块朝远离边界的方向移动。沿垂直于边界的方向量，标记间距增大。',
-  '两侧板块朝边界靠近。沿垂直于边界的方向量，标记间距减小。',
-  '两侧板块沿边界反向平移。沿着边界量错开的距离，就能比较相对位移。'
+  '两支箭头都指向远离边界的一侧。沿垂直于边界的方向看，两个标记之间增加的距离等于两侧移动距离之和。',
+  '两支箭头都指向边界。沿垂直于边界的方向看，两个标记之间缩短的距离等于两侧移动距离之和。',
+  '两侧板块沿边界反向平移。比较标记的起点和终点，沿边界方向量出错动量，就能得到相对位移的大小。'
  ][m-1])
  for(const i of range(2)){
   const sign=i?1:-1,c=i?amber:ice,x=sign*(1.54+edge/2)
   const g=named(k.group([x,0,0]),'rock-'+i)
-  part(g,i?'右侧板块':'左侧板块',i?'以左侧为参照，右侧相对移动的速率等于两侧速率之和。':'点选岩块可切换边界类型。试着把左侧的标记当作参照，看右侧相对它怎样移动。')
+  part(g,i?'右侧板块':'左侧板块',i?'以左侧标记为参照，观察右侧标记的位置变化。两侧的运动方向相反，所以相对速率等于两侧速率之和。':'点选岩块切换边界类型。把左侧标记当作参照，看右侧标记相对它是远离、靠近，还是沿边界错开。')
   k.bind(g,0,m%3+1)
   let floor=base
-  for(const [h,col] of [[.34,'#724e45'],[.36,'#aa7254'],[.24,'#d99e68'],[.15,i?'#956144':'#186661']]){
+  for(const [h,col] of [[.34,'#724e45'],[.36,'#aa7254'],[.24,'#d99e68']]){
    k.soft([3.08-edge,h,depth],k.mat(col,1,.04,.7),[0,floor+h/2,0],g,.026)
    floor+=h
   }
+  part(k.soft([3.08-edge,.15,depth],k.mat(i?'#956144':'#186661',1,.04,.7),[0,floor+.15/2,0],g,.026),'板块地表','两种颜色的顶面在边界两侧托住标记。从上方看标记沿地表移动的方向，分清运动是垂直于边界还是平行于边界。')
   const direction=along?[0,0,sign]:[sign*(m===2?-1:1),0,0]
   const at=(d,y)=>[x+d*direction[0],y,d*direction[2]]
   const len=.57+v*.085
   const shaft=named(k.arrow(at(-len,top+.25),at(len,top+.25),led(k,c,.43),.086),'arrow-'+i)
-  part(shaft,'板块速度箭头','在同一参照下，两支箭头指向相反。读旁边的数字，得到每一侧的移动速率。')
+  part(shaft,'板块速度箭头','两支箭头在同一参照下指向相反。箭头旁的数字表示每侧每年移动多少厘米，把这个数乘十就得到单侧十年的位移大小。')
   k.bind(shaft,0,m%3+1)
   const mark=named(k.group(),'marker-'+i)
-  part(mark,'地表位移标记','跟踪标记从起点到终点的移动。每侧十年的位移大小是相对位移的一半。')
+  part(mark,'地表位移标记','跟踪一侧标记的底脚从起点移到终点。两侧等速反向运动，所以每侧十年的位移大小是相对位移大小的一半。')
   k.cyl(.143,.143,.073,ink,[0,.0365,0],mark)
   k.cyl(.073,.092,.052,steel,[0,.099,0],mark)
   k.cyl(.03,.036,.261,ink,[0,.2555,0],mark)
-  light(k,[0,.486,0],.105,c,mark)
+  part(light(k,[0,.486,0],.105,c,mark),'位移示踪点','两根标杆顶端的亮点随底脚一起移动。把单侧速率调大，比较十年内两个亮点沿运动方向的相对位置变化。')
   const side=along?[-.49*sign,0,0]:[0,0,.55]
   k.tick(t=>mark.position.fromArray(at((t-.5)*.25*v,top).map((q,j)=>q+side[j])))
   k.label(v+' cm/年',at(len,top+.24),c)
@@ -554,7 +557,7 @@ function plates(k,[m,v],s){
   const bubble=new T.SphereGeometry(.052,12,8),magma=led(k,amber)
   for(const i of range(8)){
    const p=k.mesh(bubble,magma,[0,0,(i-3.5)*.377])
-   part(p,'岩浆上升示意','在洋中脊等离散型边界，岩浆可沿裂隙上升，冷却后形成新的洋壳。')
+   part(p,'岩浆上升示意','观察两侧标记分开时，边界处向上移动的亮点。在洋中脊等离散型边界，岩浆可沿裂隙上升，冷却后形成新的洋壳。')
    k.tick(t=>p.position.y=.22+.18*sin(PI*((i/8+t*2)%1)))
   }
  }else if(m===2){
@@ -571,9 +574,9 @@ function plates(k,[m,v],s){
    faces[0].push(l,u,summit,l,summit,L,L,summit,U)
    faces[1].push(r,summit,u,r,R,summit,R,U,summit)
   }
-  part([facet(k,faces[0],clay),facet(k,faces[1],sand)],'挤压隆起山脉','大陆板块相互挤压时，地壳可能隆起形成山脉。山峰只提示长期作用的结果。')
+  part([facet(k,faces[0],clay),facet(k,faces[1],sand)],'挤压隆起山脉','观察两支箭头相向的地方。大陆板块长期相互挤压，地壳可能隆起形成山脉。十年位移读数表示水平运动，不能用来推算山高。')
  }else{
-  for(const i of range(8))part(k.box([.058,.026,.237],sand,[0,top+.013,(i-3.5)*.396]),'错动参照线','虚线沿转换型边界延伸。对照它看两侧标记沿着边界向相反方向滑过。')
+  for(const i of range(8))part(k.box([.058,.026,.237],sand,[0,top+.013,(i-3.5)*.396]),'错动参照线','虚线沿转换型边界延伸。两侧标记沿虚线向相反方向滑过，比较错动量时要沿虚线方向量，不能直接量两点间的斜线。')
  }
 }
 

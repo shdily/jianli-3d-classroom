@@ -612,14 +612,18 @@ function buoyancy(k,[rho],step){
 // the right (−) terminal. Deliberately do not depict individual electrons.
 function circuit(k,params,step,type){
  const {soft,rod,mat,basic,label,view}=k
- const parallel=type==='parallel',series=type==='series'
+ const parallel=type==='parallel',series=type==='series',ohm=type==='ohm'
  const [a,b]=params,U=type==='ohm'?a:6,R=type==='ohm'?b:series?a+b:a*b/(a+b)
  const top=parallel?1.31:1,bottom=-1.24,X=2.42
  view([.35,-.14,.12,.02][step],[.22,.17,.09,.05][step],1.1)
  const core=luminous(k,'#1579fd',.72,.22),insulator=shell('#3ccbff',.15,.73)
  const metal=mat('#93bff2',1,.78,.2)
- const wires=part(k.group(),'导线与绝缘层','导线连接电源和电阻。模型忽略导线电阻，光点只指示约定电流方向。')
- const contacts=part(k.group(),'接线柱',parallel?'支路接在同一对节点之间，支路两端电压相等。':'接线柱把相邻导线连接成连续的通路。')
+ const wires=part(k.group(),'导线与绝缘层',ohm?
+  '半透明的绝缘层包住蓝色线芯，防止导线相碰时意外接通。本课忽略导线的电阻，光点只指示约定电流方向。':
+  '导线连接电源和电阻。模型忽略导线电阻，光点只指示约定电流方向。')
+ const contacts=part(k.group(),'接线柱',parallel?'支路接在同一对节点之间，支路两端电压相等。':ohm?
+  '沿回路找到四角的接线柱。每根柱子接通相邻的两段导线，途中没有分支，稳定时流过各柱的电流相等。':
+  '接线柱把相邻导线连接成连续的通路。')
  const supply=part(k.group(),'直流电源','正负极间的电压为 '+U+' V。外电路的约定电流从正极流向负极。')
  // Radial profiles leave a bore through each crimp. The front shoulder
  // grips the jacket, the narrow part admits just the bare conductor.
@@ -636,7 +640,8 @@ function circuit(k,params,step,type){
    return [xyz(p,q,(post?.155:0)/length),xyz(p,q,(seat+.081)/length)]
   }
   const [a,c]=cut(start,end),[b,d]=cut(end,start)
-  rod(a,b,.041,core,wires)
+  const conductor=rod(a,b,.041,core,wires)
+  if(ohm)part(conductor,'导电线芯','顺着蓝色线芯看，电源两极分别接到电阻两端。忽略导线电阻时，电源电压就等于这只电阻两端的电压。')
   rod(c,d,.09,insulator,wires)
  }
  const lugs=[]
@@ -676,9 +681,11 @@ function circuit(k,params,step,type){
  if(parallel)batch(k,recess,basic(yellow),branchRings,contacts)
  batch(k,new T.BoxGeometry(),metal,lugs,contacts)
  // Stylised direct current source with explicit polarity.
+ const readout=node=>ohm?part(node,'电压显示窗','看电源正面的数字，后面的 V 表示伏特。保持电阻不变，调高这里显示的电压，回路中的电流就会增大。'):node
+ const pole=node=>ohm?part(node,'电源正负极','红色端子上有正号，蓝色端子上有负号。合拢后沿箭头看，约定电流从正极流出，经过上方的电阻，再回到负极。'):node
  soft([1.43,.83,.76],mat('#183869',1,.52,.22),[0,bottom,0],supply)
- soft([1.29,.58,.099],metal,[0,bottom,.38],supply)
- soft([1.225,.51,.089],mat('#02102a',1,.42,.18),[0,bottom,.401],supply)
+ readout(soft([1.29,.58,.099],metal,[0,bottom,.38],supply))
+ readout(soft([1.225,.51,.089],mat('#02102a',1,.42,.18),[0,bottom,.401],supply))
  for(const y of [-.36,.36])rod([-.64,bottom+y,.373],[.64,bottom+y,.373],.011,basic('#38c6fc'),supply)
  const back=mat('#0b234b',1,.46,.25)
  soft([1.309,.596,.031],back,[0,bottom,-.388],supply,.014)
@@ -692,10 +699,10 @@ function circuit(k,params,step,type){
  batch(k,new T.CylinderGeometry(.043,.043,.021,16),metal,screws,supply)
  batch(k,new T.BoxGeometry(),back,slots,supply)
  const ends=(x,y,span)=>[-1,1].map(s=>[[x+s*span,y,0],1,[0,0,-s*PI/2]])
- batch(k,ferrule,metal,ends(0,bottom,Rterm[0]),supply)
+ pole(batch(k,ferrule,metal,ends(0,bottom,Rterm[0]),supply))
  const polarity=[]
  for(const x of [-.86,.86]){
-  soft([.295,.78,.73],luminous(k,x<0?'#ff264b':'#006bcf',.33),[x,bottom,0],supply)
+  pole(soft([.295,.78,.73],luminous(k,x<0?'#ff264b':'#006bcf',.33),[x,bottom,0],supply))
   for(const z of [-.379,.379]){
    polarity.push([[x,bottom,z],1,[0,0,-PI/2]])
    if(x<0)polarity.push([[x,bottom,z]])
@@ -710,9 +717,9 @@ function circuit(k,params,step,type){
   const offset=(idx-(String(U).length-1)/2)*.307-.132
   display.push([[offset+.15*x,bottom+.163*y,.45],across?[.172,.027,.012]:[.026,.143,.012]])
  }
- batch(k,new T.BoxGeometry(),basic(pale),display,supply)
- batch(k,new T.CylinderGeometry(.024,.024,.186,12),basic(ivory),polarity,supply)
- for(const sign of [-1,1])rod([.309+.084*sign,bottom+.092,.454],[.309,bottom-.1,.454],.017,basic(pale),supply)
+ readout(batch(k,new T.BoxGeometry(),basic(pale),display,supply))
+ pole(batch(k,new T.CylinderGeometry(.024,.024,.186,12),basic(ivory),polarity,supply))
+ for(const sign of [-1,1])readout(rod([.309+.084*sign,bottom+.092,.454],[.309,bottom-.1,.454],.017,basic(pale),supply))
  label(U+' V',[0,bottom,.458],yellow)
  const collar=sleeve([[.142,0],[.202,0],[.202,.044],[.178,.071],[.142,.071],[.142,0]])
  const fin=sleeve([[.228,-.0155],[.284,-.0155],[.293,-.009],[.293,.009],
@@ -724,20 +731,22 @@ function circuit(k,params,step,type){
   const body=luminous(k,c,hot?.62:.21,.56)
   const info=series?'串联电流相等，这只电阻分得 '+reading(U*value/R)+' V。':
    parallel?'支路电压为 '+U+' V，流过这只电阻的电流为 '+reading(U/value)+' A。':
-   '温度不变时，电流等于电压除以阻值，本次为 '+reading(U/value)+' A。'
+   '温度不变时，用两端的电压 '+U+' V 除以阻值 '+value+' Ω，得到电流 '+reading(U/value)+' A。保持电压不变，阻值越大，电流越小。'
   const resistor=part(k.group(),['定值电阻','电阻R₁','电阻R₂'][index]+' '+value+' Ω',info)
   const n=half
   rod([x-n+.05,y,0],[x+n-.05,y,0],.238,body,resistor)
-  batch(k,ferrule,metal,ends(x,y,pin),resistor)
-  batch(k,collar,gasket,ends(x,y,n+.085),resistor)
-  batch(k,capShape,metal,ends(x,y,n+.0175),resistor)
+  const terminal=node=>ohm?part(node,'电阻接头','找到电阻左右两端的金属引脚。电流从一端流入，经过电阻再从另一端流出，稳定时两端的电流大小相同。'):node
+  terminal(batch(k,ferrule,metal,ends(x,y,pin),resistor))
+  terminal(batch(k,collar,gasket,ends(x,y,n+.085),resistor))
+  terminal(batch(k,capShape,metal,ends(x,y,n+.0175),resistor))
   batch(k,bandShape,basic(index===2?pale:yellow),ends(x,y,n-.068),resistor)
   for(const dir of [-1,1]){
-   rod([x+dir*(n+.085),y,0],[x+dir*pin,y,0],.14,metal,resistor)
+   terminal(rod([x+dir*(n+.085),y,0],[x+dir*pin,y,0],.14,metal,resistor))
   }
   // Fins rather than decorative color-code bands.
   const fins=arc(10,t=>[[x+(t-.5)*n*1.52,y,0],1,[0,0,PI/2]])
-  batch(k,fin,body,fins,resistor)
+  const plates=batch(k,fin,body,fins,resistor)
+  if(ohm)part(plates,'散热片','电阻外侧的一圈圈薄片增大了散热面积。本课假设电阻温度不变，调节电压时仍用原来的阻值计算电流。')
   k.tick(t=>body.emissiveIntensity=hot?.48+.19*sin(tau*t):.19)
   label((index?index===1?'R₁  ':'R₂  ':'R  ')+value+' Ω',[x,y,.282],index===2?pale:yellow)
  }
@@ -1152,14 +1161,19 @@ function molecule(k,parent,kind,step,count,parts,reactant=false){
  }
  function measure(degrees,r){
   const group=part(k.group(O,parent),kind==='water'?'水分子键角尺':'二氧化碳键角尺',
-   '从一根键的方向起算，每隔 5° 画一条刻线。'+(kind==='water'?'最后一小段为 4.5°，整段圆弧表示气相水分子约 104.5° 的键角。':'半圆的两端方向相反，表示以碳为顶点的 180° 键角。'))
+   kind==='water'?'以红色氧原子为顶点，沿两根单键分别看向两个氢原子。金色圆弧跨过的角就是气相水分子约 104.5° 的键角。':
+    '以中间的碳原子为顶点，分别看向两端的氧原子。两条方向相反的射线围成平角，所以键角尺是一段半圆。')
   const angle=t=>rad(degrees*(t-.5))
   const path=t=>[r*sin(angle(t)),r*cos(angle(t)),kind==='water'?.155:.178]
   k.tube(arc(72,path),.013,k.basic(gold),group)
   const marks=Array.from({length:Math.ceil(degrees/5)+1},(_,i)=>Math.min(i*5,degrees))
   const ticks=marks.map(d=>[path(d/degrees),[.011,d%30===0||d===degrees?.065:.032,.015],[0,0,-angle(d/degrees)]])
-  batch(k,new T.BoxGeometry(),k.basic(yellow),ticks,group).name='键角刻度'
-  const pointer=beacon(k,path(0),gold,group,.03)
+  part(batch(k,new T.BoxGeometry(),k.basic(yellow),ticks,group),'键角刻度',kind==='water'?
+   '从左端起数刻线之间的间隔。前 20 格每格 5°，合计 100°。最后一格只有 4.5°，加起来是 104.5°。':
+   '从一端沿半圆数到另一端。相邻刻线间隔 5°，一共 36 格，合计 180°。起点也有一条刻线，数格时要从零开始。').name='键角刻度'
+  const pointer=part(beacon(k,path(0),gold,group,.03),'测角光点',kind==='water'?
+   '合拢后看亮点从左边的单键扫向右边。走到弧顶时只量了一半，走完全弧才量出两根单键之间的夹角。':
+   '合拢后跟着亮点从左侧双键看向右侧双键。亮点走到弧顶时扫过 90°，到达右端时又扫过 90°。')
   k.tick(t=>pointer.position.set(...path(t)))
  }
  if(kind==='water'){

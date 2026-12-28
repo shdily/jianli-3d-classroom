@@ -405,9 +405,9 @@ function emf(k,[length,speed],step){
  const {voltage,distance}=calc.emf(length,speed)
  k.view([-.31,.44,-.15,.13][step],[.23,.34,.18,.08][step],1.044)
  const s=4.21,y=s*length/2
- const panel=board(k,0,0,6.195,3.769,-.416,'导轨安装板','从正面看，棒竖直放置，导轨水平排列。点选安装板改变两导轨的间距。')
+ const panel=board(k,0,0,6.195,3.769,-.416,'导轨安装板','正对安装板看，导体棒竖直，导轨水平。点选板面增大轨距时，棒切割磁感线的有效长度也随之增大。')
  bind(k,panel,0,next(length,.2,.6,.1))
- const field=part(k.group(),'向外的匀强磁场','箭头从安装板指向观察者。磁感应强度为 0.5 T，磁场同时垂直于导体棒和滑动方向。')
+ const field=part(k.group(),'向外的匀强磁场','从侧面看，箭头垂直指向板外，与棒和速度都垂直。磁感应强度处处为 0.5 T，棒匀速滑动时电动势不变。')
  const row=abs(y-1.03)<.18?1.3:1.03
  const arrow=new T.LatheGeometry([[0,-.421],[.017,-.421],[.017,-.208],[.055,-.208],[0,-.124]]
   .map(([x,h])=>new T.Vector2(x,h)),14).rotateX(PI/2)
@@ -417,12 +417,12 @@ function emf(k,[length,speed],step){
  }
  fixedCopies(field,arrow,k.basic(jade,.88),markers)
  bind(k,field,1,next(speed,2,6))
- const supports=part(k.group(),'导轨支柱','绝缘支柱把导轨两端固定在安装板上，背面用螺母锁紧。两条导轨之间没有接通，量棒长时取两轨轴线的间距。')
+ const supports=part(k.group(),'导轨支柱','从背面看，螺母把四根支柱锁在板上。绝缘段隔开导轨和底板，固定的轨距使棒滑动时两触点的间距不变。')
  const chrome=k.mat(silver,1,.58,.23),spacer=k.mat(paper,1,.11,.36)
  const cap=new T.CylinderGeometry(.062,.066,.029,6).rotateX(PI/2),bolts=[]
  for(const sign of [-1,1]){
   const rail=k.rod([-2.738,y*sign,0],[2.738,y*sign,0],.052,chrome)
-  part(rail,'开路平行导轨','两条导轨之间的距离决定棒的有效长度。两端没有接成闭合回路，电荷分离后没有持续电流。')
+  part(rail,'开路平行导轨','量两轨轴线的间距，得到有效棒长 '+length+' m。沿轨道看到两端都没有接线，回路不闭合，电荷分离后没有持续电流。')
   bind(k,rail,0,next(length,.2,.6,.1))
   for(const x of [-2.832,2.832]){
    const post=k.group([x,y*sign,0],supports)
@@ -439,7 +439,7 @@ function emf(k,[length,speed],step){
  const carriage=k.group(),col=enamel(k,orange,.21,.53)
  const shoe=contactShoe(),symbol=k.basic(paper)
  const collar=new T.CylinderGeometry(.097,.081,.053,20)
- const rod=part(k.group(O,carriage),'滑动导体棒','两端的滑动触点与导轨接触，有效长度为 '+length+' m。棒与速度、磁场两两垂直，动生电动势为 0.5 × '+length+' × '+speed+' = '+round(voltage)+' V。')
+ const rod=part(k.group(O,carriage),'滑动导体棒','两端触点沿导轨滑动。棒、速度和磁场两两垂直，动生电动势 ℰ = Bℓv = 0.5 × '+length+' × '+speed+' = '+round(voltage)+' V。')
  k.rod([0,-y+.157,.155],[0,y-.157,.155],.081,col,rod)
  for(const sign of [-1,1]){
   k.mesh(collar,chrome,[0,sign*(y-.1305),.155],rod).rotation.x=sign<0?PI:0
@@ -449,11 +449,11 @@ function emf(k,[length,speed],step){
   k.box([.124,.024,.009],symbol,[0,0,.3275],terminal)
   if(sign<0){
    for(const d of [-1,1])k.box([.024,.043,.009],symbol,[0,d*.0335,.3275],terminal)
-   part(terminal,'下端正极','下端因电子减少而带正电，电势高于上端。电荷分离产生的电场从下端指向上端。')
-  }else part(terminal,'上端负极','自由电子带负电，所受磁力指向上方。上端聚集电子，直到沿棒的电场力与磁力平衡。')
+   part(terminal,'下端正极','红色正号处因电子减少而带正电。电场从下端指向上端，沿电场方向电势降低，所以下端电势较高。')
+  }else part(terminal,'上端负极','自由电子受向上的磁力，聚集在青色负号一端。沿棒的电场力与磁力平衡后，开路两端电压为 '+round(voltage)+' V。')
  }
  bind(k,carriage,1,next(speed,2,6))
- part(k.arrow([-.314,.039,.339],[.376,.039,.339],k.basic(orange),.027,carriage),'滑动方向箭头','导体棒以 '+speed+' m/s 向右滑动，0.2 s 内移动 '+round(distance)+' m。用右手判断 v × B 的方向，正电荷所受磁力向下。')
+ part(k.arrow([-.314,.039,.339],[.376,.039,.339],k.basic(orange),.027,carriage),'滑动方向箭头','棒以 '+speed+' m/s 沿箭头向右滑动，0.2 s 内移动 '+round(distance)+' m。用右手判断 v × B 的方向，正电荷所受磁力向下。')
  k.label('上端 −',[0,y,.333],jade,carriage)
  k.label('下端 +',[0,-y,.333],red,carriage)
  k.label(step===3?'ℰ = '+round(voltage)+' V':'v = '+speed+' m/s',[.375,.039,.34],orange,carriage)
@@ -545,15 +545,15 @@ function transformer(k,[primary,secondary],step){
  fixedCopies(base,new T.CylinderGeometry(.105,.115,.083,24),k.mat(steel),feet)
  fixedCopies(base,new T.CylinderGeometry(.05,.057,.032,6),chrome,nuts)
  fixedCopies(base,new T.BoxGeometry(.053,.004,.01),k.mat(ink),nuts.map(([x,y,z])=>[x,y+.018,z]))
- part(stand,'铁芯固定座','两个支脚托住左右芯柱。沿支脚向上找，就能分清输入和输出线圈绕在哪根柱上。')
+ part(stand,'铁芯固定座','两只支脚从下方托住铁芯。沿支脚向上看，左柱绕输入线圈，右柱绕输出线圈，求电压比时用右侧匝数除以左侧匝数。')
  iron.push(ruling(k,lines,silver,.36))
- part(iron,'闭合铁芯','两根芯柱和上下横梁构成闭合磁路。理想模型忽略漏磁，穿过两边每一匝线圈的磁通量相同。')
+ part(iron,'闭合铁芯','沿两根芯柱和上下横梁可绕行一周，形成闭合磁路。忽略漏磁时，同一交变磁通穿过两侧绕组，每匝的感应电压相同。')
  for(const [d,n,color,i] of [[-1,primary,orange,0],[1,secondary,jade,1]]){
   const x=d*1.543,m=enamel(k,color,.147,.55)
   bobbin.push(k.mesh(forms.barrel,ink,[x,0,0]))
   const {coil,lead}=winding(k,x,d,n,m)
-  if(i)part(coil,'副线圈','副线圈共绕 '+n+' 匝。每匝感应电压相同，所以输出电压与原线圈输入电压之比为 '+n+'/'+primary+'。')
-  else part(coil,'原线圈','输入 12 V 交流电压，原线圈绕了 '+n+' 匝。固定输入电压，增加原线圈匝数会减小每匝电压。')
+  if(i)part(coil,'副线圈','右侧青色线圈绕了 '+n+' 匝。各匝感应电压同相叠加，固定原线圈匝数和输入电压时，输出电压与副线圈匝数成正比。')
+  else part(coil,'原线圈','左侧橙色线圈绕了 '+n+' 匝。输入电压固定为 12 V，每匝电压为 12 ÷ '+n+' = '+round(12/n)+' V，增加匝数会减小每匝电压。')
   bind(k,coil,i,next(n,4,12,2))
   const leads=[]
   for(const end of [-1,1]){
@@ -567,11 +567,11 @@ function transformer(k,[primary,secondary],step){
    k.rod([d*.047,0,0],[d*.049,0,0],.041,ink,terminal)
    leads.push(lead(end),terminal)
   }
-  if(i)part(leads,'输出接线端','两个端子接在副线圈的首尾。按理想变压器的匝数比计算，两端电压约为 '+round(voltage)+' V。')
-  else part(leads,'输入接线端','左侧两端连接交流电源。改变原线圈匝数时，两端的输入电压仍保持 12 V。')
+  if(i)part(leads,'输出接线端','沿右侧两根引线可找到副线圈的首尾。输出电压有效值等于输入电压乘匝数比，即 12 × '+n+'/'+primary+' = '+round(voltage)+' V。')
+  else part(leads,'输入接线端','左侧两根引线把交流电源接到原线圈首尾。改变原线圈匝数，输入电压有效值仍为 12 V，变化的是每匝电压。')
   k.label((i?'副线圈 ':'原线圈 ')+n+' 匝',[x,0,.5],color)
  }
- part(bobbin,'绕组挡板','绝缘骨架套住芯柱，上下挡板托住接线端，隔开绕组和铁芯。数匝数时只数导线绕芯柱的完整圈数。')
+ part(bobbin,'绕组挡板','中间的绝缘筒隔开绕组和芯柱，上下挡板托住接线端。数匝数时只数导线绕筒的完整圈数，伸向端子的引线不计入。')
  // Flux direction along a closed path changes with the sign of the AC flux.
  const arrows=[]
  for(const d of [-1,1]){
@@ -579,7 +579,7 @@ function transformer(k,[primary,secondary],step){
   const arrow=k.arrow([-.584*d,0,0],[.584*d,0,0],k.basic('#ffe897'),.028,pivot)
   arrows.push(arrow)
  }
- part(arrows,'交变磁通方向','上下横梁中的箭头一起反向，表示铁芯中磁通的方向交替改变。磁通的变化使线圈产生感应电动势。')
+ part(arrows,'交变磁通方向','上下箭头沿闭合磁路指向同一绕行方向，每半个周期一起反向。两侧线圈没有直接电连接，磁通的变化使两侧都产生感应电动势。')
  k.label(step<2?'输入 12 V':'输出 '+fmt(voltage)+' V',[step<2?-2.71:2.71,.926,.15],step<2?orange:jade)
  k.tick(t=>{
   const value=cos(tau*t)

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {turn,v,Y,Z,clamp,circle,arc,front,rear,up,down,part,weld,pattern,fasteners,flange,studio} from './abyss-kit.js'
 import {abyssPressure,mpa} from './abyss.js'
+import {studyPart} from './study-part.js'
 
 export const parts={
  '球形耐压舱':'载人舱把海水与舱内空气隔开。静水压差作用在舱壁和密封边界上，球形有利于在均匀外压下分布载荷。',
@@ -80,6 +81,7 @@ function capsule(ctx){
  band(hull,[0,0,-.023],rt+.004,.022,night,96)
  // The cut is a visual section of one pressure sphere, never a bolted seam.
  const section=k.group([0,0,0],walls)
+ studyPart(section,'球壳剖口','沿橙色环观察舱壁的剖面。计算仍按完整密封的球舱处理，参考水深每增加 1 m，舱内外压差就增加 10045 Pa。')
  const face=mesh(section,new T.RingGeometry(aperture-.132,aperture+.009,112),silver,[0,0,rimZ])
  face.material.side=T.DoubleSide
  profile(section,[0,0,0],[[aperture-.101,rimZ-.124],[aperture-.105,rimZ-.031],[aperture-.139,rimZ+.013],[aperture-.127,rimZ+.031]],slate,84)
@@ -89,13 +91,15 @@ function capsule(ctx){
  const capR=rt+.008,tilt=.77,bore=.146
  const cap=portedCap(capR,Math.asin(.565/capR),angle,tilt,bore,rt)
  yellow.side=T.DoubleSide
- part(mesh(window,cap,yellow,[0,0,0]),'球壳前部剖示段',front,'这一段仅在教学剖视中隐去，以便观察驾驶席。实艇承压壳不是按这个大圆切开的结构。')
+ const shellCap=part(mesh(window,cap,yellow,[0,0,0]),'球壳前部剖示段',front,'这一段仅在教学剖视中隐去，以便观察驾驶席。实艇承压壳不是按这个大圆切开的结构。')
  const holes=pattern(.481,16,PI/16)
  flange(ctx,window,.918,.106,.371,.566,holes,.011,night,'主观察窗支承座','围绕观察孔的承座通过接触面承接窗体的外部载荷，再传给周围舱壁。')
  flange(ctx,window,.992,.042,.398,.549,holes,.014,silver,'观察窗压圈','位于透明窗体外侧。周向连接件把压圈保持在支承座上，帮助窗体定位。')
  part(band(window,[0,0,1.006],.408,.023,slate,96),'观察窗密封圈',front,'位于观察窗与座圈交界位置，用于示意阻隔海水的密封界面，实际密封截面已简化。')
  fasteners(ctx,window,holes,1.013,.023,.115,'观察窗压圈')
+ studyPart(window.children.filter(o=>o!==shellCap),'主窗座圈与密封','沿正面大窗找压圈和密封圈。压圈固定窗体，密封圈封住接缝。水深增加时，承座从窗体传给舱壁的载荷也增大。')
  const glassPane=part(k.group([0,0,.975],window),'主观察窗透明件',front,'前向观察用的透明承压件由座圈支承。球冠外形仅用于说明可见范围和装配关系。')
+ studyPart(glassPane,'主观察窗透明件','从侧面看透明件边缘如何抵住承座。水压沿曲面的法线作用，窗口尺寸不变时，压差越大，窗体所受的向内合力越大。')
  // The shoulder bears against the seat at z=.971. The rear of the pane
  // fits the smaller bore while the front clears the pressure ring.
  profile(glassPane,[0,0,0],[
@@ -129,6 +133,7 @@ function capsule(ctx){
   part(side,'斜向观察窗',axis,'两侧小窗沿球面法线朝外。剖示段上有对应的圆孔，窗体由孔边的环形承座支承，提供斜向视野。')
  }
  const cabin=mount('驾驶与观测席',center,[0,0,.238])
+ studyPart(cabin,'驾驶与观测席','从剖口看舱内座椅、操纵杆和显示台。潜水时舱体封闭，题设舱内保持 101325 Pa，舱外绝对压强减去它才是压差。')
  band(cabin,[0,0,.152],.826,.067,night,80)
  band(cabin,[0,0,.227],.811,.021,aqua,80)
  band(cabin,[0,0,.029],.867,.044,silver,80)
@@ -179,7 +184,8 @@ function capsule(ctx){
  for(let j=0;j<9;j++)box(cabin,[-.286+.071*j,.579,.23],[.049,.022,.057],j%4===0?redLed:steel,0)
  const hatch=mount('顶部舱口',[0,1.103,.021],[0,.494,0])
  part(axle(hatch,[0,0,0],.438,.187,night,62,Y),'舱口承座',up,'承座连接顶部舱口和耐压球壳。舱口的局部受力需单独验证。')
- part(axle(hatch,[0,.097,0],.385,.135,yellow,62,Y),'舱盖',up,'覆盖舱口并构成密封边界的一部分。这里省略了实际的闭锁和密封细节。')
+ const lid=part(axle(hatch,[0,.097,0],.385,.135,yellow,62,Y),'舱盖',up,'覆盖舱口并构成密封边界的一部分。这里省略了实际的闭锁和密封细节。')
+ studyPart(lid,'舱盖','顶部圆盖封住人员进出的舱口。按题设，海面处盖板两侧压强相等。下潜后舱外压强较高，两侧压力的合力指向舱内。')
  part(band(hatch,[0,.163,0],.361,.031,silver,72,Y),'舱盖护环',up,'围绕舱盖外缘的保护结构，和舱口内部的密封面分开。')
  axle(hatch,[0,.172,0],.321,.035,slate,60,Y)
  axle(hatch,[0,.213,0],.106,.093,brass,24,Y)
@@ -326,6 +332,7 @@ function drive(ctx,sign,duct){
  g.add(...duct.children.slice())
  const rotor=k.group([0,0,.18],g)
  rotor.name='impeller'
+ studyPart(rotor,'螺旋桨与桨毂','从艇尾对照两组桨叶。两侧叶片互为镜像，反向旋转时都把水推向艇后，艇体受到向前的反作用力。调节水深不改变桨速。')
  const bronze=k.mat('#c47c2c',1,.573,.24)
  bronze.side=T.DoubleSide
  const prop=part(k.group([0,0,0],rotor),'螺旋桨与桨毂',front,'弯曲的叶片与桨毂作为一件转动。两侧镜像桨叶以相反方向转动，动画表示同向推进。')
@@ -407,8 +414,9 @@ function framework(ctx){
  part(box(frame,[0,-1.064,-.012],[2.709,.119,1.529],night),'设备托架',down,'位于球舱下方，把设备支承在框架上。')
  for(const side of [-1,1]){
   const x=side*1.271
-  part(box(frame,[x,-1.451,0],[.243,.119,2.62],rubber,.056),'滑橇底垫',down,'底垫与下方表面接触，图中和金属滑橇分别表示。')
+  const sole=part(box(frame,[x,-1.451,0],[.243,.119,2.62],rubber,.056),'滑橇底垫',down,'底垫与下方表面接触，图中和金属滑橇分别表示。')
   const skid=part(k.group([x,0,0],frame),'着底滑橇',down,'两条长滑橇支承艇体，弯管两端通过加宽的连接座落在滑橇上。下方另有接地的底垫。')
+  studyPart([skid,sole],'着底滑橇','从艇底看两条滑橇。落底时底垫先于护板接触海床，把支承力传给框架。仅凭舱壁的静水压差，无法求出底垫的接触压强。')
   box(skid,[0,-1.397,.004],[.216,.101,2.763],steel,.047)
   const foot=1.272
   cable(skid,[[0,-1.324,-foot],[0,-1.222,-foot],[0,-1.133,-1.194],
@@ -463,6 +471,7 @@ function framework(ctx){
    part(k.mesh(jumpers[step>0?1:0],step===1?orange:night,[0,0,0],equipment),'设备线缆',front,'表示设备舱与外部部件间的供电或信号连接。')
   }
   const buoy=mount('浮力模块',[1.42*side,.387,-.338],[.195*side,.143,-.156])
+  studyPart(buoy,'浮力模块','拆开外罩看低密度浮力块。下表面比上表面深，水的压力合力向上。水密度和排水体积不变时，继续下潜不会增大浮力。')
   for(let j=0;j<3;j++){
    part(box(buoy,[0,0,(j-1)*.476],[.602,.584,.461],body,.053),'浮力材料块',[side,1,0],'从罩板后方观察低平均密度的浮力材料块。图示数量与单块排水量无关。')
    part(box(buoy,[0,.181,(j-1)*.476],[.613,.051,.475],steel,.017),'浮力块固定带',[side,1,0],'环绕浮力块，示意浮力模块与支架之间的定位关系。')
@@ -537,6 +546,7 @@ function instruments(ctx){
  band(acoustic,[0,.209,0],.231,.013,led,52,Y)
  orb(acoustic,[0,.273,0],[.211,.079,.211],silver,28)
  const mast=mount('声学仪器',[-.69,1.077,-.389],[-.118,.397,-.042])
+ studyPart(mast,'标识灯与支柱','沿艇顶细支柱找到红灯。支柱把灯抬高，便于近处的观察者辨认艇的位置。参考水深由参数给定，不能从灯的亮度读出。')
  part(axle(mast,[0,0,0],.088,.46,steel,18,Y),'仪器支柱',up,'支柱承担顶部标识灯与仪器的局部支承。')
  axle(mast,[0,.229,0],.056,.156,night,18,Y)
  axle(mast,[0,.389,0],.027,.252,silver,14,Y)
@@ -618,6 +628,7 @@ function manipulator(ctx,side,claw){
   pivot(points[i],i)
  }
  const wrist=k.group(points[3],g)
+ studyPart(wrist,'机械爪','看机械臂末端的两根销轴。夹指绕销轴向内转，衬垫间距缩小，反转时张开。舱壁压差读数不能用来推算夹紧力。')
  // Mirror the pitch so even the fully open lower jaw clears the skid sole.
  const pitch=.704
  wrist.rotation.z=side>0?-pitch:-PI+pitch

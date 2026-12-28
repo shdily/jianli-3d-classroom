@@ -99,11 +99,12 @@ function traveller(k,r,far,g,shared){
  const equator=k.group(O,planet)
  equator.rotation.z=.31
  const body=k.mesh(sphere,surface,O,equator)
- k.ring(r*1.48,.078*r,k.basic(far?teal:amber),O,equator)
+ const rim=k.ring(r*1.48,.078*r,k.basic(far?teal:amber),O,equator)
  const band=k.mesh(shared.band??=new T.RingGeometry(r*1.17,r*1.35,64),shared.veil??=k.basic(cream,.67),O,equator)
  // The annulus is planar. Only one side can face the camera at a time.
  band.material.forceSinglePass=true
  band.rotation.x=-PI/2
+ studyPart([rim,band],'行星赤道环','球面纹理绕自转轴转动，环面与轴垂直。比较公转快慢时，看相同时间内环心沿轨道走过的弧长，不用球面纹理的转角。')
  k.glow(O,far?teal:amber,3.49*r,planet)
  k.tick(t=>body.rotation.y=turn*t)
  return planet
@@ -204,7 +205,7 @@ function instrument(k,q,step,x,which,shared){
  const base=split?.071:.099,seat=split?.042:.062,foot=deck-.061,alloy=shared.alloy??=enamel(k,metal,.08,.66)
  const stand=shared.stand??=lathe([[0,foot+.003],[base-.012,foot+.003],[base,foot],[base,foot+.009],[base-.008,foot+.017],
   [seat,foot+.024],[seat,-starR+.001],[seat+.006,-starR+.01],[0,-starR+.01]],32)
- k.mesh(stand,alloy,O,hub)
+ studyPart(k.mesh(stand,alloy,O,hub),'焦点定位座','恒星下方的支座标出引力中心，它与椭圆中心相距 ae。半长轴 a 固定时，增大离心率 e，支座就沿长轴向近点移动。')
  studyPart(hub,'焦点恒星','恒星位于轨道的一个焦点，是引力中心，也是扫过面积的共同顶点。圆轨道的两个焦点在圆心重合。')
  k.bind(hub,0,nextE(q.e))
  const axes=[],ink=k.basic('#7e9c97'),y=deck+.006,axis=(x,z,u,v)=>axes.push(k.rod([x,y,z],[u,y,v],.006,ink,g))
@@ -220,7 +221,7 @@ function instrument(k,q,step,x,which,shared){
  if(!split){
   axis(0,-v,0,-ring)
   axis(0,ring,0,v)
-  axes.push(k.ring(ring,.011,metal,[0,deck+.011,0],g))
+  studyPart(k.ring(ring,.011,metal,[0,deck+.011,0],g),'轨道中心环','看两条参考轴交会处的小环。环心是椭圆两条轴的中点。改变离心率时环心不动，只有离心率为零时恒星才位于环心。')
   k.label(q.e===0?'圆心':'恒星 · 焦点',[C,.037,0],amber,g)
  }
  studyPart(axes,'轨道参考轴',split?'两台仪器的水平轴都穿过轨道中心和恒星。比较星体到轴两端的距离，能看出两段的远近。':'两条互相垂直的轴在轨道中心相交。离心率越大，恒星沿水平轴偏离中心越远。')
@@ -236,7 +237,7 @@ function instrument(k,q,step,x,which,shared){
   const foot=level+arcR-.061
   const stem=shared.stem??=lathe([[0,foot-.002],[.014,foot-.002],[.014,foot+.005],[.009,foot+.009],
    [.009,-planetR],[.016,-planetR+.004]],16)
-  k.mesh(stem,enamel(k,col,.14,.61),O,dot)
+  studyPart(k.mesh(stem,enamel(k,col,.14,.61),O,dot),'行星定位杆','从侧面看，细杆把行星中心的位置投到着色弧线上。沿盘面量焦点到杆脚的距离，就能比较远近，杆高不计入星间距离。')
   studyPart(dot,'行星位置标记','两种颜色记录同一颗行星在两个不同时段的位置。比较标记经过相邻刻线的路程，可判断快慢。')
   k.bind(dot,1,nextN(q.n))
   const radius=segment(k,split?.011:.014,k.basic(col),g,line=>
@@ -247,14 +248,14 @@ function instrument(k,q,step,x,which,shared){
   const bottom=track+orbitR-.003,top=level-arcR+.003
   const posts=new T.InstancedMesh(shared.post??=new T.CylinderGeometry(.011,.011,top-bottom,12),alloy,2)
   const stops=new T.InstancedMesh(shared.stop??=new T.SphereGeometry(split?.029:.044,32,22),cap,2)
-  const matrix=new T.Matrix4()
+  const matrix=new T.Matrix4(),limits=[posts,stops]
   for(const [i,end] of [trace[0],trace.at(-1)].entries()){
-   region.push(k.rod(F,end,.008,border,g))
+   limits.push(k.rod(F,end,.008,border,g))
    posts.setMatrixAt(i,matrix.makeTranslation(end[0],(bottom+top)/2,end[2]))
    stops.setMatrixAt(i,matrix.makeScale(1,.61,1).setPosition(...end))
   }
   g.add(posts,stops)
-  region.push(posts,stops)
+  studyPart(limits,'时段起止标记','弧线两端的圆帽和连到焦点的细线标出起止位置。增大等分数 n，每段用时 T/n 缩短，两端就沿轨道向这段的时间中点靠拢。')
   const tag=q.e===0?(far?'左段':'右段'):(far?'远点段':'近点段')
   const note=q.e===0?'圆轨道上速率处处相等。两段经过相同时间，弧长和扫过的面积都相等。':
    far?'行星在远点附近走得较慢，弧较短，但星体连线较长。等时扫过的面积与近点段相同。':
@@ -285,8 +286,9 @@ function instrument(k,q,step,x,which,shared){
    const hand=k.group(O,clock)
    k.rod([0,.055,0],[0,.055,-.209],.015,col,hand)
    const boss=shared.boss??=lathe([[.032,.017],[.032,.035],[.026,.04],[.026,.07],[.019,.078],[0,.078]],24)
-   k.mesh(boss,k.basic(col),O,clock)
-   k.ball(.012,cap,[0,.078,0],clock)
+   const spindle=k.mesh(boss,k.basic(col),O,clock)
+   const tip=k.ball(.012,cap,[0,.078,0],clock)
+   studyPart([hand,spindle,tip],'计时指针与轴','两根指针分别绕盘心的短轴匀速转动。指针转过相同角度表示经过相同时间。此时两段弧长可以不同，扫过的面积却相等。')
    k.bind(clock,1,nextN(q.n))
    k.tick(t=>hand.rotation.y=-turn*t/q.n)
   }

@@ -178,14 +178,23 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  const low=group(undefined,front),lowComp=group(undefined,compressor),high=group(undefined,compressor)
  const highTurbine=group(undefined,turbine),lowTurbine=group(undefined,turbine),hotShell=group(undefined,center)
  const d=TAU-angle*PI/180,a=1.12+angle*PI/360
- const findPart=(node,name)=>{
+ const findPart=(node,name,note=parts[name])=>{
   node.userData.concept=name
   const dir={'进气唇口':[-1,0,0],'风扇':[-1,0,0],'外涵道':[0,1,0],'轴流压气机':[-1,0,0],'环形燃烧室':[0,-1,0],'双转子涡轮':[1,0,0],'尾喷管':[1,0,0]}
   piece(node,name,dir[name],parts[name])
-  if(!preview)studyPart(node,name,parts[name])
+  if(!preview)studyPart(node,name,note)
  }
- findPart(intake,'进气唇口');findPart(front,'风扇');findPart(coldShell,'外涵道');findPart(compressor,'轴流压气机')
- findPart(burn,'环形燃烧室');findPart(turbine,'双转子涡轮');findPart(duct,'尾喷管')
+ findPart(intake,'进气唇口');findPart(front,'风扇');findPart(coldShell,'外涵道')
+ findPart(compressor,'轴流压气机','沿轴向找固定的静叶。动叶向内涵空气做功，静叶让气流转向、减速增压，再引向下一级或燃烧室。')
+ findPart(burn,'环形燃烧室')
+ findPart(turbine,'双转子涡轮','在两段转子前找固定的导向叶片。它们把高温燃气引向动叶，燃气推动两段转子，分别向高压轴和低压轴传递功率。')
+ findPart(duct,'尾喷管')
+ if(!preview){
+  studyPart(lowComp,'低压压气机转子','在风扇后靠近轴心处找前几排动叶。低压轴同时带动风扇和这组动叶，进入内涵的空气在这里继续增压。')
+  studyPart(high,'高压压气机转子','看燃烧室前的几排动叶。高压涡轮通过空心轴带动它们，进一步压缩内涵空气。绕行的外涵空气不经过这里。')
+  studyPart(highTurbine,'高压涡轮转子','从燃烧室向后找第一排涡轮动叶。高温燃气推动叶片，轮盘把转矩传给高压空心轴，带动前方的高压压气机。')
+  studyPart(lowTurbine,'低压涡轮转子','看靠近尾喷管的几排动叶。燃气经过高压涡轮后继续膨胀做功，低压轴把功率传回前端的风扇和低压压气机。')
+ }
  hotShell.userData.concept='核心机机匣'
  piece(hotShell,'核心机机匣',[0,1,0],'机匣围绕压气机、燃烧室与涡轮的外侧。剖视时切去一段扇区，便于辨认核心流路。')
  if(!preview)studyPart(hotShell,hotShell.userData.part,hotShell.userData.assemblyNote)
@@ -195,9 +204,10 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  band(intake,steel,-2.62,1.753,.012)
  const wear=shell(intake,dark,[[-2.52,1.515],[-2.375,1.512],[-1.89,1.51],[-1.89,1.514],[-1.98,1.517],[-2.52,1.518]],0,TAU)
  wear.name='风扇耐磨衬层'
- band(intake,teal,-2.492,1.51,.029,.004)
- band(intake,blue,-2.423,1.511,.026,.003)
- row(intake,-2.39,1.513,new T.BoxGeometry(.102,.007,.009),steel,166)
+ const linerParts=[wear,band(intake,teal,-2.492,1.51,.029,.004),
+  band(intake,blue,-2.423,1.511,.026,.003),
+  row(intake,-2.39,1.513,new T.BoxGeometry(.102,.007,.009),steel,166)]
+ if(!preview)studyPart(linerParts,'风扇耐磨衬层','沿进气口内壁看深色衬层。衬层固定在机匣上，和叶尖之间留有窄缝。低压轴带动风扇时，叶尖能贴近内壁转动而不碰到它。')
  shell(intake,deep,[[-2.54,1.519],[-2.54,1.76],[-2.48,1.77],[-2.07,1.753],[-1.98,1.724],[-1.98,1.517]],0,TAU)
  band(intake,blue,-2.367,1.768,.168,.012)
  band(intake,teal,-2.504,1.771,.024,.008)
@@ -217,6 +227,7 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  const tabs=new T.InstancedMesh(new T.BoxGeometry(.068,.009,.019),k.mat(0xffffff,1,.54,.24),2*panels)
  latches.name='外涵面板锁座';tabs.name='外涵面板锁舌'
  coldShell.add(latches,tabs)
+ if(!preview)studyPart([latches,tabs],'外涵面板锁扣','看外壳上成对的锁座和锁舌。锁扣把检修面板固定在外涵道外侧。调大剖开角度只改变可见范围，两路流量保持不变。')
  const panelFace=[[-1.339,1.719],[-.893,1.661]]
  const pitchAngle=Math.atan2(1.661-1.719,.446),slope=new T.Matrix4().makeRotationZ(pitchAngle)
  const latchRadius=radiusAt(panelFace,-1.226)
@@ -255,8 +266,7 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  const barrel=lathe(low,dark,[...nose,[-2.292,fanSeat],[-2.136,fanSeat],[-2.14,fanSeat-.012],[-2.292,fanSeat-.012]])
  barrel.name='风扇前鼓筒'
  lathe(low,dark,[[-2,fanSeat-.012],[-2.004,fanSeat],[-1.934,fanSeat],[-1.86,.399],[-1.54,.345]])
- band(low,silver,-2.287,fanSeat,.01,.006)
- band(low,teal,-2.277,fanSeat,.01,.005)
+ const spinner=[barrel,band(low,silver,-2.287,fanSeat,.01,.006),band(low,teal,-2.277,fanSeat,.01,.005)]
  const spiral=[]
  for(let j=0;j<=70;j++){
   const t=j/70,r=.03+.256*t
@@ -264,7 +274,8 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   const [x0,r0]=nose[i-1],[x1,r1]=nose[i]
   spiral.push(at(x0+(x1-x0)*(r-r0)/(r1-r0)-.006,r,t*TAU*1.37))
  }
- tube(spiral,.019,pearl,low)
+ spinner.push(tube(spiral,.019,pearl,low))
+ if(!preview)studyPart(spinner,'风扇整流锥','从进气口看中心的螺旋标记，它随风扇一起转动。锥面把迎面气流引向四周的叶片，空气通过风扇后再分成内外两路。')
  const guideMount=group(undefined,intake)
  if(!preview)studyPart(guideMount,'风扇出口导叶','固定的导叶位于风扇后方，调整进入外涵道的气流方向。观察它与转动的风扇之间的间隙。')
  // Start behind the swept fan tip, with a lip contacting the fixed vanes.
@@ -335,8 +346,9 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   trim(hotShell,j%2?steel:dark,burnerSkin,x,.031,.024,a,d).name='燃烧室外箍'
   trim(burn,j%2?amber:copper,innerProfile,x,.068,.02).name='燃烧室内箍'
  }
- piece(row(burn,.508,.592,new T.CapsuleGeometry(.066,.189,5,9).rotateZ(PI/2),hot,18),'环形燃烧室喷嘴示意件',[0,1,0],'沿圆周布置的喷嘴向进入燃烧室的空气供入燃料。此处只标出位置，省略内部流道和喷雾细节。')
- row(burn,.428,.588,new T.CylinderGeometry(.077,.077,.079,10).rotateZ(PI/2),copper,18)
+ const nozzles=piece(row(burn,.508,.592,new T.CapsuleGeometry(.066,.189,5,9).rotateZ(PI/2),hot,18),'环形燃烧室喷嘴示意件',[0,1,0],'沿圆周布置的喷嘴向进入燃烧室的空气供入燃料。此处只标出位置，省略内部流道和喷雾细节。')
+ const mounts=row(burn,.428,.588,new T.CylinderGeometry(.077,.077,.079,10).rotateZ(PI/2),copper,18)
+ if(!preview)studyPart([nozzles,mounts],'燃烧室喷嘴','燃烧室前端的一圈喷嘴向内涵空气供入燃料，图中仅示意位置。入口读数只统计空气，因此总流量等于内涵与外涵流量之和。')
  for(let i=0;i<10;i++){
   const t=a+.045+d*i/10
   tube([at(.3,.938,t),at(.45,1.027,t),at(.828,1.037,t+.06),at(.97,.961,t+.13)],.02,i%2?copper:steel,hotShell)
@@ -386,8 +398,13 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  const supports=last-first+1
  const stays=row(duct,2.513,0,airfoil(.427,.82,.109,0,0),steel,supports,pitch*first,pitch*supports)
  stays.name='尾锥支板'
+ const plug=[cone]
  for(const [x,m,w] of [[2.622,steel,.044],[2.667,copper,.02]]){
-  band(duct,m,x,.427-(x-2.595)*.028/.135,w,.008,0,TAU,-.028/.135)
+  plug.push(band(duct,m,x,.427-(x-2.595)*.028/.135,w,.008,0,TAU,-.028/.135))
+ }
+ if(!preview){
+  studyPart(plug,'排气尾锥','从尾部看中心逐渐收细的锥体。它和喷管外壁围成环形通道，核心机燃气从锥体四周排出，外涵气流在喷管外侧通过。')
+  studyPart(stays,'尾锥支板','沿尾锥向外看连接喷管壁的支板。支板固定尾锥，燃气从板间通过。回放时对照前方的涡轮动叶，支板始终静止。')
  }
  finishCuts()
  const flow=group(undefined,center),advance=[]

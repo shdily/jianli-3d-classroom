@@ -473,35 +473,39 @@ function cross(k,[degrees,b],step){
  // Right-handed frame: mathematical (x,y,z) is displayed as (x,z,-y).
  const A=[2,0,0],B=[x,0,-y],C=plus(A,B),Z=[0,area*.66,0]
  const g=k.group([-C[0]/2,step<2?-.04:-area*.33,y/2])
- const panel=studyPart(slate(k,4.55,2.86,.5,g.position.y-.151),'向量参考平面','网格与两向量所在的平面平行，俯视可对照向量的水平分量和垂直分量。')
+ const panel=studyPart(slate(k,4.55,2.86,.5,g.position.y-.151),'向量参考平面','从侧面看，底板与两条向量所在的平面平行。改变夹角时，a 和 b 仍在同一平面内，叉积方向与底板垂直。')
+ studyPart(panel.children.filter(o=>o.isLineSegments),'方格与边缘刻线','俯视时可用边缘刻线比较水平位置。板内方格边长为 0.5，沿垂直于 a 的方向数出 b 两端相隔几格，乘 0.5 就得到高。')
  for(const side of [-1,1])k.box([4.23,.041,.115],deep,[0,-.117,1.24*side],panel)
  k.grounded=true
  k.view([.28,.07,.39,-.32][step],[.8,1.08,.51,.49][step],1.22)
  studyPart(choose(k,k.arrow(O,A,enamel(k,'#ff9824',.55),.047,g),0,cycle(degrees,30,150,5)),
   '底边向量 a','向量 a 沿 x 轴正向，长度固定为 2。以它作底边时，平行四边形的面积等于高的两倍。')
  studyPart(choose(k,k.arrow(O,B,enamel(k,'#23e8ff',.51),.047,g),1,cycle(b,1,2,.25)),
-  '邻边向量 b','向量 b 与 a 从同一点出发。它垂直于底边的分量决定平行四边形的高。')
+  '邻边向量 b','沿蓝色箭头观察 b 的终点。固定夹角时，增大 b 的长度会按相同比例增大垂直于底边的分量，平行四边形也随之增高。')
  k.glow(A,gold,.54,g);k.glow(B,mint,.56,g)
  const sector=part('两向量夹角','从正 z 轴看，光点从 a 向 b 逆时针走过 '+degrees+'°。固定两边长度，夹角为直角时面积最大。')
  const along=t=>[.48*cos(angle*t),.098,-.48*sin(angle*t)]
  sector(sheet(k,[[0,.098,0],...sample(32,along)],'#ff9e24',.45,g),
-  k.tube(sample(32,along),.014,ivory,g),k.ball(.064,ivory,O,g),
-  k.cyl(.051,.086,.165,deep,[0,-.0825,0],g),k.cyl(.023,.03,.098,ivory,[0,.049,0],g))
+  k.tube(sample(32,along),.014,ivory,g))
+ studyPart([k.ball(.064,ivory,O,g),k.cyl(.051,.086,.165,deep,[0,-.0825,0],g),k.cyl(.023,.03,.098,ivory,[0,.049,0],g)],
+  '向量公共起点','看支柱顶端的小球，a 和 b 都从这里出发。平移向量不改变它的长度和方向，所以把起点对齐后可以直接量夹角。')
  k.label('a',A,amber,g);k.label('b',B,ice,g)
  k.label(degrees+'°',[.51*cos(angle/2),0,-.51*sin(angle/2)],ivory,g)
  if(step>0){
-  const areaPatch=part('平行四边形','把两条向量分别平移到对方的终点，补出两条对边。网格覆盖的面积就是叉积的模。')
-  areaPatch(k.rod(A,C,.019,mint,g),k.rod(B,C,.019,gold,g),sheet(k,[O,A,C,B],'#04e9ff',.34,g))
+  const areaPatch=part('平行四边形','观察随 b 倾斜的网格。底边长固定为 2，网格覆盖的面积等于高的两倍，也就是叉积的模。')
+  studyPart([k.rod(A,C,.019,mint,g),k.rod(B,C,.019,gold,g)],'平移后的对边',
+   '把 b 的起点移到 a 的箭头尖端，再把 a 平移到 b 的尖端。两条新边分别与原边平行且等长，补成平行四边形。')
+  areaPatch(sheet(k,[O,A,C,B],'#04e9ff',.34,g))
   const net=[]
   for(let j=1;j<8;j++)net.push([mul(A,j/8),plus(mul(A,j/8),B)],[mul(B,j/8),plus(mul(B,j/8),A)])
   areaPatch(ruling(k,net,ice,.45,g))
   // The height must still be visible at 90°, when it projects onto b.
   const foot=[x,.179,0],head=plus(B,[0,.179,0])
-  const height=part('底边上的高','从 b 的终点向底边所在直线作垂线，高为 |b| sin θ。钝角时，垂足落在底边的延长线上。')
-  if(x<0)height(k.rod(foot,[0,.179,0],.012,k.basic(amber,.62),g))
-  height(k.rod(foot,head,.018,k.basic(red),g),k.rod(B,head,.009,ivory,g),
-   k.rod([x,0,0],foot,.009,ivory,g),
-   k.rod(plus(foot,[0,0,-.12]),plus(foot,[.12,0,-.12]),.011,ivory,g),
+  const height=part('底边上的高','俯视红线，从 b 的终点向底边所在直线作垂线。高为 |b| sin θ，夹角为直角时，高恰好等于 b 的长度。')
+  const square=part('垂足与直角标记','直角标记旁的垂足是高与底边所在直线的交点。夹角增至直角时，垂足移到公共起点，继续增大就移到底边的反向延长线上。')
+  if(x<0)square(k.rod(foot,[0,.179,0],.012,k.basic(amber,.62),g))
+  height(k.rod(foot,head,.018,k.basic(red),g),k.rod(B,head,.009,ivory,g),k.rod([x,0,0],foot,.009,ivory,g))
+  square(k.rod(plus(foot,[0,0,-.12]),plus(foot,[.12,0,-.12]),.011,ivory,g),
    k.rod(plus(foot,[.12,0,-.12]),plus(foot,[.12,0,0]),.011,ivory,g))
   if(step===1)k.label('高 ≈ '+round(y),plus(foot,[0,0,-y*.58]),red,g)
  }
@@ -800,12 +804,13 @@ function field(k,[q,r],step){
  }))
  badge.renderOrder=2
  choose(k,badge,0,-q)
- studyPart([charge,badge],'场源电荷','中心球代表一个静止点电荷。点选它切换正负号，观察电场方向如何反转。')
+ studyPart([charge,badge],'场源电荷','中心球代表静止点电荷。点选它切换正负号，电场方向随之反转。电荷量的绝对值不变，同一位置的场强大小也不变。')
  k.label((q>0?'+':'')+q+' nC',O,sign>0?red:ice)
- const shell=part('等距球面','球面上各点到电荷的距离都是 '+r+' m，场强大小相同，方向则随位置改变。')
+ const shell=part('等距球面','观察以场源为球心的透明球面。球面上各点到电荷的距离都是 '+r+' m，所以场强大小相同，方向则随位置改变。')
  shell(lens(k,new T.SphereGeometry(R,72,44),'#5889ff',step===1?.84:.41,k.root,[20,10]))
  const wire=k.basic('#8edcff',.81),guide=new T.TorusGeometry(R,.011,8,80)
- for(const angles of [[-PI/2,0,0],[0,PI/2,0],[0,0,0]])shell(k.mesh(guide,wire)).rotation.set(...angles)
+ const circles=part('球面参考圆','三道圆环都以场源为圆心。沿任一圆环比较直径两端，两点到场源等距，场强大小相等，方向恰好相反。')
+ for(const angles of [[-PI/2,0,0],[0,PI/2,0],[0,0,0]])circles(k.mesh(guide,wire)).rotation.set(...angles)
  const rays=part('径向电场线','箭头给出正试探电荷的受力方向。正电荷的场线向外，负电荷的场线向内。')
  const probes=[],arrowMat=enamel(k,lead,.61,.24)
  for(const [latitude,count] of [[0,10],[.78,6],[-.78,6],[PI/2,1],[-PI/2,1]]){
@@ -831,13 +836,16 @@ function field(k,[q,r],step){
  }
  k.root.add(stems,tips);rays(stems,tips)
  const P=[R,0,0]
- studyPart([k.rod(O,P,.022,gold),choose(k,spark(k,P,'#fe7007',.099),1,cycle(r,1,4))],
-  '场强测量点','从场源到橙色测点的线段表示距离 r。保持电荷量不变，距离加倍，场强减至四分之一。')
+ const radius=part('测距半径','金色线段从场源中心量到球面，长度表示距离 r。保持电荷量不变，距离加倍，场强大小就减至原来的四分之一。')
+ radius(k.rod(O,P,.022,gold))
+ studyPart(choose(k,spark(k,P,'#fe7007',.099),1,cycle(r,1,4)),
+  '场强测量点','点选橙色小球改变测点到场源的距离。固定距离后，场强大小与电荷量的绝对值成正比，读数单位是 N/C。')
  k.label(step<2?'r = '+r+' m':'E ≈ '+round(magnitude)+' N/C',P,amber)
  if(step===1){
   const other=[0,0,-R]
   trace(k,t=>[R*cos(tau*t),R*sin(tau*t),0],{color:amber})
-  studyPart([k.rod(O,other,.018,gold),spark(k,other,amber,.063)],'等距对照点','两条半径互相垂直。这里的场强和橙色测点处一样大，两个场强矢量也互相垂直。')
+  radius(k.rod(O,other,.018,gold))
+  studyPart(spark(k,other,amber,.063),'等距对照点','从场源分别看向浅黄色对照点和橙色测点。两条半径等长且相互垂直，所以两点的场强大小相等，方向相互垂直。')
   k.label('距中心同为 '+r+' m',other,ice)
  }else k.label(sign>0?'径向向外':'径向向内',[0,sign>0?1.9:1.26,0],ivory)
  const pulse=lights(k,probes.flatMap(()=>[[O,lead,21],[O,lead,10],[O,color,7]]),k.root,

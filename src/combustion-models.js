@@ -356,7 +356,7 @@ function firing(k,[n,c],step){
  model.setMode('flow')
  model.power.rear.visible=false
  model.center.position.set(0,.374,0)
- const inactive=[],unlit=k.basic('#2c93b8')
+ const inactive=[],lamps=[],unlit=k.basic('#2c93b8')
  const steel=k.mat('#b7cee1',1,.66,.27),navy=k.mat('#183960',1,.42,.26)
  const outline=k.mat('#7baace',.675)
  const socket=turned([[.027,-.074],[.065,-.074],[.065,-.016],[.082,-.009],[.082,0],[.027,0]])
@@ -365,7 +365,7 @@ function firing(k,[n,c],step){
   unit.gas.visible=true
   const x=unit.piston.position.x
   const post=studyPart(k.group([x,1.012,0],model.center),chosen?'做功缸标记':'其余三缸标记',
-   chosen?('橙色灯和圆环标出本步开始做功的 '+current+' 号缸。曲轴再转半圈，轮到 '+order[(step+1)%4]+' 号缸。'):
+   chosen?('橙色圆环与上方的灯一起标出本步开始做功的 '+current+' 号缸。曲轴再转半圈，轮到 '+order[(step+1)%4]+' 号缸。'):
     '其余三缸分别在进气、压缩和排气。和做功缸一起下行的那只活塞正处于进气冲程。')
   const rim=k.ring(.432,.023,chosen?'#f76617':'#698aab',[0,-.285,0],post)
   const radius=chosen?.114:.067
@@ -377,9 +377,10 @@ function firing(k,[n,c],step){
   k.rod([0,-.285,-.432],[0,-radius-.043,-.055],.026,steel,post)
   rim.name='缸口标记'+(i+1)
   lens.name='点火指示'+(i+1)
+  lamps.push(lens)
   for(let s of [-1,1]){
    const rail=k.rod([x+s*.432,.704,0],[x+s*.432,-.377,0],.011,outline,model.center)
-   studyPart(rail,'气缸轮廓线','每对竖线标出一个气缸的位置。沿线比较活塞高度，能看出两端活塞同步，中间两个也同步。')
+   studyPart(rail,'气缸轮廓线','沿竖线比较活塞高度。1、4 号活塞同步，2、3 号也同步。每对活塞一起到达上止点时，一缸刚压缩完，另一缸刚排完气。')
   }
   if(chosen){
    k.label((i+1)+' 号缸做功',[0,.078,.09],'#fe6b20',post)
@@ -395,6 +396,7 @@ function firing(k,[n,c],step){
   }
   k.bind(unit.piston,1,i+1)
  }
+ studyPart(lamps,'点火指示灯','上方橙灯标出本步点火的气缸。四缸把 720° 均分成四段，相邻点火相隔 180°，当前转速下约为 '+Number(state.strokeMs.toFixed(2))+' 毫秒。')
  batchAt(model.center,inactive)
  k.view([-.271,-.171,.16,.251][step],[.179,.135,.201,.191][step],1.18)
  return model

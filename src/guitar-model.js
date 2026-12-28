@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {stringTone} from './music.js'
+import {studyPart} from './study-part.js'
 
 const {PI,sin,cos}=Math
 const bridge=-2.43,nut=2.13,scale=nut-bridge
@@ -44,6 +45,10 @@ function strand(k,points,r,m,g,name,cap=0){
  return mesh
 }
 
+function tuningPart(nodes){
+ studyPart(nodes,'卷弦柱与绕弦','看琴弦怎样绕在卷弦柱上。转动卷弦柱能收放琴弦，改变张力。柱上的弦圈在上弦枕外，不计入有效弦长。')
+}
+
 function winding(k,from,post,r,m,g,index){
  const {x,y}=post.position
  const side=Math.sign(y),dx=x-from[0],dy=side*(y-from[1])
@@ -57,7 +62,8 @@ function winding(k,from,post,r,m,g,index){
   return [x+radius*cos(a),y+side*radius*sin(a),.382+.058*t,side*(a+PI/2)]
  })
  strand(k,[from,coil[0]],r,m,g,'lead-'+index)
- strand(k,coil,r,m,g,'coil-'+index,1)
+ const turns=strand(k,coil,r,m,g,'coil-'+index,1)
+ tuningPart([post,turns])
  return coil[0]
 }
 
@@ -249,6 +255,7 @@ export function guitar(k,[fret,tension],step){
    parts.setMatrixAt(i,matrix.setPosition(...center))
   })
   parent.add(parts)
+  return parts
  }
  const disks=new Map()
  function diskGeometry(r,d){
@@ -263,7 +270,7 @@ export function guitar(k,[fret,tension],step){
   return part
  }
  function inlays(points,z,r,d,m,g){
-  repeat(diskGeometry(r,d),m,points.map(([x,y])=>[x,y,z+d/2]),g,'',t=>t.makeRotationX(PI/2))
+  return repeat(diskGeometry(r,d),m,points.map(([x,y])=>[x,y,z+d/2]),g,'',t=>t.makeRotationX(PI/2))
  }
  function bearing(profile,width,parent,name){
   // Extrude a longitudinal cut through the saddle / nut across all six strings.
@@ -297,11 +304,12 @@ export function guitar(k,[fret,tension],step){
  for(const [y,w,m] of [[0,.024,brass],[-.03,.011,ivory],[.03,.011,ivory]]){
   soft([3.24,w,.008],m,[-1.9,y,-.409],shell,.003)
  }
- for(const x of [-2.98,-2.15,-1.39,-.66])soft([.07,x<-2?2.05:1.43,.09],spruce,[x,0,-.315],shell,.02)
+ const braces=[-2.98,-2.15,-1.39,-.66].map(x=>soft([.07,x<-2?2.05:1.43,.09],spruce,[x,0,-.315],shell,.02))
+ studyPart(braces,'背板横梁','从琴箱内侧看，四根横梁贴在背板上，增强背板的刚度，影响琴箱的振动。本课计算弦的基频时不计琴箱的影响。')
  for(const [x,r,w,m] of [[-3.622,.084,.024,brass],[-3.667,.047,.066,nickel],[-3.711,.076,.022,brass]]){
   k.cyl(r,r,w,m,[x,0,-.06],shell).rotation.z=PI/2
  }
- const neck=section('琴颈与指板','深色指板支撑品丝。指板背后是琴颈，背面中央的拼条一直延伸到琴头。')
+ const neck=section('琴颈与指板','深色指板支撑品丝，琴颈背面的拼条延伸到琴头。沿指板向琴箱看，品丝间距随着有效弦长缩短而变小。')
  soft([2.283,.49,.258],rose,[.9875,0,.171],neck,.119)
  soft([1.882,.028,.011],spruce,[1.06,0,.0365],neck,.005)
  const joint=outline().getPoints(16).filter(p=>p.x>-.16)
@@ -325,8 +333,9 @@ export function guitar(k,[fret,tension],step){
    markers.push([(x+fretAt(n-1))/2+y*.43,.2975,.367])
   }
  }
- inlays(dots,.409,.029,.002,ivory,keys)
- repeat(new T.CylinderGeometry(.0105,.0105,.002,12),ebony,markers,keys,'side-dots')
+ const faceDots=inlays(dots,.409,.029,.002,ivory,keys)
+ const sideDots=repeat(new T.CylinderGeometry(.0105,.0105,.002,12),ebony,markers,keys,'side-dots')
+ studyPart([faceDots,sideDots],'品位标记','指板正面和侧面的圆点帮助定位。找到双点标出的第十二品，保持张力不变，按到这里时有效弦长减半，频率是空弦的两倍。')
  // Click anywhere in a fret space. The transparent targets are excluded
  // from the visible inspection groups, but remain raycastable.
  const pick=k.basic('#ffffff',0);pick.visible=false
@@ -336,7 +345,7 @@ export function guitar(k,[fret,tension],step){
   pad.userData.helper=true
   k.bind(pad,0,n)
  }
- const head=section('琴头与弦钮','从上弦枕沿弦往琴头看，每根弦都绕在自己的卷弦柱上。转动弦钮可以收紧或放松琴弦。在线密度和有效弦长相同时，张力越大，音越高。')
+ const head=section('琴头与弦钮','沿上弦枕往琴头看，两侧的弦钮分别控制六根弦的松紧。在线密度和有效弦长相同时，张力越大，音越高。')
  const face=polygon([[2.129,.236],[2.294,.353],[3.376,.343],[3.583,.413],[3.54,0],[3.583,-.413],[3.376,-.343],[2.294,-.353],[2.129,-.236]])
  slab(face,.066,.22,rose,head)
  slab(face,.286,.014,ebony,head).name='headstock-face'
@@ -344,7 +353,7 @@ export function guitar(k,[fret,tension],step){
   const r=x===3.185?.056:.084
   slab(polygon([[x-r,0],[x,r*.61],[x+r,0],[x,-r*.61]]),.3,.01,ivory,head)
  }
- const tail=section('琴桥与下弦枕','弦钉把弦端挡在孔边，弦尾的金属扣抵住面板内侧的垫板。下弦枕支撑发声弦段，换品时这一端保持不动。')
+ const tail=section('琴桥与下弦枕','面板上的深色琴桥承托浅色下弦枕。换品时下弦枕上的支点保持不动，量取发声弦段的长度始终从这里开始。')
  const footprint=new T.Shape()
  footprint.moveTo(bridge-.2355,0)
  footprint.bezierCurveTo(bridge-.2355,.505,bridge-.163,.294,bridge-.156,.557)
@@ -359,7 +368,8 @@ export function guitar(k,[fret,tension],step){
  slab(bored(footprint),.3,.104,ebony,tail).name='bridge'
  const patch=polygon([[-.28,-.371],[-.13,-.479],[.135,-.421],[.135,.421],[-.13,.479],[-.28,.371]]
   .map(([x,y])=>[bridge+x,y]))
- slab(bored(patch),plateBottom,.256-plateBottom,maple,tail).name='bridge-plate'
+ const plate=slab(bored(patch),plateBottom,.256-plateBottom,maple,tail)
+ plate.name='bridge-plate'
  bearing([[bridge-.037,.404],[bridge+.023,.404],[bridge+.023,.498],
   [bridge,.515],[bridge-.037,.465]],.711,tail,'saddle')
  inlays([[bridge-.073,-.493],[bridge-.073,.493]],.404,.043,.008,ivory,tail)
@@ -371,18 +381,21 @@ export function guitar(k,[fret,tension],step){
   screw.absarc(0,0,.04,.156+flip,PI-.156+flip,false);screw.closePath()
   return screw
  }),{depth:.009,curveSegments:8,bevelEnabled:false})
- const bearings=[],pegs=[],anchors=[]
+ const bearings=[],pegs=[],anchors=[],pins=[]
  const profile=(points,sides=24)=>new T.LatheGeometry(points.map(([r,z])=>new T.Vector2(r,z)),sides)
  const cap=profile([[0,0],[.039,0],[.039,.014],[.037,.025],[.03,.033],[.022,.037],[0,.037]])
  const tuners=Array.from({length:6},(_,i)=>[2.396+.378*Math.min(i,5-i),i<3?.235:-.235])
  for(const [z,r,d,m] of [[.3,.094,.025,brass],[.473,.033,.01,brass],[-.021,.103,.087,nickel],
-  [-.037,.07,.016,brass],[-.04,.041,.003,ebony]])inlays(tuners,z,r,d,m,head)
+  [-.037,.07,.016,brass],[-.04,.041,.003,ebony]]){
+  const fitting=inlays(tuners,z,r,d,m,head)
+  if(z>0)tuningPart(fitting)
+ }
  repeat(slot,nickel,tuners.map(([x,y])=>[x,y,-.049]),head,'',(t,i)=>t.makeRotationZ(.36+i*.4))
  const buttons=y=>tuners.map(([x,v])=>[x,Math.sign(v)*y,.021])
  repeat(new T.CylinderGeometry(.031,.031,.1155,12),nickel,buttons(.39575),head,'',
   (t,i)=>t.makeRotationZ(i<3?0:PI))
  repeat(new RoundedBoxGeometry(.192,.099,.118,2,.026),ivory,buttons(.503),head)
- let vibrating
+ let vibrating,marker
  for(let i=0;i<6;i++){
   const [x,y]=tuners[i]
   const selected=i===1,g=selected?fifth:strings,r=gauge(i),m=selected?active:i<3?brass:nickel
@@ -394,6 +407,7 @@ export function guitar(k,[fret,tension],step){
   const pin=mesh(cap,ivory,[pinX,a[1],.404],tail)
   pin.name='pin-'+i
   pin.rotation.x=PI/2
+  pins.push(pin)
   pegs.push([pinX,a[1],.304])
   anchors.push([entry,a[1],plateBottom-.023])
   strand(k,[[entry,a[1],plateBottom-.004,0,PI/2],[entry,a[1],.409,0,PI/2],bend],r,m,g,'anchor-'+i,-1)
@@ -404,26 +418,28 @@ export function guitar(k,[fret,tension],step){
   if(fret)strand(k,[contact,b],r,m,g,'stopped-string')
   vibrating=sounding(k,a,contact,r,m,g,'vibrating-string')
   k.bind(vibrating.mesh,0,fret)
-  const marker=k.ring(.073,.013,cyan,[stop,contact[1],.536],g)
+  marker=k.ring(.073,.013,cyan,[stop,contact[1],.536],g)
   marker.rotation.x=0
  }
  nutShoulders(k,bearings,ivory,keys)
- inlays(pegs,.441,.016,.005,ebony,tail)
- repeat(new T.CylinderGeometry(.026,.018,.2,20).rotateX(PI/2),ivory,pegs,tail,'pin-shanks')
+ const pinDots=inlays(pegs,.441,.016,.005,ebony,tail)
+ const shanks=repeat(new T.CylinderGeometry(.026,.018,.2,20).rotateX(PI/2),ivory,pegs,tail,'pin-shanks')
  // The two flanges bear on the underside of the plate. The string ends
  // in the central groove, leaving the small axial bore open.
  const spool=profile([[.008,-.028],[.023,-.028],[.023,-.018],[.019,-.018],
   [.019,.018],[.023,.018],[.023,.028],[.008,.028],[.008,-.028]],16)
- repeat(spool,brass,anchors,tail,'string-balls')
+ const ends=repeat(spool,brass,anchors,tail,'string-balls')
+ studyPart([plate,...pins,pinDots,shanks,ends],'弦尾固定件','从琴桥下方看，弦钉把弦尾挡在孔边，受拉的金属扣抵住面板内侧的垫板。弦尾到下弦枕的这一段不计入有效弦长。')
  const guide=section('基频振型示意','青线是放大并减速的横向位移。两端固定为波节，中央是波腹。音高以赫兹读数和试听为准。')
  const y=1.61,z=.54
  const wave=sounding(k,[bridge,y,z],[stop,y,z],.019,cyan,guide,'magnified-mode')
- const dashes=[]
+ const dashes=[],nodes=[marker]
  for(const x of [bridge,stop]){
-  k.ball(.045,brass,[x,y,z],guide)
+  nodes.push(k.ball(.045,brass,[x,y,z],guide))
   for(let n=0;n<9;n++)dashes.push([x,.405+.132*n,z])
  }
- repeat(new T.CylinderGeometry(.0065,.0065,.07,12),blue,dashes,guide,'length-guides')
+ nodes.push(repeat(new T.CylinderGeometry(.0065,.0065,.07,12),blue,dashes,guide,'length-guides'))
+ studyPart(nodes,'有效弦长标记','两条虚线对准发声弦段的两个端点。换到更高的品位，青圈移向下弦枕，有效弦长变短，张力不变时频率升高。')
  wood.traverse(o=>{
   if(o.geometry?.type==='ExtrudeGeometry'||o.geometry?.type==='BoxGeometry')indexWood(o.geometry)
  })

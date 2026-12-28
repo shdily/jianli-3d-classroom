@@ -214,7 +214,8 @@ function centripetal(k,[radius,v],step){
   [r+.265,-.064],[r+.265,0],[r-.265,0]]
  const track=k.mesh(new T.LatheGeometry(section.map(p=>new T.Vector2(...p)),144),k.mat('#343e44',1,.32,.38))
  bind(k,track,0,next(radius,2,5))
- studyPart([track,k.ring(r-.265,.016,k.basic(orange)),k.ring(r+.265,.017,metal)],'水平环形车道','点选车道路面改变轨道半径。保持速率不变，弯道越急，速度方向改变得越快。')
+ studyPart(track,'水平环形车道','点选车道路面改变轨道半径。保持速率不变，弯道越急，速度方向改变得越快。')
+ studyPart([k.ring(r-.265,.016,k.basic(orange)),k.ring(r+.265,.017,metal)],'内外路缘','橙色圈和灰色圈标出车道的内外边界。求小车质心的向心加速度时，半径 r 要从圆心量到两圈之间的白色虚线。')
  studyPart(radialTicks(k,r+.31,0,100),'转角刻度','一周分成 100 等份，每小格对应 3.6°。小车转过相同角度，速度方向也转过相同角度。')
  const lanes=[]
  for(let i=0;i<72;i++)lanes.push([point(r,i*turn/72,.014),point(r,(i+.51)*turn/72,.014)])
@@ -227,11 +228,12 @@ function centripetal(k,[radius,v],step){
  k.soft([.252,.118,.31],metal,[0,.104,0],train)
  const tire=new T.LatheGeometry([[.028,-.028],[.073,-.028],[.084,-.019],
   [.084,.019],[.073,.028],[.028,.028]].map(p=>new T.Vector2(...p)),32)
- const front=k.basic('#fff3ac'),rear=k.basic(coral),wheels=[]
- for(const z of [-.185,.185])k.rod([-.178,-.067,z],[.178,-.067,z],.014,metal,train)
+ const front=k.basic('#fff3ac'),rear=k.basic(coral),wheels=[],lights=[],axles=[]
+ for(const z of [-.185,.185])axles.push(k.rod([-.178,-.067,z],[.178,-.067,z],.014,metal,train))
+ studyPart(axles,'前后车轴','俯视车底的两根横轴，它们始终平行于半径指示线。车轴随车转过多少度，垂直于它的速度箭头也转过多少度。')
  for(const d of [-1,1]){
-  k.rod([d*.095,.031,-.26],[d*.095,.031,-.316],.022,front,train)
-  k.box([.051,.026,.025],rear,[d*.086,.032,.294],train)
+  lights.push(k.rod([d*.095,.031,-.26],[d*.095,.031,-.316],.022,front,train))
+  lights.push(k.box([.051,.026,.025],rear,[d*.086,.032,.294],train))
   for(const z of [-.185,.185]){
    const x=d*.178,knuckle=k.group([x,-.067,z],train),wheel=k.group(O,knuckle)
    // Each spindle points at the same turn centre. Outer wheels travel farther.
@@ -242,6 +244,8 @@ function centripetal(k,[radius,v],step){
    wheels.push([wheel,hypot(r+x,z)])
   }
  }
+ studyPart(lights,'前后车灯','浅黄色灯在车头，红灯在车尾。沿车尾指向车头的方向观察，行驶半圈后车头朝向反转，瞬时速度也反向，速率仍为 v。')
+ studyPart(wheels.map(([wheel])=>wheel),'车轮与轮毂','跟踪轮毂上的铜色短线。车身转过相同角度时，外轮走过的弧更长。四轮大小相同，滚动时外轮比内轮多转一些。')
  bind(k,train,1,next(v,2,6))
  const V=[0,.222,-.273*v],C=[-.27*sqrt(acc),.222,0]
  studyPart(k.arrow([0,.222,0],V,enamel(k,jade,.21),.038,train),'瞬时速度','箭头沿轨迹切线指向前进方向。转过半圈后，速度大小相同，方向正好相反。')
@@ -303,16 +307,22 @@ function coasterAxles(k,wagon,A,railRadius){
  bore.absarc(0,0,.018,0,turn,true)
  saddle.holes.push(bore)
  const housing=new T.ExtrudeGeometry(saddle,{depth:.264,bevelEnabled:false,curveSegments:10})
+ const seats=[],tires=[]
  const axles=[-.173,.173].map(x=>{
   const truck=k.group([x,0,0],wagon),roller=k.group(O,truck)
-  k.mesh(housing,metal,[0,0,-.132],truck)
+  seats.push(k.mesh(housing,metal,[0,0,-.132],truck))
   k.mesh(axle,steel,O,roller).rotation.x=PI/2
   for(const d of [-1,1]){
-   k.mesh(wheel,ink,[0,0,d*halfGauge],roller).rotation.x=PI/2
+   const tire=k.mesh(wheel,ink,[0,0,d*halfGauge],roller)
+   tire.rotation.x=PI/2
+   tires.push(tire)
    k.box([.038,.011,.005],brass,[.009,0,d*.256],roller)
   }
   return {x,truck,roller}
  })
+ studyPart(seats,'车轴座','从车底看，前后两处轴座把车轴托在圆孔里。经过谷底时，轴座随车身转向，车轴仍能在孔内转动。')
+ studyPart(axles.map(({roller})=>roller),'车轴','看轴端的铜色短线随车轮转动。越接近谷底，车速越大，短线也转得越快。计算速率时忽略轮轴的转动动能。')
+ studyPart(tires,'车轮','四个车轮分别沿两条钢轨滚动。沿坡下滑时车轮转得越来越快，爬坡时逐渐放慢，到另一端时随车一起停下。')
  return (X,angle)=>{
   const c=cos(angle),s=sin(angle)
   for(const {x,truck,roller} of axles){
@@ -363,14 +373,16 @@ function coaster(k,[H,h],step){
    if(j<24)lattice.push([top,[path(t+3/24)[0],y0-.28,0]])
   }
  }
- studyPart([ties,ruling(k,lattice,metal),...posts],'轨道支架','立柱、横梁和斜撑固定轨道。比较同高立柱上方的两个位置，理想小车经过时速率相等。')
+ studyPart(ties,'轨道支架','横梁跨接两条钢轨，保持轨距。顺着横梁看，钢轨先降低再升高。小车到达最低处时，重力势能最小，速率最大。')
+ studyPart([ruling(k,lattice,metal),...posts],'立柱与斜撑','立柱托住横梁，斜撑帮助固定支架。比较谷底两侧同高立柱上方的位置，理想小车从起点下降的高度相同，经过时速率相等。')
  const gate=k.group(point(checkX,h))
  studyPart(gate,'检查门','门脚标出检查点高度 h。点选门架改变 h，移到谷底时小车在这里的速率最大。')
- const height=.85
+ const height=.85,feet=[]
  for(const d of [-1,1]){
   k.rod([0,0,.405*d],[0,height,.405*d],.024,orange,gate)
-  k.rod([0,0,.237*d],[0,0,.429*d],.023,orange,gate)
+  feet.push(k.rod([0,0,.237*d],[0,0,.429*d],.023,orange,gate))
  }
+ studyPart(feet,'检查门脚','门脚与两条钢轨相接，标出从谷底量起的高度 h。固定起点高度 H，门脚移得越低，落差 H−h 越大，过门速率越大。')
  k.rod([0,height,-.405],[0,height,.405],.031,orange,gate)
  bind(k,gate,1,next(h,0,4))
  const wagon=k.group()

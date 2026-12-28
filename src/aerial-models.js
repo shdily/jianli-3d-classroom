@@ -105,6 +105,7 @@ function pod(c){
   box(belly,[dir*.253,.016,-1.319],[.093,.043,.024],tip,.01).rotation.y=-dir*.217
  }
  const cover=part(k.group([0,0,0],upper),'整流上盖',up,'覆盖机身内的能源与电子模块。轮廓和开启距离仅用于展示。')
+ if(c.lesson==='drone')studyPart(cover,'整流上盖','增大拆分比例，白色上盖离开机身，露出电子板和能源模块。合拢时上盖遮护这些部件，移动距离只为方便观察。')
  mesh(cover,fairing(true),skin,[0,0,0])
  for(const s of [-1,1]){
   const rim=[[0,.135,-1.35],[.354*s,.143,-1.28],[.625*s,.142,-1.08],[.787*s,.137,-.63],[.823*s,.132,.135],[.763*s,.129,.67],[.613*s,.108,1.015],[.409*s,.102,1.24],[0,.103,1.33]]
@@ -119,6 +120,7 @@ function pod(c){
   box(keel,[s*.796,.057,0],[.063,.103,.549],night,.03)
   for(let i=0;i<5;i++)box(keel,[s*.831,.057,-.157+.079*i],[.016,.041,.039],i<4?accent:blueSteel,.006)
   const sideLight=part(k.group([s*.416,.224,1.179],cover),'机头识别灯',[s,.2,1],'紧靠机头两侧的光带用于辨认方向，颜色是本模型的观察标识。')
+  if(c.lesson==='attitude')studyPart(sideLight,'机头识别灯','机头两侧的灯带标出前端。保持俯仰角不变，绕机头方向横滚时，两灯出现高低差，机头箭头仍指向原方向。')
   sideLight.rotation.y=s*.471;sideLight.rotation.x=-.151
   box(sideLight,[0,0,0],[.331,.114,.081],night,.036)
   box(sideLight,[0,.007,.038],[.266,.044,.021],accent,.009)
@@ -166,6 +168,7 @@ function pod(c){
   box(pcb,[s*.4,.043,-.22],[.034,.007,.063],copper,0)
  }
  const chip=part(k.group([0,.081,-.071],board),'信息处理单元',up,'代表对机上信息进行处理的器件，外观不代表某种电子方案。')
+ if(c.lesson==='drone')studyPart(chip,'信息处理单元','选中能源与电子模块，在电路板上找两排引脚之间的深色芯片。下方的能源模块负责供电，芯片通电后才能处理信息。')
  box(chip,[0,0,0],[.302,.071,.364],night,.018)
  box(chip,[0,.034,0],[.203,.031,.248],blueSteel,.011)
  for(const v of [-1,1])for(let i=0;i<11;i++){
@@ -236,6 +239,7 @@ function station(c){
  band(tube,[0,0,.351],.242,.018,night,48)
  band(tube,[0,0,.355],.2155,.007,teal,48)
  const optic=part(k.group([0,0,.344],eye),'镜头光学件',front,'展示镜头的入光面。彩色反光用于帮助辨认镜头，不是光路计算。')
+ if(c.lesson==='drone')studyPart([tube,optic],'镜头与镜筒','从机腹前方看，黑色镜筒支承镜片并遮挡侧面的杂光。镜头随相机绕两侧枢轴上下转动，改变记录景物的方向。')
  // Each optical layer seats on the preceding land. The rounded visible
  // portions do not pass through one another or the retaining ring.
  profile(optic,[0,0,0],[[0,-.054],[.208,-.054],[.208,.009],[.197,.023],[.182,.034],[.168,.039],[0,.039]],lens,40)
@@ -252,6 +256,9 @@ function station(c){
  saddle.translate(0,0,-.096)
  for(const s of [-1,1]){
   const shoe=part(k.group([s*.811,-1.036,0],skis),'着陆滑橇',[s,-1,0],'滑橇底部接触地面，抬起的端部便于辨认前后。')
+  if(c.lesson==='drone')studyPart(shoe,'着陆滑橇','从侧面看，两根长滑橇的底面低于相机。落在平面上时，滑橇先接触地面，地面的支持力经斜支柱传到机身。')
+  if(c.lesson==='hover')studyPart(shoe,'着陆滑橇','看机腹下的两根长滑橇。本课假设整机离地，滑橇不受地面支持力，所以计算竖直合力时只需考虑重力和空气对旋翼的力。')
+  if(c.lesson==='attitude')studyPart(shoe,'着陆滑橇','从机头方向比较两根滑橇的前端。横滚角为零时两端等高，为正时靠近横轴正端的滑橇升得更高，为负时则相反。')
   // Keep both pierced saddles on the straight portion of the runner.
   cable(shoe,[[0,.147,-1.147],[0,.026,-1.027],[0,0,-.946],[0,0,-.862],
    [0,0,0],[0,0,.862],[0,0,.946],[0,.042,1.056],[0,.169,1.214]],.048,graphite,44)
@@ -311,6 +318,11 @@ function bladeSet(c,group,hand,ink){
   group.add(set)
   if(a===0)group.userData.bladeCount=3
  }
+ // Only the three blade sections are present here. The hub and cap
+ // added afterwards retain the original assembly description.
+ if(c.lesson==='drone')studyPart(group.children,'旋翼桨叶','暂停后沿一个桨毂数出三片桨叶。三片桨叶共用一根转轴，所以四套旋翼共有十二片桨叶，只有四个旋转中心。')
+ if(c.lesson==='hover')studyPart(group.children,'旋翼桨叶','每个桨毂上的三片桨叶一起向下推空气。每套旋翼的读数已包括这三片桨叶受到的向上力，求总力时只需乘四。')
+ if(c.lesson==='yaw')studyPart(group.children,'旋翼桨叶','俯视两条对角线，同色桨尖的旋向相同。把同色的一对归为一组，读数已经合并这一对传给机身的反扭矩。')
 }
 function wakeGeometry(k){
  const points=Array.from({length:6},(_,i)=>{
@@ -392,6 +404,7 @@ function corner(c,s,r){
  }
  band(foot,[0,-.059,0],.232,.023,ink,42,Y)
  const stator=part(k.group([0,0,0],hub),'电机固定部分',down,'电机中相对机臂保持固定的部分，铜色线圈仅表示电磁元件。')
+ if(c.lesson==='yaw')studyPart(stator,'电机定子','找桨毂下方带铜色线圈的部分。定子固定在支座上，转子给它的反扭矩经支座传给机身，方向由弧箭头标出。')
  repeatAt(c,'stator',stator,()=>{
   // One flat seat per winding. The inradius, rather than the circumradius,
   // meets each bobbin's inner face. A thin lip sits on the winding ends.
@@ -412,6 +425,8 @@ function corner(c,s,r){
  spin.name='桨轴';spin.userData.sense=sense
  repeatAt(c,'spin'+sense,spin,()=>{
   const runner=part(k.group([0,0,0],spin),'电机转动部分',down,'随桨毂转动的轴端和转动部件。在拆分图中转动部分与桨一起上移。')
+  if(c.lesson==='drone')studyPart(runner,'电机转子','增大拆分比例，桨毂下方的转子随桨上移。转子带动桨毂和三片桨叶一起旋转，带铜色线圈的部分留在固定支座上。')
+  if(c.lesson==='yaw')studyPart(runner,'电机转子','桨毂下的转子随桨旋转。定子给转子驱动力矩，转子同时给定子等大反向的力矩。计算机身合力矩时只计后者。')
   profile(runner,[0,0,0],[[.172,-.155],[.226,-.155],[.22,-.117],[.189,-.079],[.172,-.079],[.172,-.155]],blueSteel,36,Y)
   profile(runner,[0,0,0],[[.052,-.155],[.113,-.155],[.113,-.0645],[.052,-.0645],[.052,-.155]],silver,30,Y)
   for(let j=0;j<6;j++){
@@ -448,6 +463,7 @@ function corner(c,s,r){
   // orientation. The inboard pair straddles the arm through the lift.
   const a=inward+turn*(i+.5)/4
   const strut=part(k.group([0,0,0],guard),'防护环支条',down,'从固定支座向外支承防护环，位于旋转桨叶下方。')
+  if(c.lesson==='drone')studyPart(strut,'防护环支条','从侧面看，支条从固定支座伸到外环，在桨叶下方留出旋转空间。桨叶转动时，支条和外环仍相对机臂静止。')
   axle(foot,polar(a,.26,-.133),.043,.04,graphite,12,Y)
   axle(strut,polar(a,.26,-.102),.04,.022,blueSteel,12,Y)
   rod(strut,polar(a,.26,-.093),polar(a+.182,1.016,.158),.026,blueSteel)
@@ -463,7 +479,7 @@ function corner(c,s,r){
  }}
 }
 
-function aircraft(k,bind=null){
+function aircraft(k,bind=null,lesson){
  const root=k.group()
  root.name='科考四旋翼'
  const entries=[],modules=Array.from({length:7},()=>[])
@@ -476,7 +492,7 @@ function aircraft(k,bind=null){
   if(bind)bind(group,id)
   return group
  }
- const c={...studio(k),...finishes(k),mount,sections:new Map(),
+ const c={...studio(k),...finishes(k),mount,lesson,sections:new Map(),
   coil:new RoundedBoxGeometry(.071,.103,.067,1,.016),wake:wakeGeometry(k)}
  // A single bevel on small tabs and grille slats avoids spending more
  // triangles on each millimetre of trim than on the moving blade roots.
@@ -516,7 +532,7 @@ function aircraft(k,bind=null){
 
 export function buildDrone(k,[selected=1,spread=0]=[],step=0,preview=false){
  const bind=preview?null:(o,id)=>id===selected?k.bind?.(o,1,spread?0:100):k.bind?.(o,0,id)
- const display=aircraft(k,bind)
+ const display=aircraft(k,bind,preview?null:'drone')
  const {advanceAt,split,setMode}=display
  split(spread/100)
  if(!preview){
@@ -547,7 +563,7 @@ function vector(k,a,b,color,r=.032,parent=k.root){
  return arrow
 }
 function field(k,[mass,T]=[2,4],step=0){
- const craft=aircraft(k,describeMount)
+ const craft=aircraft(k,describeMount,'hover')
  const {weight,lift,net}=verticalBalance(mass,T)
  const scale=.041,edge=3.591
  const axis=(x,force,color,key,note)=>{
@@ -587,7 +603,7 @@ function field(k,[mass,T]=[2,4],step=0){
 }
 
 function orientation(k,[pitch,roll]=[15,10],step=0){
- const craft=aircraft(k,describeMount)
+ const craft=aircraft(k,describeMount,'attitude')
  // Intrinsic pitch (raise +Z) followed by roll around the new +Z.
  // Column vectors: R = Rx(-pitch) Rz(roll), so the upward projection
  // of the local +Y normal is cos(pitch) cos(roll).
@@ -599,7 +615,8 @@ function orientation(k,[pitch,roll]=[15,10],step=0){
  const fixed=k.basic('#74849c')
  k.rod([0,-1.41,0],[0,2.209,0],.017,fixed,reference)
  k.ball(.049,fixed,[0,2.209,0],reference)
- k.ring(1.627,.012,k.basic('#6093ac',.557),[0,0,0],reference)
+ const horizon=k.ring(1.627,.012,k.basic('#6093ac',.557),[0,0,0],reference)
+ studyPart(horizon,'水平参考环','绕机身的圆环保持水平，与世界竖直线垂直。比较机头箭头与环所在平面的位置，箭头上仰时俯仰角为正，下俯时为负。')
  for(let j=0;j<24;j++)k.rod(polar(turn*j/24,1.58,0),polar(turn*j/24,j%3?1.662:1.716,0),.01,fixed,reference)
  weld(reference)
  const nose=vector(k,[0,0,0],[0,0,2.457],cool,.041,craft.root)
@@ -650,7 +667,7 @@ function momentArrow(k,center,radius,sign,magnitude,color,start=0){
  return group
 }
 function yaw(k,[a,b]=[3,3],step=0){
- const craft=aircraft(k,describeMount)
+ const craft=aircraft(k,describeMount,'yaw')
  for(const {x,z,sense} of craft.corners){
   const first=sense>0,magnitude=first?a:b
   const ring=momentArrow(k,[x,.754,z],.697,sense,magnitude/2,first?warm:cool,z>0?.177:PI+.177)

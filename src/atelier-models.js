@@ -189,17 +189,19 @@ function weathercock(k,[i],s){
   k.cyl(2.227,2.241,.062,iron,[0,-.809,0]),
   k.ring(2.275,.023,brass,[0,-.817,0]),
   k.ring(1.475,.022,cloud,[0,-.756,0])
- ],'方位底盘','转动画面时，先在底盘上找北。画面里的上方不一定就是北方。')
+ ],'方位底盘','转动画面后，先在底盘上找北。北和南相对，东和西相对。要照着底盘认风向，画面上方不一定是北。')
  for(const j of range(16)){
   const b=j*tau/16
-  if(j%4)studyPart(k.rod(dir(b,1.571,-.751),dir(b,1.907,-.751),.027,cloud),'方位分格线','相邻两个大方位之间有三道短线，把这段弧分成四个一样大的小格。')
+  if(j%4)studyPart(k.rod(dir(b,1.571,-.751),dir(b,1.907,-.751),.027,cloud),'方位分格线','沿着圆盘从北数到东，中间有三道短线。它们把两个相邻的大方位之间的圆弧分成了四个相等的小格。')
   else{
    const selected=j/4===i-1
    const g=k.group(dir(b,1.874,-.7135))
-   studyPart(g,'四方位按钮','四个编号依次对应北、东、南、西。点选一个编号，把它设为风吹来的方向。')
+   studyPart(g,'四方位按钮','点选底盘上的一个圆钮，就能换一个来风方向。看哪个圆钮变亮，再找朝向它的金色箭头。')
    k.bind(g,0,j/4+1)
    k.cyl(.271,.29,.129,selected?brass:graphite,[0,0,0],g)
-   number(k,j/4+1,[0,.066,0],.257,ivory,g).rotation.x=-PI/2
+   const digit=number(k,j/4+1,[0,.066,0],.257,ivory,g)
+   digit.rotation.x=-PI/2
+   studyPart(digit,'方位编号','圆钮上的 1、2、3、4 依次表示北、东、南、西。金色箭头对着 2 号，表示风从东边吹来。')
    k.label((j/4+1)+' '+winds[j/4],[0,.083,0],selected?amber:aqua,g)
   }
  }
@@ -210,24 +212,24 @@ function weathercock(k,[i],s){
   k.cyl(.061,.061,.196,graphite,[0,1.138,0]),
   k.cyl(.105,.135,.043,iron,[0,1.2575,0]),
   k.mesh(new T.SphereGeometry(.105,24,8,0,tau,0,PI/2),brass,[0,1.279,0])
- ],'中心转轴','支架把风向标托在底盘上方。来风方向改变时，横杆绕这根竖轴转动。')
+ ],'中心转轴','底盘中央的竖轴托住横杆。换个来风方向，横杆绕着竖轴转，轴心始终对着底盘中心。')
  const vane=name(k.group([0,1.138,0]),'vane')
  vane.rotation.y=-angle
  k.bind(vane,0,next(i,1,4))
  studyPart([journal(k,.064,.124,.196,brass,[0,0,0],vane),
   k.rod([0,0,.113],[0,0,.921],.05,graphite,vane),
   k.rod([0,0,-.113],[0,0,-1.059],.05,graphite,vane)],
-  '风向标横杆','横杆把箭头和尾片连成一体。顺着横杆看，两端总是朝向相反的方位。')
+  '风向标横杆','横杆中间的圆套能绕竖轴转动。两端的箭头和尾片连在同一根横杆上，所以转到哪里都朝着相反的方向。')
  const nose=name(k.cyl(0,.286,.664,amber,[0,0,-1.391],vane),'nose')
- studyPart(nose,'迎风箭头','金色箭头指向风吹来的地方。箭头指东，就把这阵风叫作东风。')
+ studyPart(nose,'迎风箭头','风向标转稳后，金色箭头指向风吹来的地方。箭头指东，说明风从东边吹来，这阵风就叫东风。')
  nose.rotation.x=-PI/2
- studyPart([
-  k.soft([.108,.647,.69],red,[0,0,1.266],vane,.022),
-  ...[-1,1].map(sign=>k.box([.009,.583,.11],ivory,[sign*.0585,0,1.474],vane))
- ],'宽尾片','风从侧面推来时，宽尾片带着横杆转动。风向标转稳后，尾片留在下风一侧。')
+ studyPart(k.soft([.108,.647,.69],red,[0,0,1.266],vane,.022),
+  '宽尾片','风从侧面吹到宽大的红色尾片上，会推着尾片和横杆一起转。转稳后，尾片停在风吹去的一侧。')
+ studyPart([-1,1].map(sign=>k.box([.009,.583,.11],ivory,[sign*.0585,0,1.474],vane)),
+  '尾片标线','从侧面找红色尾片上的白条。白条跟着尾片换方向，能帮你认出下风的一端。白条在南边时，吹的是北风。')
  for(const j of range(7)){
   const x=(j%2?1:-1)*(.434+(j%3)*.287),particle=name(k.group([x,.04+.223*(j%4),0],vane),'wind-'+j)
-  studyPart(particle,'气流箭头','跟着小箭头看空气往哪里走。它们从迎风箭头那一端吹向宽尾片那一端。')
+  studyPart(particle,'气流箭头','青色小箭头从金色箭头那端移向宽尾片那端。小箭头表示空气往哪边走，给风起名要看它从哪边来。')
   k.arrow([0,0,-.294],[0,0,.294],turquoise,.044,particle)
   k.tick(t=>particle.position.z=-2.121+4.242*((j/7+t*2)%1))
  }
@@ -466,9 +468,9 @@ function echo(k,[d],s){
  studyPart([
   k.soft([7.218,.229,2.263],graphite,[0,ground-.2235,0]),
   k.soft([7.131,.109,2.182],'#72a76a',[0,-1.079,0])
- ],'谷底地面','沿着谷底找喇叭和岩壁的位置。这次只追踪岩壁传回的声音，忽略地面反射。')
+ ],'谷底地面','沿着谷底找喇叭和岩壁的位置。这次只追踪岩壁传回的声音，计算路程时忽略地面的反射。')
  const cliff=name(k.group([wall,0,0]),'wall')
- studyPart(cliff,'反射岩壁','短促的声音传到岩壁后，一部分会反射回来。点击岩壁改变距离，比较回声来得多快。')
+ studyPart(cliff,'反射岩壁','声音传到岩壁后，一部分会反射回来。点击岩壁改变距离。岩壁越远，声音来回走的路越长，听到回声就越晚。')
  k.bind(cliff,0,next(d,34,170,34))
  for(const i of range(5)){
   const h=[1.417,2.307,2.709,2.381,1.811][i]
@@ -476,33 +478,36 @@ function echo(k,[d],s){
   k.soft([.796,.103,.419],'#649658',[.398,h+ground+.0515,(i-2)*.419],cliff,.022)
  }
  const horn=name(k.group([source,.181,0]),'horn')
- studyPart(horn,'发声喇叭','声音从喇叭口发出，回声也在这里接收。要等它走完去程和回程，才能听到第二声。')
+ studyPart(horn,'发声喇叭','左边的喇叭发出一声短响。发声和接收回声的位置相同，所以声音要先到岩壁，再走同样远的路回来。')
  studyPart([
   k.cyl(.067,.119,.8385,iron,[-.688,-.70025,0],horn),
   k.cyl(.31,.369,.086,graphite,[-.688,-1.1625,0],horn),
   k.soft([.198,.076,.158],iron,[-.688,-.243,0],horn,.017)
- ],'喇叭支架','支架把喇叭口固定在一定高度。看它正对的岩壁，这次只量水平方向的距离。')
+ ],'喇叭支架','立柱把喇叭托在一定高度，喇叭口正对岩壁。沿着这个方向水平量距离，支架的高度不用加进路程。')
  k.cyl(.211,.211,.396,jade,[-.749,0,0],horn).rotation.z=-PI/2
  // The sound path begins at the lip. Looking in from the cliff reveals
  // the taper and recessed diaphragm rather than a cap across the bell.
- turned(k,[[.116,-.551],[.19,-.551],[.19,-.473],[.228,-.332],[.314,-.183],
-  [.462,-.041],[.422,-.041],[.279,-.169],[.187,-.326],[.149,-.468],[.116,-.551]],brass,[0,0,0],horn,true)
- journal(k,.422,.462,.041,graphite,[-.0205,0,0],horn,true)
+ studyPart([
+  turned(k,[[.116,-.551],[.19,-.551],[.19,-.473],[.228,-.332],[.314,-.183],
+   [.462,-.041],[.422,-.041],[.279,-.169],[.187,-.326],[.149,-.468],[.116,-.551]],brass,[0,0,0],horn,true),
+  journal(k,.422,.462,.041,graphite,[-.0205,0,0],horn,true)
+ ],'喇叭口','看喇叭朝着岩壁的开口。亮点从口沿中央出发，回到这里才算走完一次往返。标尺从口沿下方开始量。')
  k.cyl(.103,.103,.022,graphite,[-.54,0,0],horn).rotation.z=-PI/2
  k.cyl(.149,.169,.047,iron,[-.9705,0,0],horn).rotation.z=-PI/2
- const distance=[k.rod([source,-.764,0],[wall,-.764,0],.018,iron)]
- for(const x of [source,wall])distance.push(k.rod([x,-.648,0],[x,-.881,0],.024,iron))
- studyPart(distance,'单程距离标尺','两端的短线分别对着喇叭口和岩壁。这里量出的是单程距离，回声往返要走两倍。')
+ studyPart(k.rod([source,-.764,0],[wall,-.764,0],.018,iron),
+  '单程距离标尺','横线标出喇叭口到岩壁的单程距离。先把标出的米数乘 2，再除以每秒 340 米，就能估出往返用了几秒。')
+ studyPart([source,wall].map(x=>k.rod([x,-.648,0],[x,-.881,0],.024,iron)),
+  '测距端线','左边的短竖线对着喇叭口，右边的对着岩壁迎向喇叭的那一面。只量两条线之间的距离，不算岩壁的厚度。')
  k.label(d+' m',[(source+wall)/2,-.764,0],ivory)
  k.label('岩壁 · 点击移动',[.142,1.338,.052],amber,cliff)
  k.label('往返 '+echoTime(d)+' s',[-.279,.334,.029],aqua,horn)
  const packet=name(k.group(),'packet')
- studyPart(packet,'声波示意圈','这组圈标出一声短响传到哪里。动画放慢了，实际用时要按每秒 340 米估算。')
+ studyPart(packet,'声波示意圈','三个青色圆圈一起移动，表示同一声短响传到哪里。动画放慢了，估算时间要按每秒 340 米计算。')
  for(const j of range(3)){
   const ring=k.mesh(new T.TorusGeometry(.163+.103*j,.022,8,56),turquoise,[0,0,0],packet)
   ring.rotation.set(0,PI/2,0)
  }
- studyPart(signal(k,[0,0,0],amber,.072,packet),'往返跟踪点','跟着亮点走一趟。亮点在岩壁处掉头时，刚好用去往返时间的一半。')
+ studyPart(signal(k,[0,0,0],amber,.072,packet),'往返跟踪点','亮点到岩壁时，刚好用去往返时间的一半。要从回声时间推算距离，先把秒数除以 2，再乘每秒 340 米。')
  k.tick(t=>{
   packet.position.set(source+L*(1-Math.abs(2*t-1)),.181,0)
   packet.scale.setScalar(.891+.091*cos(tau*4*t))

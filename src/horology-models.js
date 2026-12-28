@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {batchRigidParts} from './batches.js'
+import {studyPart} from './study-part.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export const parts={
@@ -437,15 +438,21 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  const lowerEdge=edge(a,radii[0]),upperEdge=edge(12,radii[2])
  // Open, coaxial tubes. The two collars bear on the underside of the
  // hands. Only the slender centre staff continues up to the seconds hub.
- sleeve(minute,.021,.041,.121,.4835,gun)
- sleeve(minute,.041,.061,.171,minuteZ-lowerEdge,steel).name='分轮托肩'
- sleeve(minute,.021,.064,.4835,.4975,steel)
- sleeve(minute,.021,.029,.4975,.597,gun)
+ const minutePipe=[
+  sleeve(minute,.021,.041,.121,.4835,gun),
+  sleeve(minute,.041,.061,.171,minuteZ-lowerEdge,steel),
+  sleeve(minute,.021,.064,.4835,.4975,steel),
+  sleeve(minute,.021,.029,.4975,.597,gun)
+ ]
+ minutePipe[1].name='分轮托肩'
  const secondsStaff=disc(minute,.016,(.618+.121)/2-minuteZ,.497,chrome,24)
  secondsStaff.userData.concept='中央秒针'
- sleeve(hour,.052,.0545,.232,hourZ+upperEdge,steel)
- sleeve(hour,.052,.081,hourZ+upperEdge,.4155,steel).name='时轮管肩'
- sleeve(hour,.081,.088,.39,.412,rose)
+ const hourPipe=[
+  sleeve(hour,.052,.0545,.232,hourZ+upperEdge,steel),
+  sleeve(hour,.052,.081,hourZ+upperEdge,.4155,steel),
+  sleeve(hour,.081,.088,.39,.412,rose)
+ ]
+ hourPipe[1].name='时轮管肩'
  // A continuous arbor connects the two parts of the compound wheel.
  disc(intermediate,.042,(.274+.121)/2-minuteZ,.153,steel,36)
  sleeve(intermediate,.042,.083,minuteZ+lowerEdge,hourZ-upperEdge,chrome).name='复合轮隔套'
@@ -696,6 +703,31 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  attr.setUsage(T.DynamicDrawUsage);normal.setUsage(T.DynamicDrawUsage)
  const springBase=attr.array.slice(),springNormals=normal.array.slice()
  if(!preview){
+  // Classroom groups follow the working interfaces. Keep the exhibition's
+  // part ledger and all original pivots, including the independent second staff.
+  studyPart(back,'透底后盖','翻到表背，透过压圈内的透明窗观察机芯。走时轮持续转动，摆轮往复摆动，两种运动都不能直接当作分针的转速。')
+  studyPart(body,'表壳与表链','从表耳沿链节找到折叠表扣。横向销轴让相邻链节能相对转动，表链便能顺着手腕弯曲，把刚性的表壳固定在腕上。')
+  studyPart(crown,'上链表冠','看表壳右侧带纹路的旋钮。上链时，转动表冠可经柄轴和上链机构卷紧发条储能。图中省略了柄轴内端的离合和换挡机构。')
+  studyPart(plate,'主夹板','沿镂空处的支臂找到轮轴下支点。主夹板固定两轴的间距，改变第一级齿数时，模型会调整两轮的节圆大小来维持啮合。')
+  studyPart(box,'发条盒','从敞开的盒口看外缘齿圈。发条释放储存的弹性势能时带动盒轮，齿圈再把力矩传给走时轮系。模型省略了部分传动。')
+  studyPart([mainSpring,arbor],'发条与条轴','看发条盒内的螺旋带。条轴与盒壁相对转动使发条卷紧储能，发条放松时推动盒轮。这里仅展示卷绕位置。')
+  studyPart([rimMass,balanceStaff],'摆轮与摆轴','看金色轮缘和中心摆轴一起往复转动。轮缘的质量分布影响转动惯量，配合游丝的回复力矩决定振动周期。')
+  studyPart([spring,anchor],'游丝与外桩','沿细螺旋从内向外看，内端随摆轴转动，外端固定在外桩上。游丝变形产生回复力矩，使摆轮趋向平衡位置。')
+  studyPart(star,'擒纵轮','观察轮缘上倾斜的齿尖。叉瓦交替锁住和释放轮齿，使轮子分步转动。动画只示意节奏，不能据此推算打点频率。')
+  studyPart(lever,'擒纵叉','看叉臂上的两块红色叉瓦。叉臂来回摆动使两块叉瓦轮流接触擒纵轮，间歇地向摆轮传递能量。模型省略了冲击钉接触。')
+  studyPart([follower1,follower2],'走时轮系','看机芯上方相邻的两轮。外啮合使两轮反向转动，同一时间通过的齿数相同，齿数少的轮转得更快。这里只示意部分轮系。')
+  studyPart(face,'刻度圈与表圈','从十二点的双时标起，沿外圈数出六十小格。每小格占六度，分针走过一小格就是一分钟，秒针走过一小格就是一秒。')
+  studyPart(dial,'珐琅表盘','看中心孔周围的一圈数字。相邻数字相隔 30°，分针转完一圈时，比较短针走过的角度与这段间隔，就能检验减速比。')
+  studyPart([minute,route1],'分轮','中心的金色小轮是第一级输入轮。从正面看，它随长针顺时针转一圈，有 '+a+' 个齿通过与跨轮的啮合处。')
+  studyPart(minutePipe,'分轮管轴','沿长针下方的中空管轴看向分轮。管轴把分轮的转角原样传给长针，中央的秒针轴从孔中穿过，可以独立转动。')
+  studyPart([intermediate,route2],'跨轮','青色跨轮与分轮外啮合。分轮顺时针转一圈，跨轮逆时针转过 '+a+'/'+b+' 圈。保持分轮齿数不变，跨轮齿数越多，转角越小。')
+  studyPart([pinion,route3],'跨轮齿轴','橙色小齿轮与青色跨轮固定在同一根轴上。两轮大小不同，转角却相同，因此第一级的输出转角直接传到第二级。')
+  studyPart([hour,route4],'时轮','看中心的金色大轮。跨轮齿轴的 12 齿带动时轮的 36 齿，转向再次反转，时轮只转过小齿轴转角的三分之一。')
+  studyPart(hourPipe,'时轮套管','看短针下方较宽的套管。它环绕分轮管轴，两管可相对转动，因此短针只跟随时轮，能和长针同轴而不同速。')
+  studyPart(minuteHand,'分针','长针装在分轮管轴上，每小时顺时针转一圈。改变两轮的齿数后，仍以长针回到起始刻度为准，比较短针的转角。')
+  const degrees=120*a/b
+  const angle=Number.isInteger(degrees)?' '+degrees:'约 '+degrees.toFixed(2)
+  studyPart(hourHand,'时针','短针装在时轮套管上。长针顺时针走一圈，短针同向转过'+angle+'°，'+(degrees===30?'正好跨过一个小时大格，符合十二小时制。':degrees>30?'超过一个小时大格，说明总减速比小于 12。':'不足一个小时大格，说明总减速比大于 12。'))
   k.groundY=-3.29
   k.view(step===0?.31:.08,step===0?.145:.055,step===0?.66:step===3?.71:1.01)
   const next1=a<16?a+2:10,next2=b<60?b+4:36

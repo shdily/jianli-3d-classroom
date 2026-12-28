@@ -201,22 +201,24 @@ function proofDrawing(k,name,note,draw){
 function fracproduct(k,[x,y],s){
  k.view(-.31,.32,1.015)
  const pitch=.858,left=-2.145,bottom=-1.716
- const frame=studyPart(k.soft([4.62,3.738,.252],ink,[0,0,-.2125]),'整张纸的边框','边框内的五列四行合起来是一个整体。无论选了多少格，整张纸总有二十格。')
+ const frame=studyPart(k.soft([4.62,3.738,.252],ink,[0,0,-.2125]),'整张纸的边框','沿外框看整张纸，五列四行合起来是一个整体。无论选了多少格，边框内始终有二十个同样大的格子。')
  const shaft=new T.CylinderGeometry(.125,.164,1,16).rotateX(PI/2)
  const back=[]
  for(let i=1;i<5;i++)back.push([[left+i*pitch,bottom,-.127],[left+i*pitch,-bottom,-.127]])
  for(let j=1;j<4;j++)back.push([[left,bottom+j*pitch,-.127],[-left,bottom+j*pitch,-.127]])
- lattice(k,back,steel,.92,frame)
+ studyPart(lattice(k,back,steel,.92,frame),'背面等分线','翻到背面看，四条竖线分出五列，三条横线分出四行。五列乘四行共二十格，每格占整张纸的 1/20。')
  for(let i=0;i<5;i++)for(let j=0;j<4;j++){
   const kept=i<x&&j<y,shade=i<x?teal:pale
   const cell=named(k.soft([pitch-.044,pitch-.044,.233],s>=2&&kept?blue:shade,[left+(i+.5)*pitch,bottom+(j+.5)*pitch,.03]),'cell-'+i+'-'+j,{kept})
   if(s>=2&&kept)studyPart(cell,'两次都选中的格子','每行留下 '+x+' 格，共有 '+y+' 行。把这些格子数出来，得到整张纸的 '+x*y+'/20。')
-  else if(i<x)studyPart(cell,s>=2?'选列中余下的格子':'第一次选中的列',s>=2?'这些格子在选中的列里，却在所取的行之外，所以不计入乘积。':'先从左边取 '+x+' 列。每列都有四格，选中的面积占整张纸的 '+x+'/5。')
-  else studyPart(cell,'未选中的列','这些格子在第一次选取的范围外。即便所在的行被选中，它们也不算进乘积。')
+  else if(i<x)studyPart(cell,s>=2?'选列中余下的格子':'第一次选中的列',s>=2?'看蓝格上方的青色格子。它们在选中的列里，却在下面 '+y+' 行之外，所以这 '+x*(4-y)+' 格不计入乘积。':'先从左边取 '+x+' 列。每列都有四格，青色部分一共 '+x*4+' 格，占整张纸面积的 '+x+'/5。')
+  else studyPart(cell,'未选中的列','右边浅色的 '+(5-x)+' 列在第一次选取的范围外。即便某一行被选中，这一行里的浅色格子也不计入乘积。')
   if(s>=1&&j<y)studyPart(k.soft([pitch-.128,.086,.045],orange,[0,-.306,.139],cell,.021),'选中行的标线','橙线沿着下面 '+y+' 行排开。要取第一次选中部分的 '+y+'/4，就看这些行和所选列重叠的地方。')
   if(kept&&s>=2){
-   disc(k,.117,.024,gold,[0,.025,.1285],cell,24)
-   const riser=k.mesh(shaft,slate,O,cell)
+   studyPart(disc(k,.117,.024,gold,[0,.025,.1285],cell,24),'重叠计数点',
+    '每个蓝格中央有一个金色圆点。每行 '+x+' 个，共 '+y+' 行，数出 '+x*y+' 个点，就知道重叠部分占整张纸的 '+x*y+'/20。')
+   const riser=studyPart(k.mesh(shaft,slate,O,cell),'格子升降柱',
+    '从侧面看，支柱只顶起行和列都选中的格子。升高是为了方便数格，格子正面的面积仍是整张纸的 1/20。')
    riser.visible=false
    k.tick(u=>{
     const lift=.317*(s===2?ease(u,.09*(i+j),.5+.09*(i+j)):1)
@@ -236,8 +238,10 @@ function fracproduct(k,[x,y],s){
  const rowBar=k.rod([-2.464,bottom,.0147],[-2.464,b,.0147],.047,orange)
  const width=handle(k,'selected-columns',a,1.995,.142,xx=>({0:(xx-left)/pitch}),teal)
  const height=handle(k,'selected-rows',-2.464,b,.142,(_,yy)=>({1:(yy-bottom)/pitch}))
- studyPart([columnBar,width],'选列标尺','左右拖动上方的端点，改变从左边取几列。每多取一列，宽度就增加整张纸的五分之一。')
- studyPart([rowBar,height],'选行标尺','上下拖动左边的端点，从下往上选行。每向上多取一行，就多取已选部分的四分之一。')
+ studyPart(columnBar,'选列标尺','上方的青色横尺从左边量起，横跨 '+x+' 列。整张纸有五列，每列一样宽，所以选取的宽度占总宽度的 '+x+'/5。')
+ studyPart(width,'选列端点','左右拖动上方端点，每多取一列，宽度增加整张纸的五分之一。若仍取下面 '+y+' 行，重叠部分就多 '+y+' 格。')
+ studyPart(rowBar,'选行标尺','左边的橙色竖尺从下往上量，跨过 '+y+' 行。四行一样高，所以在选好的列中保留下方的 '+y+'/4。')
+ studyPart(height,'选行端点','上下拖动左边端点，每多取一行，就多取已选部分的四分之一。若仍选左边 '+x+' 列，重叠部分就多 '+x+' 格。')
  k.label(x+'/5',[0,0,.096],teal,width)
  k.label(y+'/4',[0,0,.096],orange,height)
  if(s>=2)k.label('重叠 '+x*y+' 格',[left+pitch*x/2,bottom+pitch*y/2,.509],blue)
@@ -495,6 +499,8 @@ function squaregap(k,[a,b],s){
  for(const [piece,length,depth] of [[base,a,.109],[strip,b,.11]]){
   const onStrip=piece===strip
   const ticks=new T.InstancedMesh(new T.BoxGeometry(onStrip?.061:.027,onStrip?.027:.061,.009),k.basic(snow),length*2)
+  if(onStrip)studyPart(ticks,'转动边长标记',s===3?'看长方形下沿，青色拼片上的 '+b+' 个白记号接在蓝色长条的 '+a+' 个记号后面。两段合起来长 '+(a+b)+' 厘米。':'看青色拼片右边的 '+b+' 个白记号。顺时针转过直角，这一边从竖直变为水平，给长方形的底边接上 '+b+' 厘米。')
+  else studyPart(ticks,'底边厘米标记','沿蓝色长条下边数白记号，每个记号对应一段长 1 厘米的边。只数一面就有 '+a+' 个，转动青色拼片不改变这段长度。')
   for(let j=0;j<length;j++){
    const u=(j+.5-length/2)*unit,v=(a-b)*unit/2-.071
    for(let side=0;side<2;side++)ticks.setMatrixAt(2*j+side,new T.Matrix4().makeTranslation(
@@ -505,8 +511,8 @@ function squaregap(k,[a,b],s){
  const aCap=handle(k,'large-edge',left,lower,.1893,xx=>({0:-2*xx/unit}),orange)
  const bCap=handle(k,'small-edge',cornerX,midY,.1903,xx=>({1:a/2-xx/unit}),coral)
  const movingPlane=k.controls.get(bCap).project
- studyPart(aCap,'大正方形边长','这个端点标出原正方形的左下角。边长 a 同时决定原面积 a² 和底部长条的长度。')
- studyPart(bCap,'小正方形边长',s<2?'从缺口的这个角向右量到外边，长度就是小正方形的边长 b。':'拼好后，原来的边长 b 成为右侧拼片的水平长度。接缝到右端相距 '+b+' 厘米。')
+ studyPart(aCap,'大正方形边长',s<2?'左右拖动左下角的橙色端点改变边长 a。底部长条长 '+a+' 厘米，原正方形的面积是 '+a*a+' 平方厘米。':'橙色端点标出原正方形的左下角。从这里沿蓝色长条量到右端仍是 '+a+' 厘米，这个长度决定了原面积 a²。')
+ studyPart(bCap,'小正方形边长',s<2?'从红色端点向右量到外边，长 '+b+' 厘米。向左拖动端点会增大边长 b，切去的面积 b² 也随之增大。':'跟着红色端点看青色拼片的转动。拼好后，端点落在接缝下端，从这里到长方形右端正好是 '+b+' 厘米。')
  k.label('a = '+a,[0,0,.076],blue,aCap)
  k.label('b = '+b,[0,0,.076],coral,bCap)
  const shiftX=-b*unit/2,shiftY=-mix(lower,midY,.5)

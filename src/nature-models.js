@@ -5,6 +5,7 @@ import {round} from './courses.js'
 import {planets,planetType,poles,organs,route,elements,imageDistance} from './nature.js'
 import {scienceFx} from './science-models.js'
 import {measure} from './lesson-trace.js'
+import {studyPart} from './study-part.js'
 const {batch,specks,luminous,shell,sphere,beacon,terrainNoise}=scienceFx
 const {PI,cos,sin}=Math,tau=2*PI
 const mint='#60ffef',gold='#ffbd3d',blue='#2cbafa',white='#fff6dc',pink='#ff4d74',navy='#132957'
@@ -153,7 +154,7 @@ function poleShell(){
 function magnets(k,[a,b],step){
  k.grounded=true
  k.view([.18,-.12,0,.18][step],[.31,.13,.18,.4][step],1.09)
- const stand=part(k.group(),'磁棒支架','支架把两根磁棒保持在同一条直线上，便于比较相对两端的磁极。')
+ const stand=part(k.group(),'磁棒支架','沿底板的蓝边看，两根磁棒排在同一条直线上。判断它们会推开还是吸引，要看中间相对的两端。')
  k.soft([6.82,.18,1.58],k.mat(navy,1,.55,.2),[0,-.63,0],stand)
  for(const z of [-.68,.68])k.rod([-3.32,-.52,z],[3.32,-.52,z],.021,k.basic(blue),stand)
  const repels=a===b
@@ -162,14 +163,14 @@ function magnets(k,[a,b],step){
   [[.188,.274],[-.188,.274],[-.188,-.039],[.11,-.039],[.11,-.196],[-.188,-.196],[-.188,-.274],[.188,-.274],[.188,.039],[-.11,.039],[-.11,.196],[.188,.196]]
  ].map(path=>new T.ExtrudeGeometry(new T.Shape(path.map(p=>new T.Vector2(...p))),{depth:.032,bevelEnabled:false}))
  const ink=k.basic(white),polesMat=['#ff2353','#0b72fd'].map(c=>luminous(k,c,.21,.37))
- const cradle=k.mat('#375c83',1,.51,.27),feet=[],screws=[]
+ const cradle=k.mat('#375c83',1,.51,.27),feet=[],screws=[],trays=[],poleMarks=[]
  for(const side of [-1,1]){
   const inner=side<0?a:b,x=side*1.89
   const g=k.group([x,0,0])
-  part(g,(side<0?'左':'右')+'侧磁棒','靠近另一根磁棒的一端是 '+poles[inner-1]+' 极。合拢后点击磁棒可对调两极。')
-  k.soft([1.7,.07,.92],cradle,[x,-.505,0],stand,.025)
+  part(g,(side<0?'左':'右')+'侧磁棒','靠近另一根磁棒的一端是 '+poles[inner-1]+' 极，远端是 '+poles[2-inner]+' 极。合拢后只点这根磁棒调头，看看两支箭头怎样变。')
+  trays.push(k.soft([1.7,.07,.92],cradle,[x,-.505,0],stand,.025))
   for(const z of [-1,1]){
-   k.soft([1.72,.138,.093],cradle,[x,-.471,z*.5065],stand,.021)
+   trays.push(k.soft([1.72,.138,.093],cradle,[x,-.471,z*.5065],stand,.021))
    for(const s of [-1,1]){
     feet.push([[x+s*.702,-.758,z*.476]])
     screws.push([[x+s*.702,-.417,z*.5065]])
@@ -181,20 +182,24 @@ function magnets(k,[a,b],step){
    k.mesh(block,polesMat[pole-1],[0,0,0],g).rotation.y=dir<0?PI:0
    // Reversible three-dimensional N/S stencil, readable from either face.
    for(const z of [-1,1]){
-    k.mesh(letters[pole-1],ink,[dir*.598,0,z*.455],g).rotation.y=z<0?PI:0
+    const letter=k.mesh(letters[pole-1],ink,[dir*.598,0,z*.455],g)
+    letter.rotation.y=z<0?PI:0
+    poleMarks.push(letter)
    }
-   k.box([.99,.012,.15],k.basic(c),[dir*.6,.476,0],g)
+   poleMarks.push(k.box([.99,.012,.15],k.basic(c),[dir*.6,.476,0],g))
   }
   k.label(poles[inner-1]+' 极',[x-.99*side,.36,.42],inner===1?'#ff9a92':'#7bd6ff')
   const direction=side*(repels?1:-1)
   const from=[x-.61*direction,1.11,0],to=[x+.61*direction,1.11,0]
-  part(k.arrow(from,to,k.basic(repels?gold:mint),.048),'磁力方向',repels?'同名磁极相对，两根磁棒受到的力分别朝外。':'异名磁极相对，两根磁棒受到的力分别朝向对方。')
+  part(k.arrow(from,to,k.basic(repels?gold:mint),.048),'磁力方向',repels?'中间两个字母相同，同名磁极互相排斥。看两支箭头，左棒受力向左，右棒受力向右。':'中间两个字母不同，异名磁极互相吸引。看两支箭头，左棒受力向右，右棒受力向左。')
   const dot=beacon(k,from,repels?gold:mint)
   dot.userData.helper=true
   k.tick(t=>dot.position.x=from[0]+(to[0]-from[0])*(t===1?1:t*2%1))
  }
  batch(k,new T.CylinderGeometry(.097,.089,.076,24),k.mat('#172238'),feet,stand)
- batch(k,new T.CylinderGeometry(.029,.029,.044,6),k.mat('#9ec1dc',1,.78,.26),screws,stand)
+ trays.push(batch(k,new T.CylinderGeometry(.029,.029,.044,6),k.mat('#9ec1dc',1,.78,.26),screws,stand))
+ studyPart(trays,'磁棒托槽','槽底托住磁棒，前后两边帮它摆正。给一根磁棒调头，两根磁棒仍然一样高，正对着的磁极却变了。')
+ studyPart(poleMarks,'磁极标记','红条下的 N 表示北极，蓝条下的 S 表示南极。转到背面看看，同一端的字母没有变，每根磁棒只有两个磁极。')
  k.label(repels?'相互排斥':'相互吸引',[0,1.11,0],repels?gold:mint)
 }
 
@@ -509,11 +514,11 @@ function shells(k,[z],step){
  k.view([.14,-.22,.16,.02][step],[.26,.21,.14,.03][step],1)
  const atom=k.group([-.27,.25,0])
  const nucleus=k.group([0,0,0],atom)
- nucleus.userData.assembly={name:'原子核',note:'核电荷数为 '+z+'，中性原子的核外电子总数也为 '+z+'。'}
+ nucleus.userData.assembly={name:'原子核',note:'看中心的正号和数字，核电荷数为 '+z+'。要使原子整体不带电，核外就要有 '+z+' 个带负电的电子。'}
  k.ball(.343,luminous(k,'#ff4368',.38),[0,0,0],nucleus)
  k.ball(.38,shell('#ff9552',.16),[0,0,0],nucleus)
  k.label('+'+z,[0,0,.35],gold,atom)
- const dots=[],sign=chargeStamp(false),ink=k.basic(navy)
+ const dots=[],signs=[],sign=chargeStamp(false),ink=k.basic(navy)
  const counter=new T.TorusGeometry(.171,.019,8,40),edge=k.basic('#143d55')
  for(const [j,count] of [Math.min(2,z),Math.max(0,z-2)].entries()){
   if(!count)continue
@@ -525,14 +530,18 @@ function shells(k,[z],step){
    new T.TorusGeometry(r,.018,8,Math.ceil(100/count),stride-2*gap).rotateZ(n*stride+offset+gap))
   const ring=k.mesh(mergeGeometries(spans),k.basic(clr,step===j+1?1:.73),[0,0,0],atom)
   spans.forEach(g=>g.dispose())
-  const layer={name:j?'第二电子层':'第一电子层',note:'本层有 '+count+' 个电子标记。逐个点亮只用于计数，圆圈表示层次，不代表电子轨道。'}
+  const layer={name:j?'第二电子层':'第一电子层',note:j?
+   '内层排满 2 个后，外圈还有 '+count+' 个电子标记。观察它们依次点亮，两层合计 '+z+' 个。圆圈表示层次，不代表电子轨道。':
+   '从离核最近的圈开始数，这一层有 '+count+' 个电子，最多容纳 2 个。逐个点亮只用于计数，圆圈不代表电子轨道。'}
   ring.userData.assembly=layer
   for(let n=0;n<count;n++){
    const a=stride*n+offset
    const pos=[r*cos(a),r*sin(a),0]
    const ball=k.ball(.104,luminous(k,clr,.47),pos,atom)
    ball.userData.assembly=layer
-   k.mesh(sign,ink,[0,0,0],ball).scale.setScalar(.104)
+   const mark=k.mesh(sign,ink,[0,0,0],ball)
+   mark.scale.setScalar(.104)
+   signs.push(mark)
    const countRing=k.mesh(counter,edge,[pos[0],pos[1],.128],atom)
    countRing.userData.helper=true
    dots.push({ball,countRing})
@@ -541,6 +550,7 @@ function shells(k,[z],step){
   const labelAngle=j?offset+(Math.floor((PI-offset)/stride)+.5)*stride:PI/4
   k.label((j?'第二层 ':'第一层 ')+count+' 个',[r*cos(labelAngle),r*sin(labelAngle),0],clr,atom)
  }
+ studyPart(signs,'电子负号','每颗小球上的减号表示电子带负电。转到背面看到的是同一批电子，数电子时只看一面，别把前后的标记算两次。')
  // Counting pulses leave all markers fixed. They are not orbiting particles.
  k.tick(t=>dots.forEach(({ball,countRing},j)=>{
   const phase=t*z-j
@@ -548,9 +558,9 @@ function shells(k,[z],step){
   countRing.scale.setScalar(1+.42*sin(PI*phase))
   ball.material.emissiveIntensity=.28+(countRing.visible?.84:0)
  }))
- const keyboard=part(k.group(),'元素选择键','从左到右依次对应原子序数 1 到 10。点亮的按钮表示选中的元素。')
+ const keyboard=part(k.group(),'元素选择键','从左到右依次对应原子序数 1 到 10，亮键表示当前元素。合拢后改选相邻的键，观察哪一层增加或减少了一个电子。')
  k.soft([6.04,.125,.578],k.mat('#214580',1,.49,.26),[0,-2.0135,0],keyboard,.038)
- const pads=[],lit=k.basic(white),dim=k.basic(mint)
+ const pads=[],pipRows=[],lit=k.basic(white),dim=k.basic(mint)
  for(const side of [-1,1]){
   pads.push([[side*2.69,-2.11,0],[.371,.068,.472]])
   k.box([5.83,.018,.008],dim,[0,-2.014,side*.293],keyboard)
@@ -565,8 +575,9 @@ function shells(k,[z],step){
    const dx=(p-(n-1)/2)*Math.min(.07,.42/Math.max(1,n-1))
    pip.push([[dx,.002,side*.215],.017])
   }
-  specks(k,pip,n===z?lit:dim,key)
+  pipRows.push(specks(k,pip,n===z?lit:dim,key))
  }
+ studyPart(pipRows,'原子序数点列','数一数亮键正面的一排小点，点数就是这个元素的原子序数。中性原子的核外电子总数与这个数相等。')
  k.label(elements[z-1],[(z-5.5)*.59,-1.826,0],gold)
 }
 function salt(k,[d,type],step){
@@ -574,9 +585,14 @@ function salt(k,[d,type],step){
  const saltColor='#be6cff',chloride='#39ff91',center=type===1?saltColor:chloride,neighbor=type===1?chloride:saltColor
  const radius=type===1?.317:.555,r=type===1?.555:.317,spacing=1.47
  const plus=chargeStamp(true),minus=chargeStamp(false),light=k.basic(white),dark=k.basic(navy)
- const sign=(ball,sodium,size)=>k.mesh(sodium?plus:minus,sodium?light:dark,[0,0,0],ball).scale.setScalar(size)
+ const signs=[]
+ const sign=(ball,sodium,size)=>{
+  const mark=k.mesh(sodium?plus:minus,sodium?light:dark,[0,0,0],ball)
+  mark.scale.setScalar(size)
+  signs.push(mark)
+ }
  const core=k.ball(radius,luminous(k,center,.23))
- core.userData.assembly={name:type===1?'中心钠离子':'中心氯离子',note:'只数到中心距离最近的异号离子，改变观察维数可以分开数每个方向。'}
+ core.userData.assembly={name:type===1?'中心钠离子':'中心氯离子',note:'以中央的'+(type===1?'紫色小球':'绿色大球')+'为起点，只数离它最近的异号离子。现在显示 '+d+' 个方向的 '+2*d+' 个近邻，合拢后可点球交换两种离子的位置。'}
  k.bind?.(core,1,3-type)
  sign(core,type===1,radius)
  k.ball(radius+.027,shell(center,.21),[0,0,0],core)
@@ -595,12 +611,17 @@ function salt(k,[d,type],step){
    for(let n=0;n<=10;n++)dots.push([at(radius+.075+(spacing-radius-r-.15)*n/10),.014])
    const sphere=k.mesh(neighborShape,material,pos)
    sign(sphere,type!==1,r)
-   sphere.userData.assembly={name:['左右','上下','前后'][j]+'一对近邻',note:'这两个'+(type===1?'氯':'钠')+'离子关于中心对称。在三维中，三个方向共有六个最近邻。'}
+   sphere.userData.assembly={name:['左右','上下','前后'][j]+'一对近邻',note:[
+    '沿横排看，中心左右各有一个'+(type===1?'氯':'钠')+'离子。两球到中心一样远，关于中心对称。只看这一排，可以数到两个最近邻。',
+    '从横排扩到平面，沿垂直于横排的方向又看到上下各一个近邻。它们与左右一对到中心等距，平面内合计四个。',
+    '侧转模型，分清原来可能重叠的前后两个球。它们和左右、上下两对到中心一样远，所以三维中共有六个最近邻。'
+   ][j]}
    measure(k,[at(radius+.15),at(spacing-r-.15)],{radius:.061})
    k.bind?.(sphere,1,3-type)
    if(dir===1&&j===0)k.label(type===1?'Cl⁻':'Na⁺',[spacing,.57*r,r],neighbor)
   }
  }
+ studyPart(signs,'离子电荷标记','紫色钠离子带正电，绿色氯离子带负电。对照中心和每个近邻的符号，换哪一种离子作中心，最近邻都与它带异号电荷。')
  specks(k,dots,k.basic(mint,.9)).userData.helper=true
  k.tick(t=>markers.forEach((m,j)=>m.emissiveIntensity=.21+.6*Math.max(0,cos((t-j/d)*tau))**5))
  k.label(2*d+' 个最近邻已显示',[-1.46,-.37,0],white)

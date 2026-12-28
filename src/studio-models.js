@@ -121,12 +121,11 @@ function split(k,[n],step){
   const fill=k.basic(dir<0?sky:brass)
   for(let j=0;j<10;j++){
    const x=(j%5-2)*.608,y=.382-floor(j/5)*.899
-   const seat=[
-    name(k.mesh(well,recess,[x,y,.0045],tray),'star-seat'),
-    name(k.mesh(lip,snow,[x,y,.0235],tray),'seat-lip')
-   ]
-   if(j<count)studyPart(seat,'放星的圆格','一个圆格放一颗星。每数一颗就指一个圆格，数满一排正好是 5 颗。')
-   else studyPart(seat,'空圆格','空格里没有星，数星星时要跳过去。一个框空着几格，另一个框就有几颗星。')
+   const seat=name(k.mesh(well,recess,[x,y,.0045],tray),'star-seat')
+   const rim=name(k.mesh(lip,snow,[x,y,.0235],tray),'seat-lip')
+   studyPart(rim,'圆格白圈','沿着白圈看，每排有 5 个位置。上排放满了，就从 5 接着数下排的星星，空圈跳过去。')
+   if(j<count)studyPart(seat,'放星的圆格','一颗星占一个圆格。用手指着有星的格子，一个一个数，再和框上方的数字对一对。')
+   else studyPart(seat,'空圆格','每个框刚好能放 10 颗星。数一数这个框还空着几格，另一个框就有几颗星。')
    if(j>=count)continue
    const token=name(k.group([x,y,.063],tray),'star',{dir,index:j})
    studyPart(token,dir<0?'左边的蓝星':'右边的橙星',dir<0?'点一颗蓝星，左边就少 1 颗，右边多 1 颗。再数一数，两边合起来还是 10 颗。':'点一颗橙星，右边就少 1 颗，左边多 1 颗。移到左边以后，它就变成蓝星了。')
@@ -135,7 +134,7 @@ function split(k,[n],step){
    inside.scale.set(.663,.663,1)
    k.mesh(hub,snow,[0,0,.1475],token)
    const stem=name(k.mesh(shaft,shade,[x,y,0],tray),'star-stem',{index:j})
-   stem.userData.assembly=token.userData.assembly
+   studyPart(stem,'托星杆','从侧面看，小杆伸出来，把星星向前推。小杆缩回去，星星还在原来的格子里，这颗星只数一次。')
    // Removing one from the left decreases n, removing one from the right increases it.
    k.bind(token,0,dir<0?n-1:n+1)
    stars.push({token,stem})
@@ -452,8 +451,9 @@ function mean(k,v,step){
  const moving=[],kept=[],spare=[],dividers=[]
  for(const [i,n] of v.entries()){
   const plate=k.group([(i-1)*1.825,base,0])
-  studyPart(plate,'原层数牌','三个数字分别记录移平前的层数。点底座调高一座塔，看看总层数会怎样变。')
-  k.soft([1.407,.056,1.276],palette[i],[0,-.028,0],plate,.024)
+  studyPart(plate,'原层数牌','把三块牌上的数字相加，就得到移平前的总层数。小片搬到别处时，牌上仍记着每座塔原来的层数。')
+  studyPart(k.soft([1.407,.056,1.276],palette[i],[0,-.028,0],plate,.024),
+   '塔底调节板','合拢后，点塔底的彩色板，给这座塔加一层，另外两座不变。加到 9 层再点一次，这座塔就回到 1 层。')
   badge(k,n,[0,-.158,.86],.406,.27,palette[i],plate)
   k.bind(plate,i,next(n,1,9))
   if(step<2)k.label(n+' 层',[0,n*unit*3,.253],palette[i],plate)
@@ -495,13 +495,15 @@ function mean(k,v,step){
  for(let i=0;i<=9;i++)scaleMarks.push(k.rod([-2.862,base+i*.389,-.28],[-2.751,base+i*.389,-.28],.012,slate))
  for(const sign of [-1,1]){
   const x=sign*2.861
-  scaleMarks.push(k.cyl(.086,.108,.088,platform,[x,base+.0225,-.28]),
+  studyPart([k.cyl(.086,.108,.088,platform,[x,base+.0225,-.28]),
    k.rod([x,base,-.28],[x,base+9*.389+.083,-.28],.022,slate),
-   k.cyl(.043,.043,.036,gilt,[x,base+9*.389+.083,-.28]))
-  k.rod([x,0,-.28],[sign*2.71,0,-.28],.021,navy,avg)
-  k.cyl(.048,.048,.089,gilt,[x,0,-.28],avg)
+   k.cyl(.043,.043,.036,gilt,[x,base+9*.389+.083,-.28])],
+   '标尺立杆','两根立杆分立在三座塔的两侧，左边的杆上有刻度。移平时它们托住水平框的两端，让三座塔都能对照同一个高度。')
+  studyPart([k.rod([x,0,-.28],[sign*2.71,0,-.28],.021,navy,avg),
+   k.cyl(.048,.048,.089,gilt,[x,0,-.28],avg)],
+   '高度框定位套','看立杆上连着横框的金色套环。总共添一层，多出的三片正好每塔分一片，两个套环就一起升高三分之一层。')
  }
- studyPart(scaleMarks,'层高尺','最下面一条短线和塔底对齐。相邻两条短线之间正好是一层，可以放下三片。')
+ studyPart(scaleMarks,'层高尺','左边最下面的短线和塔底对齐。相邻两条短线之间能放三片，正好是一层。数一数有几段，就能读出层数。')
  const track=k.ball(.049,paint(k,coral))
  studyPart(track,step<2?'数层小球':'等高检查球',step<2?'红球依次从三座塔的底部升到顶部。每次到顶时，对照底座上的层数读一读。':'红球沿水平框从左向右走。等小片搬完，看看三个塔顶能不能都碰到这个高度。')
  function animate(t){

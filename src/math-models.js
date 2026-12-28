@@ -275,18 +275,23 @@ function circle(k,[r,n],step){
  const geo=sliceMesh(R,n,h),edge=sliceEdge(R,n,h)
  const materials=[enamel(k,jade,.097),enamel(k,orange,.145)]
  const parts=[]
+ const halfNote='这半个圆有 '+m+' 片，弧长相加是 '+r+'π cm。'
  k.view([.047,.073,.036,.054][step],[1.019,1.064,1.261,1.15][step],1.105)
  for(let row=0;row<2;row++)for(let j=0;j<m;j++){
   const g=k.group(),phi=PI*((j+.5)/m-.5),side=row?-1:1
   g.name='rearranged-sector'
-  g.userData.assembly={name:(row?'橙色':'青色')+'半圆的扇片',note:'这一排有 '+m+' 片，弧长相加是 '+r+'π cm。重新排列仍保留每一条半径。'}
+  studyPart(g,(row?'橙色':'青色')+'半圆的扇片',halfNote+(row?
+   '橙色扇片的尖端插进青色扇片之间的空隙，形状变了，总面积不变。':
+   '合拢后点扇片改变等分数。分得越细，排成一行的弧线就越接近直线。'))
   k.mesh(geo,materials[row],O,g)
   edge(g)
   k.bind(g,1,next(n,8,64,8));parts.push({g,phi,j,side})
  }
  const endPiece=parts[0].g,radius=[-s,h/2+.023,R*cos(d)]
- k.rod([0,radius[1],0],radius,.023,enamel(k,honey,.261),endPiece)
+ const radiusLine=k.rod([0,radius[1],0],radius,.023,enamel(k,honey,.261),endPiece)
+ studyPart(radiusLine,'半径标线','金色线段从扇片尖端连到圆弧，长 '+r+' cm。重排时半径不变，分得越细，拼成的图形的宽就越接近这条线的长度。')
  const handle=k.group(radius,endPiece)
+ studyPart(handle,'半径调节钮','合拢后点金色圆钮改变半径 r。分得越细，拼出的图形越接近长为 πr、宽为 r 的长方形，圆面积就是 πr²。')
  k.cyl(.083,.092,.046,enamel(k,honey,.22),O,handle)
  k.ring(.064,.008,ink,[0,.023,0],handle)
  k.bind(handle,0,next(r,1,8))
@@ -323,31 +328,47 @@ function place(k,[n],step){
  const high=(tens+1)*stride,y0=high/2-stride/2
  k.view([.205,.046,.162,.063][step],[.253,.198,.125,.089][step],1.074)
  const frame=k.soft([6.308,high+.387,.234],k.mat(ink,1,.36,.334),[0,0,-.389],undefined,.101)
+ studyPart(frame,'积木数调节件','合拢后点深色外框，改变积木数。每满 10 块就排成一整排。现在 '+n+' 块可以分成 '+tens+' 个十和 '+ones+' 个一。')
  k.bind(frame,0,next(n,10,49))
  const blocks=[],colorA=enamel(k,jade,.112),colorB=enamel(k,orange,.166)
  const shape=new RoundedBoxGeometry(.488,.499,.497,2,.059)
  const rack=k.mat('#37535a',1,.279,.366),buttonColor=enamel(k,silver,.023,.33)
  const shelfTop=-.499/2,front=.507
  const addTen=next(tens,1,4)*10+ones
+ const racks=[],cards=[],singles=[],empty=[]
  for(let i=0;i<=tens;i++){
   const last=i===tens,count=last?ones:10,g=k.group([0,y0-stride*i,0])
-  g.userData.assembly={name:last?'个位槽':'第 '+(i+1)+' 排十位积木',note:last?'整排数完后，最后一排还剩 '+ones+' 块。':'满排的 10 块合起来表示一个十。'}
+  if(last)studyPart(g,'个位槽','数完 '+tens+' 个十，再看最下面带橙色线的槽。'+(ones?
+   '槽里放剩下的 '+ones+' 块积木，所以 '+n+' 的个位写 '+ones+'。':
+   '一块积木也没剩下，个位要写 0，不能空着。'))
+  else studyPart(g,'第 '+(i+1)+' 排十位积木','从左往右数，这一排有 10 块青色积木，合起来是一个十。从上面数到这一排，一共是 '+(i+1)+' 个十。')
   const tint=last?orange:jade
   k.bind(g,0,last?next(n,10,49):addTen)
-  k.soft([5.522,.617,.072],rack,[.241,0,-.236],g,.03)
-  k.soft([5.513,.048,front+.2],slate,[.24,shelfTop-.024,(front-.2)/2],g,.012).name='unit-shelf'
-  k.rod([-2.486,shelfTop-.024,front+.018],[2.904,shelfTop-.024,front+.018],.018,tint,g)
-  k.soft([.517,.524,.294],enamel(k,tint,.082),[-2.79,0,-.125],g,.067)
-  marks(k,[[last?ones:10,-2.79,0,.031,.222]],ink,g)
+  const back=k.soft([5.522,.617,.072],rack,[.241,0,-.236],g,.03)
+  const shelf=k.soft([5.513,.048,front+.2],slate,[.24,shelfTop-.024,(front-.2)/2],g,.012)
+  shelf.name='unit-shelf'
+  const rail=k.rod([-2.486,shelfTop-.024,front+.018],[2.904,shelfTop-.024,front+.018],.018,tint,g)
+  if(!last)racks.push(back,shelf,rail)
+  cards.push(k.soft([.517,.524,.294],enamel(k,tint,.082),[-2.79,0,-.125],g,.067),
+   marks(k,[[last?ones:10,-2.79,0,.031,.222]],ink,g))
   for(let j=0;j<10;j++){
    const x=.193+(j-4.5)*pitch
    if(j<count){
     const piece=k.mesh(shape,last?colorB:colorA,[x,0,.057],g)
     piece.name='unit-block'
     blocks.push(piece)
-   }else k.cyl(.048,.048,.05,buttonColor,[x,0,-.175],g).rotation.x=PI/2
+    if(last)singles.push(piece)
+   }else{
+    const dot=k.cyl(.048,.048,.05,buttonColor,[x,0,-.175],g)
+    dot.rotation.x=PI/2
+    empty.push(dot)
+   }
   }
  }
+ studyPart(racks,'十位托架','每层青色线后面的托板正好放一整排。数一数有几层，就知道有几个十。这里有 '+tens+' 层，十位写 '+tens+'。')
+ studyPart(cards,'每排计数牌','看每排左边的小牌。青色牌上的 10 表示这一排有 10 块，橙色牌上的 '+ones+' 表示还剩 '+ones+' 块。')
+ if(ones)studyPart(singles,'个位积木','最后一排的橙色积木，每块表示一个一。先数 '+tens+' 个十，再数 '+ones+' 个一，合起来就是 '+n+'。')
+ studyPart(empty,'空位圆点','最后一排的银色圆点标出空位，数积木时别把圆点算进去。这里空着 '+(10-ones)+' 个位置，再补 '+(10-ones)+' 块就能凑成一个十。')
  const abscissa=.198
  k.label(tens+' 个十',[abscissa,y0,.32],jade)
  k.label(ones+' 个一',[abscissa,y0-stride*tens,.32],orange)

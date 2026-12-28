@@ -88,12 +88,13 @@ function waterGauge(k,station,x,y,r,h,fill){
  k.mesh(rim,steel,[0,h+.075,0],base).rotation.x=-PI/2
  k.mesh(rim,steel,[0,.021,0],base).rotation.x=-PI/2
  k.rod([-.68*r,.09,.744*r],[-.68*r,h+.025,.744*r],.013,k.basic('#ffffff',.81),base)
- const inkMat=k.mat(navy)
+ const inkMat=k.mat(navy),graduations=[]
  for(const [first,angle] of [[1,.179],[2,.312]]){
   const marks=new T.InstancedMesh(new T.TorusGeometry(r+.005,.011,6,9,angle),inkMat,5)
   const pose=new T.Matrix4().makeRotationFromEuler(new T.Euler(PI/2,0,PI/2-.228-angle))
   for(let i=0;i<5;i++)marks.setMatrixAt(i,pose.setPosition(0,h*(first+2*i)/10,0))
   base.add(marks)
+  graduations.push(marks)
  }
  // One surface for the water line, shared by the level control and the
  // open liquid cylinder. A small curved edge remains below the glass lip.
@@ -105,7 +106,7 @@ function waterGauge(k,station,x,y,r,h,fill){
  const surface=k.mesh(new T.CircleGeometry(radius-.012,64),k.mat(cyan,.34,.19,.171),[0,0,0],level)
  surface.rotation.x=-PI/2;surface.renderOrder=1
  k.mesh(new T.TorusGeometry(radius-.015,.015,8,64),cyan,[0,0,0],level).rotation.x=-PI/2
- return {base,level,liquid}
+ return {base,level,liquid,graduations}
 }
 function heatcap(k,[mass,Q],step){
  const {capacity,rise,final}=heatBudget(mass,Q)
@@ -208,14 +209,14 @@ function heatcap(k,[mass,Q],step){
 function melting(k,[m,Q],step){
  const {water,ice:frozen}=phaseBudget(m,Q)
  const cold=part(k,'冰的质量标记',[-1.526,-1.313,0]),warm=part(k,'水的质量标记',[1.526,-1.313,0])
- studyPart(cold,'剩冰计数架','从下往上数左架的冰块。每排最多放三份，空架表示冰刚好全部熔化。')
- studyPart(warm,'融水计数架','从右架读出已经熔化的份数。把左右两架的份数相加，可以核对起始冰质量。')
+ studyPart(cold,'剩冰计数架','从下往上数左架的冰块，每排最多三份。左架刚好清空时，最后一份冰已经熔化，水温仍约为 0 ℃。')
+ studyPart(warm,'融水计数架','右架记录已经熔化的份数。把左右两架的份数相加，再乘每份的 0.5 kg，就能核对起始冰质量。')
  const waterMat=k.mat('#0786d3',1,.244,.122)
  const frost=k.mat('#86ddff',.828,.191,.147)
  const shelfMat=k.mat(silver,.587),core=k.mat('#337bc1',.471)
  const bubbles=new T.SphereGeometry(1,10,7),air=k.mat(pearl),glint=new T.SphereGeometry(1,14,10)
  const dropShape=new T.LatheGeometry([[0,-.284],[.074,-.284],[.121,-.264],[.191,-.194],[.209,-.106],[.192,-.017],[.101,.127],[.035,.231],[0,.291]].map(p=>new T.Vector2(...p)),32)
- const waters=[]
+ const waters=[],shelves=[],supports=[]
  for(const [section,count,solid] of [[cold,2*frozen,true],[warm,2*water,false]]){
   const color=solid?azure:cyan
   rack(k,section,[0,-.133,0],2.314,1.47,color)
@@ -225,8 +226,8 @@ function melting(k,[m,Q],step){
   }
   for(let i=0;i<=4;i++){
    const y=i*.693
-   k.soft([2.129,.036,.678],i===0?navy:shelfMat,[0,y,0],section,.016)
-   if(i)k.box([2.137,.051,.172],steel,[0,y-.0435,-.336],section)
+   shelves.push(k.soft([2.129,.036,.678],i===0?navy:shelfMat,[0,y,0],section,.016))
+   if(i)shelves.push(k.box([2.137,.051,.172],steel,[0,y-.0435,-.336],section))
   }
   // Keep the starting positions marked after their ice tokens have melted.
   if(solid){
@@ -237,7 +238,7 @@ function melting(k,[m,Q],step){
    const home=part(k,solid?'冰块':'水滴',[(j%3-1)*.654,.342+Math.floor(j/3)*.693,0],section)
    if(solid){
     studyPart(home,'剩余冰块','一块代表 0.5 kg 冰。在熔点处，每多吸收 167 kJ，左架就少一块冰。')
-    k.box([.472,.0395,.459],silver,[0,-.30425,0],home)
+    supports.push(k.box([.472,.0395,.459],silver,[0,-.30425,0],home))
     k.soft([.567,.569,.554],frost,[0,0,0],home,.073)
     k.soft([.421,.423,.406],core,[0,0,0],home,.068)
     const specks=new T.InstancedMesh(bubbles,air,3)
@@ -254,15 +255,19 @@ function melting(k,[m,Q],step){
     shine.scale.set(.037,.069,.014);shine.rotation.set(0,-.44,-.218)
     const stem=k.rod([0,0,0],[0,1,0],.066,silver,home)
     stem.position.y=-.304;stem.scale.y=.04
+    supports.push(stem)
     waters.push([home,home.position.y,stem])
     k.bind?.(home,1,Math.max(0,Q-167))
    }
   }
  }
+ studyPart(shelves,'分层托板','两架的托板把标记分成横排。每排放满三份共 1.5 kg，先数满排，再加上未满一排的质量。')
+ studyPart(supports,'标记托座','每个银色托座承托一份冰或水。每熔化 0.5 kg 冰，左边少一个托座，右边多一个，水滴起伏不改变质量。')
  const heatArrow=Q>0?k.arrow([-.348,.063,.341],[.347,.063,.341],amber,.038):null
- if(heatArrow)studyPart(heatArrow,'吸热熔化方向','冰吸热后变成水。两者共存时温度保持在熔点附近，吸收的热量用于改变物态。')
- k.box([.116,1.212,.071],steel,[-1.061,.588,.361],cold)
- for(let i=0;i<4;i++)k.box([.104,.024,.014],navy,[-1.061,.311+.231*i,.399],cold)
+ if(heatArrow)studyPart(heatArrow,'吸热熔化方向','沿橙色箭头看，左架的冰吸热后变成右架的水。冰水共存且接近平衡时，吸热用于熔化，温度保持在熔点附近。')
+ const scale=[k.box([.116,1.212,.071],steel,[-1.061,.588,.361],cold)]
+ for(let i=0;i<4;i++)scale.push(k.box([.104,.024,.014],navy,[-1.061,.311+.231*i,.399],cold))
+ studyPart(scale,'起始质量标尺','左架竖尺从下往上依次为 3、4、5、6 kg。旋钮每上移一格，起始冰质量增加 1 kg，左架多两条金线。')
  const reference=cue(k,cold,[-1.061,.311+.231*(m-3),.38],gold)
  k.rod([0,0,.008],[0,0,.063],.04,navy,reference)
  studyPart(reference,'起始质量旋钮','合拢后点选旋钮切换起始冰质量。净吸热量不变时，比较水滴数和剩余冰块数。')
@@ -391,8 +396,9 @@ function molarity(k,[n,V],step){
  const area=part(k,'浓度观察台',[-.859,-1.318,0])
  studyPart(area,'浓度观察台','左侧表示整份溶液，右侧表示折算到每升的物质的量。比较时先看两边的单位。')
  rack(k,area,[.814,-.16,0],4.88,2.718,grape)
- const {base,level,liquid}=waterGauge(k,area,0,0,1.189,2.667,2.667*V/5)
- studyPart(base,'溶液刻度筒','筒壁相邻长刻线之间代表一升。读数对应蔗糖溶解后的总体积，不能直接代入所加水的体积。')
+ const {base,level,liquid,graduations}=waterGauge(k,area,0,0,1.189,2.667,2.667*V/5)
+ studyPart(base,'溶液刻度筒','左边的透明筒盛放配好的蔗糖溶液。计算浓度要读出蔗糖溶解后的总体积，不能直接代入所加水的体积。')
+ studyPart(graduations,'筒壁体积刻线','从筒底向上读，第一条长线表示 1 L，相邻长线相差 1 L，短线标出半升。液面对准第几条长线，左侧就有几个蓝格。')
  studyPart(level,'溶液液面','将液面与左侧升刻度对齐，读出浓度公式中的分母。保持溶质总量时，液面越高，浓度越低。')
  studyPart(liquid,'均匀蔗糖溶液','蔗糖已均匀分散在水中。从不同位置取出相同体积的溶液，所含蔗糖的物质的量相同。')
  const dots=[],bead=new T.SphereGeometry(.131,20,14),band=new T.TorusGeometry(.147,.018,8,36)
@@ -412,16 +418,18 @@ function molarity(k,[n,V],step){
   k.bind?.(p,1,i)
  }
  const measure=part(k,'每升浓度',[2.531,0,0],area)
- studyPart(measure,'浓度标尺','相邻灰环的读数相差 1 mmol/L。把浓度乘回溶液升数，应得到原有的蔗糖毫摩尔数。')
- ax(k,measure,[0,.034,0],.522,.158,navy)
- ax(k,measure,[0,.12,0],.331,.014,steel)
+ studyPart(measure,'浓度标尺','右侧相邻灰环的读数相差 1 mmol/L。用未经四舍五入的浓度乘以溶液升数，就能核对蔗糖的毫摩尔数。')
+ const foot=ax(k,measure,[0,.034,0],.522,.158,navy)
+ const seat=ax(k,measure,[0,.12,0],.331,.014,steel)
+ studyPart([foot,seat],'浓度柱底座','右侧圆座的银色顶面与最低的灰环中心等高，标出浓度零点。从这里向上量紫柱高度，底座厚度不计入读数。')
  k.rod([0,.113,-.416],[0,2.636,-.416],.021,navy,measure)
  const h=n/V*.413,bar=ax(k,measure,[0,.127+h*.5,0],.312,h,grape)
  bar.userData.concentration=n/V
  const tick=new T.TorusGeometry(.397,.014,8,48)
  for(let j=0;j<=6;j++)k.mesh(tick,steel,[0,.127+.413*j,0],measure).rotation.x=PI/2
  const rim=ring(k,measure,[0,.127+h,0],.321,.035,gold)
- studyPart([bar,rim],'每升浓度柱','金环指向紫柱顶端，高度由蔗糖毫摩尔数除以总升数决定。总体积加倍而溶质不变时，紫柱高度减半。')
+ studyPart(bar,'每升浓度柱','用蔗糖的毫摩尔数除以溶液总升数，就得到紫柱所表示的浓度。保持蔗糖总量不变，溶液体积加倍，柱高就减半。')
+ studyPart(rim,'浓度指示环','金环的中心与紫柱顶端等高。看它落在相邻灰环之间的什么位置，例如正好在中间就比下方灰环高 0.5 mmol/L。')
  k.label(V+' L 溶液',[-.641,.043,.789],azure,level)
  k.label(n+' mmol 蔗糖',[-.692,-.063,.806],grape,area)
  k.label((n%V&&100*n%V?'≈ ':'')+fmt(n/V)+' mmol/L',[0,.127+h,.346],grape,measure)

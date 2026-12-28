@@ -4,6 +4,7 @@ import {scienceFx} from './science-models.js'
 import {rootParts,earParts,ionNames,isoNames,pressureAt,diversityIndex} from './life.js'
 import {round,equal} from './courses.js'
 import {measure,trace} from './lesson-trace.js'
+import {studyPart} from './study-part.js'
 
 const {batch,specks,luminous,shell,beacon}=scienceFx
 const {PI,cos,sin,sqrt}=Math,tau=2*PI
@@ -45,7 +46,7 @@ function stomata(k,[d],s){
  // Fill the changing outline of both guard cells. There is only one pore,
  // including when the two inner walls touch at the closed setting.
  const cells=[],walls=[k.mat('#5dbb77',.79,.08,.39),k.mat('#69c489',.77,.08,.4)]
- const skin=part(k.group(),'周围的表皮细胞','这些表皮细胞围绕在一对保卫细胞的外侧，中间留出气孔所在的位置。')
+ const skin=part(k.group(),'周围的表皮细胞','顺着浅绿色表皮上的细线看，普通表皮细胞围在两枚保卫细胞外侧。调节开度时，要找两枚保卫细胞之间张开的孔隙。')
  const boundary=(col,u)=>col===0?(1.21+.081*d)*Math.max(0,1-u*u)**.58+.019:col===1?2+.12*sin(9*u):2.862
  // Keep a separate mesh for transparent sorting, but share each matching
  // extrusion and its reflected counterpart within this build.
@@ -88,6 +89,7 @@ function stomata(k,[d],s){
  const chloroplast=luminous(k,'#3ca432'),core=luminous(k,'#b1e737',.18)
  const edge=arc(48,t=>[gap*(1-(t*2-1)**2)**.58,(t*2-1)*1.526,0])
  const innerWall=new T.TubeGeometry(new T.CatmullRomCurve3(edge.map(from)),edge.length*2,.021,10)
+ const margins=[],nuclei=[],chloroplasts=[]
  k.tick(t=>mat.uniforms.power.value=1.16+.16*sin(tau*t))
  for(const side of [-1,1]){
   const pos=[],tri=[],n=42,m=26
@@ -108,7 +110,7 @@ function stomata(k,[d],s){
   const guard=k.mesh(geo,mat)
   const points=[],half=.605-.0485*d,center=gap+half
   guard.name='guard'
-  guard.userData.assembly={name:(side===-1?'左':'右')+'侧保卫细胞',note:'两枚保卫细胞围成孔隙。改变开度只改变通道宽度，不能由开度直接读出蒸腾速率。'}
+  guard.userData.assembly={name:(side===-1?'左':'右')+'侧保卫细胞',note:'两枚弯曲的保卫细胞围成气孔。拖动其中一侧，观察两侧形状怎样一起改变。开度档位只表示孔隙大小，不能直接读出蒸腾速率。'}
   if(!d||s<2)trace(k,t=>{
    const u=1.88*t-.94,w=(1-u*u)**.58
    return [side*(gap+(s===0?.605-.0485*d:.03))*w,1.53*u,.574]
@@ -123,18 +125,28 @@ function stomata(k,[d],s){
    const z=Math.abs(u)<.25?.241:.164*sin(j*2.3)
    points.push([[side*w*x,1.53*u,z*w],[.095*w,.11,.078*w],[0,0,tilt]])
   }
-  if(d||side===1)k.mesh(innerWall,'#136b41',[0,0,0],guard).scale.x=side
+  if(d||side===1){
+   const margin=k.mesh(innerWall,'#136b41',[0,0,0],guard)
+   margin.scale.x=side
+   margins.push(margin)
+  }
   const nucleus=egg(k,[side*center,0,-.11],[.208,.28,.194],core,guard)
-  batch(k,speck,chloroplast,points,guard)
+  nuclei.push(nucleus)
+  chloroplasts.push(batch(k,speck,chloroplast,points,guard))
   k.dragXY?.(nucleus,x=>({0:clamp(Math.round((Math.abs(x)-.605)/.1295),0,4)}))
   const slot=gap+.605-.0485*d
   if(side===-1)k.label('保卫细胞',[side*slot,0,.364],lime)
  }
+ studyPart(margins,'孔隙边缘','深绿色细线标出两侧内壁。调到第 0 档时两边合成一条线，气孔闭合。逐档调大，观察中段的通道怎样变宽。')
+ studyPart(nuclei,'保卫细胞核','每枚保卫细胞中较大的黄绿色椭球代表细胞核。开度增大时两个核随细胞分开，核间距离还包含细胞本身的一部分宽度。')
+ studyPart(chloroplasts,'保卫细胞叶绿体','两排小绿点表示保卫细胞内的叶绿体。调小开度，两排小点随细胞靠近，中间可供气体扩散的孔隙也随之变窄。')
  k.label(d?'孔隙 · 第 '+d+' 档':'已闭合',[0,0,.034],gold)
  if(d>0&&s>=2){
   for(const [dir,c] of [[1,cyan],[-1,gold]]){
    const a=[0,-dir*.57,-dir*1.18],b=[0,-dir*.57,dir*1.18]
-   part(k.arrow(a,b,c,.039),dir===1?'水蒸气逸出':'二氧化碳进入','箭头表示本课条件下通过气孔的扩散方向，长度不代表气体通量。')
+   part(k.arrow(a,b,c,.039),dir===1?'水蒸气逸出':'二氧化碳进入',dir===1?
+    '外界空气较干时，水蒸气可沿蓝色箭头向外扩散。其他条件相同，孔隙变窄会减少这条通道的失水，箭头长短不表示失水量。':
+    '叶片净吸收二氧化碳时，橙色箭头指向叶片内部。开度调小，二氧化碳进入会受限，不能按箭头长度推算进入量。')
    pulse(k,[a,[0,-dir*.57,0],b],c)
    k.label(dir===1?'水蒸气逸出':'二氧化碳进入',b,c)
   }
@@ -153,7 +165,13 @@ function root(k,[n],s){
   vertices.setX(i,r*sin(a));vertices.setZ(i,r*cos(a)-.542)
  }
  cell.computeVertexNormals()
- const notes=['根冠覆盖根的最前端，保护后面的分生组织。','这里的细胞排列紧密，能通过分裂产生新细胞。','细胞沿根的长轴明显伸长，推动幼根伸长。','许多表皮细胞向外伸出根毛，增大吸收水和无机盐的表面积。']
+ const notes=[
+  '从根尖向上数，尖端像帽子一样的部分是第一区。它覆盖在分生区前面，幼根向前生长时能保护后面正在分裂的细胞。',
+  '紧挨根冠的第二区有许多紧密排列的小细胞。这些细胞能分裂，使细胞数目增加。再往上看，细胞的长短也发生了变化。',
+  '沿根的长轴比较第二区和第三区。第三区的细胞明显更长，许多细胞沿同一方向伸长，推动幼根伸长。',
+  '从根尖数到第四区，能看到许多表皮细胞向外伸出根毛。合拢后沿根毛找到它们在表皮上的起点，这些突起扩大了吸收面积。'
+ ]
+ const boundaries=[]
  for(const [j,[bottom,top]] of sections.entries()){
   const section=part(k.group([0,0,0],stem),rootParts[j],notes[j])
   const m=luminous(k,colors[j],n===j+1?.39:.12,.11)
@@ -168,7 +186,7 @@ function root(k,[n],s){
     const u=i/5,r=.588*sin(u*PI/2)
     for(let w=0;w<12;w++)cells.push([[r*cos(w*tau/12),bottom+.58*u,r*sin(w*tau/12)],[.064,.045,.064]])
    }
-   specks(k,cells,k.mat('#ffcc76'),section)
+   part(specks(k,cells,k.mat('#ffcc76'),section),'根冠表层细胞','浅黄色小颗粒表示根冠表面的细胞。转到背面看，它们也沿弧面排列，和根冠的其他细胞一起保护后面的分生区。')
   }else{
    const rows=[0,5,2,3][j],cells=[]
    for(let l=0;l<rows;l++)for(let i=0;i<14;i++){
@@ -177,10 +195,10 @@ function root(k,[n],s){
    }
    batch(k,cell,m,cells,section)
    k.cyl(.486,.486,top-bottom-.002,ink,[0,(top+bottom)/2,0],section)
-   k.ring(.586,.021,k.basic(ivory),[0,bottom,0],section)
+   boundaries.push(k.ring(.586,.021,k.basic(ivory),[0,bottom,0],section))
   }
   if(j===3){
-   const ends=[],bases=[]
+   const ends=[],bases=[],extensions=[]
    for(let row=0;row<3;row++){
     const hairs=[]
     const path=new T.CatmullRomCurve3(arc(8,t=>new T.Vector3(0,.112*sin(t*PI*1.74+row)*t+.148*t,t)))
@@ -193,9 +211,10 @@ function root(k,[n],s){
      bases.push([point(.597,0),[.054,.048,.054]])
      ends.push([point(.579+length,path.points.at(-1).y),.024])
     }
-    batch(k,new T.TubeGeometry(path,16,.024,8),m,hairs,section)
+    extensions.push(batch(k,new T.TubeGeometry(path,16,.024,8),m,hairs,section))
    }
-   specks(k,[...bases,...ends],m,section)
+   extensions.push(specks(k,[...bases,...ends],m,section))
+   studyPart(extensions,'根毛','一根细毛是一个表皮细胞向外伸出的部分。许多根毛增大了吸收水和无机盐的表面积。合拢后点选根毛，观察选中了第几区。')
   }
   k.bind?.(section,0,j+1)
   k.label((j+1)+' '+rootParts[j],[j%2?.56:-.56,(bottom+top)/2,.33],n===j+1?gold:colors[j],stem)
@@ -205,6 +224,7 @@ function root(k,[n],s){
    k.tick(t=>ring.position.y=bottom+.06+(top-bottom-.12)*(.5-.5*cos(t*tau)))
   }
  }
+ studyPart(boundaries,'分区标线','从尖端向上，每越过一道白色标线，区域编号就加一。三道标线方便在模型上区分四个区域，真实幼根的相邻区域是逐渐过渡的。')
 }
 function ear(k,[n],s){
  k.view([.16,-.14,.12,.015][s],[.26,.1,.17,.02][s],1.08)
@@ -421,21 +441,24 @@ function elbow(k,[deg],s){
 // Molecule and mass representations use separate staging conventions.
 function mixture(k,[n],s){
  k.view([.29,.08,-.17,.04][s],[.28,.095,.23,.08][s],1.08)
- const board=part(k.group(),'分子计数板','上、下两排各有五格，每格放一对原子，代表一个分子。')
+ const board=part(k.group(),'分子计数板','上、下两排各有五格，每格的一对原子代表一个分子。调节氮分子数，板上的分子总数始终为十，分类要看物质有几种。')
  k.soft([6.63,3.11,.54],k.mat('#1c424a',1,.51,.21),[0,0,-.53],board,.174)
  k.soft([6.54,3.02,.09],k.mat('#00595f',1,.37,.19),[0,0,-.215],board)
- const trays=[],backing=[]
+ const trays=[],backing=[],indicators=[]
  const atom=new T.SphereGeometry(.245,24,16),bezel=new T.TorusGeometry(.56,.016,8,56)
  for(let i=0;i<10;i++){
   const x=(i%5-2)*1.246,y=i<5?.663:-.663
   trays.push([[x,y,-.16],[1.194,1.246,.13]])
   const g=k.group([x,y,.27])
   g.name=i<n?'N₂':'O₂'
-  part(g,i<n?'氮分子':'氧分子',i<n?'一对蓝球表示一个氮分子，这里共有 '+n+' 个。':'一对红球表示一个氧分子，这里共有 '+(10-n)+' 个。')
+  part(g,i<n?'氮分子':'氧分子',i<n?
+   '一对蓝球表示一个氮分子，当前有 '+n+' 个。合拢后点选第几对小球，前几格就会用蓝球表示氮分子。':
+   '一对红球表示一个氧分子。十格中扣除氮分子占的 '+n+' 格，余下的 '+(10-n)+' 格就是氧分子占的格数。')
   k.bind?.(g,0,i+1)
   const body=k.mat(i<n?'#007bff':'#f22539',1,.24,.214)
   for(const sign of [-1,1])k.mesh(atom,body,[sign*.245,0,0],g)
   const label=k.mesh(bezel,k.basic(i<n?'#2ba6fe':'#ff8c78'),[x,y,-.084],board)
+  indicators.push(label)
   backing.push([[x,y,-.096],[.529,.019,.529],[PI/2,0,0]])
   k.tick(t=>{
    g.rotation.z=.753*cos(i*4.1)+.28*sin(t*tau+i)
@@ -445,8 +468,10 @@ function mixture(k,[n],s){
    body.emissive.set(i<n?'#1362bd':'#b31807').multiplyScalar(f?.68:.12)
   })
  }
- batch(k,new T.BoxGeometry(),k.mat('#143340'),trays,board)
- batch(k,new T.CylinderGeometry(1,1,1,40),k.mat('#12313c'),backing,board)
+ studyPart(indicators,'逐格提示环','从上排左端开始，跟着依次亮起的圆环数。每亮一格只记一个分子，分别数完蓝环和红环，两个数相加应当等于十。')
+ studyPart([batch(k,new T.BoxGeometry(),k.mat('#143340'),trays,board),
+  batch(k,new T.CylinderGeometry(1,1,1,40),k.mat('#12313c'),backing,board)],
+ '分子计数格','每个方格中的圆托对应一对小球。把氮分子数调到零或十，十格仍然占满，但只剩一种分子，样本就是纯净物。')
  // Two load-bearing ribs on the back follow the rows of five recesses.
  for(const y of [-.663,.663])k.soft([6.14,.171,.118],'#00595f',[0,y,-.836],board,.038)
  k.label('氮分子 '+n+' 个',[-2.91,1.36,-.06],cyan)

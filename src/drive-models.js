@@ -3,6 +3,7 @@
 // changing the angular relation between the two pitch circles.
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {studyPart} from './study-part.js'
 
 export const parts={
  高压接线座:'橙色线束把逆变器输出的多相交流电引到电机的接线座。这里省略了电池和逆变器内部。',
@@ -280,11 +281,12 @@ function stator(k,m,casing,teeth,coils,cap){
  ring(casing,m.aluminium,-2.583,-2.439,1.297,1.171)
  const slots=10,alpha=PI*1.5-(slots-1)*PI/18
  const at=Array.from({length:slots},(_,j)=>[0,0,0,alpha+tau*j/18])
- row(teeth,sleeve(.692,.748,-2.299,-.123,-.148,.296,.009,86),m.steel2,at)
- row(teeth,sleeve(.748,1.054,-2.299,-.123,-.064,.128,.006),m.steel,at)
+ const shoes=row(teeth,sleeve(.692,.748,-2.299,-.123,-.148,.296,.009,86),m.steel2,at)
+ const poles=row(teeth,sleeve(.748,1.054,-2.299,-.123,-.064,.128,.006),m.steel,at)
  // Thin slot liners sit on the tooth flanks, leaving room for the copper.
  const flanks=at.flatMap(([,,,a])=>[[0,0,0,a],[0,0,0,a-.156]])
- row(coils,sleeve(.748,1.052,-2.31,-.111,.064,.028,.005),m.insulator,flanks)
+ const liners=row(coils,sleeve(.748,1.052,-2.31,-.111,.064,.028,.005),m.insulator,flanks)
+ studyPart([shoes,poles,liners],'定子齿与槽衬','沿转子外缘看，定子齿为磁通提供通路，齿侧的浅色槽衬隔开铜线和铁芯。调高转速时，定子齿仍固定在机壳内。')
  winding(m,coils,at)
  for(const a of [begin,begin+arc]){
   for(const [r,c,depth] of [[1.211,m.blue,.041],[1.158,m.bright,.012]]){
@@ -310,10 +312,12 @@ function rotor(k,m,arm,shaft,bearings,endcap){
  const strip=rounded(.401,.009,.021,.004),edge=rounded(.317,.009,.017,.004)
  for(const j of [0,1]){
   const offset=j*PI/4
-  row(arm,magnet,j?m.tealEdge:m.redEdge,radial(4,0,0,offset))
-  row(arm,poleFace,j?m.teal:m.red,radial(4,0,0,offset))
-  row(arm,strip,j?m.bright:m.gold,[-1.931,-1.232,-.522].flatMap(x=>radial(4,.650,x,offset)))
-  row(arm,edge,j?m.tealEdge:m.redEdge,[-.151,.151].flatMap(a=>radial(4,.65,-1.989,offset+a)))
+  studyPart([
+   row(arm,magnet,j?m.tealEdge:m.redEdge,radial(4,0,0,offset)),
+   row(arm,poleFace,j?m.teal:m.red,radial(4,0,0,offset)),
+   row(arm,strip,j?m.bright:m.gold,[-1.931,-1.232,-.522].flatMap(x=>radial(4,.650,x,offset))),
+   row(arm,edge,j?m.tealEdge:m.redEdge,[-.151,.151].flatMap(a=>radial(4,.65,-1.989,offset+a)))
+  ],'转子永磁体','红色和青色交替标出朝外的两种磁极。磁体与定子旋转磁场相互作用，产生转矩。跟踪同一块磁体，它每转一圈，电机轴也转一圈。')
  }
  const ends=[[-2.32,0,0],[-.108,0,0]],middle=[[-1.64,0,0],[-.805,0,0]]
  row(arm,sleeve(.637,.656,-.0315,.0315),m.steel2,ends)
@@ -337,8 +341,10 @@ function rotor(k,m,arm,shaft,bearings,endcap){
   const out=[Math.sign(x),0,0]
   const race=mark(ring(bearings,m.graphite,x-.123,x+.123,.408,.341),'轴承外圈',out,'安装在端盖或壳体内侧，支承滚动体。')
   row(race,raceBands,m.steel2,[[x-.0795,0,0],[x+.0795,0,0]])
-  mark(ring(shaft,m.silver,x-.095,x+.095,.239,.177),'轴承内圈',out,'内圈装在转子轴上，示意随轴一起转动。')
+  const inner=mark(ring(shaft,m.silver,x-.095,x+.095,.239,.177),'轴承内圈',out,'内圈装在转子轴上，示意随轴一起转动。')
+  studyPart(inner,'轴承内圈','看转子轴两端紧贴轴身的银色圆环。内圈固定在轴上，转速等于电机转速。只改变减速比，内圈转速保持不变。')
   const balls=mark(row(bearings,rollingElement,m.bright,radial(15,.29,x)),'轴承钢球',out,'滚动体沿内、外滚道之间的环形路径公转。动画省略保持架和球的自转。')
+  studyPart(balls,'轴承钢球','两圈之间的钢球靠滚动支承转轴。外圈固定，内圈带动钢球绕轴公转。调高电机转速，公转也加快。图中省略保持架和钢球自转。')
   rollers.push(balls)
   mark(band(bearings,m.aluminium,x,.424,.072,.016),'轴承外圈定位环',out,'在壳体内给轴承外圈提供轴向定位。')
  }
@@ -406,9 +412,12 @@ function coupling(k,m,shaft,hub,label,start,end,seat,stop,inner,outer,root,tip,a
  const male=new T.Shape(contour()),female=new T.Shape(round(outer))
  male.holes.push(new T.Path(round(inner).reverse()))
  female.holes.push(new T.Path(contour(.0015).reverse()))
- k.mesh(extrude(male,end-start),m.bright,[start,0,0],shaft).name=label+'外花键'
+ const spline=k.mesh(extrude(male,end-start),m.bright,[start,0,0],shaft)
+ spline.name=label+'外花键'
  const socket=k.mesh(extrude(female,stop-seat),m.steel2,[seat,0,0],hub)
  socket.name=label+'内花键';socket.rotation.x=-angle
+ if(label==='输入轴')studyPart([spline,socket],'输入轴花键','对照转子轴端的纵齿与小齿轮孔内的齿槽。两者嵌合后，齿侧相互推压来传递转矩，小齿轮始终按电机转速转动。')
+ else studyPart([spline,socket],'半轴花键','左右半轴内端的纵齿分别嵌入差速器两侧的齿槽，靠齿侧传递转矩。等速直行时，两处花键的转速都等于电机转速除以减速比。')
 }
 
 function gaiter(){
@@ -443,11 +452,12 @@ function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio,shaft){
  ring(large,m.graphite,.982,1.002,.492*B,.41)
  row(large,rounded(.074,.216*B,.107,.017),m.steel,radial(8,.605*B,1.066))
  const seats=radial(16,.599*B,1.029,PI/16)
- mark(k.mesh(flange(.047,.718*B,.492*B,seats,.033),m.deep,[.982,0,0],large),'齿轮连接法兰',[1,0,0],'用周向紧固件将大轮的轮辐盘与差速器壳连接。法兰与大轮一起旋转。')
+ const front=mark(k.mesh(flange(.047,.718*B,.492*B,seats,.033),m.deep,[.982,0,0],large),'齿轮连接法兰',[1,0,0],'用周向紧固件将大轮的轮辐盘与差速器壳连接。法兰与大轮一起旋转。')
  const rear=mark(ring(differential,m.steel2,.658,.746,.667*B,.447),'差速器背部法兰',[-1,0,0],'位于轮辐盘背面，为连接紧固件提供支撑。')
  const span=.655*B-.484
  row(rear,rounded(.054,span,.074,.014),m.steel,radial(8,.484+span/2,.631,phase+PI+PI/(18*ratio))).name='背部法兰筋'
  joint(large,m,seats,.041,.349,1,'从动轮连接','穿过连接法兰和轮辐盘，与差速器壳背部法兰的螺纹连接，保持两者共同转动。')
+ studyPart([front,rear,...large.children.filter(o=>o.userData.joint==='从动轮连接')],'齿轮连接法兰','沿大齿轮端面看，一圈螺栓把轮辐盘夹在两片法兰之间。大轮和差速器壳因此同步转动，算出大轮转速就能读出壳体转速。')
  ring(differential,m.steel2,.544,.658,.484,.191)
  ring(differential,m.graphite,.658,.746,.447,.191)
  ring(differential,m.steel2,.746,1.002,.41,.191)
@@ -464,10 +474,11 @@ function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio,shaft){
   const rod=mark(ring(half,m.silver,x1,x2,.106,.036),'半轴轴杆',[dir,0,0],'轴杆将转矩传往车轮侧，图中截去车轮及另一端的万向节。')
   if(side)coupling(k,m,rod,differential,'右半轴',1.303,1.489,1.305,1.476,.106,.194,.126,.151)
   else coupling(k,m,rod,differential,'左半轴',.24,.702,.546,.701,.106,.191,.126,.151)
-  mark(ring(half,m.steel,base-.205,base+.203,.187,.106),'内侧万向节壳体',[dir,0,0],'容纳万向节机构，允许两段轴成角度传递转矩。内部运动副未展开。')
+  const housing=mark(ring(half,m.steel,base-.205,base+.203,.187,.106),'内侧万向节壳体',[dir,0,0],'容纳万向节机构，允许两段轴成角度传递转矩。内部运动副未展开。')
   const boot=mark(k.group([0,0,0],half),'半轴防尘套',[dir,0,0],'波纹结构允许弯曲，并帮助阻挡污染物和保持润滑脂。')
   k.mesh(bellows,m.wire,[base,0,0],boot).rotation.y=side?0:PI
-  for(const dx of [.067,.602])mark(band(half,m.bright,base+dir*dx,dx<.1?.223:.169,.044,.02),'防尘套卡箍',[dir,0,0],'位于防尘套两端，保持套口贴合轴段。')
+  const clamps=[.067,.602].map(dx=>mark(band(half,m.bright,base+dir*dx,dx<.1?.223:.169,.044,.02),'防尘套卡箍',[dir,0,0],'位于防尘套两端，保持套口贴合轴段。'))
+  studyPart([housing,boot,...clamps],'内侧万向节','万向节允许两段轴成角度传递转矩。观察半轴内端随轴转动的波纹套，两道卡箍收紧套口，阻挡灰尘并留住润滑脂。内部机构已省略。')
   const outer=side?3.071:-1.955
   const stripe=k.mesh(rounded(side?.439:.983,.015,.036,.006),m.tealEdge,[side?2.621:-1.267,.104,0],half)
   stripe.rotation.x=.036
@@ -523,6 +534,7 @@ function enclosure(k,m,back,cover){
  // The motor-side pilot reaches the front lip of the motor. On the back
  // face, leave the two bores clear for the outer race and sliding splines.
  const input=k.group(C,back),output=k.group(O,back)
+ studyPart([input,output],'减速器轴孔座','看后箱体上的两个孔座，它们对应两根平行轴。换用更大的减速比时，两孔中心距不变，小轮节圆变小，大轮节圆变大。')
  ring(input,m.aluminium,.209,.348,.501,.426).name='输入端轴承座'
  ring(input,m.steel2,.209,.235,.733,.501)
  row(input,rounded(.113,.204,.055,.012),m.aluminium,radial(10,.603,.2915))
@@ -605,6 +617,7 @@ function supports(k,m,parent){
  for(const x of [-2.131,-.471]){
   const anchor=k.group([x,-1.512,-.379],parent)
   anchor.rotation.z=-PI/2
+  studyPart(anchor,'电机安装支座','看机壳底部的两处支座。转子受到驱动转矩时，定子承受反向转矩，机壳再把它传给支座。调高转速，支座仍固定不动。')
   const base=mark(k.group([0,0,0],anchor),'电机安装支座',[1,0,0],'支座连接机壳与外部承载结构，承受支承反力及驱动反转矩。省略车身侧的连接件。')
   k.mesh(flange,m.steel2,[-.132,0,0],base).name='支座孔板'
   k.mesh(neck,m.aluminium,[0,0,0],base).name='支座腹板'
@@ -638,6 +651,7 @@ function plugs(k,m,p){
  for(let i=0;i<3;i++){
   const x=-1.249-.326*i
   const lead=mark(k.group([0,0,0],p),'电机相线组件',[0,.6,.8],'橙色表示带绝缘护套的电机引线。另一端通往画面以外的逆变器。')
+  studyPart(lead,'电机相线组件','沿三根橙色引线找到接线座。逆变器通过相线把三相交流电送入绕组，建立旋转磁场。调高电机转速，线束仍随机壳保持静止。')
   k.mesh(socket,m.black,[x,1.675,-.266],lead).name='相线插座'
   k.rod([x,1.675,-.203],[x,1.675,-.119],.078,m.amber,lead).name='相线接头'
   k.rod([x,1.675,-.119],[x,1.675,-.055],.082,m.wire,lead).name='相线护圈'
@@ -685,6 +699,17 @@ export function buildDrive(k,values=[3000,3],step=0,preview=false){
  const axles=part('驱动半轴',O,fixed,'half-shafts')
  const caseBack=part('减速器外壳',origin,fixed,'gear-case')
  const cover=part('减速器外壳',origin,[1.727,0,0],'gear-cover')
+ // Keep the workshop's individual fasteners and part codes. In the classroom
+ // the end supports, shaft and magnetic circuit are compared by function.
+ studyPart([caseOuter,cap],'电机壳体','看蓝色筒壁上的环形散热筋，它们增大了散热面积。机壳固定定子并传递反作用转矩。调高电机转速，机壳与定子都不转。')
+ studyPart(lid,'电机端盖','沿转子轴看向电机后端，圆形端盖的中心孔支承轴承外圈。端盖固定在机壳上，调高电机转速时，轴在孔内转得更快。')
+ studyPart(terminals,'高压接线座','看机壳上方带盖的接线座。它把逆变器送来的三相交流电引入定子绕组，电机变速时盒体仍固定不动。图中省略电池和逆变器内部。')
+ studyPart(windings,'定子绕组','橙色铜线绕在定子齿上。相位错开的三相电流建立旋转磁场，带动永磁转子同步转动。调高电机转速时，绕组本身仍固定不动。')
+ studyPart(arm,'永磁转子','两端的圆板夹持转子铁芯，外缘磁体隔着气隙与定子磁场相互作用。稳定同步运行时，转子与旋转磁场同速，带动轴和小齿轮。')
+ studyPart(shaft,'转子轴','沿转子中心的长轴找到输入小齿轮。轴把转矩传给小齿轮，两者转速相同。轴转矩固定为 120 牛·米时，转速越高，输入功率越大。')
+ studyPart(bearings,'支承轴承','看转子轴两端的外圈和定位环。外圈固定在壳体中，钢球在内外圈之间滚动，既能支承转轴又能减小摩擦。调速时外圈保持静止。')
+ studyPart(differential,'差速器壳','大齿轮带着差速器壳同步转动。忽略损失，壳体转矩等于电机轴转矩乘减速比。两根半轴共同分担这个总转矩，图中省略内部机构。')
+ studyPart(axles,'驱动半轴','从差速器两侧向外看，半轴把转矩传向车轮。等速直行时，左右半轴都与差速器壳同速。亮点只表示动力去向，不能用来读转速。')
  stator(k,m,caseOuter,iron,windings,cap)
  const rollers=rotor(k,m,arm,shaft,bearings,lid)
  reducer(k,m,pinion,driven,differential,axles,caseBack,cover,ratio,shaft)

@@ -198,7 +198,9 @@ function lensDigits(k,r,size){
    geo.setIndex(indices)
    shapes.set(value,geo)
   }
-  k.mesh(shapes.get(value),material,[0,y,0],parent).name='glyph-'+value
+  const glyph=k.mesh(shapes.get(value),material,[0,y,0],parent)
+  glyph.name='glyph-'+value
+  return glyph
  }
 }
 
@@ -243,6 +245,9 @@ function indexCases(root){
 function binary(k,[n],step){
  k.view(step===1?.16:-.09,.25,1.04)
  const bits=bitsOf(n),blocks=casework(),finishes=[]
+ const active=bitWeights.filter((_,i)=>bits[i])
+ const sum=active.length>1?'只加亮灯下的数，'+active.join(' + ')+' = '+n+'。':
+  active.length?'只有一盏灯亮着，直接读它下面的 '+n+' 就行。':'现在五盏灯都暗着，一个数也不用加，结果是 0。'
  const back=rearCovers(k),digit=lensDigits(k,.556,.45)
  const lip=Math.sqrt(.556**2-.445**2)
  const globeShape=new T.SphereGeometry(.556,40,22,0,tau,0,Math.acos(-.445/.556))
@@ -276,9 +281,11 @@ function binary(k,[n],step){
   weight.name='glyph-'+w
   weight.position.set(-.118,-.7,.715)
   weight.scale.setScalar(.39)
-  k.soft([.177,.449,.04],shell,[.31,-.7,.722],seat,.019)
+  studyPart(weight,'位权数字牌','从初始视角看，五块数字牌从左到右写着 16、8、4、2、1。'+sum)
+  const track=k.soft([.177,.449,.04],shell,[.31,-.7,.722],seat,.019)
   const lever=k.soft([.157,.188,.098],on?gold:ice,[.31,-.7+(on?.116:-.116),.79],seat,.042)
   k.box([.099,.022,.007],base,[0,0,.049],lever)
+  studyPart([track,lever],'开关拨片','看灯座数字右边的拨片。合拢后点一盏灯，只有它的拨片换位置。拨片上移就加上灯座的数，下移就减去这个数。')
   back(seat,-.685,-.655,.86,.59)
   k.mesh(collar,shell,undefined,node)
   for(const y of [-.069,.034])k.mesh(thread,finish.band,[0,y,0],node).rotation.x=-PI/2
@@ -291,7 +298,8 @@ function binary(k,[n],step){
   const ring=pulse(k,node,.55,[0,.72,.28],finish.halo,i)
   ring.rotation.x=0
   studyPart(ring,'亮灭提示环','亮环标出要计入总和的灯，暗环表示这一位贡献零。光环大小在变，灯的亮灭状态没有变。')
-  digit(node,on,.72,finish.mark)
+  studyPart(digit(node,on,.72,finish.mark),'灯面数码',
+   '灯亮写 1，灯暗写 0。从初始视角由左往右读，得到 '+bits.join('')+'。读的时候保留每个 0，让五个数字各自对准一盏灯。')
  }
  indexCases(k.root)
  k.label(bits.join(' ')+'  →  '+n,[0,1.35,0],yellow)
@@ -718,7 +726,9 @@ function growth(k,[n],step){
   k.soft([2.33,.074,2.33],shell,[0,-.037,0],deck,.016)
   // One mark aligns with each column, from either side of the platform.
   const ink=k.basic(c)
-  batch(deck,ink,range(n).flatMap(j=>[-1,1].map(s=>[size*.62,.038,.012,size*(j-(n-1)/2),-.182,1.221*s]))).name='column-scale'
+  const scale=batch(deck,ink,range(n).flatMap(j=>[-1,1].map(s=>[size*.62,.038,.012,size*(j-(n-1)/2),-.182,1.221*s])))
+  scale.name='column-scale'
+  studyPart(scale,'列数刻度','沿任一计数台的前沿数短线，'+n+' 条线各对准一列。背面标的是同一组列，所以每行有 '+n+' 格，前后两排刻度只数一排。')
   const blocks=new T.InstancedMesh(geo,tiles,count)
   blocks.name='loop-'+(i+1)
   const m=new T.Matrix4(),joints=[]
@@ -730,7 +740,11 @@ function growth(k,[n],step){
    blocks.setMatrixAt(j,m)
    blocks.setColorAt(j,new T.Color(c).multiplyScalar(.75+.24*((col+row+level)%2)))
   }
-  if(joints.length)batch(blocks,liner,joints).name='interlayer'
+  if(joints.length){
+   const supports=batch(blocks,liner,joints)
+   supports.name='interlayer'
+   studyPart(supports,'层间支点','从侧面看，深色支点连接上下相邻的方块。'+(n-1)+' 道层间空隙分出 '+n+' 层方块，统计操作次数时只数彩色方块。')
+  }
   k.root.add(blocks)
   const top=floor+(i===2?w-size:0)+tile
   k.label(['n','n²','n³'][i]+' = '+count,[x,top+.16,0],c)
@@ -739,20 +753,27 @@ function growth(k,[n],step){
   const span=i?1.102:tile/2+.09
   const rails=batch(deck,trim,[-span,span].map(dx=>[.072,.035,2.17,dx,.0175,0]))
   rails.name='rails'
+  studyPart(rails,'扫描导轨','俯视导轨，单行台横向逐格扫描，另外两台纵向逐行扫描。一次扫过 '+n+' 个位置，每个位置可以对应一格或一整行。')
   const scan=k.group([x,top+.075,0])
   scan.name='scan-'+(i+1)
   if(!i)rails.rotation.y=scan.rotation.y=PI/2
   const height=top+.075-floor
-  batch(scan,trim,[-span,span].flatMap(dx=>[
+  const runners=batch(scan,trim,[-span,span].flatMap(dx=>[
    [.068,.036,.092,dx,.053-height,0],[.038,height-.091,.036,dx,-(height-.051)/2,0]
-  ])).name='runners'
+  ]))
+  runners.name='runners'
+  studyPart(runners,'扫描支架','两侧滑座带着立柱同步移动。支架的行程固定，n 越大，沿途的格子越密。比较操作次数要数格子，不能用扫描时长推算。')
   k.box([2*span+.051,.04,.046],ink,[0,0,0],scan).name='scan-line'
   studyPart(scan,['单行扫描标记','方阵扫描标记','顶层扫描标记'][i],[
    '短线从一端移到另一端，依次扫过一行的 '+n+' 个位置。每个位置都代表一次基本操作。',
    '长线横跨 '+n+' 列，扫过 '+n+' 行。把行数和列数相乘，得到完整方阵中的 '+count+' 次操作。',
    '长线只扫过立方体的顶层。这一层有 '+n*n+' 格，下面还叠着 '+(n-1)+' 层，所以要按 '+n+' 层计数。'
   ][i])
-  blocks.userData.assembly={name:['一层循环','两层循环','三层循环'][i],note:'每层都循环 '+n+' 次，最内层语句共执行 '+count+' 次。'}
+  studyPart(blocks,['一层循环','两层循环','三层循环'][i],[
+   '从左往右看，一个下标就能确定方块的位置。下标从 1 依次取到 '+n+'，每个位置执行一次基本操作，共 '+count+' 次。',
+   '内层循环依次访问一行中的 '+n+' 格。外层每换一行就重复这一过程，遍历全部 '+n+' 行共执行 '+n+' × '+n+' = '+count+' 次基本操作。',
+   '从上方看，每层有 '+n*n+' 格。最外层每取一个新下标就重复整层的操作，累计 '+n*n+' × '+n+' = '+count+' 次。'
+  ][i])
   scan.visible=step===i||step===3
   const slide=t=>{scan.position[i?'z':'x']=(i?0:x)+(w-.048)*(t-.5)}
   slide(0)

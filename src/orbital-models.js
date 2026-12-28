@@ -6,6 +6,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {fastenerKit,markPiece as piece} from './fasteners.js'
 import {texture} from './primitives.js'
 import {ringDynamics} from './orbital.js'
+import {studyPart} from './study-part.js'
 const {cos,sin,PI}=Math,TAU=2*PI
 const pos=(a,r,z=0)=>[r*cos(a),r*sin(a),z]
 const V=a=>new T.Vector3(...a)
@@ -508,6 +509,24 @@ function tender(k,host,m,geos){
  B.put()
 }
 
+// The lesson groups the two rings by function. Leave the exhibit's
+// individual modules and fasteners on their original picking hierarchy.
+function studyStation(hull,buffer,hub,panels,marker){
+ const rings=[...hull.children,...buffer.children]
+ studyPart(rings.filter(o=>o.userData.part==='环舱观察带'),'环舱观察带',
+  '深色弧带标出舷窗区域。居住环上各段转过一周的时间相同，周期的秒数等于 60 除以每分钟转数。')
+ studyPart(rings.filter(o=>o.name==='回转套环'),'回转套环',
+  '套环围在中央轴舱外，随各自的舱环绕轴转动。调高居住环的转速，辅助环仍以原来的速率反向旋转。')
+ studyPart(rings.filter(o=>o.name==='pipe.titanium'||o.name.startsWith('web.')),'径向桁架',
+  '斜杆把桁架分成三角形，帮助保持环舱与套环之间的距离。沿同一根桁架向外看，各点角速度相同，线速度逐渐增大。')
+ studyPart(hub.children.filter(o=>o.userData.part==='抛物面通信天线'||o.name==='天线支杆'),'抛物面通信天线',
+  '沿天线对称轴入射的平行电磁波经曲面反射，汇聚到前方的馈源附近。天线支杆固定在中央轴舱上，不随居住环转动。')
+ studyPart(panels.children.filter(o=>o.userData.part!=='太阳电池板'),'太阳翼桁架',
+  '从背面看，桁架支承两侧的太阳电池板，并把它们连接到中央轴舱。改变居住环转速时，桁架与轴舱保持相对静止。')
+ studyPart(marker,'观察点与半径',
+  '橙色线段标出从转轴到观察点的半径。转速不变时，半径加倍，观察点的线速度和向心加速度的大小都加倍。')
+}
+
 export function orbitalCampus(k,[radius,rpm],step,preview=false){
  const geos=buildGeometries(),m=materials(k)
  const base=k.group([.04,0,0])
@@ -538,6 +557,7 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
   marker.visible=false
   stamp(k,hull,[0,1.748,.261],'JL  /  01',.28,.074)
  }else{
+  studyStation(hull,buffer,hub,panels,marker)
   k.ball(.063,m.amber,deckPoint,marker);k.glow(deckPoint,'#ff7714',.445,marker)
   k.rod([0,0,0],deckPoint,.016,m.amber,marker)
   k.label('观察点',deckPoint,'#ed9637',marker)
@@ -545,8 +565,10 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
   if(step<=1){
    k.label(step?'每分钟 '+rpm+' 圈':'r = '+radius+' m',[.893,0,0],'#ffcb5e',marker)
   }else{
-   k.arrow([1.69,0,.05],[.635,0,.05],m.red,.043,marker)
-   k.arrow([1.745,0,.05],[1.745,.681,.05],m.teal,.032,marker)
+   const radial=k.arrow([1.69,0,.05],[.635,0,.05],m.red,.043,marker)
+   const tangent=k.arrow([1.745,0,.05],[1.745,.681,.05],m.teal,.032,marker)
+   studyPart([radial,tangent],'速度与加速度',
+    '青色箭头沿切线表示速度，红色箭头指向转轴表示向心加速度。两者始终垂直，速度方向不断改变，速率保持不变。')
    k.label('向心加速度',[.695,0,.06],'#ff9a69',marker)
    k.label('切向速度',[1.745,.678,.06],'#42dacc',marker)
   }

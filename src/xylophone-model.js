@@ -2,6 +2,7 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {barTone} from './music.js'
+import {studyPart as assembly} from './study-part.js'
 
 const {PI,sin,cos,cosh}=Math
 const width=.708,pitch=.847,half=.091,top=.035,head=.178
@@ -16,11 +17,6 @@ const beta=4.730040745
 function bend(z){
  return .5*(cosh(beta*z)/cosh(beta/2)+cos(beta*z)/cos(beta/2))
 }
-function assembly(o,name,note){
- o.userData.assembly={name,note}
- return o
-}
-
 // One continuous turned surface, even at changes of finish. The section
 // runs from the base up the outside and back down any open bore.
 function turned(profile,sides=32,shared){
@@ -150,6 +146,7 @@ function resonators(k,frame,metal,ocean,ink){
  tray.moveTo(-3.5,-.306);tray.lineTo(3.5,-.306)
  tray.lineTo(3.5,.306);tray.lineTo(-3.5,.306);tray.closePath()
  const blue='#147882',brass='#ffbd59',inside='#123044',dark='#091928'
+ const pipes=[]
  let finish
  for(let i=1;i<=8;i++){
   const hole=new T.Path()
@@ -169,17 +166,21 @@ function resonators(k,frame,metal,ocean,ink){
   ],32,finish),metal,[centre(i),0,0],frame)
   finish=pipe.geometry
   pipe.name='wood-resonator-'+i
+  pipes.push(pipe)
  }
+ assembly(pipes,'共鸣管','管底封闭，管口对着音条中间。音条振动会带动管内空气振动。低音配长管，图中管长只示意音高的差别。')
  const plate=new T.ExtrudeGeometry(tray,{depth:.05,bevelEnabled:false,curveSegments:16})
  plate.deleteAttribute('uv')
  const rack=k.mesh(mergeVertices(plate,1e-8),ink,[0,seat-.05,0],frame)
  plate.dispose()
  rack.rotation.x=-PI/2
  rack.name='wood-rack'
+ const mount=[rack]
  for(const s of [-1,1]){
   const height=seat-.05+.558
-  k.soft([.176,height,.538],ocean,[s*footX,-.558+height/2,0],frame,.016)
+  mount.push(k.soft([.176,height,.538],ocean,[s*footX,-.558+height/2,0],frame,.016))
  }
+ assembly(mount,'共鸣管托板','从下方看，管身穿过圆孔，管口下方较宽的一圈卡在托板上。这样每根管子都对准一根音条，又留出音条上下振动的空隙。')
 }
 
 // One fixed row per finish. Positions are local to the original assembly.
@@ -224,6 +225,8 @@ function lacing(k,supports,gold,ocean){
   cord.scale.z=s
   cord.name='wood-cord'
  }
+ // Only the two cords and their end anchors are mounted at this stage.
+ assembly(supports.children,'支承绳','沿金色细绳看，它绕开限位销，连起音条下的软支点。越往短音条那一头，两排支点越靠近，因为两个波节也离得更近。')
 }
 
 export function xylophone(k,[bar,force],step){
@@ -235,9 +238,9 @@ export function xylophone(k,[bar,force],step){
  const metal=mat('#ffffff',1,.48,.31)
  metal.vertexColors=true
  const pad=mat('#23303a',1,.08,.78)
- const frame=assembly(group(),'琴架与脚垫','琴架托住音条和共鸣管，脚垫隔开桌面。管口朝向音条中间，底端封闭。低音下方的管子较长，图中管长只示意高低关系。')
- const supports=assembly(group(),'两排软支点','支承绳绕过限位销，软垫托在距音条两端约 22.4% 的波节处。这里上下移动很小，支承对振动的阻碍也小。')
- const stops=assembly(group(),'音条限位销','限位销立在木条之间，保留两侧间隙，防止木条互相碰撞。')
+ const frame=assembly(group(),'琴架与脚垫','翻到底面看，四只脚垫把琴架和桌面隔开。琴架托住两排支点和共鸣管，让音条中间留有上下弯动的空间。')
+ const supports=assembly(group(),'两排软支点','从侧面看，软垫托在音条的两个波节处。每个波节离最近一端约为全长的 22.4%，这里上下移动很小，支撑对振动的阻碍也小。')
+ const stops=assembly(group(),'音条限位销','从上方看，限位销和相邻音条之间留有小缝。销能挡住向旁边滑的音条，让音条上下振动时不容易互相碰撞。')
  // Flat seat against the rail saddle, round shoulders and a narrow crown.
  // The cord axis passes through the centre of each padded section.
  const cushion=new T.ExtrudeGeometry(new T.Shape([
@@ -316,12 +319,12 @@ export function xylophone(k,[bar,force],step){
   const wood=mat(i===bar?'#ffb13a':palette[i-1],1,.075,.355)
   wood.map=grain(note,L,pattern)
   const g=assembly(group([centre(i),top,0]),'音条 '+i+' · '+note,
-   '长约 '+(100*length).toFixed(1)+' 厘米。在材料、厚度相同的条件下，音条越短，基音越高。')
+   '长约 '+(100*length).toFixed(1)+' 厘米。敲击后，两端一起向上时，中间向下弯。材料和厚度相同，音条越短，振动越快，基音越高。')
   const piece=k.mesh(board(L,i===bar),wood,[0,0,0],g)
   piece.name='wood-bar-'+i;k.bind(g,0,i)
   if(i===bar)active=piece
  }
- const hammer=assembly(group([x,top+half+head+.54,1.75]),'琴槌','圆槌头用套环固定在细柄上。槌头在木条中部敲一下就弹开，让木条继续振动。')
+ const hammer=assembly(group([x,top+half+head+.54,1.75]),'琴槌','顺着细柄找到末端的套环，它把圆槌头固定在柄上。合拢后调大敲击力度，手柄摆动的角度变大，槌头也抬得更高。')
  const axis=new T.Vector3(0,.54,1.75).normalize()
  // Close the spherical striking surface directly against the ferrule.
  // Include the exact bottom tangent among the sampled latitudes.
@@ -333,6 +336,7 @@ export function xylophone(k,[bar,force],step){
  const hammerHead=k.mesh(new T.LatheGeometry(cap,32),mat('#14a59e',1,.13,.39),[0,-.54,-1.75],hammer)
  hammerHead.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis)
  hammerHead.name='wood-mallet'
+ assembly(hammerHead,'圆槌头','看槌头敲在音条中间，随即弹开，让音条继续振动。同一根音条敲得更用力，振动幅度更大，声音更响，音高不变。')
  // Let the flared ferrule meet the sphere along a circle. Integrating
  // the seven raised grip rings into the section removes overlapping caps.
  const brass='#ffbd59',timber='#f6ca80',dark='#142d45',jade='#13727d'

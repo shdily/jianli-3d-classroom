@@ -99,7 +99,7 @@ function dialPins(k){
 }
 function squarelaw(k,[a,b],step){
  k.view(.218,.247,.998)
- const u=3.318/(a+b),tiles=[]
+ const u=3.318/(a+b),tiles=[],grids=[],badges=[]
  studyPart([
   k.soft([3.646,3.646,.193],paint(k,navy),[0,0,-.248],undefined,.083),
   k.soft([3.531,3.531,.067],paint(k,steel),[0,0,-.118],undefined,.03),
@@ -119,20 +119,27 @@ function squarelaw(k,[a,b],step){
   const ruling=[]
   for(let x=1;x<width;x++)ruling.push([[(x-width/2)*u,-height*u/2+.019,.092],[(x-width/2)*u,height*u/2-.019,.092]])
   for(let y=1;y<height;y++)ruling.push([[-width*u/2+.019,(y-height/2)*u,.092],[width*u/2-.019,(y-height/2)*u,.092]])
-  if(ruling.length)segments(k,ruling,snow,.49,g).position.z=-.0065
+  if(ruling.length){
+   const grid=segments(k,ruling,snow,.49,g)
+   grid.position.z=-.0065
+   grids.push(grid)
+  }
   const size=min(.392,u*min(height,width)*.667)
-  k.soft([size*1.356,size,.04],navy,[0,0,.1045],g,.017)
-  engraving(k,[[width*height,0,0,.126,size*.573]],snow,g)
+  badges.push(k.soft([size*1.356,size,.04],navy,[0,0,.1045],g,.017),
+   engraving(k,[[width*height,0,0,.126,size*.573]],snow,g))
   k.bind(g,i,next(i?b:a,i?1:2,i?4:6))
   tiles.push({g,p,i,j})
  }
+ studyPart(grids,'拼片方格线','沿拼片边缘数白线分出的行和列。每个小格占 1 平方厘米，用行数乘列数就能核对这块拼片的面积。')
+ studyPart(badges,'拼片面积牌','四张牌都以平方厘米为单位。两块蓝片各占 '+a*b+' 平方厘米，求和时要把这个数加两次，所以展开式里有 2ab。')
  const gauge=[k.soft([3.54,.186,.117],steel,[0,-1.961,-.108],undefined,.026)]
  for(const sign of [-1,1])gauge.push(k.soft([.123,.264,.122],navy,[sign*1.513,-1.825,-.215],undefined,.022))
  for(const [x,width,color] of [[-b*u/2,a,teal],[a*u/2,b,amber]]){
   gauge.push(k.rod([x-width*u/2,-1.979,-.031],[x+width*u/2,-1.979,-.031],.021,color))
  }
- for(const x of [-1.659,(a-b)*u/2,1.659])gauge.push(k.rod([x,-2.031,0],[x,-1.897,0],.014,navy))
+ const marks=[-1.659,(a-b)*u/2,1.659].map(x=>k.rod([x,-2.031,0],[x,-1.897,0],.014,navy))
  studyPart(gauge,'边长分段尺','沿下边先量 a，再量 b，总长为 '+(a+b)+' 厘米。竖边也这样分段，交叉切开便得到四块。')
+ studyPart(marks,'边长分界线','尺上中间的短线对准合拢后的竖缝。它到左端刻线的距离是 '+a+' 厘米，到右端刻线是 '+b+' 厘米，只有 a 和 b 相等时才平分底边。')
  k.label('a = '+a+' cm',[-b*u/2,-1.968,0],teal)
  k.label('b = '+b+' cm',[a*u/2,-1.968,0],amber)
  if(step===2)k.label('两块各 '+a*b+' cm²',[0,0,.21],blue)
@@ -421,7 +428,7 @@ function arithmetic(k,[n,d],step){
  const cube=new RoundedBoxGeometry(pitch*.891,unit*.943,.706,1,min(unit*.142,.037))
  const metal=[paint(k,blue),paint(k,gold)],groups=[]
  const marker=[],indices=Array.from({length:n},(_,i)=>i)
- const spine=[paint(k,navy),paint(k,amber)]
+ const spine=[paint(k,navy),paint(k,amber)],cores=[],badges=[]
  const badge=new RoundedBoxGeometry(1.91,1.511,.204,1,.089).scale(1,1,.157)
  const ink=k.mat(navy),lettering=k.basic(snow),numbers=new Map()
  for(let i=0;i<n;i++){
@@ -440,24 +447,30 @@ function arithmetic(k,[n,d],step){
    copies(col,cube,metal[layer],Array.from({length:count},(_,j)=>j),(o,j)=>o.position.set(0,unit*(j+.5),0))
    // The inset core supports every rounded block through its reveal.
    // Its end faces are the exact integer multiples used by the lesson.
-   k.box([pitch*.726,1,.565],spine[layer],[0,unit*count/2,0],col).scale.y=unit*count
+   const core=k.box([pitch*.726,1,.565],spine[layer],[0,unit*count/2,0],col)
+   core.scale.y=unit*count
+   cores.push(core)
    const labelY=count*unit/2,size=min(.157,count*unit*.421)
    // A column and its reversed copy use the same number at the same
    // local height. Keep the two faces in their own movable column.
    const plates=copies(col,badge,ink,[-1,1],(o,side)=>o.position.z=side*.367)
    plates.scale.set(size,size,1);plates.position.y=labelY
    if(!numbers.has(count))numbers.set(count,engravingShape([[count,0,labelY,.385,size]]))
-   copies(col,numbers.get(count),lettering,[0,PI],(o,q)=>o.rotation.y=q)
+   badges.push(plates,copies(col,numbers.get(count),lettering,[0,PI],(o,q)=>o.rotation.y=q))
    k.bind(col,layer?1:0,layer?next(d,1,3):next(n,3,9))
    pair.push({col,y})
   }
   groups.push(pair)
  }
+ studyPart(cores,'柱芯','柱芯把同一项的方块连在一起。对齐蓝柱底端，比较相邻柱芯的上端，向右每次都升高 '+d+' 个单位，这就是公差。')
+ studyPart(badges,'双面项值牌',step===0?
+  '同一根柱前后的数字相同，只读一次。从左到右核对蓝柱上的数，第 k 项要在首项 2 上加上 k − 1 个公差。':
+  '同一根柱前后的数字相同，只读一次。把同列蓝柱和金柱的牌面数相加，得到的都是 '+height+'，因为一边增加的量恰好等于另一边减少的量。')
  const divisions=copies(k.root,new T.BoxGeometry(.012,.136,.01),metal[1],indices.slice(1),(o,i)=>{
   o.position.set((i-n/2)*pitch,base-.136,.504)
  })
  const guide=k.soft([pitch*n+.264,.047,.094],gray,[0,base-.032,.532],undefined,.014)
- studyPart([plate,divisions,guide,engraving(k,marker,cream)],'项序标尺','底座上的数字从 1 数到 '+n+'，表示各项在数列中的位置。柱身上的数字才是每项的值。')
+ studyPart([plate,divisions,engraving(k,marker,cream)],'项序标尺','底座上的数字从 1 数到 '+n+'，表示各项在数列中的位置。柱身上的数字才是每项的值。')
  const left=groups[0][0].col,right=groups[n-1][0].col
  k.label('首项 2',[0,2*unit,.25],blue,left)
  k.label('末项 '+last,[0,last*unit,.25],teal,right)
@@ -465,7 +478,8 @@ function arithmetic(k,[n,d],step){
  const high=named(k.group(),'scanner')
  studyPart(high,'配对总高标杆','标杆依次经过各列，每列叠好后总高都为 '+height+'。用这个高度乘列数，得到原数列总和的两倍。')
  const red=paint(k,coral)
- k.soft([.136,.062,.106],red,[0,.022,0],high,.018)
+ const shoe=k.soft([.136,.062,.106],red,[0,.022,0],high,.018)
+ studyPart([guide,shoe],'标杆导轨','看底座前沿的横轨。最后一步，标杆沿轨道逐列平移，杆底始终与蓝柱底端等高，才能用同一根标杆比较各列总高。')
  k.rod([0,0,0],[0,3.045,0],.018,red,high)
  k.ball(.052,gold,[0,3.045,0],high)
  k.rod([0,3.045,0],[-.213*pitch,3.045,0],.013,red,high)

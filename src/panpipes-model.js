@@ -1,13 +1,10 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {pipeTone} from './music.js'
+import {studyPart as part} from './study-part.js'
 
 const pi=Math.PI,turn=2*pi
 const origin=[0,0,0]
-const part=(node,name,note)=>{
- node.userData.assembly={name,note}
- return node
-}
 
 // A pressure release at the mouth and a rigid stop at the foot give opposite
 // displacement boundary conditions. s is distance from the stop divided by L.
@@ -46,7 +43,7 @@ function turnings(k){
 // bevels. The open side of the section is at z=0, facing the observer.
 function edges(k,parent,profiles,material){
  const faces=profiles.flatMap(points=>[-1,1].map(side=>new T.Shape(points.map(([x,h])=>new T.Vector2(side*x,h)))))
- k.mesh(new T.ShapeGeometry(faces).deleteAttribute('uv'),material,origin,parent)
+ return k.mesh(new T.ShapeGeometry(faces).deleteAttribute('uv'),material,origin,parent)
 }
 
 // Concave seats match the vertices of the 64-sided barrel. Their flat
@@ -60,7 +57,7 @@ function saddle(radius,back){
  return new T.ExtrudeGeometry(path,{depth:.184,bevelEnabled:false}).translate(0,0,-.092).rotateX(-pi/2)
 }
 
-function batchRails(frame){
+function batchRails(frame,seat){
  const sets=new Map()
  for(const mesh of frame.children){
   const key=mesh.geometry.id+':'+mesh.material.id
@@ -71,6 +68,7 @@ function batchRails(frame){
  for(const pieces of sets.values()){
   const batch=new T.InstancedMesh(pieces[0].geometry,pieces[0].material,pieces.length)
   pieces.forEach((piece,i)=>{piece.updateMatrix();batch.setMatrixAt(i,piece.matrix)})
+  if(batch.geometry===seat)part(batch,'弧形管托','从管口往下看，管托的弧面贴住音管，平面抵住横梁。管托夹在管外，管内的空气柱仍从封底延伸到开口。')
   frame.add(batch)
  }
 }
@@ -97,9 +95,9 @@ export function panpipes(k,[pipe,mode],step){
   const band=(y,h)=>[[R,y-h/2],[R+.008,y-h/2+.006],[R+.008,y+h/2-.006],[R,y+h/2]]
   const neck=band(-.13,.056),cuff=band(.12,.104),trim=band(-.2,.022)
   const rings=[band(.042,.026),band(.198,.021)]
-  lathe(parent,lip,rim,top,half,0,active?[neck]:[])
+  const mouthpiece=lathe(parent,lip,rim,top,half,0,active?[neck]:[])
   if(!active)lathe(parent,neck,wood,top)
-  lathe(parent,trim,brass,top,half)
+  const trimRing=lathe(parent,trim,brass,top,half)
   // The bore has a straight wall with radial normals. All eight full
   // bores use one unit mesh, scaled only along the pipe axis.
   lathe(parent,[[r,0],[r,-1]],dark,top-.056,half).scale.y=L-.056
@@ -109,23 +107,28 @@ export function panpipes(k,[pipe,mode],step){
   const plug=[[.65*R,-.095],[R-.013,-.095],[R,-.082],[R,-.06],[r,-.06],[r,0],[0,0]]
   const shoe=[[.44*R,-.112],[.59*R,-.112],[.65*R,-.101],[.65*R,-.095]]
   const heel=[[0,-.124],[.40*R,-.124],[.44*R,-.119],[.44*R,-.112]]
-  lathe(parent,plug,wood,foot,half).name='closed-foot'
-  lathe(parent,shoe,brass,foot,half,0,rings)
-  lathe(parent,heel,navy,foot,half,0,active?[]:[cuff])
-  if(active)lathe(parent,cuff,teal,foot,half)
+  const stopper=lathe(parent,plug,wood,foot,half)
+  stopper.name='closed-foot'
+  const footRings=lathe(parent,shoe,brass,foot,half,0,rings)
+  const base=lathe(parent,heel,navy,foot,half,0,active?[]:[cuff])
+  const lowerBand=active&&lathe(parent,cuff,teal,foot,half)
   if(half){
    const upper=points=>points.map(([x,y])=>[x,top+y])
-   edges(k,parent,[upper(lip),upper(neck),cuff],rim)
+   const rimFace=edges(k,parent,[upper(lip),upper(neck),cuff],rim)
    edges(k,parent,[[[R,-.06],[R,L-.056],[r,L-.056],[r,-.06]]],ivory)
-   edges(k,parent,[[[0,-.095],...plug],[...heel,[0,-.112]]],navy)
-   edges(k,parent,[[[0,-.112],...shoe,[0,-.095]],upper(trim),...rings],brass)
+   const stopFace=edges(k,parent,[[[0,-.095],...plug],[...heel,[0,-.112]]],navy)
+   const trimFace=edges(k,parent,[[[0,-.112],...shoe,[0,-.095]],upper(trim),...rings],brass)
+   part([mouthpiece,trimRing,footRings,lowerBand,rimFace,trimFace],'剖面管口与护箍',
+    '沿护箍找到剖面上端的开口。空气能从这里进出，开口处的位移振幅最大。换一种共振模式，开口仍是位移波腹。')
+   part([stopper,base,stopFace],'剖面封底塞',
+    '看剖面下端伸进管内的塞面。空气不能穿过塞面，这里的轴向位移始终为零。读有效管长时要从塞面量到开口。')
   }
  }
  k.view([-.17,.07,.015,.12][step],[.32,.18,.08,.21][step],1.02)
  for(let i=1;i<=8;i++){
   const voice=pipeTone(i,1),L=3.56*voice.length/reference
   const tube=part(k.group([xAt(i),mouth,0],pipes),'第'+i+'管 · '+voice.note,
-   '管口到封底的有效长度约 '+(voice.length*100).toFixed(2)+' cm，基频约 '+voice.base.toFixed(2)+' Hz。')
+   '管口到封底的有效长度约 '+(voice.length*100).toFixed(2)+' cm，基频约 '+voice.base.toFixed(2)+' Hz。比较相邻两管，空气柱越短，基频越高。')
   tube.name='pipe-'+i
   k.bind(tube,0,i)
   const selected=pipe===i
@@ -136,7 +139,7 @@ export function panpipes(k,[pipe,mode],step){
    k.tick(u=>{collar.position.y=.078+.048*Math.sin(turn*3*u)})
   }
  }
- const frame=part(k.group(),'束带与横梁','前后两组横梁把音管固定在一起，管口敞开。')
+ const frame=part(k.group(),'束带与横梁','前后两组横梁固定音管，让八个开口排在同一高度。沿横梁横向比较各管，封底位置越低，空气柱越长。')
  const middle=(xAt(1)+xAt(8))/2,back=outer+.016,seat=saddle(outer,back)
  for(const y of [.99,.39]){
   for(const sign of [1,-1]){
@@ -160,14 +163,14 @@ export function panpipes(k,[pipe,mode],step){
    }
   }
  }
- batchRails(frame)
+ batchRails(frame,seat)
  // A separate longitudinal section has a wider bore for visibility. The
  // height keeps the same conversion from metres to scene units as the pipes.
  const L=3.56*length/reference,R=.37,r=.292
- const cut=part(k.group([2.17,-L/2,0]),'选中管的纵剖面','剖面横向放宽，便于观察空气。青色标记沿管轴往复，振幅放大、时间放慢。')
+ const cut=part(k.group([2.17,-L/2,0]),'选中管的纵剖面','点选音管，青环标出所选管口，右侧剖面随管长变化。剖面横向放宽，便于看清空气柱。青点的振幅放大，运动放慢。')
  k.bind(cut,0,pipe)
  barrel(cut,L,R,r,saffron,pipe,true,true)
- const sound=part(k.group(origin,cut),'空气位移与驻波','青色点沿轴向振动，金色线标出位移波节。右边曲线的横向偏移表示同一时刻的轴向位移。')
+ const sound=part(k.group(origin,cut),'空气位移与驻波','盯住一个青点，看它沿管轴往复振动。比较不同高度，靠近位移波节的青点振幅较小，波节的位置始终固定。')
  const offsets=[],marker=new T.SphereGeometry(.032,16,12)
  for(let j=0;j<=20;j++){
   const s=j/20,dy=pipeDisplacement(s,harmonic)
@@ -177,19 +180,22 @@ export function panpipes(k,[pipe,mode],step){
   offsets.push({air,s,dy})
  }
  const waveX=.879,amplitude=.334
- k.rod([waveX,0,0],[waveX,L,0],.009,ink,sound)
+ const axis=k.rod([waveX,0,0],[waveX,L,0],.009,ink,sound)
  // Nodes s=2j/n, odd harmonic n. The closed end is always a node.
+ const nodes=[]
  for(let j=0;j<=Math.floor(harmonic/2);j++){
   const y=2*j*L/harmonic
-  k.rod([-.224,y,.055],[.224,y,.055],.013,brass,sound)
-  k.ball(.044,brass,[waveX,y,0],sound)
+  nodes.push(k.rod([-.224,y,.055],[.224,y,.055],.013,brass,sound))
+  nodes.push(k.ball(.044,brass,[waveX,y,0],sound))
  }
+ part(nodes,'位移波节标记','金色横线和同高的圆点标出位移波节。依次选第 1、3、5 次谐波，除封底外，管内分别有 0、1、2 个波节。')
  const points=Array.from({length:61},(_,i)=>new T.Vector3(waveX,L*i/60,0))
  const geo=new T.BufferGeometry().setFromPoints(points)
  const profile=new T.Line(geo,new T.LineBasicMaterial({color:'#087876'}))
  profile.frustumCulled=false
  sound.add(profile)
  const outerMark=k.ball(.065,teal,[waveX,L,0],sound)
+ part([axis,profile,outerMark],'空气位移曲线','在同一高度比较青点和右侧曲线。曲线偏离竖直线越远，空气此刻沿管轴的位移就越大。向左和向右表示相反的方向。')
  const move=u=>{
   const cos=Math.cos(turn*(1.5*frequency/lowest)*u)
   for(const {air,s,dy} of offsets)air.position.y=L*(s+.044*dy*cos/Math.sqrt(harmonic))
