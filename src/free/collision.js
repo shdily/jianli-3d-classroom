@@ -64,6 +64,40 @@ function solve(values){
  ]}
 }
 
+// The terminal coils bear on the two flat seats. Grind their outer
+// edges to the seat planes and close the exposed wire ends separately
+// so that their flat normals do not change the round wire highlights.
+function springGeometry(left,right){
+ const segments=148,sides=12,r=.021,R=.117
+ const verts=[],idx=[]
+ const center=t=>left+r/2+(right-left-r)*t
+ for(let i=0;i<=segments;i++){
+  const t=i/segments,turn=8*Math.PI*t
+  for(let j=0;j<sides;j++){
+   const a=2*Math.PI*j/sides,d=R+r*Math.sin(a)
+   const x=T.MathUtils.clamp(center(t)+r*Math.cos(a),left,right)
+   verts.push(x,d*Math.cos(turn),d*Math.sin(turn))
+   if(i===segments)continue
+   const p=i*sides+j,q=i*sides+(j+1)%sides
+   idx.push(p,q,p+sides,q,q+sides,p+sides)
+  }
+ }
+ for(const end of [0,1]){
+  const c=verts.length/3,start=3*end*segments*sides
+  verts.push(center(end),R,0,...verts.slice(start,start+3*sides))
+  for(let j=0;j<sides;j++){
+   const p=c+1+j,q=c+1+(j+1)%sides
+   if(end)idx.push(c,p,q)
+   else idx.push(c,q,p)
+  }
+ }
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(verts,3))
+ geometry.setIndex(idx)
+ geometry.computeVertexNormals()
+ return geometry
+}
+
 function create(values){
  const k=makeKit(),{root,group,mat,basic,soft,box,cyl,rod,ring,mesh,arrow}=k
  const motion=collision(values)
@@ -131,6 +165,7 @@ function create(values){
  soft([.63,.276,.064],brass,[0,-.1505,0],pointer,.024).name='质心滑座'
  label('质心',.47,.223,[0,-.155,.035],'#132c4a',pointer)
 
+ let coil
  function bumper(i,parent){
   const type=values[2+i],g=group([0,-.18,0],parent)
   g.name='bumper-'+i
@@ -140,11 +175,8 @@ function create(values){
   barrel(.152,.61,.657,navy)
   if(!type){
    barrel(.052,.657,.89,steel)
-   const helix=Array.from({length:73},(_,j)=>{
-    const a=j*Math.PI/9
-    return [.678+.191*j/72,.117*Math.cos(a),.117*Math.sin(a)]
-   })
-   k.tube(helix,.021,brass,g).name='碰头弹簧'
+   coil??=springGeometry(.657,.89)
+   mesh(coil,brass,[0,0,0],g).name='碰头弹簧'
    barrel(.18,.89,.929,ink)
    barrel(.16,.929,nose,silver)
   }else if(type===1){

@@ -64,11 +64,12 @@ export const lab={
 
 const cm=.046,rest=16*cm,ceiling=1.94,deck=-1.9
 const seat=.105,joint=.112,bar=.14,offset=.47
+const windingRadius=.193,perTurn=48
 // The end arcs lie flat against their seats. Ramp up the axial pitch over
 // a quarter turn, then mirror it at the other end. A circular wire section
 // stays normal to the local tangent even when the helix elongates.
 function wind(radius){
- const R=.193,turns=6,steps=turns*48,n=12
+ const R=windingRadius,turns=6,steps=turns*perTurn,n=12
  const geometry=new T.BufferGeometry()
  const vertices=(steps+1)*n+2
  const position=new T.BufferAttribute(new Float32Array(3*vertices),3)
@@ -87,7 +88,7 @@ function wind(radius){
  geometry.setIndex(index)
  const circle=Array.from({length:n},(_,j)=>[Math.cos(tau*j/n),Math.sin(tau*j/n)])
  const path=Array.from({length:steps+1},(_,i)=>{
-  const u=i/48,t=Math.min(u,turns-u),run=turns-.5
+  const u=i/perTurn,t=Math.min(u,turns-u),run=turns-.5
   const depth=t<=.125?0:t<.375?2*(t-.125)**2:t-.25
   const slope=T.MathUtils.clamp((t-.125)*4,0,1)
   return {c:Math.cos(tau*u),s:Math.sin(tau*u),ratio:u>turns/2?1-depth/run:depth/run,
@@ -113,6 +114,29 @@ function wind(radius){
   geometry.boundingBox=null
  }
  return {geometry,setLength}
+}
+
+function saddleGeometry(r){
+ const outer=r+.016,section=new T.Shape()
+ section.moveTo(outer,0)
+ section.absarc(0,r,outer,0,Math.PI,false)
+ section.lineTo(-outer,0);section.lineTo(-r,0)
+ // Two bearing faces follow the flats on the twelve-sided wire. Round
+ // off the sides of the throat where there is no axial load.
+ section.absarc(0,r,r,Math.PI,2*Math.PI/3,true)
+ section.lineTo(0,2*r)
+ section.absarc(0,r,r,Math.PI/3,0,true)
+ section.lineTo(r,0);section.closePath()
+ const geo=new T.ExtrudeGeometry(section,{depth:1,curveSegments:20,bevelEnabled:false})
+ const p=geo.attributes.position,step=tau/perTurn
+ // Sweep between the first two complete cross sections of the flat end
+ // turn. Its radial cut faces stay fixed as the free turns extend.
+ for(let j=0;j<p.count;j++){
+  const a=(2-p.getZ(j))*step,d=windingRadius+p.getX(j)
+  p.setXYZ(j,d*Math.cos(a),p.getY(j),-d*Math.sin(a))
+ }
+ geo.computeVertexNormals()
+ return geo
 }
 
 function create(values){
@@ -220,18 +244,12 @@ function create(values){
  // Retain each flattened terminal turn against its own seat. The two
  // saddles at the series joint both follow the moving second holder.
  for(const [i,{holder,radius:r,x}] of coils.entries()){
-  const inner=r+.006,outer=r+.016
-  const saddle=new T.Shape()
-  saddle.moveTo(outer,0)
-  saddle.absarc(0,r,outer,0,Math.PI,false)
-  saddle.lineTo(-outer,0);saddle.lineTo(-inner,0)
-  saddle.absarc(0,r,inner,Math.PI,0,true)
-  saddle.lineTo(inner,0);saddle.closePath()
+  const saddle=saddleGeometry(r)
   const onLink=series&&i===0
-  const upper=tag(shape(saddle,.023,chrome,[.191,0,.025],holder,0),i+1)
+  const upper=tag(mesh(saddle,chrome,[0,0,0],holder),i+1)
   upper.rotation.x=Math.PI
   named(upper,'甲乙'[i]+'上压片')
-  const lower=tag(shape(saddle,.023,chrome,[x+.191,onLink?joint:bar/2,-.025],onLink?coils[1].holder:carrier,0),i+1)
+  const lower=tag(mesh(saddle,chrome,[x,onLink?joint:bar/2,0],onLink?coils[1].holder:carrier),i+1)
   named(lower,'甲乙'[i]+'下压片')
  }
  const half=parallel?.792:.319

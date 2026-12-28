@@ -57,7 +57,7 @@ export const lab={
 
 // A common scale for height, range, the ball and the two measurement radii.
 // At 8.5 m/s even the longest flight lands before the end of the court.
-const unit=.756,origin=-3.32,deck=-1.7,plane=.21
+const unit=.756,origin=-3.32,deck=-1.7,plane=.21,quadrantRadius=.711
 const X=x=>origin+x*unit,Y=y=>deck+y*unit
 function create(values){
  const data=measure(values),k=makeKit(),p=workshop(k),{mat,basic}=p
@@ -169,11 +169,13 @@ function board(p,c,data){
  for(let i=0;i<10;i++){
   box([.007,4.05,.004],c.grid,[X(i),2.165,.149],frame)
  }
- // Print metre labels forward of both uprights. At rest the ball fits
- // entirely below the strip, even if it lands at an integer metre.
- const labels=named(group([0,deck+.346,-.143]),'米数标牌')
- soft([7.384,.207,.036],c.ink,[.082,0,0],labels,.017)
- for(const side of [-1,1])box([.071,.2425,.029],steel,[.082+side*3.602,-.22475,0],labels)
+ // Keep the scale between the top of a landed ball and the bottom of the
+ // quadrant at the lowest release setting. The legs still meet the court.
+ const strip=.207,clearance=(releases[0]*unit-quadrantRadius-strip-2*radius*unit)/2
+ const leg=2*radius*unit+clearance
+ const labels=named(group([0,deck+leg+strip/2,-.143]),'米数标牌')
+ soft([7.384,strip,.036],c.ink,[.082,0,0],labels,.017)
+ for(const side of [-1,1])box([.071,leg,.029],steel,[.082+side*3.602,-(leg+strip)/2,0],labels)
  for(let i=0;i<10;i++){
   const label=text(String(i),.19,.193,[X(i),0,.021],labels,'#ceebfc')
   if(label)named(label,'米标'+i)
@@ -239,7 +241,7 @@ function launcher(p,c,{h,angle}){
  lift(p,c,origin,y,'出手升降架',2)
  const dial=control(named(group([origin,y,0]),'仰角盘'),1)
  cyl('z',.097,.101,chrome,[0,0,-.245],dial)
- const sector=new T.Shape().absarc(0,0,.711,Math.PI,1.5*Math.PI,false).absarc(0,0,.162,1.5*Math.PI,Math.PI,true).closePath()
+ const sector=new T.Shape().absarc(0,0,quadrantRadius,Math.PI,1.5*Math.PI,false).absarc(0,0,.162,1.5*Math.PI,Math.PI,true).closePath()
  shape(sector,.05,marine,[0,0,-.1695],dial,0)
  cyl('z',.162,.05,marine,[0,0,-.1695],dial)
  mesh(new T.RingGeometry(.51,.701,48,1,Math.PI,Math.PI/2),c.ink,[0,0,-.143],dial)

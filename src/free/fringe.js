@@ -178,10 +178,20 @@ function create(values){
   return o
  }
  const Y=-.52,Z=.375,X=-1.79,detector=X+1.645*(t.L||3)
+ // The shoe bears on the crowns of the round rails. Two guide faces
+ // below it leave .003 running clearance at the widest part of each rail.
+ const railOffset=.295,railRadius=.05725,half=railOffset-railRadius-.003
+ const flank=[[half-.012,0],[half,-.012],[half,-.081],[half-.017,-.098],
+  [.166,-.098],[.146,-.078],[.146,-.046],[.134,-.034]]
+ const outline=[...flank,...flank.slice().reverse().map(([z,y])=>[-z,y])]
+ const section=new T.Shape(outline.map(([z,y])=>new T.Vector2(z,y)))
+ const guide=new T.ExtrudeGeometry(section,{depth:.71,bevelEnabled:false})
+ guide.translate(0,0,-.355).rotateY(Math.PI/2)
  const station=(name,slot,x)=>{
   const g=group([x,Y,Z])
   g.name=name;g.userData.slot=slot
   soft([.815,.184,.88],blue,[0,-.878,0],g,.032).name='滑座'
+  mesh(guide,brass,[0,-.97,0],g).name='滑座导向块'
   for(const side of [-1,1])for(const z of [-.28,.28])cap(g,side*.29,-.7725,z,.053,.027,brass)
   cyl(.114,.132,.103,navy,[0,-.7345,0],g)
   return g
@@ -202,11 +212,11 @@ function create(values){
  soft([7.89,.06,2.86],ivory,[0,-1.6785,0],root,.026)
  for(const s of [-1,1]){
   for(const z of [-1.01,1.01])cyl(.179,.197,.133,navy,[s*3.33,-2.006,z])
-  box([7.47,.044,.135],blue,[0,-1.6265,Z+s*.295])
-  rod([-3.74,-1.54725,Z+s*.295],[3.74,-1.54725,Z+s*.295],.05725,steel).name='滑轨'+s
+  box([7.47,.044,.135],blue,[0,-1.6265,Z+s*railOffset])
+  rod([-3.74,-1.54725,Z+s*railOffset],[3.74,-1.54725,Z+s*railOffset],railRadius,steel).name='滑轨'+s
   for(const sign of [-1,1]){
-   box([.112,.211,.173],navy,[sign*3.796,-1.543,Z+s*.295]).name='挡块'+sign+'／'+s
-   cap(root,sign*3.796,-1.4295,Z+s*.295,.04,.016,brass)
+   box([.112,.211,.173],navy,[sign*3.796,-1.543,Z+s*railOffset]).name='挡块'+sign+'／'+s
+   cap(root,sign*3.796,-1.4295,Z+s*railOffset,.04,.016,brass)
   }
  }
  const dial=(id,x,option,position)=>{

@@ -128,6 +128,38 @@ function checkControls(root,wheels){
  }
 }
 
+// Look through both upper cutouts from behind. The tracer stem must fit
+// between them, leaving a web of material on either side of the stem.
+function checkTracer(plate,trace){
+ const ray=new T.Raycaster()
+ const holes=plate.geometry.parameters.shapes.holes.map(h=>h.curves[0]).filter(h=>h.aY>.1)
+ assert.equal(holes.length,2)
+ for(const {aX,aY,xRadius} of holes){
+  const edge=aX-Math.sign(aX)*xRadius
+  for(const offset of [-.003,.0001]){
+   const p=plate.localToWorld(new T.Vector3(edge+Math.sign(aX)*offset,aY,-1))
+   ray.set(p,new T.Vector3(0,0,1))
+   assert.equal(!!ray.intersectObject(plate)[0],offset<0)
+   assert(!ray.intersectObject(trace,true).length,'示踪标伸入齿盘减重孔')
+  }
+ }
+}
+
+// Probe just inside all six flats: any slit beside the recessed floor
+// exposes the shaft end a further .025 behind it.
+function checkSocket(nut,rotor){
+ const ray=new T.Raycaster(),p=nut.geometry.attributes.position
+ let inner=Infinity
+ for(let i=0;i<p.count;i++)inner=Math.min(inner,Math.hypot(p.getX(i),p.getY(i)))
+ const r=inner*Math.cos(Math.PI/6)-.00005
+ const direction=new T.Vector3(0,0,-1).transformDirection(nut.matrixWorld)
+ for(let i=0;i<6;i++){
+  const a=(i+.5)*tau/6
+  ray.set(nut.localToWorld(new T.Vector3(r*Math.cos(a),r*Math.sin(a),1)),direction)
+  near(ray.intersectObject(rotor,true)[0].distance,1-.025)
+ }
+}
+
 function inspect(v){
  const {counts,turns,duration}=reference(v),model=lab.create(v)
  const {root,update}=model,get=name=>root.getObjectByName(name),wheels=[]
@@ -144,6 +176,9 @@ function inspect(v){
   assert.equal(!!arrow,!!turns[i])
   if(arrow)near(Math.cos(arrow.rotation.y),-Math.sign(turns[i]))
   const wheel={i,n,rotor,plate,dot,arrow,...contour(plate,n)}
+  checkTracer(plate,get('示踪标'+i))
+  checkSocket(get('螺帽'+i),rotor)
+  checkSocket(get('轴尾螺帽'+i),rotor)
   const prev=wheels.at(-1)
   if(prev){
    near(prev.m,wheel.m)

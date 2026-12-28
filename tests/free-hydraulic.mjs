@@ -84,12 +84,30 @@ function bore(mesh){
  for(let i=0;i<vertices.count;i++)result=Math.min(result,Math.hypot(vertices.getX(i),vertices.getZ(i)))
  return result
 }
+function checkGaugeMount(panel){
+ const housing=panel.getObjectByName('表壳'),parts=panel.children.filter(o=>o!==housing)
+ const up=new T.Vector3(0,1,0),down=new T.Vector3(0,-1,0)
+ // Probe both sides of each joint. The rear edge of the post extends
+ // beyond the case and needs a bearing face there as well.
+ for(const x of [-.759,.759])for(const z of [-.302,-.428,-.485,-.51,-.531,-.552]){
+  ray.set(new T.Vector3(x,-1.11,z),down)
+  const contact=ray.intersectObjects(parts)
+  const top=contact[0],post=contact.find(h=>h.object!==top.object)
+  ray.set(new T.Vector3(x,-1.56,z),up)
+  const seat=ray.intersectObjects(parts)[0]
+  assert(post&&seat)
+  near(seat.point.y,post.point.y)
+  assert(top.point.y>seat.point.y)
+  if(z>-.532)near(top.point.y,ray.intersectObject(housing)[0].point.y)
+ }
+}
 for(const values of models.values()){
  const {root,duration,update,stops}=lab.create(values)
  const {a,b,w,f,rise,p,time,v,x}=reference(values)
  const get=name=>root.getObjectByName(name)
  const bounds=name=>box(get(name))
  root.updateMatrixWorld(true)
+ checkGaugeMount(get('仪表'))
  near(duration,time)
  for(const [index,slot] of lab.slots.entries())pick(root,pos(get(slot.name)),index)
  for(const [index,side] of [[4,'左'],[2,'右']]){

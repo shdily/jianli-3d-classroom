@@ -56,6 +56,7 @@ export const lab={
 }
 
 const left=-3.8,span=7.1,deck=-2.097,top=1.183,bottom=-.207
+const blueStart=.671,pieceGap=.024
 const knobX=n=>.58+.525*n,knobY=-.946
 function control(node,slot,value){
  node.userData.slot=slot
@@ -170,10 +171,13 @@ function makeRuler(parts,paint,data,cell){
  const grid=group([0,0,0],scale)
  // A continuous magnetic bed supports the landed blocks even between
  // divisions. The two short end clips hold the raised ruler to the bed.
- named(box([span+.452,2.163,.006],paint.ink,[left+span/2,y,.003],scale),'磁条衬板')
+ // Allow a full row to land before it slides to zero. Only the bed and
+ // runners extend into the staging area, never the graduated ruler.
+ const halfBed=left+span+blueStart+(counts.at(-1)-1)*pieceGap+.055
+ named(box([2*halfBed,2.163,.006],paint.ink,[0,y,.003],scale),'磁条衬板')
  const lanes=[[bottom,'蓝条滑道'],[top,'橙条滑道']]
  for(const [center,name] of lanes){
-  named(box([span+.452,.074,.002],thin,[left+span/2,center,.007],scale),name)
+  named(box([2*halfBed,.074,.002],thin,[0,center,.007],scale),name)
  }
  for(const x of [left-.181,left+span+.181]){
   box([.059,.385,.002],parts.steel,[x,y,.007],scale)
@@ -247,7 +251,7 @@ function create(values){
    row.position.set(x,position,.008+z)
    for(const [j,piece] of pieces.entries()){
     const drop=1-ease(t,.015*j,.125+.015*j)
-    piece.position.set(width*(j+.5)+.024*j*drop,0,.43*drop)
+    piece.position.set(width*(j+.5)+pieceGap*j*drop,0,.43*drop)
    }
   }
  }
@@ -261,11 +265,11 @@ function create(values){
     // Lift clear of the raised ruler. Cross to the upper lane only
     // after the two bars are separated along x, then close the joint.
     const gap=.079*(1-ease(t,.874,1))
-    const dx=T.MathUtils.lerp(.671,orange*cell+gap,ease(t,.5,.704))
+    const dx=T.MathUtils.lerp(blueStart,orange*cell+gap,ease(t,.5,.704))
     const y=T.MathUtils.lerp(bottom,top,ease(t,.71,.87))
     const z=.233*(ease(t,.57,.704)-ease(t,.874,1))
     b(left+dx,y,z,t)
-   }else b(left+.671*(1-ease(t,.5,1)),bottom,0,t)
+   }else b(left+blueStart*(1-ease(t,.5,1)),bottom,0,t)
   }
  }
  update(0)

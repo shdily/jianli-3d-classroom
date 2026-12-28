@@ -174,6 +174,22 @@ function checkFrame(root){
   }
  }
 }
+function checkArcMounts(root,pivot,track){
+ // Cast from both sides of the packed rail. The head, spacer and clamp
+ // each expose one face to each ray. Both internal interfaces must meet.
+ for(const height of [.747,track])for(const side of [-1,1]){
+  const faces=(z,dz)=>{
+   ray.set(point.set(pivot.x+side*.158+.009,pivot.y-height+.007,z),new T.Vector3(0,0,dz))
+   return ray.intersectObjects(root.children,true).map(hit=>hit.point.z)
+  }
+  const back=faces(-.198,1),front=faces(-.121,-1)
+  near(back[0],-.184)
+  near(front[0],-.125)
+  near(back[1],front[2])
+  near(back[2],front[1])
+  assert(back[2]>back[1]&&front[1]>front[2])
+ }
+}
 function inspect(v){
  const {root,update,duration}=lab.create(v),m=reference(v),get=name=>root.getObjectByName(name)
  near(duration,Math.max(m[0].end,m[1].end))
@@ -190,6 +206,7 @@ function inspect(v){
   for(const part of [arm,bob,wire,track,dial,display])assert.equal(Boolean(part),Boolean(ref.T))
   if(!ref.T)continue
   const p=pos(arm),length=2.65*ref.length,scale=box(dial)
+  checkArcMounts(root,p,length+.32)
   assert(scale.min.y>top)
   // Check the real geometry of both arc endpoints, not a nominal angle.
   const attr=track.geometry.attributes.position

@@ -139,23 +139,26 @@ function create(values){
   },finish,[0,0,0],parent)
  }
  // A recessed hexagonal socket with a flat floor and a bevel on its lip.
+ const recess=.055,bevel=.005
+ // Extrusion offsets each flat by the bevel, not each corner.
+ const floorRadius=recess-bevel/Math.cos(Math.PI/6)
  const socket=()=>{
   const wall=new T.Shape(),hole=new T.Path()
   for(let j=0;j<6;j++){
    const a=tau*j/6
-   const p=polar(.139,a),q=polar(.055,-a)
+   const p=polar(.139,a),q=polar(recess,-a)
    if(j){wall.lineTo(p.x,p.y);hole.lineTo(q.x,q.y)}
    else{wall.moveTo(p.x,p.y);hole.moveTo(q.x,q.y)}
   }
   wall.closePath();hole.closePath();wall.holes.push(hole)
-  return new T.ExtrudeGeometry(wall,{depth:.049,bevelEnabled:true,bevelSegments:1,bevelSize:.005,bevelThickness:.005}).translate(0,0,.005)
+  return new T.ExtrudeGeometry(wall,{depth:.049,bevelEnabled:true,bevelSegments:1,bevelSize:bevel,bevelThickness:bevel}).translate(0,0,bevel)
  }
  function cap(rotor,front,i){
   const sign=front?1:-1,base=front?.254:-.766-z
   const nut=fitted('nut',socket,chrome,[0,0,base],rotor)
   if(!front)nut.rotation.y=Math.PI
   named(nut,(front?'螺帽':'轴尾螺帽')+i)
-  cyl('z',.049,.025,ink,[0,0,base+sign*.0125],rotor,.049,6).rotateY(Math.PI/6)
+  cyl('z',floorRadius,.025,ink,[0,0,base+sign*.0125],rotor,floorRadius,6).rotateY(Math.PI/6)
  }
  const frame=group()
  named(soft([7.86,.54,1.93],navy,[0,deck-.31,0],frame,.083),'底座')
@@ -300,9 +303,12 @@ function create(values){
   }
   const dot=rootR-.169,length=dot-.21-.081
   const trace=tag(named(group([0,0,thick/2],rotor),'示踪标'+i),4)
-  const pointer=new T.Shape(),a=Math.acos(.066/.091)
-  pointer.moveTo(-.066,.21)
-  pointer.lineTo(.066,.21)
+  // The upper cutouts are centred at ±radius/2. Seat the entire tracer
+  // on the web between them, even on small wheels in mixed-size trains.
+  const halfWidth=Math.min(.066,radius/2-holeR-.004)
+  const pointer=new T.Shape(),a=Math.acos(halfWidth/.091)
+  pointer.moveTo(-halfWidth,.21)
+  pointer.lineTo(halfWidth,.21)
   pointer.absarc(0,dot,.091,-a,Math.PI+a,false)
   pointer.closePath()
   shape(pointer,.03,ink,[0,0,.015],trace,0)

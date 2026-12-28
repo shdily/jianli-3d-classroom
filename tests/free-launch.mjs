@@ -102,6 +102,33 @@ function firstHit(root,point){
   return true
  })?.object
 }
+function checkCarriage(get,installed){
+ const slide=get('滑座'),track=get('升降槽')
+ for(const name of ['左导轨滑套','右导轨滑套']){
+  const shoe=get(name)
+  assert.equal(!!shoe,installed)
+  if(!installed)continue
+  const centre=pos(shoe),box=bounds(shoe)
+  const shaft=track.parent.children.find(o=>o!==track&&Math.abs(pos(o).x-centre.x)<1e-6)
+  near(centre.z,pos(shaft).z)
+  near(centre.y,pos(slide).y)
+  near(bounds(slide).min.z,box.max.z)
+  near(box.min.z-bounds(track).max.z,.008)
+  assert(box.min.y>bounds(shaft).min.y&&box.max.y<bounds(shaft).max.y)
+  // The opening faces the fixed backing. Probe the actual bore and shaft
+  // surfaces through the rest of the arc, including both retaining lips.
+  assert.equal(new T.Raycaster(centre,new T.Vector3(0,0,-1)).intersectObject(shoe,false).length,0)
+  for(let i=-6;i<=38;i++){
+   // Offset from the cylinder's exact longitudinal seam.
+   const a=i*Math.PI/32+.001,d=new T.Vector3(Math.cos(a),0,Math.sin(a))
+   const inside=new T.Raycaster(centre,d).intersectObject(shoe,false)[0]
+   const outside=new T.Raycaster(centre.clone().addScaledVector(d,.1),d.clone().negate()).intersectObject(shaft,false)[0]
+   assert(inside&&outside,'测线须经过导杆表面和滑套内壁')
+   const gap=inside.distance+outside.distance-.1
+   assert(gap>.0019&&gap<.0025,'滑套与导杆的径向间隙异常')
+  }
+ }
+}
 for(const values of layouts.values()){
  assert.equal(values.length,counts.length)
  values.forEach((n,i)=>assert(lab.slots[i].options[n]))
@@ -110,6 +137,7 @@ for(const values of layouts.values()){
  const get=name=>root.getObjectByName(name)
  update(0)
  root.updateMatrixWorld(true)
+ checkCarriage(get,!!h)
  for(const [i,s] of lab.slots.entries()){
   const p=get(s.name).localToWorld(new T.Vector3(0,0,.088))
   let hit=firstHit(root,p)

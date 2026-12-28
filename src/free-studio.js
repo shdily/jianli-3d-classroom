@@ -243,17 +243,20 @@ function mount(shelf,key,lab,investigations,audio,guide){
   const stops=model.stops.map(v=>v.clone().applyMatrix4(model.root.matrixWorld).project(view.camera))
   const original=values,initial=original[slot],start=stops[initial]
   let positions=stops.map(p=>[(p.x-start.x)*width/2,(start.y-p.y)*height/2])
-  // From above, vertical rails can collapse to a few pixels. Keep the
-  // handle grabbed and use the front scale's order, one step per 12 px.
+  // Looking down a rail can collapse its whole travel to a few pixels.
+  // Fall back to the front scale's direction, one step per 12 px.
   if(positions.every(([x,y])=>Math.hypot(x,y)<14)){
-   const firstStop=model.stops[0]
-   if(!model.stops.every(p=>p.x===firstStop.x&&p.z===firstStop.z))return
-   const direction=Math.sign(firstStop.y-model.stops.at(-1).y)
-   if(!direction)return
-   positions=model.stops.map((_,i)=>[0,direction*(i-initial)*12])
+   const a=model.stops[0],b=model.stops.at(-1)
+   const dx=Math.sign(b.x-a.x),dy=Math.sign(a.y-b.y)
+   if(!model.stops.every(p=>p.z===a.z&&(dx?p.y===a.y:p.x===a.x))||(!dx&&!dy))return
+   positions=model.stops.map((_,i)=>[dx*(i-initial)*12,dy*(i-initial)*12])
   }
+  // A single detent on a phone may be much closer than the usual
+  // seven-pixel tap tolerance. Keep stationary taps available to pick.
+  const adjacent=[positions[initial-1],positions[initial+1]].filter(Boolean)
+  const threshold=Math.max(1.5,Math.min(7,...adjacent.map(([x,y])=>.7*Math.hypot(x,y))))
   let first=true
-  return (dx,dy)=>{
+  function move(dx,dy){
    if(stopped||(!first&&undo.at(-1)!==original))return
    const distances=positions.map(([x,y])=>(x-dx)**2+(y-dy)**2)
    const nearest=distances.indexOf(Math.min(...distances))
@@ -269,6 +272,7 @@ function mount(shelf,key,lab,investigations,audio,guide){
    apply(next,first)
    first=false
   }
+  return {move,threshold}
  }
  bindOrbit(canvas,view,{draw,pick,zoom,change:perspective,grab})
  q('#freeIn').onclick=()=>zoom(1.2)

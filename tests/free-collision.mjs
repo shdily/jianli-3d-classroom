@@ -88,6 +88,29 @@ const layouts=[
  ...Array.from({length:9},(_,k)=>[0,3,Math.floor(k/3),k%3,3,6])
 ]
 const bounds=obj=>new T.Box3().setFromObject(obj,true)
+function closedSpring(coil){
+ const {index,attributes:{position}}=coil.geometry
+ const vertices=Array.from({length:position.count},(_,i)=>new T.Vector3().fromBufferAttribute(position,i))
+ // Hard end faces have separate shading normals. Count edges by location.
+ const keys=vertices.map(p=>p.toArray().map(x=>Math.round(1e6*x)).join(','))
+ const edges=new Map(),areas=[0,0]
+ const face=[.657,.89]
+ for(let i=0;i<index.count;i+=3){
+  const [a,b,c]=index.array.subarray(i,i+3)
+  const area=new T.Triangle(vertices[a],vertices[b],vertices[c]).getArea()
+  assert(area>1e-10)
+  for(const [n,x] of face.entries()){
+   if([a,b,c].every(j=>Math.abs(vertices[j].x-x)<1e-7))areas[n]+=area
+  }
+  for(const [u,v] of [[a,b],[b,c],[c,a]]){
+   const key=[keys[u],keys[v]].sort().join('/')
+   edges.set(key,(edges.get(key)||0)+1)
+  }
+ }
+ assert([...edges.values()].every(n=>n===2),'弹簧钢丝端面未封闭')
+ assert(areas.every(a=>a>.0005),'两端都需要贴住座面，不能只靠单点接触')
+ assert(vertices.every(v=>Math.hypot(v.y,v.z)>.052),'弹簧与中心杆相交')
+}
 // Enable texture planes to check the face-on sightline at equal masses.
 // A stationary centre of mass puts the pointer directly below "100".
 globalThis.document={createElement:()=>({
@@ -120,6 +143,7 @@ for(const values of layouts){
   assert.equal(heads[i].userData.slot,2+i)
   assert.equal(carts[i].getObjectByName('velocity-'+i).userData.slot,4+i)
   assert.equal(carts[i].children.filter(o=>o.name==='weight').length,values[i])
+  if(!values[2+i])closedSpring(heads[i].getObjectByName('碰头弹簧'))
  }
  for(const t of [0,.1,...(run.hit?[run.impact-.001,run.impact,run.impact+.5]:[]),duration,1e5,0]){
   update(t)
@@ -137,6 +161,12 @@ for(const values of layouts){
   for(const i of [0,1]){
    near(carts[i].position.x,x[i])
    near(carts[i].getObjectByName('wheel').rotation.z,-x[i]/.215)
+   if(!values[2+i]){
+    const seat=r=>bounds(heads[i].children.find(o=>o.geometry?.parameters?.radiusTop===r))
+    const coil=bounds(heads[i].getObjectByName('碰头弹簧'))
+    near(coil.min.x,seat(i?.18:.152).max.x,1e-7)
+    near(coil.max.x,seat(i?.152:.18).min.x,1e-7)
+   }
   }
  }
  dispose(root)

@@ -206,6 +206,9 @@ function create(values){
    box([.146,.104,.008],slate,[0,-y,-.129],rail)
    for(const s of sides){
     box([.126,.081,.026],steel,[s*.141,-y,-.138],rail)
+    // Bridge the step from the plate to the rear hex head. The washer
+    // fits on the plate while clearing the rounded upright beside it.
+    cyl('z',.039,.017,steel,[s*.158,-y,-.1595],rail,.039,24)
     cyl('z',.032,.016,ink,[s*.158,-y,-.176],rail,.032,6)
    }
   }

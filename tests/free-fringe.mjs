@@ -160,6 +160,24 @@ function pick(root,name,dy=0){
  return pickPoint(root,p,camera)
 }
 const bounds=o=>new T.Box3().setFromObject(o,true)
+function checkGuide(root,station){
+ const block=station.getObjectByName('滑座导向块')
+ const shoe=bounds(station.getObjectByName('滑座'))
+ near(bounds(block).max.y,shoe.min.y,1e-6)
+ for(const s of [-1,1]){
+  const rail=bounds(root.getObjectByName('滑轨'+s))
+  near(rail.max.y,shoe.min.y,1e-6)
+  // Probe the actual side faces at the front, middle and rear of the shoe.
+  for(const dx of [-.33,0,.33]){
+   const from=rail.getCenter(new T.Vector3())
+   from.x=station.position.x+dx
+   from.z=s>0?rail.min.z:rail.max.z
+   const [hit]=new T.Raycaster(from,new T.Vector3(0,0,-s)).intersectObject(block)
+   assert.ok(hit,station.name+' 导向面未覆盖钢轨轴线')
+   near(hit.distance,.003,1e-6)
+  }
+ }
+}
 function checkProbe(root,screen,probe){
  const clip=bounds(probe.children[0])
  for(const [side,eye] of [[1,camera],[-1,reverse]]){
@@ -219,6 +237,7 @@ for(const values of scenes){
   assert.equal(pick(root,name,dy),i,name+' '+values)
  }
  const plate=root.getObjectByName('缝片'),screen=root.getObjectByName('接收屏')
+ for(const station of [root.getObjectByName('光源'),plate,screen])checkGuide(root,station)
  const probe=root.getObjectByName('探针'),walls=plate.children.filter(o=>o.name==='遮光区')
  const film=plate.getObjectByName('调制片')
  const centers=t.mask>1?[-t.d*1.55,t.d*1.55]:t.mask?[0]:[]

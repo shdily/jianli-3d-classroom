@@ -143,6 +143,12 @@ function geometry(root,get,stops,values,f){
  const rim=get('后半篮圈').geometry.parameters
  near(rim.radius-rim.tube,unit*.225)
  const r=unit*.12
+ const labels=get('米数标牌'),quadrant=bounds(get('仰角盘'))
+ const board=bounds(labels.children.find(o=>bounds(o).getSize(new T.Vector3()).x>7))
+ near(bounds(labels).min.y,deck)
+ assert.ok(quadrant.min.y-board.max.y>.017,'仰角盘与米数标牌之间应有间隙')
+ assert.ok(board.min.y-(deck+2*r)>.017,'米数标牌下沿必须高于落地篮球')
+ if(f.h===1.5)near(quadrant.min.y-board.max.y,board.min.y-deck-2*r)
  for(const name of ['移动篮架','篮架升降柱','轨迹测量板','出手升降架','仰角盘']){
   assert.ok(bounds(get(name)).max.z<z-r,name+' 侵入球路')
  }

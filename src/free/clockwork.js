@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {named,tau,workshop} from '../instrument-parts.js'
 import {batchRigidParts} from '../batches.js'
@@ -58,6 +59,7 @@ export const lab={
 }
 
 const dialX=-1.85,axisY=.305,deck=-2.12,screenX=2.42
+const shaftR=.051,shaftStart=.059,shaftEnd=.304,shaftSides=32
 const handColors=['#245bbb','#008571','#eb3b3b']
 function control(node,slot,value){
  node.userData.slot=slot
@@ -65,6 +67,16 @@ function control(node,slot,value){
  return node
 }
 const polar=(r,a,z)=>[r*Math.sin(a),r*Math.cos(a),z]
+
+// On these cylinders the entire negative end is closed by a fixed,
+// opaque supporting face. Keep the wall and the exposed end only.
+function seated(geometry){
+ const base=geometry.groups.at(-1)
+ if(base?.materialIndex!==2||base.start+base.count!==geometry.index.count)return geometry
+ geometry.groups.pop()
+ geometry.setIndex(new T.BufferAttribute(geometry.index.array.slice(0,base.start),1))
+ return geometry
+}
 
 // A slotted retaining head sits against the outside face of each cover.
 // The shallow slot is a dark inlay and does not pass through the cover.
@@ -115,12 +127,14 @@ function makeDial(parts,paint){
  const dial=control(named(group([dialX,axisY,0]),'钟面'),0)
  named(cyl('z',2.295,.16,navy,[0,0,-.28],dial,2.308,144),'钟背')
  makeBack(parts,paint,dial,foot)
- named(cyl('z',2.308,.067,gold,[0,0,-.1665],dial,2.308,144),'金边')
+ const bezel=named(cyl('z',2.308,.067,gold,[0,0,-.1665],dial,2.308,144),'金边')
+ seated(bezel.geometry)
  named(sleeve('z',2.092,2.308,.344,navy,[0,0,.039],dial),'表壳')
  named(ring('z',2.249,.041,gold,[0,0,.252],dial,120),'外圈')
  named(sleeve('z',2.088,2.12,.054,marine,[0,0,.238],dial),'内圈')
- named(cyl('z',2.086,.173,cream,[0,0,-.0465],dial,2.086,144),'表盘')
- const hourBlank=new T.CylinderGeometry(.186,.193,.019,32)
+ const face=named(cyl('z',2.086,.173,cream,[0,0,-.0465],dial,2.086,144),'表盘')
+ seated(face.geometry)
+ const hourBlank=seated(new T.CylinderGeometry(.186,.193,.019,32))
  for(let j=0;j<12;j++){
   const a=tau*j/12
   cyl('z',.036,.014,chrome,polar(2.162,a,.218),dial,.036,12)
@@ -148,8 +162,9 @@ function makeDial(parts,paint){
   mark.rotation.z=-tau*j/60
   if(major)control(mark,1,j/5)
  }
- named(cyl('z',.202,.019,steel,[0,0,.0495],dial,.202,36),'轴座')
- named(cyl('z',.051,.245,chrome,[0,0,.1815],dial,.051,32),'表轴')
+ const boss=named(cyl('z',.202,.019,steel,[0,0,.0495],dial,.202,36),'轴座')
+ seated(boss.geometry)
+ named(cyl('z',shaftR,shaftEnd-shaftStart,chrome,[0,0,(shaftEnd+shaftStart)/2],dial,shaftR,shaftSides),'表轴')
  named(cyl('z',.135,.059,navy,[0,0,.3335],dial,.115,36),'轴帽')
  named(cyl('z',.088,.018,gold,[0,0,.372],dial,.079,32),'轴钮')
  box([.099,.018,.004],ink,[0,0,.383],dial)
@@ -161,7 +176,9 @@ function makeDial(parts,paint){
 // neck and pointer belong to one contiguous piece on each plane.
 function makeHands(parts,dial){
  const {group,shape,box,mat,basic,mesh,steel,chrome,cyl}=parts
- return names.map((name,i)=>{
+ const collars=[],clearance=.0015,flange=.006
+ let front=shaftStart
+ const hands=names.map((name,i)=>{
   const z=[.102,.184,.257][i],depth=[.056,.044,.028][i]
   const hand=control(named(group([0,0,z],dial),name),i)
   const L=[1.001,1.209,1.282][i],w=[.098,.055,.021][i],cap=[.166,.108,.059][i]
@@ -178,8 +195,10 @@ function makeHands(parts,dial){
   // Flanged bushings register each hand on its own axial plane. The bore
   // clears the spindle at every angle, including the faceted inner edges.
   const h=depth/2
-  const section=[[.052,-h-.006],[.091,-h-.006],[.091,-h],[.055,-h],
-   [.055,h],[.091,h],[.091,h+.006],[.052,h+.006],[.052,-h-.006]]
+  const section=[[.052,-h-flange],[.091,-h-flange],[.091,-h],[.055,-h],
+   [.055,h],[.091,h],[.091,h+flange],[.052,h+flange],[.052,-h-flange]]
+  collars.push([front,z-h-flange-clearance])
+  front=z+h+flange+clearance
   const bearing=new T.LatheGeometry(section.map(v=>new T.Vector2(...v)),40)
   const mount=named(mesh(bearing,steel,[0,0,0],hand),name+'轴套')
   mount.rotation.x=Math.PI/2
@@ -189,6 +208,19 @@ function makeHands(parts,dial){
   }else named(cyl('z',.033,.012,chrome,[0,-.407,h+.006],hand,.029,18),'秒针尾配重')
   return hand
  })
+ // Four fixed thrust collars restrain axial travel without touching the
+ // rotating flanges. Their inner edges share the spindle's 32 facets.
+ collars.push([front,shaftEnd])
+ const end=new T.RingGeometry(shaftR,.081,shaftSides)
+ const surfaces=[new T.CylinderGeometry(.081,.081,1,shaftSides,1,true).rotateX(Math.PI/2),
+  end.clone().translate(0,0,.5),end.rotateX(Math.PI).translate(0,0,-.5)]
+ const spacers=named(new T.InstancedMesh(mergeGeometries(surfaces),parts.gold,collars.length),'表轴隔圈')
+ for(const face of surfaces)face.dispose()
+ for(const [i,[a,b]] of collars.entries()){
+  spacers.setMatrixAt(i,new T.Matrix4().makeScale(1,1,b-a).setPosition(0,0,(a+b)/2))
+ }
+ dial.add(spacers)
+ return hands
 }
 
 // Drive physical seven-segment digits directly from elapsed time. The two
@@ -227,8 +259,11 @@ function makePanel(parts,paint,values,{start,end,elapsed}){
  const {navy,ink}=paint
  const panel=named(group([screenX,axisY,0]),'走时面板')
  const bright=basic('#ffd562'),dim=basic('#78aebf')
- soft([3.288,.097,1.313],marine,[0,deck-axisY+.0485,0],panel,.042)
- for(const side of [-1,1])cyl('y',.144,.192,steel,[side*1.13,-2.232,-.208],panel)
+ named(soft([3.288,.097,1.313],marine,[0,deck-axisY+.0485,0],panel,.042),'面板脚板')
+ // Centre both posts on the flat underside, clear of the front fillet.
+ const posts=named(group([0,-2.232,-.2455],panel),'面板支柱')
+ for(const side of [-1,1])seated(cyl('y',.144,.192,steel,[side*1.13,0,0],posts).geometry)
+ pack(posts)
  named(soft([3.387,4.282,.491],navy,[0,.005,-.2455],panel,.098),'面板背壳')
  named(soft([3.266,4.154,.115],marine,[0,.005,.0575],panel,.056),'面板前框')
  const hatch=named(group([0,.005,-.491],panel),'面板后盖')

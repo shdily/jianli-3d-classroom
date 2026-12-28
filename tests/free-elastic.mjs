@@ -127,6 +127,27 @@ function checkCoil(coil,top,bottom,length){
   near(Math.hypot(normal.getX(i+2),normal.getY(i+2),normal.getZ(i+2)),1)
  }
 }
+function checkSaddles(get,coil){
+ const ray=new T.Raycaster(),p=coil.geometry.attributes.position
+ const stride=12,last=(p.count-2)/stride-1
+ for(const end of [0,1]){
+  const saddle=get(coil.name[0]+(end?'下':'上')+'压片')
+  const along=new T.Vector3(0,end?1:-1,0)
+  const vertex=(row,k)=>new T.Vector3().fromBufferAttribute(p,
+   (end?last-row:row)*stride+(end?3:9)+k).applyMatrix4(coil.matrixWorld)
+  // Probe both load-bearing flats inside the throat at two positions
+  // along the terminal turn. Bounds alone cannot reveal a loose clip.
+  for(const side of [-1,1]){
+   const face=row=>vertex(row,0).lerp(vertex(row,side),.5)
+   for(const t of [.2,.8]){
+    ray.set(face(1).lerp(face(2),t).addScaledVector(along,-.02),along)
+    const hit=ray.intersectObject(saddle)[0]
+    assert(hit,saddle.name+'未扣住线圈')
+    near(hit.distance,.02)
+   }
+  }
+ }
+}
 for(const values of layouts.values()){
  assert.equal(values.length,lab.slots.length)
  values.forEach((v,i)=>assert(lab.slots[i].options[v]))
@@ -178,6 +199,8 @@ for(const values of layouts.values()){
   near(tip.min.x,plate.max.x)
   assert(tip.max.x>ruler.min.x&&tip.min.z>ruler.max.z&&plate.max.x<ruler.min.x)
   const A=get('甲线圈'),B=get('乙线圈')
+  checkSaddles(get,A)
+  if(B)checkSaddles(get,B)
   near(bounds(get('甲上座')).max.y,beam)
   checkCoil(A,get('甲上座'),series?get('串联接片'):board,(16+100*q.dx*p)*cm)
   if(B){

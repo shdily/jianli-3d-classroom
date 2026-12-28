@@ -90,6 +90,66 @@ function readDigits(digits){
  })
  return result.slice(0,2).join('')+':'+result.slice(2,4).join('')+':'+result.slice(4).join('')
 }
+// A matching bounding height alone misses the gap under the front fillet.
+// Probe the actual case above each point on both circular top edges.
+function checkPanelSeats(get){
+ const posts=get('面板支柱'),span=bounds(posts),base=bounds(get('面板脚板'))
+ near(base.max.y,span.min.y)
+ near(bounds(get('底座')).max.y,base.min.y)
+ const centre=pos(posts),supports=[new Set(),new Set()],p=new T.Vector3(),up=new T.Vector3(0,1,0)
+ posts.traverse(node=>{
+  if(!node.isMesh)return
+  const vertices=node.geometry.attributes.position
+  for(let i=0;i<vertices.count;i++){
+   p.fromBufferAttribute(vertices,i).applyMatrix4(node.matrixWorld)
+   if(Math.abs(p.y-span.max.y)>1e-6)continue
+   if(Math.hypot(Math.abs(p.x-centre.x)-1.13,p.z-centre.z)<.143)continue
+   const samples=supports[Number(p.x>centre.x)]
+   const key=p.x.toFixed(6)+','+p.z.toFixed(6)
+   if(samples.has(key))continue
+   samples.add(key)
+   ray.set(p.addScaledVector(up,-.04),up)
+   const contact=ray.intersectObject(get('面板背壳'))[0]
+   assert(contact)
+   near(contact.distance,.04,1e-6)
+  }
+ })
+ assert(supports.every(samples=>samples.size>=48))
+}
+function checkSpacers(get){
+ const shaft=get('表轴'),centre=pos(shaft),spacers=get('表轴隔圈')
+ assert.equal(spacers.count,4)
+ const surface=spacers.geometry.attributes.position
+ const rings=[],point=new T.Vector3(),matrix=new T.Matrix4()
+ for(let i=0;i<spacers.count;i++){
+  spacers.getMatrixAt(i,matrix)
+  matrix.premultiply(spacers.matrixWorld)
+  const ring=new T.Box3()
+  let inner=Infinity,outer=0
+  for(let j=0;j<surface.count;j++){
+   point.fromBufferAttribute(surface,j).applyMatrix4(matrix)
+   ring.expandByPoint(point)
+   const r=Math.hypot(point.x-centre.x,point.y-centre.y)
+   inner=Math.min(inner,r);outer=Math.max(outer,r)
+  }
+  near(inner,shaft.geometry.parameters.radiusTop)
+  near(outer,.081)
+  rings.push(ring)
+ }
+ near(rings[0].min.z,bounds(get('轴座')).max.z)
+ near(rings[3].max.z,bounds(get('轴帽')).min.z)
+ return ()=>{
+  for(const [i,name] of ['时针轴套','分针轴套','秒针轴套'].entries()){
+   const b=bounds(get(name))
+   near(b.min.z-rings[i].max.z,.0015)
+   near(rings[i+1].min.z-b.max.z,.0015)
+  }
+  // The second-hand weight extends into the top ring's axial range,
+  // but its circular path is entirely outside the bearing stack.
+  const weight=get('秒针尾配重'),p=pos(weight)
+  assert(Math.hypot(p.x-centre.x,p.y-centre.y)-weight.geometry.parameters.radiusBottom>.081)
+ }
+}
 function checkAssembly(get){
  const deck=bounds(get('底座')),foot=bounds(get('钟座脚板')),post=bounds(get('后支柱'))
  near(deck.max.y,foot.min.y)
@@ -135,6 +195,8 @@ for(const v of layouts.values()){
  root.updateMatrixWorld(true)
  near(duration,play[d]/(1+fast))
  checkAssembly(get)
+ checkPanelSeats(get)
+ const checkEndplay=checkSpacers(get)
  for(const [i,slot] of lab.slots.entries())pick(root,pos(get(slot.name)),i)
  for(let h=0;h<12;h++){
   const hour=get('小时键'+(h||12)),minute=get('分钟键'+h*5)
@@ -167,6 +229,7 @@ for(const v of layouts.values()){
  for(const phase of phases){
   update(duration*phase)
   root.updateMatrixWorld(true)
+  checkEndplay()
   const time=start+Math.min(1,Math.max(0,phase))*interval
   const expected=stamp(time)
   assert.equal(now.userData.time,expected)

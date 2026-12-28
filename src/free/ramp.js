@@ -121,6 +121,26 @@ function tickRow(parent,ticks){
  row.userData.helper=true
  parent.add(row)
 }
+// Both ends of the brace are cut to the post facets. A circular
+// approximation leaves small gaps between the vertices of each post.
+const postRadius=.149,postOffset=.246,postSides=32
+function braceGeometry(){
+ const step=2*Math.PI/postSides
+ const station=i=>postRadius*Math.sin(i*step)
+ const half=[0,station(1),station(2),station(3),station(4),.111,.119,station(5),.1265,.127]
+ const n=half.length-1,geo=new T.BoxGeometry(2,.054,2,2*n)
+ const p=geo.attributes.position
+ for(let i=0;i<p.count;i++){
+  const x=half[Math.round(Math.abs(p.getX(i))*n)]
+  const side=Math.floor(Math.asin(x/postRadius)/step)
+  const a=(side+.5)*step
+  const extent=(postRadius*Math.cos(step/2)-x*Math.sin(a))/Math.cos(a)
+  const y=.011+Math.sqrt(Math.max(0,.016**2-Math.max(0,x-.111)**2))
+  p.setXYZ(i,Math.sign(p.getX(i))*x,Math.sign(p.getY(i))*y,Math.sign(p.getZ(i))*(postOffset-extent))
+ }
+ geo.computeVertexNormals()
+ return geo
+}
 function create(values){
  const data=measure(values)
  const {angle,surface,mass,length,step,time,duration}=data
@@ -250,6 +270,7 @@ function create(values){
  if(surface)tag(named(box([2*edge,.08,1.18],skins[values[1]],[0,-.04,0],rail),'接触层'),1)
  // The two jacks slide along the base. Cut both saddles to the actual
  // underside of the beam, with no vertical post penetrating the slope.
+ const crossbar=braceGeometry()
  for(const sign of [-1,1]){
   const p=new T.Vector3(sign*edge,-depth,0).applyMatrix4(rail.matrix)
   const x=p.x-sign*.31,y=p.y+sign*.31*Math.tan(a),rise=.18*Math.tan(a)
@@ -260,13 +281,13 @@ function create(values){
   // Keep the upper sleeve below the saddle even at the horizontal setting.
   const split=.084+(h-.084)*.59
   const brace=split-Math.min(.113,(split-.084)*.45)
-  soft([.254,.054,.194],marine,[0,brace,0],jack,.016)
-  for(const z of [-.246,.246]){
-   cyl('y',.149,split-.084,navy,[0,(split+.084)/2,z],jack,.149,32)
+  named(mesh(crossbar,marine,[0,brace,0],jack),'支架横撑')
+  for(const z of [-postOffset,postOffset]){
+   cyl('y',postRadius,split-.084,navy,[0,(split+.084)/2,z],jack,postRadius,postSides)
    cyl('y',.154,.025,steel,[0,split+.0125,z],jack,.154,32)
    cyl('y',.097,h-split-.025,chrome,[0,(split+.025+h)/2,z],jack,.097,28)
    const signZ=Math.sign(z)
-   cap(jack,0,brace,z+signZ*.149,signZ,.033)
+   cap(jack,0,brace,z+signZ*postRadius,signZ,.033)
    for(const side of [-1,1]){
     const x=side*.191
     cyl('y',.035,.015,steel,[x,.0915,z],jack,.035,12)

@@ -132,6 +132,20 @@ for(const v of layouts.values()){
  for(let j=0;j<=20;j++)near(read(pos(get('斜尺'+j))),j/10)
  for(const name of ['高支架','低支架']){
   const jack=get(name),seat=jack.getObjectByName('托座')
+  // Sight along the brace from both directions. Its curved end must
+  // meet the actual polygonal post over the width, not just at x=0.
+  const brace=jack.getObjectByName('支架横撑')
+  for(const sign of [-1,1])for(const x of [-.12,-.1,-.064,0,.064,.1,.12]){
+   const center=pos(brace).add(new T.Vector3(x,0,0))
+   ray.set(center,new T.Vector3(0,0,sign))
+   const post=ray.intersectObject(jack).find(hit=>hit.object!==brace)
+   assert(post,'横撑外侧缺立柱')
+   center.z+=sign*.246
+   ray.set(center,new T.Vector3(0,0,-sign))
+   const end=ray.intersectObject(brace)[0]
+   assert(end,'横撑宽度不足')
+   near(end.point.distanceTo(post.point),0)
+  }
   near(bounds(jack).min.y,deck.max.y)
   const support=inRail(rail,seat)
   near(support.max.y,beam.min.y)

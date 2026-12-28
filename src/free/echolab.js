@@ -195,6 +195,14 @@ function makeTrack(p,paint,data){
  pack(head)
  if(!data.c)return
 
+ // Register the pointer on the reflecting plane. Its tip meets the top
+ // of the graduations with a narrow stand-off for a sliding target.
+ const pointerBack=.789,reach=pointerBack-.13-.316
+ const tip=ruler.position.y+.151-axis
+ const outline=[[-.0155,-.4615],[.0155,-.4615],[.0155,-.54],[.04,-.54],
+  [0,tip],[-.04,-.54],[-.0155,-.54]]
+ const pointer=new T.ExtrudeGeometry(new T.Shape(outline.map(xy=>new T.Vector2(...xy))),
+  {depth:.009,bevelEnabled:false})
  // Both sliding shoes fit on the rail even at the 34 cm minimum gap.
  for(const [i,distance] of data.targets.entries()){
   const color=i?pink:amber
@@ -202,8 +210,8 @@ function makeTrack(p,paint,data){
   named(soft([.16,.053,.632],black,[.057,-.5135,0],target,.012),'滑靴')
   saddle(p,target,.054,.056,-.487,.468,96,8)
   for(const sign of [-1,1])cyl('y',.024,.016,chrome,[.054,-.479,.269*sign],target,.024,6)
-  box([.109,.048,.472],steel,[.0545,-.516,.552],target)
-  box([.031,.079,.019],color,[0,-.501,.7975],target)
+  box([.109,.048,reach],steel,[.0545,-.516,.316+reach/2],target)
+  named(p.mesh(pointer,color,[0,0,pointerBack-.13],target),'靶距指针')
   sleeve('x',.41,.46,.108,steel,[.054,0,0],target)
   sleeve('x',.382,.41,.031,black,[.0155,0,0],target)
   sleeve('x',.46,.468,.058,color,[.054,0,0],target)

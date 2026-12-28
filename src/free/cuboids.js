@@ -257,7 +257,16 @@ function makePanel(parts,paint,values,plan){
  const display=makeMeter(parts,paint,panel,plan)
  const rail=control(named(group([0,.597,.018],panel),'层数调节'),2)
  soft([2.943,.901,.056],navy,[0,-.077,.028],rail,.026)
- named(box([2.691,.084,.072],steel,[0,0,.092],rail),'层数导轨')
+ // Extrude the rail cross section along X. Its head retains the slide,
+ // while the narrower web still sits on the original control plate.
+ function profile(points,width,m,parent,centerZ=0){
+  const section=new T.Shape(points.map(([y,z])=>new T.Vector2(centerZ-z,y)))
+  const part=parts.shape(section,width,m,[0,0,centerZ],parent,0)
+  part.rotation.y=Math.PI/2
+  return part
+ }
+ named(profile([[-.021,.056],[.021,.056],[.021,.094],[.042,.094],
+  [.042,.128],[-.042,.128],[-.042,.094],[-.021,.094]],2.691,steel,rail,.092),'层数导轨')
  for(const s of [-1,1]){
   box([.089,.084,.072],steel,[s*1.39,0,.092],rail)
   named(box([.067,.181,.025],chrome,[s*1.401,0,.1405],rail),'轨端挡块'+s)
@@ -272,6 +281,15 @@ function makePanel(parts,paint,values,plan){
  handle.userData.slide=true
  soft([.369,.348,.194],gold,[0,0,0],handle,.05)
  for(const dx of [-.075,0,.075])box([.024,.169,.009],ink,[dx,0,.1015],handle)
+ // Both jaws land on the flat rear face of the handle. The upper jaw
+ // carries its weight, the lower one has .005 running clearance.
+ const shoe=named(group([handle.position.x,0,0],rail),'手柄滑座')
+ const upper=named(profile([[.026,.068],[.093,.068],[.106,.092],[.106,.128],
+  [.042,.128],[.042,.089],[.026,.089]],.226,chrome,shoe),'上滑爪')
+ const lower=named(upper.clone(),'下滑爪')
+ lower.rotation.set(0,Math.PI/2,Math.PI,'ZYX')
+ lower.position.y=-.005
+ shoe.add(lower)
  rail.updateWorldMatrix(true,false)
  const stops=slots[2].options.map((_,i)=>new T.Vector3(x(i),0,.225).applyMatrix4(rail.matrixWorld))
  for(const [i,name] of slots[3].options.entries()){

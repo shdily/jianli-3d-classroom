@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {named,workshop} from '../instrument-parts.js'
 
@@ -93,6 +94,23 @@ function pressureTee(radius,neck,half){
  return {run,branch}
 }
 
+// Copy the rear fillet from the flat span of the case. In section the
+// saddle wraps around this edge, while its underside covers the full post.
+function gaugeSaddle(housing,flatX,baseY){
+ const edge=new Map(),p=housing.geometry.attributes.position
+ for(let j=0;j<p.count;j++){
+  if(Math.abs(p.getX(j)-flatX)>1e-6||p.getY(j)>=0||p.getZ(j)>=0)continue
+  edge.set(-housing.position.z-p.getZ(j),housing.position.y+p.getY(j))
+ }
+ const rim=[...edge].sort(([a],[b])=>a-b)
+ const [back,y]=rim.at(-1)
+ const path=[...rim,[back,y+.05],[.582,y+.05],[.594,y+.038],[.594,baseY+.012],
+  [.582,baseY],[.265,baseY],[.247,baseY+.018],[.247,rim[0][1]]]
+ const profile=new T.Shape(path.map(([u,v])=>new T.Vector2(u,v)))
+ const shell=new T.ExtrudeGeometry(profile,{depth:.348,bevelEnabled:false})
+ return mergeVertices(shell.translate(0,0,-.174).rotateY(Math.PI/2))
+}
+
 function create(values){
  const {input,output,weight,stroke,speed,pressure,force,duration}=measure(values)
  const kit=makeKit(),{root}=kit
@@ -118,11 +136,15 @@ function create(values){
 
  // The gauge stands on feet behind the transparent horizontal connection.
  const panel=named(group(),'仪表')
+ const size=[2.194,3.704,.644],fillet=.108
+ const housing=named(soft(size,navy,[0,.508,-.21],panel,fillet),'表壳')
+ const postBase=deck+.086,postTop=deck+.6
+ const saddle=gaugeSaddle(housing,size[0]/2-fillet,postTop)
  for(const s of sides){
   soft([.54,.086,.524],marine,[s*.759,deck+.043,-.427],panel,.038)
-  cyl('y',.127,.59,steel,[s*.759,deck+.381,-.427],panel)
+  cyl('y',.127,postTop-postBase,steel,[s*.759,(postTop+postBase)/2,-.427],panel)
+  mesh(saddle,marine,[s*.759,0,0],panel)
  }
- named(soft([2.194,3.704,.644],navy,[0,.508,-.21],panel,.108),'表壳')
  // Back of the dial case and the receiver for the pressure line.
  cyl('z',.881,.276,marine,[0,1.239,sensorZ],panel,.881,64)
  cyl('z',.802,.032,steel,[0,1.239,-.824],panel,.843,64)

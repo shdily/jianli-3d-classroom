@@ -116,6 +116,13 @@ for(const v of layouts.values()){
  assert.equal(!!get('蓝条'),m>0)
  checkControls(get,root,stops,n)
  const board=bounds(get('磁板')),ruler=bounds(get('尺身'))
+ const bed=bounds(get('磁条衬板')),lanes=['橙条滑道','蓝条滑道'].map(s=>bounds(get(s)))
+ near(bed.min.z,board.max.z)
+ assert(bed.min.x>board.min.x&&bed.max.x<board.max.x)
+ for(const lane of lanes){
+  near(lane.min.z,bed.max.z)
+  assert(lane.min.x>=bed.min.x&&lane.max.x<=bed.max.x)
+ }
  near(bounds(get('底座')).max.y,bounds(get('背框')).min.y)
  near(bounds(get('背框')).max.z,board.min.z)
  const x0=pos(get('尺格0')).x,unit=pos(get('整数1')).x-x0,cell=unit/cells
@@ -148,6 +155,16 @@ for(const v of layouts.values()){
    const row=new T.Box3()
    for(const [j,tile] of tiles.entries()){
     const block=shapes[j].clone().translate(pos(tile))
+    // The offset loading pose can extend past the last scale division.
+    // Check the actual magnetic foot, including the blue row after joining.
+    const foot=bounds(tile.getObjectByName('磁性底片'))
+    assert(foot.min.x>=bed.min.x&&foot.max.x<=bed.max.x)
+    if(t>=.2&&(!i||!join||t<=.57||t>=1)){
+     const lane=lanes[join&&t>=1?0:i]
+     assert(lane.min.y>=foot.min.y&&lane.max.y<=foot.max.y)
+     assert(foot.min.x>=lane.min.x&&foot.max.x<=lane.max.x)
+     near(foot.min.z,lane.max.z)
+    }
     assert(block.min.x>board.min.x&&block.max.x<board.max.x)
     assert(block.min.z>board.max.z)
     assert(block.min.y>ruler.max.y||block.max.y<ruler.min.y||block.min.z>bounds(get('整数0')).max.z)

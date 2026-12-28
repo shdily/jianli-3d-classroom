@@ -141,7 +141,7 @@ export function bindOrbit(canvas,view,{draw,pick,zoom,change,grab,wheelZoom=true
   held={id:e.pointerId,dist:points.size===1?0:10}
   if(grab&&points.size===1){
    const {left,top,width,height}=canvas.getBoundingClientRect()
-   held.move=grab((e.clientX-left)/width,(e.clientY-top)/height)
+   held.handle=grab((e.clientX-left)/width,(e.clientY-top)/height)
    held.startX=e.clientX;held.startY=e.clientY
   }
  })
@@ -156,8 +156,10 @@ export function bindOrbit(canvas,view,{draw,pick,zoom,change,grab,wheelZoom=true
   points.set(e.pointerId,[e.clientX,e.clientY])
   if(zoom&&points.size>1&&old>.5)zoom(dist()/old)
   else if(points.size===1){
-   if(held?.move){
-    if(held.dist>=7)held.move(e.clientX-held.startX,e.clientY-held.startY)
+   if(held?.handle){
+    const x=e.clientX-held.startX,y=e.clientY-held.startY
+    if(Math.hypot(x,y)>=held.handle.threshold)held.dragging=true
+    if(held.dragging)held.handle.move(x,y)
     return
    }
    view.yaw-=dx*.008
@@ -166,7 +168,7 @@ export function bindOrbit(canvas,view,{draw,pick,zoom,change,grab,wheelZoom=true
   }
  })
  const up=e=>{
-  if(e.type==='pointerup'&&held?.id===e.pointerId&&held.dist<7){
+  if(e.type==='pointerup'&&held?.id===e.pointerId&&!held.dragging&&held.dist<7){
    const rect=canvas.getBoundingClientRect()
    pick((e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height)
   }

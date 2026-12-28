@@ -148,6 +148,34 @@ function verifyAssembly(root,get,stops,v,blocks){
  pick(root,stops[h],2,undefined,true)
  near(centre(get('层数手柄')).distanceTo(stops[h]),0)
  near(bounds(get('层数手柄')).min.z,bounds(get('层数导轨')).max.z)
+ // Probe both ends of each jaw and the middle. The upper jaw bears on
+ // the rail head and both hooks return behind it without hitting the web.
+ const rail=get('层数导轨'),handle=get('层数手柄'),shoe=get('手柄滑座')
+ const origin=centre(shoe)
+ near(origin.x,stops[h].x)
+ assert(bounds(shoe).min.x>bounds(rail).min.x&&bounds(shoe).max.x<bounds(rail).max.x)
+ for(const side of [1,-1])for(const dx of [-.101,0,.101]){
+  const jaw=get(side>0?'上滑爪':'下滑爪')
+  function probe(target,y,z,dy,dz){
+   const p=origin.clone().add(new T.Vector3(dx,y,z))
+   ray.set(p,new T.Vector3(0,dy,dz))
+   const hit=ray.intersectObject(target,true)[0]
+   assert(hit,target.name+' 在第 '+h+' 档断接')
+   return hit.point
+  }
+  for(const z of [.098,.124]){
+   const head=probe(rail,side*.2,z,-side,0)
+   const seat=probe(jaw,0,z,side,0)
+   near((seat.y-head.y)*side,side>0?0:.005)
+  }
+  const web=probe(rail,side*.2,.08,-side,0)
+  const hook=probe(jaw,0,.08,side,0)
+  assert((hook.y-web.y)*side>.0049)
+  const back=probe(rail,side*.036,0,0,1)
+  const lip=probe(jaw,side*.036,.2,0,-1)
+  near(back.z-lip.z,.005)
+  near(probe(jaw,side*.08,.2,0,-1).z,probe(handle,side*.08,0,0,1).z)
+ }
  near(bounds(get('货台')).max.y,bounds(get('货台包边')).min.y)
  near(bounds(get('货台包边')).max.y,bounds(get('定位底板')).min.y)
  near(bounds(get('操作台')).max.y,bounds(get('面板支座')).min.y)

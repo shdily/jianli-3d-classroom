@@ -150,7 +150,16 @@ function create(values){
  named(soft([.334,3.95,.116],body,[0,.245,-.174],lift,.028),'升降槽')
  for(const s of [-1,1])cyl('y',.032,3.95,chrome,[s*.102,.245,-.084],lift,.032,20)
  const head=tag(group([mid,Y(h),0]),1)
- named(soft([.463,.344,.261],trim,[0,0,.0785],head,.046),'滑座')
+ // Leave room behind the carriage without shifting its front face or either
+ // release pole. The open backs of the shoes clear the fixed rail support.
+ named(soft([.463,.344,.251],trim,[0,0,.0835],head,.046),'滑座')
+ const bore=.034,back=.024,angle=Math.asin(back/bore)
+ const profile=new T.Shape().moveTo(-.052,-back).lineTo(-.052,.042)
+  .lineTo(.052,.042).lineTo(.052,-back).lineTo(bore*Math.cos(angle),-back)
+  .absarc(0,0,bore,-angle,Math.PI+angle,false).closePath()
+ const shoe=new T.ExtrudeGeometry(profile,{depth:.238,bevelEnabled:false,curveSegments:20})
+ shoe.translate(0,0,-.119).rotateX(Math.PI/2)
+ for(const s of [-1,1])named(mesh(shoe,gold,[s*.102,0,-.084],head),s<0?'左导轨滑套':'右导轨滑套')
  cyl('z',.12,.02,rubber,[0,0,.219],head)
  cyl('z',.092,.019,chrome,[0,0,.2385],head)
  bolt([0,0,.254],head,.045)

@@ -95,6 +95,27 @@ function checkSupport(rail,leg){
  near(leg.min.y,rail.max.y)
  for(const axis of ['x','z'])assert(leg.min[axis]>=rail.min[axis]&&leg.max[axis]<=rail.max[axis])
 }
+function checkSight(target,ruler,distance){
+ const marker=target.getObjectByName('靶距指针'),b=bounds(marker)
+ const y=bounds(ruler).max.y,back=new T.Vector3(0,0,-1)
+ const [tick]=new T.Raycaster(new T.Vector3(X(0),y-.01,2),back).intersectObject(ruler)
+ near(b.min.y,y)
+ near(b.min.z-tick.point.z,.001)
+ const p=marker.geometry.attributes.position,v=new T.Vector3()
+ let tips=0
+ for(let j=0;j<p.count;j++){
+  v.fromBufferAttribute(p,j).applyMatrix4(marker.matrixWorld)
+  if(Math.abs(v.y-y)>1e-6)continue
+  near(v.x,X(distance))
+  // At 45 degrees a unit of stand-off adds a unit of lateral parallax.
+  assert(v.z-tick.point.z<.011)
+  tips++
+ }
+ assert(tips>=2)
+ const origin=new T.Vector3(X(distance)+.008,-.846,1)
+ const [arm]=new T.Raycaster(origin,back).intersectObjects(target.children.filter(o=>o!==marker))
+ near(arm.point.z,b.min.z)
+}
 function checkFraming(root){
  const point=new T.Vector3()
  root.traverseVisible(o=>{
@@ -137,6 +158,7 @@ for(const values of layouts.values()){
  const targets=distances.map((_,i)=>get(i?'远靶':'近靶'))
  for(const [i,target] of targets.entries()){
   near(world(target).x,X(distances[i]))
+  checkSight(target,get('米尺'),distances[i])
   checkSupport(guide,bounds(target.getObjectByName('滑靴')))
   if(i)assert(bounds(targets[0]).max.x<bounds(target).min.x)
   else assert(bounds(get('收发探头')).max.x<bounds(target).min.x)
