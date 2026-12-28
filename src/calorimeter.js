@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {hardware,palette as c,tau} from './bench-parts.js'
 import {assemblies} from './instrument-assemblies.js'
+import {workshop} from './instrument-parts.js'
 
 const param=(label,min,max,step,value,unit)=>({label,min,max,step,value,unit})
 const view=(name,yaw,pitch,focus,height,note)=>({name,yaw,pitch,focus,height,note})
@@ -45,6 +46,7 @@ const calorimeter={
  related:['heatcap','thermometer','melting'],
  build(k,values){
   const {group,mesh,cyl,ring,soft,mat,rod}=k
+  const {pack}=workshop(k)
   const {metal,satin,coated,carbon,gold,alloy,deck,bolt,face,font,knob,print,gauge,readout}=hardware(k)
   const {end,lost,gained,cup}=balance(values),mass=values[0]+values[1]
   const base=deck(6.32,3.07,-1.62,'02   /   THERMAL',c.teal)
@@ -52,6 +54,7 @@ const calorimeter={
   const fluid=group(undefined,vessel),probe=group([.49,0,0],vessel),mixer=group([-.463,0,0],vessel)
   const copper=mat('#dd884e',1,.58,.28),jacket=mat('#176c83',1,.46,.28)
   const low=-1.3,high=1.16,waterBase=low+.001,level=waterBase+.0058*mass
+  const halfWindow=Math.PI/2-.43
   // Extrusions use local (x,-z) as the horizontal plane. Leave a cutaway
   // facing the observer, with solid edges on all three nested walls.
   function slab(shape,bottom,top,m,parent){
@@ -61,7 +64,7 @@ const calorimeter={
    return part
   }
   function wall(inside,outside,bottom,top,m,parent){
-   const a=-.43,b=Math.PI+.43
+   const a=halfWindow-Math.PI/2,b=tau/2-a
    const shape=new T.Shape().absarc(0,0,outside,a,b,false)
    shape.absarc(0,0,inside,b,a,true)
    shape.closePath()
@@ -75,10 +78,25 @@ const calorimeter={
   wall(.877,.933,low,high,copper,liner).name='cup-liner'
   for(const y of [-1.29,.997])wall(1.085,1.105,y,y+.069,metal,vessel)
   const glass=mat('#b4edff',.11,.02,.1)
-  mesh(new T.CylinderGeometry(.895,.895,high-low,64,1,true,-1.135,2.27),glass,[0,(high+low)/2,0],liner)
+  mesh(new T.CylinderGeometry(.895,.895,high-low,56,1,true,-halfWindow,2*halfWindow),glass,
+   [0,(high+low)/2,0],liner).name='cup-window'
+  // The rails bridge the glazing to the cut faces, outside the wetted
+  // radius. Their inner edges follow the same radial planes as the liner.
+  for(const s of [-1,1]){
+   const a=s*(halfWindow-.012)
+   k.box([.024,high-low,.046],gold,[.903*Math.sin(a),(high+low)/2,.903*Math.cos(a)],liner).rotation.y=a
+  }
   // Uniform cross-section, total water mass indicated by the meniscus.
   const water=mat('#16b2dc',.48,.04,.23)
-  cyl(.87,.87,level-waterBase,water,[0,(waterBase+level)/2,0],fluid).name='mixed-water'
+  mesh(new T.CylinderGeometry(.87,.87,level-waterBase,96,1,true),water,
+   [0,(waterBase+level)/2,0],fluid).name='mixed-water'
+  const surface=new T.Shape().absarc(0,0,.87,0,tau,false)
+  for(const [x,r] of [[mixer.position.x,.049],[probe.position.x,.062]])
+   surface.holes.push(new T.Path().absarc(x,0,r,0,tau,true))
+  const top=mesh(new T.ShapeGeometry(surface,48),water,[0,level,0],fluid)
+  top.rotation.x=-Math.PI/2
+  top.name='cup-waterline'
+  mesh(new T.CircleGeometry(.87,96),water,[0,waterBase,0],fluid).rotation.x=Math.PI/2
   ring(.857,.012,'#69edff',[0,level,0],fluid).name='meniscus'
 
   // Separate through-bores for the rotating shaft and the stationary sensor.
@@ -87,14 +105,26 @@ const calorimeter={
    for(const [x,hole] of [[mixer.position.x,.067],[probe.position.x,.077]])shape.holes.push(new T.Path().absarc(x,0,hole,0,tau,true))
    slab(shape,y,top,m,lid).name='cup-lid'
   }
-  for(const x of [mixer.position.x,probe.position.x])ring(.11,.035,gold,[x,1.384,0],lid)
+  // Stepped through-sleeves guide the spindle and the separate probe.
+  // They stay with the lid when the assemblies are separated.
+  const lip=new T.TorusGeometry(.11,.035,10,40)
+  for(const [x,r] of [[mixer.position.x,.055],[probe.position.x,.068]]){
+   mesh(lip,gold,[x,1.384,0],lid).rotation.x=-Math.PI/2
+   const points=[[r,0],[.074,0],[.074,.077],[.096,.077],[.096,.094],[.087,.103],[r,.103],[r,0]]
+   mesh(new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),32),alloy,[x,1.349,0],lid).name='cup-bushing'
+  }
   for(let i=0;i<6;i++)bolt([.971*Math.sin(tau*i/6),1.355,.971*Math.cos(tau*i/6)],lid,.055)
+  pack(base);pack(lid)
   cyl(.061,.061,2.573,metal,[0,.1835,0],probe).name='sensor'
   cyl(.073,.073,.132,alloy,[0,-1.169,0],probe).name='sensor-tip'
   const dial=gauge(.613,90,end,[0,2.08,.095],probe,'℃',90)
   dial.name='temperature-dial'
+  cyl(.097,.081,.067,satin,[0,1.488,0],probe).name='sensor-socket'
+  cyl(.471,.511,.042,satin,[0,0,-.23555],dial).rotation.x=Math.PI/2
+  cyl(.386,.386,.018,carbon,[0,0,-.26555],dial).rotation.x=Math.PI/2
   cyl(.048,.048,2.7,satin,[0,.23,0],mixer).name='stir-shaft'
   cyl(.078,.078,.212,gold,[0,-1.121,0],mixer)
+  for(const y of [-1.236,-1.006])cyl(.081,.081,.018,alloy,[0,y,0],mixer)
   for(const side of [-1,1]){
    const blade=soft([.27,.181,.046],coated,[side*.208,-1.121,0],mixer,.017)
    blade.rotation.x=side*.36

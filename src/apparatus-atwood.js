@@ -23,43 +23,75 @@ export const atwood={
  sources:[['伊利诺伊理工学院 · 阿特伍德机','https://www.iit.edu/sites/default/files/2019-11/atwood.pdf#page=1'],['伍斯特学院 · 牛顿定律与阿特伍德机','https://physics.wooster.edu/wp-content/uploads/2024/01/LindnerMechanics.pdf#page=65']],
  related:['inertia','pulley','speed','projectile'],
  build(k,v){
-  const [left,right,T]=v,a=measure(v)[0].value
-  const {group,mesh,box,soft,mat,steel,gold,chrome,navy,ink,deep,cream,red,aqua,graphite,bolt,white,marine,opal,
-   cyl,ring,fluted,text,deck,stand,collar,arc,lcd,button,rearPanel,pack}=apparatus(k)
-  const R=.681,Y=1.224,H=-.341,U=3.264,target=H-.5*a*T*T*U
+  const [left,right,duration]=v,a=measure(v)[0].value
+  const {group,mesh,box,soft,mat,steel,gold,chrome,navy,ink,deep,cream,red,aqua,graphite,bolt,marine,
+   cyl,ring,fluted,text,deck,stand,collar,button,rearPanel,pack}=apparatus(k)
+  const R=.681,Y=1.224,H=-.341,U=3.264,target=H-.5*a*duration*duration*U
   const orange=mat('#ff8345',1,.31,.27)
+  const profile=(points,n)=>new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),n)
   deck(4.053,1.864,-1.818,'02   /   ACCELERATION',orange)
   stand(0,-.329,-1.818,3.298,.119)
   for(const s of [-1,1]){
+   cyl('y',.102,.069,graphite,[s*.568,-1.784,-.337],undefined,.084,20)
    k.rod([s*.568,-1.772,-.337],[0,-1.152,-.337],.051,steel)
   }
-  collar([0,Y,-.329],undefined,.193)
-  cyl('z',.129,.671,graphite,[0,Y,-.061])
-  cyl('z',.192,.132,deep,[0,Y,-.212])
+  // The collar screw faces the rear. The front retaining nut and spindle
+  // are fixed to the stand, with a through-bore in the moving hub.
+  collar([0,Y,-.329],undefined,.193).rotation.y=Math.PI
+  cyl('z',.192,.138,deep,[0,Y,-.212])
+  named(cyl('z',.061,.37,graphite,[0,Y,-.03],undefined,.061,32),'atwood-axle')
+  fluted('z',.089,.075,graphite,[0,Y,.181],undefined,22)
+  bolt([0,Y,.218],undefined,.056)
   const wheel=named(group([0,Y,0]),'atwood-wheel')
-  for(const [r,t,m] of [[R-.012-.03,.03,gold],[.579,.043,deep],[.175,.031,gold]])ring('z',r,t,m,[0,0,0],wheel,84)
+  // Both halves use the same angular samples, so the cable seats exactly
+  // on the groove floor at R − 0.012, tangent to both straight drops.
+  const groove=profile([[.604,-.039],[.675,-.039],[.687,-.032],[.687,-.021],
+   [.681,-.016],[.672,-.01],[R-.012,-.005],[R-.012,.005],[.672,.01],
+   [.681,.016],[.687,.021],[.687,.032],[.675,.039],[.604,.039],[.604,-.039]],128)
+  named(mesh(groove,gold,[0,0,0],wheel),'atwood-groove').rotation.x=Math.PI/2
+  ring('z',.579,.043,deep,[0,0,0],wheel,80)
+  ring('z',.175,.031,gold,[0,0,0],wheel,36)
+  const rivet=new T.CylinderGeometry(.032,.034,.022,12).rotateX(Math.PI/2)
   for(let j=0;j<8;j++){
    const q=group([0,0,0],wheel);q.rotation.z=tau*j/8
    soft([.079,.441,.079],marine,[0,.361,0],q,.024)
    k.rod([-.013,.193,0],[-.098,.541,0],.022,steel,q)
-   bolt([0,.578,.043],q,.032)
+   bolt([0,.565,.043],q,.032)
+   mesh(rivet,steel,[0,.565,-.05],q)
   }
-  cyl('z',.181,.221,deep,[0,0,0],wheel)
-  cyl('z',.127,.093,steel,[0,0,.13],wheel)
-  fluted('z',.089,.075,graphite,[0,0,.214],wheel,22)
-  bolt([0,0,.255],wheel,.056)
-  const stud=named(k.ball(.048,red,[0,.633,.048],wheel),'atwood-marker')
-  const wrapped=named(arc(Array.from({length:65},(_,i)=>[-R*Math.cos(i*Math.PI/64),Y+R*Math.sin(i*Math.PI/64),0]),.012,ink),'atwood-wrap')
+  const hub=profile([[.066,-.096],[.181,-.096],[.181,.096],[.066,.096],[.066,-.096]],40)
+  named(mesh(hub,deep,[0,0,0],wheel),'atwood-hub').rotation.x=Math.PI/2
+  const race=profile([[.066,-.016],[.129,-.016],[.129,.016],[.066,.016],[.066,-.016]],32)
+  for(const sign of [-1,1])mesh(race,steel,[0,0,sign*.112],wheel).rotation.x=Math.PI/2
+  named(mesh(new T.SphereGeometry(.036,18,12),red,[0,.649,.05],wheel),'atwood-marker')
+  const wrapped=named(mesh(new T.TorusGeometry(R,.012,12,64,Math.PI),ink,[0,Y,0]),'atwood-wrap')
   const lines=[],loads=[]
+  // Closed stack: only the outer bevels are exposed between the two
+  // washers. One continuous inside wall replaces all hidden mating faces.
+  const plate=profile([[.218,-.019],[.228,-.013],[.228,.013],[.218,.019]],28)
+  const finish=mat('#ffffff',1,.69,.29)
   for(const [i,m] of [left,right].entries()){
    const side=i===0?-1:1,color=side===1?orange:aqua
    const load=named(group([side*R,H,0]),'atwood-mass-'+i)
-   lines.push(named(cyl('y',.012,1,ink,[0,0,0]),'atwood-cable-'+i))
-   ring('z',.062,.017,graphite,[0,.303,0],load)
-   cyl('y',.041,.166,steel,[0,.169,0],load)
+   lines.push(named(cyl('y',.012,1,ink,[0,0,0],undefined,.012,12),'atwood-cable-'+i))
+   ring('z',.062,.017,graphite,[0,.303,0],load,32)
+   cyl('y',.027,.054,steel,[0,.404,0],load,.019,16)
+   cyl('y',.042,.077,steel,[0,.214,0],load,.033,20)
    const n=m/25
-   for(let j=0;j<n;j++)cyl('y',.228,.036,j%2?graphite:gold,[0,.12-j*.038,0],load)
-   for(const y of [.164,.109-n*.038])cyl('y',.241,.049,color,[0,y,0],load)
+   // A continuous drawbar connects the two clamping washers. Adjacent
+   // bevels make individual 25 g plates legible without floating gaps.
+   const top=.139,pitch=.038,height=n*pitch
+   cyl('y',.029,height,steel,[0,top-height/2,0],load,.029,20)
+   mesh(profile([[.032,height/2],[.032,-height/2]],20),steel,[0,top-height/2,0],load)
+   const stack=named(new T.InstancedMesh(plate,finish,n),'atwood-stack-'+i)
+   const transform=new T.Matrix4()
+   for(let j=0;j<n;j++){
+    stack.setMatrixAt(j,transform.makeTranslation(0,top-(j+.5)*pitch,0))
+    stack.setColorAt(j,(j%2?graphite:gold).color)
+   }
+   load.add(stack)
+   for(const y of [top+.0245,top-height-.0245])cyl('y',.241,.049,color,[0,y,0],load,.241,36)
+   cyl('y',.074,.023,steel,[0,top-height-.059,0],load,.081,6)
    soft([.389,.139,.052],navy,[0,0,.227],load,.019)
    text(m+' g',.371,.11,[0,0,.26],load)
    k.bind(load,i,m===300?100:m+25)
@@ -67,24 +99,42 @@ export const atwood={
    k.label(i?'右侧':'左侧',[0,.176,.209],i?'#9b4817':'#154d71',load)
   }
   const pointer=named(group([0,0,0],loads[1]),'atwood-pointer')
-  box([.211,.017,.028],red,[.293,0,.049],pointer)
-  cyl('x',.038,.103,red,[.435,0,.049],pointer,0)
+  box([.211,.017,.028],orange,[.293,0,.049],pointer)
+  cyl('x',.038,.103,orange,[.435,0,.049],pointer,0,20)
   const ruler=named(group([1.339,H,-.08]),'atwood-ruler')
   soft([.44,2.021,.114],cream,[0,0,0],ruler)
   for(let j=-25;j<=25;j++){
    const w=j%5?.063:.136,y=-U*j/100
-   box([w,.008,.009],j===0?aqua:ink,[-.216+w*.5,y,.064],ruler)
+   box([w,.008,.009],j===0?aqua:ink,[-.216+w*.5,y,.0605],ruler)
    if(j%5===0)text(j+'',.187,.097,[.055,y,.069],ruler,'#143b56')
   }
   text('cm',.181,.096,[0,.909,.059],ruler,'#143b56')
-  soft([.181,1.31,.119],steel,[1.34,-1.121,-.202])
-  const goal=named(box([.122,.021,.017],orange,[1.458,target,.012]),'atwood-end')
-  const origin=named(box([.122,.021,.017],aqua,[1.155,H,.012]),'atwood-start')
+  // Mount the rule from behind. Keep the end flag clear of the number
+  // column and behind the moving pointer even when both marks read zero.
+  soft([.181,1.31,.119],steel,[1.339,-1.121,-.222])
+  soft([.442,.09,.311],deep,[1.339,-1.774,-.222],undefined,.022)
+  for(const sign of [-1,1])bolt([1.339+sign*.153,-1.729,-.222],undefined,.038,'y')
+  for(const y of [-1.22,-.581]){
+   box([.363,.113,.042],graphite,[1.339,y,-.154])
+   for(const sign of [-1,1])cyl('z',.028,.022,chrome,[1.339+sign*.139,y,-.183],undefined,.028,6)
+  }
+  const goal=named(box([.062,.021,.017],orange,[1.528,target,-.015]),'atwood-end')
+  const origin=named(box([.122,.021,.017],aqua,[1.181,H,-.007]),'atwood-start')
   // Numeric time is read from two stepped decimal digits.
   const read=group([-1.406,-.322,0])
   stand(-1.404,-.265,-1.82,1.851,.069)
   soft([.861,1.018,.261],deep,[0,0,0],read)
   rearPanel(read,[0,0,-.136],.69,.781,'TIMER  /  s')
+  // Stand-off clamps reach the case on either side of the vent panel.
+  const clamp=profile([[.069,-.036],[.096,-.036],[.096,.036],[.069,.036],[.069,-.036]],48)
+  for(const y of [-.44,.256]){
+   mesh(clamp,steel,[.002,y,-.265],read)
+   box([.778,.066,.02],graphite,[0,y,-.185],read)
+   for(const sign of [-1,1]){
+    box([.049,.088,.07],steel,[sign*.376,y,-.16],read)
+    cyl('z',.027,.017,gold,[sign*.376,y,-.202],read,.027,6)
+   }
+  }
   text('TIME  /  s',.68,.128,[0,.344,.147],read)
   soft([.765,.337,.071],ink,[0,.045,.14],read)
   text('0.',.182,.224,[-.223,.045,.176],read,'#78f6e9')
@@ -112,7 +162,7 @@ export const atwood={
    [read,'计时器','从静止释放时计时。在质量不变的条件下把观察时长加倍，末速度翻倍，末位移变成四倍。'])
   let stop=false
   return {setView(i){stop=i===1},update(t){
-   const time=stop?T:Math.min(T,(t%(8*T+1.22))/8)
+   const time=stop?duration:Math.min(duration,(t%(8*duration+1.22))/8)
    const dist=.5*a*time*time*U
    for(let i=0;i<2;i++){
     const side=i?1:-1,y=H-side*dist

@@ -2,6 +2,7 @@ import {experiments as calorimetry} from './calorimeter.js'
 import * as T from 'three'
 import {hardware,palette as c,tau} from './bench-parts.js'
 import {assemblies} from './instrument-assemblies.js'
+import {workshop} from './instrument-parts.js'
 
 const param=(label,min,max,step,value,unit)=>({label,min,max,step,value,unit})
 const view=(name,yaw,pitch,focus,height,note)=>({name,yaw,pitch,focus,height,note})
@@ -9,6 +10,32 @@ const measure=(label,value,unit,digits=2)=>({label,value,unit,digits})
 const preset=(name,...values)=>({name,values})
 const R=8.314462618
 export function gasPressure(v,t){return 10*R*t/v}
+// The two skins have matching circular openings where the pressure
+// fitting enters. No end disk crosses the piston rod.
+function barrel(low,high,port,bore){
+ const xyz=[],normals=[],index=[]
+ const steps=64,rows=[low,...Array.from({length:13},(_,j)=>port-bore*Math.cos(Math.PI*j/12)),high]
+ for(const [r,sign] of [[.774,1],[.743,-1]]){
+  for(const [i,y] of rows.entries()){
+   const gap=Math.asin(Math.sqrt(Math.max(0,bore*bore-(y-port)**2))/r)
+   for(let j=0;j<=steps;j++){
+    const a=gap+(tau-2*gap)*j/steps,x=Math.cos(a),z=Math.sin(a)
+    const p=xyz.length/3
+    xyz.push(r*x,y,r*z);normals.push(sign*x,0,sign*z)
+    if(i&&j){
+     const q=p-steps-2
+     if(sign>0)index.push(q,p-1,p,q,p,q+1)
+     else index.push(q,p,p-1,q,q+1,p)
+    }
+   }
+  }
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+ geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+ geo.setIndex(index)
+ return geo
+}
 const gas={
  id:'gas-piston',name:'可变容积气缸',field:'热力学',stage:'高中',
  question:'同样多的气体，体积减半后，压力表的读数一定翻倍吗？',
@@ -29,15 +56,20 @@ const gas={
  related:['boyle','gaswork','thermometer'],
  build(k,[v,t]){
   const {soft,group,box,rod,mesh,cyl,ring,mat}=k
+  const {pack}=workshop(k)
   const {metal,satin,coated,carbon,gold,alloy,deck,bolt,gauge,readout,print,face,font,knob}=hardware(k)
   const p=gasPressure(v,t),x=-1.24,low=-1.34,span=.0128,level=low+v*span,gasH=v*span
   const base=deck(6.14,3.15,-1.65,'01   /   THERMAL',c.teal)
-  const glass=mat('#a7dff2',.138,.06,.12),cyan=mat('#19bcdf',.176,.04,.32)
+  const glass=mat('#a7dff2',.073,.06,.12),cyan=mat('#19bcdf',.176,.04,.32)
   const tube=group([x,0,0]),charge=group([0,0,0],tube)
-  for(const [r,h,y,m] of [[1,.18,-1.56,carbon],[.945,.119,-1.41,metal],[.856,.045,-1.36,gold],[.774,3.04,.18,glass]]){
+  for(const [r,h,y,m] of [[1,.18,-1.56,carbon],[.945,.091,-1.4245,metal],[.856,.039,-1.3595,gold]]){
    cyl(r,r,h,m,[0,y,0],tube)
   }
+  const port=-1.085,lidBase=1.7175
+  mesh(barrel(low,lidBase,port,.065),glass,[0,0,0],tube).name='gas-barrel'
   cyl(.738,.738,gasH,cyan,[0,low+gasH*.5,0],charge)
+  const collar=(parent,position,m,profile,n=32)=>mesh(new T.LatheGeometry(
+   profile.map(([r,h])=>new T.Vector2(r,h)),n),m,position,parent)
   // At 220 mL the piston stem enters the lid. Provide a true through-bore
   // for both the wider lower boss and the narrow drive shaft.
   const cap=group([0,0,0],tube)
@@ -48,15 +80,22 @@ const gas={
    const disc=new T.ExtrudeGeometry(outline,{depth:h,bevelEnabled:false,curveSegments:48})
    mesh(disc,m,[0,y-h/2,0],cap).rotation.x=-Math.PI/2
   }
+  // Guide the narrow shaft above the highest travel of the piston boss.
+  collar(cap,[0,1.9055,0],alloy,[
+   [.135,-.04],[.199,-.04],[.276,-.019],[.276,0],[.135,0],[.135,-.04]
+  ]).name='gas-guide'
   for(const y of [-1.276,1.627])ring(.777,.03,metal,[0,y,0],tube)
+  const ferrule=new T.TorusGeometry(.072,.012,8,24),ties=group(undefined,tube)
   for(const a of [0,1,2,3].map(i=>Math.PI*(.18+.5*i))){
    const sx=.895*Math.sin(a),sz=.895*Math.cos(a)
-   rod([sx,-1.48,sz],[sx,1.718,sz],.039,metal,tube)
+   rod([sx,-1.48,sz],[sx,lidBase,sz],.039,metal,ties)
    for(const sy of [-1.27,1.584]){
-    cyl(.072,.072,.227,alloy,[sx,sy,sz],tube);ring(.072,.012,gold,[sx,sy,sz],tube)
+    cyl(.072,.072,.227,alloy,[sx,sy,sz],ties)
+    mesh(ferrule,gold,[sx,sy,sz],ties).rotation.x=-Math.PI/2
    }
    bolt([sx,1.912,sz],cap,.082)
   }
+  pack(base);pack(cap);pack(ties)
   const piston=group([0,level,0],tube)
   piston.name='gas-piston-head'
   for(const [r,h,b,m] of [[.735,.06,.03,c.orange],[.732,.064,.092,carbon],[.74,.087,.1675,metal],[.527,.029,.2255,satin],[.258,.13,.305,gold]]){
@@ -83,8 +122,12 @@ const gas={
    }
    ctx.fillStyle='#7dffed';ctx.fillText('mL',w*.59,.023*h)
   },[0,0,.036],rule,196)
-  for(const y of [-1.32,1.635])rod([-.954,y,.675],[-.836,y,.392],.046,satin,tube)
+  const tie=Math.PI*1.68
+  for(const y of [-1.32,1.635])rod([-.954,y,.675],[.895*Math.sin(tie),y,.895*Math.cos(tie)],.046,satin,tube)
   box([.36,.029,.026],c.orange,[-.748,0,.747],piston)
+  // This external index rides on the ruler, without a slot in the barrel.
+  box([.013,3.02,.038],satin,[.1975,0,-.003],rule)
+  box([.027,.094,.062],alloy,[-.7365,0,.703],piston)
   const count=75,particles=new T.InstancedMesh(new T.SphereGeometry(.041,12,9),mat('#2da3e7',1,.12,.18),count)
   const data=[],dummy=new T.Object3D()
   const tr=(a)=>2*Math.abs(a-Math.floor(a+.5))
@@ -109,13 +152,24 @@ const gas={
   })
   // Pressure port connects to the gauge housing, not to the temperature control.
   const meter=group()
-  k.tube([[x+.803,-1.28,.035],[-.183,-1.28,.035],[-.093,-1.065,.035],[-.019,.58,.035],[.21,.836,-.114],[.56,.836,-.114]],.06,gold,meter)
-  for(const [a,b,z] of [[-.426,-1.28,.035],[.484,.836,-.114]])cyl(.088,.088,.19,alloy,[a,b,z],meter).rotation.z=Math.PI/2
-  soft([1.68,1.69,.45],carbon,[1.35,.83,-.22],meter,.215)
-  soft([1.356,.49,.31],satin,[1.35,.193,-.39],meter)
+  const nipple=collar(meter,[x,port,0],alloy,[
+   [.039,.743],[.064,.743],[.064,.773],[.087,.773],[.091,.791],
+   [.091,.869],[.078,.885],[.061,.885],[.061,.823],[.039,.823],[.039,.743]
+  ],24)
+  nipple.rotation.z=-Math.PI/2
+  nipple.name='gas-port'
+  k.tube([[x+.823,port,0],[-.254,port,0],[-.14,-1,0],[-.103,-.757,0],
+   [-.068,.38,0],[.012,.699,-.043],[.215,.836,-.114],[.547,.836,-.114]],.06,gold,meter)
+  collar(meter,[.477,.836,-.114],alloy,[
+   [.061,-.091],[.081,-.091],[.092,-.071],[.092,.068],[.061,.068],[.061,-.091]
+  ]).rotation.z=Math.PI/2
+  soft([1.68,1.631,.45],carbon,[1.35,.8595,-.22],meter,.215)
+  soft([1.356,.19,.237],satin,[1.35,.139,-.4265],meter)
+  cyl(.569,.637,.075,satin,[1.35,.873,-.4825],meter).rotation.x=-Math.PI/2
+  cyl(.481,.481,.026,alloy,[1.35,.873,-.533],meter).rotation.x=-Math.PI/2
   const dial=gauge(.753,480,p,[1.35,.836,.246],meter,'kPa')
   k.bind(dial,0,Math.min(220,v+20))
-  soft([2.59,1.71,1.68],satin,[1.35,-.811,0],undefined,.158)
+  soft([2.59,1.694,1.68],satin,[1.35,-.803,0],undefined,.158)
   soft([2.528,1.633,.13],coated,[1.35,-.815,.808],undefined,.08)
   for(const sx of [.246,2.454])for(const sy of [-.145,-1.482])bolt([sx,sy,.882],undefined,.046,true)
   readout(Math.round(p*10)/10,'kPa',[.87,-.34,.915],1.022,.31)

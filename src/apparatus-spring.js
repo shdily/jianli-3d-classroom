@@ -1,7 +1,27 @@
+import * as T from 'three'
 import {apparatus,named,tau,view,val,param,choices,preset} from './apparatus-parts.js'
 import {assemblies} from './instrument-assemblies.js'
 
 const rates=[50,100]
+const turns=16,coilRadius=.163
+// Each end enters a flat clamp along Z. Ease the axial advance over the
+// first and last eighth-turn, keeping the pitch constant in the working span.
+class Winding extends T.Curve{
+ constructor(x,top,bottom){
+  super()
+  this.x=x;this.top=top;this.pitch=(top-bottom)/(turns-.125)
+ }
+ getPoint(t,out=new T.Vector3()){
+  const u=t*turns,a=u*tau
+  const drop=u<.125?4*u*u:u>turns-.125?turns-.125-4*(turns-u)**2:u-.0625
+  return out.set(this.x+coilRadius*Math.cos(a),this.top-this.pitch*drop,coilRadius*Math.sin(a))
+ }
+ getTangent(t,out=new T.Vector3()){
+  const u=t*turns,a=u*tau
+  return out.set(-tau*coilRadius*Math.sin(a),-this.pitch*Math.min(1,8*u,8*(turns-u)),tau*coilRadius*Math.cos(a)).normalize()
+ }
+}
+const turned=(profile,n=40)=>new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),n)
 function measure([m,idx,g]){
  const force=m*g/1000,dx=1000*force/rates[idx]
  return [val('弹簧伸长量',dx,'mm',2),val('测力计示数',force,'N',3),val('储存的弹性势能',.5*force*dx,'mJ',3)]
@@ -25,84 +45,130 @@ export const spring={
  related:['spring','lever','inertia'],
  build(k,v){
   const [mass,index]=v,[mm,f]=measure(v).map(s=>s.value),rate=rates[index]
-  const {group,soft,box,mat,steel,chrome,black,gold,graphite,cream,deep,opal,ink,aqua,red,marine,air,
-   cyl,sleeve,ring,bolt,text,deck,stand,collar,lcd,button,rearPanel,arc,helix,dial,pack}=apparatus(k)
+  const {group,mesh,soft,box,steel,chrome,gold,graphite,cream,deep,opal,ink,aqua,red,marine,air,
+   cyl,ring,bolt,text,deck,stand,collar,lcd,button,rearPanel,dial,pack}=apparatus(k)
   const x=-1.024,anchor=1.941,zero=.967,unit=.01571,down=unit*mm,Y=zero-down
   deck(4.71,2.198,-2.123,'01   /   FORCE',aqua)
   stand(-1.886,-.464,-2.123,4.391,.087)
   collar([-1.886,2.117,-.464],undefined,.148)
-  soft([1.136,.136,.233],deep,[-1.44,2.117,-.464])
-  soft([.233,.138,.709],graphite,[x,2.122,-.214])
-  bolt([x,2.194,.024],undefined,.078,'y')
-  cyl('y',.078,.204,steel,[x,2.021,0])
+  soft([.5975,.136,.204],deep,[-1.43925,2.117,-.464],undefined,.022)
+  soft([.233,.138,.709],graphite,[x,2.122,-.214],undefined,.026)
+  bolt([x,2.197,0],undefined,.078,'y')
+  const seat=anchor-.0645
+  cyl('y',.078,.0315,steel,[x,2.03725,0])
+  cyl('y',.24,.016,graphite,[x,2.0135,0])
+  cyl('y',.209,.129,graphite,[x,anchor,0])
   const cover=named(group(),'spring-shield')
-  sleeve('y',.258,.268,.744,air,[x,1.508,0],cover)
+  mesh(turned([[.258,1.1395],[.268,1.1395],[.268,seat],[.258,seat],[.258,1.1395]],56),air,[x,0,0],cover)
   for(const y of [anchor,1.075]){
-   if(y===anchor)cyl('y',.305,.129,marine,[x,y,0],cover)
-   else named(sleeve('y',.225,.305,.129,marine,[x,y,0],cover),'spring-collar')
-   ring('y',.303,.019,gold,[x,y+.047,0],cover)
+   const bore=y===anchor?.211:.225
+   const band=mesh(turned([[bore,-.0645],[.291,-.0645],[.305,-.05],[.305,.05],
+    [.291,.0645],[bore,.0645],[bore,-.0645]],56),marine,[x,y,0],cover)
+   if(y!==anchor)named(band,'spring-collar')
+   cylBand(.305,.312,.022,gold,[x,y+.026,0],cover,56)
   }
-  cyl('y',.194,.062,graphite,[x,anchor-.029,0])
-  const winding=named(helix([x,anchor-.06,0],.168,anchor-.06-Y,16,index?.031:.022,index?gold:chrome),'spring-coil')
+  function cylBand(inner,outer,h,m,p,parent,n){
+   const b=h/2
+   return mesh(turned([[inner,-b],[outer,-b],[outer,b],[inner,b],[inner,-b]],n),m,p,parent)
+  }
+  const wire=index?.021:.016,path=new Winding(x,seat-.038,Y+.06)
+  const winding=named(mesh(new T.TubeGeometry(path,turns*24,wire,8,false),index?gold:chrome),'spring-coil')
+  box([.069,.0615,.047],steel,[x+coilRadius,seat-.03075,-.0235])
   k.bind(winding,1,1-index)
   const car=named(group([x,Y,0]),'spring-slider')
   cyl('y',.209,.068,graphite,[0,-.012,0],car)
-  cyl('y',.061,.166,steel,[0,-.043,0],car)
-  k.rod([0,0,.021],[0,0,.243],.021,steel,car)
-  box([.904,.024,.033],red,[0,0,.243],car)
-  for(const s of [-1,1]){
-   const head=cyl('x',.048,.104,red,[s*.452,0,.243],car,0)
-   if(s<0)head.rotation.z=Math.PI/2
-  }
+  box([.069,.0615,.047],steel,[coilRadius,.05275,.0235],car)
+  cyl('y',.061,.08,steel,[0,-.086,0],car)
+  cyl('z',.014,.025,steel,[0,0,.2215],car,.014,16)
+  // The slender, flat pointers stop inside the tick band, short of all
+  // numerals. A conical point would enter the face when viewed edge-on.
+  const pointer=new T.Shape([[-.392,0],[-.313,.03],[-.313,.01],[.313,.01],[.313,.03],[.392,0],
+   [.313,-.03],[.313,-.01],[-.313,-.01],[-.313,-.03]].map(p=>new T.Vector2(...p)))
+  named(mesh(new T.ExtrudeGeometry(pointer,{depth:.018,bevelEnabled:false}),red,[0,0,.234],car),'spring-pointer')
+  cyl('z',.022,.011,gold,[0,0,.2575],car,.022,20)
   // The extension scale stays fixed. The force scale tracks k.
   const scales=named(group(),'spring-scales')
+  const mounts=[.178,-1.697]
   for(const s of [-1,1]){
    const ruler=group([x+s*.499,zero,.168],scales)
    soft([.363,1.977,.081],opal,[0,-.763,0],ruler,.032)
    text(s<0?'mm':'N',.224,.104,[0,.103,.047],ruler,'#174960')
    const n=50,dy=s<0?2*unit:100*unit/rate
+   const ticks=named(new T.InstancedMesh(new T.BoxGeometry(),ink,n+1),s<0?'spring-mm':'spring-N')
+   const matrix=new T.Matrix4()
+   ruler.add(ticks)
    for(let j=0;j<=n;j++){
     const big=j%5===0,d=big?.138:.065
-    box([d,big?.008:.005,.008],ink,[-s*(.177-.5*d),-j*dy,.044],ruler)
-    if(big)text(String(s<0?j*2:j/10),.163,.093,[s*.082,-j*dy,.054],ruler,'#123251')
+    ticks.setMatrixAt(j,matrix.makeScale(d,big?.008:.005,.008).setPosition(-s*(.148-.5*d),-j*dy,.0445))
+    if(big)text(String(s<0?j*2:j/10),.16,Math.min(.093,dy*4.72),[s*.087,-j*dy,.046],ruler,'#123251')
    }
-   for(const y of [.219,-1.697]){
-    k.rod([0,y,-.021],[0,y,-.627],.043,graphite,ruler)
-    bolt([s*.118,y-.024,.052],ruler,.033)
+   for(const y of mounts){
+    const offset=s*.106
+    k.rod([offset,y,-.0405],[offset,y,-.575],.032,graphite,ruler)
+    bolt([offset,y,.0465],ruler,.022)
    }
   }
-  for(const y of [.219,-1.697])k.rod([-1.886,y+zero,-.464],[x+.499,y+zero,-.464],.049,steel,scales)
+  for(const y of mounts)box([1.437,.106,.114],steel,[-1.0805,y+zero,-.464],scales)
   // A sliding rod and hook move with the extension. The stacked discs are
   // masses in 25 g increments. Disc count is preserved even for the zero case.
   const hook=named(group([0,-.048,0],car),'spring-hook')
-  cyl('y',.037,.292,chrome,[0,-.152,0],hook)
-  arc([[0,-.267,0],[0,-.326,0],[-.071,-.404,0],[0,-.487,0],[.088,-.438,0],[.077,-.361,0]],.022,steel,hook)
+  cyl('y',.037,.204,chrome,[0,-.18,0],hook)
+  // A horizontal tangent at the trough carries the ring by its inside
+  // surface. Use a regular sample at the exact contact instead of fitting
+  // a spline past the bottom of the hook.
+  const bent=new T.CubicBezierCurve3(...[[0,-.282], [0,-.331],[-.08,-.351],[-.08,-.407]].map(p=>new T.Vector3(...p,0)))
+  mesh(new T.TubeGeometry(bent,16,.022,8,false),steel,[0,0,0],hook)
+  const cradle=mesh(new T.TorusGeometry(.08,.022,8,24,Math.PI),steel,[0,-.407,0],hook)
+  cradle.rotation.z=Math.PI
+  cyl('y',.022,.052,steel,[.08,-.381,0],hook,.022,8)
+  pack(hook)
   if(mass>0){
    const stack=named(group([0,-.574,0],car),'spring-weights')
-   ring('x',.077,.016,graphite,[0,0,0],stack)
-   const count=mass/25
-   cyl('y',.049,.241+count*.028,chrome,[0,-.14-count*.014,0],stack)
-   for(let i=0;i<count;i++)cyl('y',.286,.026,i%2?gold:graphite,[0,-.165-i*.028,0],stack)
-   cyl('y',.301,.051,deep,[0,-.177-count*.028,0],stack)
-   soft([.408,.138,.032],deep,[0,-.171-count*.014,.286],stack)
-   text(mass+' g',.389,.124,[0,-.171-count*.014,.306],stack)
+   ring('x',.077,.016,graphite,[0,0,0],stack,40)
+   const count=mass/25,h=count*.028
+   cyl('y',.042,.059,chrome,[0,-.1225,0],stack,.029,28)
+   cyl('y',.043,h,chrome,[0,-.152-h/2,0],stack,.043,32)
+   // One bored and chamfered die for all 25 g discs. Neighbouring faces
+   // touch at the flats, leaving only the bevels visible at each seam.
+   const die=turned([[.045,-.014],[.281,-.014],[.286,-.009],[.286,.009],
+    [.281,.014],[.045,.014],[.045,-.014]],32)
+   const discs=named(new T.InstancedMesh(die,k.mat('#fff',1,.65,.28),count),'spring-discs')
+   stack.add(discs)
+   const matrix=new T.Matrix4()
+   for(let i=0;i<count;i++){
+    discs.setMatrixAt(i,matrix.makeTranslation(0,-.166-i*.028,0))
+    discs.setColorAt(i,(i%2?gold:graphite).color)
+   }
+   cyl('y',.301,.051,deep,[0,-.1775-h,0],stack)
+   const mid=-.171-h/2
+   box([.064,.042,.039],graphite,[0,-.1775-h,.3205],stack)
+   soft([.408,.138,.032],deep,[0,mid,.356],stack,.012)
+   if(count>1)box([.048,h/2-.0145,.022],graphite,[0,mid-h/4+.00725,.329],stack)
+   text(mass+' g',.389,.124,[0,mid,.376],stack)
    k.bind(stack,0,mass-25);pack(stack)
   }
+  // Rear clamps leave the back plate and its vents accessible. The posts
+  // lie entirely behind the case instead of passing through the dial box.
   for(const sign of [-1,1]){
-   stand(1.103+sign*.615,-.117,-2.123,3.513,.066)
-   collar([1.103+sign*.615,-1.177,-.117])
+   const px=1.103+sign*.615
+   stand(px,-.512,-2.123,3.333,.066)
+   for(const y of [-1.075,1.075]){
+    cylBand(.067,.092,.154,steel,[px,y,-.512],undefined,32)
+    box([.122,.121,.1195],graphite,[px,y,-.36025])
+   }
   }
   const panel=group([1.103,0,0])
   soft([1.935,2.665,.601],deep,[0,0,0],panel,.139)
-  rearPanel(panel,[0,0,-.309],1.463,1.817,'FORCE    /    N')
-  soft([1.799,2.522,.145],cream,[0,0,.298],panel,.067)
-  for(const s of [-1,1])for(const h of [-1,1])bolt([s*.783,h*1.14,.374],panel,.039)
-  text('k = '+rate+' N/m',1.311,.134,[0,1.098,.391],panel,'#143c64')
-  const gauge=dial(k,.784,f,'N',5,[0,.19,.407],panel,red,25)
+  rearPanel(panel,[0,0,-.3165],1.463,1.817,'FORCE    /    N')
+  soft([1.799,2.522,.145],cream,[0,0,.373],panel,.067)
+  for(const s of [-1,1])for(const h of [-1,1])bolt([s*.783,h*1.14,.4515],panel,.039)
+  text('k = '+rate+' N/m',1.311,.134,[0,1.098,.451],panel,'#143c64')
+  const gauge=dial(k,.784,f,'N',5,[0,.19,.532],panel,red,25)
   k.bind(gauge,1,1-index)
-  lcd(mm.toFixed(1)+' mm',1.291,.288,[0,-.793,.405],panel)
-  for(const s of [-1,1])button(s<0?'− 25 g':'+ 25 g',[s*.388,-1.103,.424],0,Math.min(500,Math.max(0,mass+s*25)),.625,s<0?marine:deep,panel)
+  lcd(mm.toFixed(1)+' mm',1.291,.288,[0,-.793,.5155],panel)
+  for(const s of [-1,1])button(s<0?'− 25 g':'+ 25 g',[s*.388,-1.103,.518],0,Math.min(500,Math.max(0,mass+s*25)),.625,s<0?marine:deep,panel)
   const pulse=named(k.ball(.041,k.basic('#ff8400'),[x+.253,zero,.314]),'spring-guide')
+  pulse.visible=mass>0
   if(mass>0)k.rod([x+.253,zero,.303],[x+.253,Y,.303],.009,k.basic('#ffab33'),scales)
   k.label('伸长量',[x-.496,.942,.213],'#164768',scales)
   k.label('作用力',[x+.496,.942,.213],'#00676d',scales)

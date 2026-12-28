@@ -14,6 +14,18 @@ function build(k,vs){
  const [latitude,season,hour]=vs
  const q=dayCurve(vs),{phi,dec,duration,sun}=q
  const w=terrain(k,11.116,5.167),{soft,group,box,drum,torus,rod,ball,tag,display,floor}=w
+ const deckTop=.008,axis=new T.Vector3(1,0,0)
+ // Put a level foot under a tilted instrument without detaching it from
+ // its own assembly. Heights here are measured from the actual deck face.
+ const local=(g,x,height,z)=>new T.Vector3(x,deckTop+height-g.position.y,z).applyAxisAngle(axis,-g.rotation.x)
+ const foot=(g,x,z,width,height,depth)=>{
+  soft(local(g,x,height/2,z),[width,height,depth],C.steel,g,[-g.rotation.x,0,0])
+ }
+ const strut=(g,x,base,z,top,back,width)=>{
+  const a=local(g,x,base,z),b=new T.Vector3(x,top,back)
+  const angle=Math.atan2(b.z-a.z,b.y-a.y)
+  soft(a.clone().lerp(b,.5),[width,a.distanceTo(b),.067],C.silver,g,[angle,0,0])
+ }
  const R=2.137,core=group([-2.627,2.848,-.262],floor)
  unit(core,'地球与自转轴','将自转轴竖直固定，比较地轴与入射光的相对方向。蓝紫色半球处在夜晚，青色半球得到光照。')
  core.name='polar clock'
@@ -22,60 +34,87 @@ function build(k,vs){
  const star=new T.Vector3(Math.cos(dec),Math.sin(dec),0)
  const at=(p,t,r)=>[r*Math.cos(p)*Math.cos((t-12)*PI/12),r*Math.sin(p),-r*Math.cos(p)*Math.sin((t-12)*PI/12)]
  const globe=new T.SphereGeometry(R,128,80),n=globe.attributes.normal,vertex=new T.Vector3()
- const paint=[],night=new T.Color('#153465'),day=new T.Color('#14c8c7')
+ const paint=[],night=new T.Color('#153465'),day=new T.Color('#14c8c7'),color=new T.Color()
  for(let i=0;i<n.count;i++){
   vertex.fromBufferAttribute(n,i)
   const score=star.dot(vertex)
-  const color=night.clone().lerp(day,clamp(.5+score*13))
+  color.copy(night).lerp(day,clamp(.5+score*13))
   color.multiplyScalar(.82+.144*vertex.y+.115*Math.abs(score))
   paint.push(...color.toArray())
  }
  globe.setAttribute('color',new T.Float32BufferAttribute(paint,3))
  k.mesh(globe,new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}),[0,0,0],core).name='day night globe'
- for(let j=0;j<12;j++){
-  // One full great circle contains two meridians.
-  const rot=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),PI*j/12)
-  const radius=R+.008
-  for(let m=0;m<80;m++){
-   const vertex=l=>new T.Vector3(radius*Math.cos(l*tau/80),radius*Math.sin(l*tau/80),0).applyQuaternion(rot)
-   rod(vertex(m),vertex(m+1),.0054,'#669abe',core,6,'light')
-  }
+ // One continuous half-ring per meridian, terminating inside the pole
+ // ferrules. All twenty-four copies share the same open-ended geometry.
+ const cut=.04,meridian=new T.TorusGeometry(R+.006,.004,5,52,PI-2*cut)
+ meridian.rotateZ(cut-PI/2)
+ for(let j=0;j<24;j++)w.put(meridian,'#669abe',[0,0,0],[1,1,1],[0,tau*j/24,0],core,'light')
+ const gridR=R+.019
+ for(let lat=-75;lat<=75;lat+=15)if(Math.abs(lat-latitude)>.1){
+  torus([0,Math.sin(lat*rad)*gridR,0],gridR*Math.cos(lat*rad),lat===0?.007:.005,lat===0?'#cee6fc':'#649cb9',core,'y','light',120)
  }
- for(let lat=-75;lat<=75;lat+=15)if(Math.abs(lat-latitude)>.1)torus([0,Math.sin(lat*rad)*R,0],(R+.009)*Math.cos(lat*rad),lat===0?.014:.007,lat===0?'#cee6fc':'#649cb9',core,'y','light',120)
  for(const sign of [-1,1]){
   const cap=Math.acos(Math.sin(23.44*rad))*sign
-  if(Math.abs(phi-cap)>.042)torus([0,R*Math.sin(cap),0],Math.cos(cap)*R+.01,.012,C.snow,core,'y','light',80)
+  if(Math.abs(phi-cap)>.042)torus([0,gridR*Math.sin(cap),0],Math.cos(cap)*gridR,.007,C.snow,core,'y','light',80)
  }
  const line=group([0,0,0],core,[0,0,dec])
  unit(line,'晨昏圈','晨昏圈所在平面与太阳光垂直。它同纬圈的交点给出几何日出和日落的位置。')
- torus([0,0,0],R+.029,.016,C.aqua,line,'x','light',150)
+ torus([0,0,0],R+.04,.011,C.aqua,line,'x','light',150)
  const ray=group([0,0,0],core,[0,0,dec])
  unit(ray,'平行太阳光','光线相对赤道面的倾角随季节改变。至日直射纬度约为北纬或南纬 23.44°。')
  for(const dy of [-.627,0,.627]){
   rod([2.731,dy,0],[3.034,dy,0],.017,C.amber,ray)
   w.taper([2.641,dy,0],.082,0,.192,C.orange,ray,'x',10)
  }
- rod([0,-2.77,0],[0,2.674,0],.052,C.steel,core)
+ rod([0,-2.77,0],[0,2.674,0],.052,C.steel,core,32)
  for(const s of [-1,1]){
+  drum([0,s*2.158,0],.114,.058,C.steel,core)
   drum([0,s*2.244,0],.103,.14,C.silver,core)
   drum([0,s*2.342,0],.083,.134,C.navy,core)
   if(s>0)ball([0,2.524,0],.077,C.red,core)
  }
+ drum([0,deckTop-core.position.y+.018,0],1.278,.036,C.navy,core)
  drum([0,-2.717,0],1.331,.195,C.steel,core)
+ for(let j=0;j<6;j++){
+  const a=tau*j/6
+  drum([.868*Math.cos(a),-2.56,.868*Math.sin(a)],.046,.029,C.steel,core,'y',6)
+ }
  drum([0,-2.598,0],1.18,.065,C.silver,core)
  drum([0,-2.498,0],.538,.155,C.navy,core)
  torus([0,-2.498,0],.519,.042,C.orange,core)
  const track=group([0,0,0],core)
  unit(track,'昼夜纬圈','橙色弧长占整圈的比例乘 24 小时就是几何昼长。整圈在亮面为极昼，整圈在暗面为极夜。')
  track.name='selected parallel'
- const arc=(start,stop,color)=>{
-  const steps=Math.ceil((stop-start)*7)
-  for(let i=0;i<steps;i++){
-   const pos=f=>at(phi,start+(stop-start)*f/steps,R+.052)
-   rod(pos(i),pos(i+1),.047,color,track,9,'light')
+ // Sweep an oval section around the exact latitude. Keep its visible
+ // width along the globe, with a shallower radial profile so it passes
+ // above the terminator and below the travelling sample. Duplicate only
+ // the daylight boundaries, keeping the two colours sharply separated.
+ const positions=[],colors=[],faces=[],sides=10,cp=Math.cos(phi),sp=Math.sin(phi)
+ function arc(start,stop,tint){
+  if(stop<=start)return
+  const steps=Math.ceil((stop-start)*7),paint=new T.Color(tint)
+  for(let i=0;i<=steps;i++){
+   const angle=(start+(stop-start)*i/steps-12)*PI/12
+   const row=positions.length/3
+   for(let j=0;j<sides;j++){
+    const a=tau*j/sides,r=R+.082+.027*Math.cos(a),f=.047*Math.sin(a)
+    const rho=r*cp-f*sp
+    positions.push(rho*Math.cos(angle),r*sp+f*cp,-rho*Math.sin(angle))
+    colors.push(paint.r,paint.g,paint.b)
+    if(i){
+     const u=row+j,v=row+(j+1)%sides
+     faces.push(u-sides,u,v,u-sides,v,v-sides)
+    }
+   }
   }
  }
- arc(0,12-duration/2,C.indigo);arc(12-duration/2,12+duration/2,C.amber);arc(12+duration/2,24,C.indigo)
+ const rise=12-duration/2,set=12+duration/2
+ arc(0,rise,C.indigo);arc(rise,set,C.amber);arc(set,24,C.indigo)
+ const band=new T.BufferGeometry()
+ band.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ band.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ band.setIndex(faces)
+ k.mesh(band,new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}),[0,0,0],track)
  // Separate the moving sample and the selected instant along the normal.
  // The narrow polar clearances also need to accommodate the axle collars.
  const selected=group(at(phi,hour,R+.258),core);selected.name='selected solar time'
@@ -88,20 +127,25 @@ function build(k,vs){
  k.bind(selected,2,(hour+1)%24)
  const probe=clock(group([0,0,0],core));probe.name='moving solar time'
  ball([0,0,0],.04,C.lemon,probe,'light')
- w.actions.push(t=>{probe.position.set(...at(phi,(t*2)%24,R+.145))})
+ w.actions.push(t=>{probe.position.set(...at(phi,(t*2)%24,R+.154))})
  const board=group([2.986,2.823,.089],floor,[-.068,0,0]);board.name='altitude instrument'
  unit(board,'太阳高度曲线','图上高度为零的横线对应理想地平线。找出曲线高于这条线的时段，把它们的时长相加。')
  soft([0,0,-.13],[4.841,3.792,.266],C.steel,board)
  soft([0,0,.032],[4.737,3.651,.129],C.navy,board)
- for(let j=0;j<9;j++)box([0,.86-.18*j,-.267],[3.082,.067,.033],C.navy,board)
+ // Back cover and louvres between the two load-bearing posts.
+ soft([0,.14,-.271],[3.297,1.849,.055],C.navy,board)
+ for(let j=0;j<9;j++)box([0,.86-.18*j,-.303],[3.082,.067,.059],C.steel,board,[-.28,0,0])
  for(const x of [-2.18,2.18])for(const y of [-1.633,1.633])drum([x,y,-.269],.076,.043,C.silver,board,Z,6)
  for(const s of [-1,1]){
+  foot(board,s*1.833,.052,.542,.105,.859)
   soft([s*1.833,-2.248,-.143],[.192,1.101,.244],C.steel,board)
-  soft([s*1.833,.099,.033],[.11,3.577,.138],C.silver,board)
-  soft([s*1.833,.107,.002],[.189,3.277,.18],C.navy,board)
+  soft([s*1.833,-.114,-.271],[.189,3.554,.18],C.navy,board)
+  soft([s*1.833,-.129,-.354],[.11,3.419,.064],C.silver,board)
+  strut(board,s*1.833,.078,-.31,-1.828,-.29,.106)
   for(const t of [-1,1])drum([s*2.255,t*1.666,.109],.066,.053,C.silver,board,Z,6,'metal')
  }
  const W=4.366,H=2.996
+ box([0,0,.102],[W+.045,H+.045,.032],C.ink,board)
  const ux=t=>.103+.856*t/24,uy=a=>.487-.327*a/90
  panel(k,'altitude per hour',[0,0,.119],[W,H],[1048,720],(ctx,width,height)=>{
   const X=h=>ux(h)*width,Y=a=>uy(a)*height
@@ -126,17 +170,23 @@ function build(k,vs){
   type(ctx,q.elevation.toFixed(1)+'°',width*.857,height*.064,41,C.lemon,730,'center')
   type(ctx,'当地真太阳时  /  h',width*.519,height*.955,30,C.snow,540,'center')
  },board)
- const pointer=group([0,0,.181],board)
+ const pointer=group([0,0,.153],board)
  ball([0,0,0],.032,C.lemon,pointer,'light')
  w.actions.push(t=>{
   const h=t*2%24
-  pointer.position.set((ux(h)-.5)*W,(.5-uy(q.altitude(h)))*H,.181)
+  pointer.position.set((ux(h)-.5)*W,(.5-uy(q.altitude(h)))*H,.153)
  })
  const label=duration<.000001?'极夜':duration>23.999999?'极昼':'昼长'
- display('daylight total',[2.625,.646,1.769],2.989,.839,duration.toFixed(2)+' h',C.lemon,floor,.293,label+' · '+latitude+'°')
+ const total=display('daylight total',[2.625,.646,1.769],2.989,.839,duration.toFixed(2)+' h',C.lemon,floor,.293,label+' · '+latitude+'°')
  const marker=display('solar declination',[-2.632,.507,1.791],2.838,.718,sun+'°',C.aqua,floor,.36,'太阳赤纬')
+ for(const [readout,width,height] of [[total,2.989,.839],[marker,2.838,.718]]){
+  const support=readout.position.y-deckTop-(height+.125)*Math.cos(readout.rotation.x)/2+.009
+  foot(readout,0,.08,width+.098,support,.355)
+  for(const side of [-1,1])strut(readout,side*width*.371,support*.61,-.052,height*.163,-.035,.089)
+ }
  k.bind(marker,1,(season+1)%3)
  const strip=group([0,.094,2.233],floor)
+ box([0,-.055,0],[9.053,.062,.262],C.navy,strip)
  for(let n=0;n<24;n++)box([(n-11.5)*.374,0,0],[.341,.06,.178],q.altitude(n+.5)>0?C.amber:C.indigo,strip)
  tag('北极',[-2.627,5.54,-.262],C.blue,[0,1])
  tag('当地 '+hour+' 时',selected.position.clone().add(core.position).toArray(),C.red,[0,1])

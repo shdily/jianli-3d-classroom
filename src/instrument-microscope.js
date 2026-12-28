@@ -28,7 +28,7 @@ export const microscope={
  related:['lens','refraction'],
  build(k,values){
   const [index,period,shift]=values,diameter=measures(values)[0].value
-  const {group,soft,box,mat,basic,steel,black,chrome,white,silver,gold,marine,mint,red,blue,lens,cyl,ring,fluted,bolt,shape,face,text,spark,pack}=workshop(k)
+  const {group,mesh,soft,box,mat,basic,steel,black,chrome,white,silver,gold,marine,mint,red,blue,lens,cyl,sleeve,ring,fluted,bolt,shape,face,text,spark,pack}=workshop(k)
   const x=-1.33,center=[1.65,.05,.42],turret=named(group([x,.704,-.454]),'nosepiece')
   const enamel=mat('#f1f7f3',1,.12,.27),deep=mat('#114667',1,.39,.29)
   const shell=named(group(),'microscope-shell')
@@ -54,58 +54,87 @@ export const microscope={
   inside.bezierCurveTo(1.382,.452,1.453,-1.005,.73,-1.478);inside.closePath()
   shape(inside,.023,marine,[x,-.014,rear+.307])
   soft([.631,.281,.81],enamel,[x,1.193,-.978],undefined,.068)
-  soft([.439,.131,.7],black,[x+.949,-.863,-1.019],undefined,.029)
+  soft([.326,.117,.609],black,[x+.914,-.876,-1.0765],undefined,.029)
   // Coaxial coarse and fine adjustments with machined radial knurling.
+  cyl('x',.297,1.082,steel,[x+1.025,-.404,rear])
   for(const d of [-1,1]){
-   cyl('x',.317,.185,steel,[x+1.08+d*.244,-.404,rear])
-   fluted('x',.342,.229,deep,[x+1.08+d*.378,-.404,rear],undefined,42,black)
-   cyl('x',.245,.078,silver,[x+1.08+d*.516,-.404,rear])
-   fluted('x',.159,.149,gold,[x+1.08+d*.61,-.404,rear],undefined,24)
+   const hub=x+1.025+d*.541
+   fluted('x',.342,.229,deep,[hub+d*.1145,-.404,rear],undefined,42,black)
+   cyl('x',.245,.078,silver,[hub+d*.268,-.404,rear])
+   fluted('x',.159,.149,gold,[hub+d*.3815,-.404,rear],undefined,24)
   }
   cyl('z',.181,.104,marine,[-.227,-.253,rear+.315])
   ring('z',.131,.018,chrome,[-.227,-.253,rear+.376])
   bolt([-.227,-.253,rear+.392],undefined,.063)
-  soft([2.224,.143,1.544],black,[x,-.863,0],undefined,.04)
-  soft([2.197,.044,1.504],steel,[x,-.784,0])
-  cyl('y',.203,.011,basic('#d1ffff'),[x,-.755,0])
+  // The stage and both nosepiece plates are machined through. The local
+  // extrusion plane maps (u,v) to (x,-z), including each socket centre.
+  function plate(outline,holes,depth,m,p,parent){
+   for(const [u,z,r] of holes){
+    const hole=new T.Path()
+    hole.absarc(u,-z,r,0,tau,true)
+    outline.holes.push(hole)
+   }
+   shape(outline,depth,m,p,parent,0).rotation.x=-Math.PI/2
+  }
+  for(const [a,b,h,y,m] of [[1.112,.772,.1285,-.87025,black],[1.0985,.752,.044,-.784,steel]]){
+   const c=.062
+   const corners=[[-a+c,-b],[a-c,-b],[a,-b+c],[a,b-c],[a-c,b],[-a+c,b],[-a,b-c],[-a,-b+c]]
+   plate(new T.Shape(corners.map(([u,v])=>new T.Vector2(u,v))),[[0,0,.205]],h,m,[x,y,0])
+  }
+  cyl('y',.205,.011,basic('#d1ffff',.34),[x,-.775,0])
   const slide=named(group([x+shift*.00024,-.736,0]),'specimen')
   soft([1.536,.031,.603],mat('#64ceda',.46,.05,.11),[0,0,0],slide,.011)
-  box([1.24,.013,.395],lens,[0,.017,0],slide)
+  box([1.24,.012,.395],lens,[0,.0215,0],slide)
   const tickCount=Math.floor(2500/period)
-  for(let z=-tickCount;z<=tickCount;z++)box([z?.003:.006,.004,z%5?.163:.281],z?black:red,[z*period*.00024,.029,0],slide)
+  for(let z=-tickCount;z<=tickCount;z++)box([z?.003:.006,.004,z%5?.163:.281],z?black:red,[z*period*.00024,.0295,0],slide)
   for(const d of [-1,1]){
-   soft([.421,.043,.095],chrome,[x+d*.751,-.69,.079],undefined,.021)
-   bolt([x+d*.931,-.661,.079],undefined,.044,'y')
-   box([.058,.059,.663],steel,[x+d*.943,-.723,-.22])
+   // Clamp only the bare ends, clear of the cover slip at both travel limits.
+   box([.078,.0105,.45],black,[x+d*.687,-.75675,0])
+   soft([.307,.043,.113],chrome,[x+d*.819,-.699,.079],undefined,.012)
+   bolt([x+d*.922,-.6715,.079],undefined,.035,'y')
+   box([.089,.0415,.687],steel,[x+d*.925,-.74125,-.208])
   }
-  for(const [y,r,h,m] of [[-1.059,.372,.19,black],[-1.204,.295,.106,steel],[-1.268,.224,.041,marine],[-1.598,.456,.12,deep],[-1.514,.392,.072,steel],[-1.461,.293,.032,basic('#77eeff')]])cyl('y',r,h,m,[x,y,0])
-  fluted('y',.412,.086,black,[x,-1.159,0])
-  soft([.151,.098,.135],mint,[x+.501,-1.164,0])
+  for(const [y,r,h,m] of [[-1.02525,.372,.1815,black],[-1.159,.395,.086,black],[-1.2295,.295,.055,steel],[-1.2775,.224,.041,marine]]){
+   sleeve('y',.205,r,h,m,[x,y,0])
+  }
+  for(let j=0;j<36;j++){
+   const a=tau*j/36
+   box([.023,.074,.022],black,[x+.4*Math.sin(a),-1.159,.4*Math.cos(a)]).rotation.y=a
+  }
+  cyl('x',.029,.056,steel,[x+.42,-1.159,0])
+  soft([.151,.098,.135],mint,[x+.5235,-1.159,0])
+  for(const [y,r,h,m] of [[-1.608,.456,.116,deep],[-1.514,.392,.072,steel],[-1.4615,.293,.033,basic('#77eeff')]])cyl('y',r,h,m,[x,y,0])
   // Exact 120° rotation brings the selected barrel onto the central axis.
   turret.rotation.y=-index*tau/3
-  cyl('y',.771,.143,deep,[0,0,0],turret)
-  cyl('y',.706,.073,chrome,[0,-.09,0],turret)
+  const sockets=objectives.map((_,i)=>[.454*Math.sin(i*tau/3),.454*Math.cos(i*tau/3),.18])
+  for(const [y,r,h,m] of [[0,.771,.143,deep],[-.099,.706,.055,chrome]]){
+   const disk=new T.Shape()
+   disk.absarc(0,0,r,0,tau,false)
+   plate(disk,sockets,h,m,[0,y,0],turret)
+  }
   ring('y',.749,.017,mint,[0,.067,0],turret)
   const barrels=[],lengths=[.933,1.087,1.229]
   for(let i=0;i<3;i++){
-   const a=i*tau/3,r=.454
-   const b=named(group([r*Math.sin(a),-.116,r*Math.cos(a)],turret),'objective-'+objectives[i])
+   const a=i*tau/3,[u,z]=sockets[i]
+   const b=named(group([u,-.116,z],turret),'objective-'+objectives[i])
    b.rotation.y=a
    const len=lengths[i],stripe=[red,gold,blue][i]
-   cyl('y',.217,.162,black,[0,-.059,0],b)
+   cyl('y',.217,.0905,black,[0,-.05575,0],b)
    fluted('y',.236,.116,silver,[0,-.159,0],b,26,steel)
-   cyl('y',.185,len-.358,chrome,[0,-.21-(len-.358)*.5,0],b)
+   cyl('y',.185,.071,chrome,[0,-.2525,0],b)
    cyl('y',.189,.052,stripe,[0,-.314,0],b)
+   cyl('y',.185,.019,chrome,[0,-.3495,0],b)
    cyl('y',.188,.226,deep,[0,-.472,0],b)
+   cyl('y',.185,len-.7495,chrome,[0,-.585-(len-.7495)*.5,0],b)
    text(objectives[i]+'×',.204,.121,[0,-.47,.189],b)
    for(const h of [.625,.671])ring('y',.185,.008,steel,[0,-h,0],b)
-   cyl('y',.107,.153,steel,[0,-len+.077,0],b,.187)
-   cyl('y',.086,.023,black,[0,-len,0],b)
+   cyl('y',.107,.153,steel,[0,-len+.088,0],b,.187)
+   cyl('y',.086,.024,black,[0,-len-.0005,0],b)
    cyl('y',.061,.009,lens,[0,-len-.017,0],b)
    k.bind(b,0,i);pack(b);barrels.push(b)
   }
-  cyl('y',.262,.294,black,[x,.832,-.454],shell)
-  cyl('y',.299,.18,silver,[x,.831,0],shell)
+  cyl('y',.116,.2235,black,[x,.88725,-.454],shell)
+  cyl('y',.299,.1455,silver,[x,.84825,0],shell)
   ring('y',.302,.021,mint,[x,.865,0],shell)
   soft([1.059,.563,.72],white,[x+.027,1.193,-.366],shell,.14)
   cyl('y',.374,.662,enamel,[x,1.228,0],shell)
@@ -120,24 +149,29 @@ export const microscope={
   text('10×',.277,.109,[x,1.265,.38],shell)
   const optic=named(group(),'transmission')
   const cut=mat('#46c6e5',.13,.24,.13)
-  cyl('y',.291,1.433,cut,[x,1.519,0],optic)
-  cyl('y',.183,.993,cut,[x,.061,0],optic)
+  const noseY=turret.position.y+barrels[index].position.y-lengths[index]-.0215
+  const sampleY=slide.position.y+.0315,gap=noseY-sampleY
+  // Both cutaway ends meet the same sockets as the intact lens barrels.
+  sleeve('y',.267,.291,1.481,cut,[x,1.516,0],optic)
+  sleeve('y',.187,.196,.5775-noseY,cut,[x,(noseY+.5775)/2,0],optic)
   for(const y of [-1.206,-.189,.053,.867,1.536,2.08]){
-   const l=cyl('y',.179,.042,lens,[x,y,0],optic)
-   ring('y',.177,.013,steel,l.position.toArray(),optic)
+   const outer=y<-.8?.205:y<.5775?.187:.267
+   cyl('y',.168,.042,lens,[x,y,0],optic)
+   sleeve('y',.168,outer,.029,steel,[x,y,0],optic)
   }
+  pack(optic)
   for(const dx of [-.03,0,.03])k.rod([x+dx,-1.44,0],[x+dx,2.313,0],.008,basic('#51d8ff',.72),optic)
-  const packets=Array.from({length:7},()=>spark('#ffb623',.045,[x,0,0],optic))
-  const gap=.704-.116-lengths[index]-.022-(-.704)
+  const pulse=new T.SphereGeometry(.045,16,10),goldLight=basic('#ffb623')
+  const packets=Array.from({length:7},()=>mesh(pulse,goldLight,[x,0,0],optic))
   const ray=named(spark('#ffaf21',Math.min(.032,gap*.28),[x,0,0]),'objective-light')
   // The independent viewing circle preserves the scale in specimen space.
   const scope=named(group(center),'ocular-field'),R=1.115
   cyl('z',1.255,.17,deep,[0,0,0],scope)
-  ring('z',1.191,.019,steel,[0,0,.091],scope)
-  ring('z',R+.023,.017,mint,[0,0,.098],scope)
+  ring('z',1.223,.014,steel,[0,0,.099],scope)
+  ring('z',R+.023,.013,mint,[0,0,.098],scope)
   for(let j=0;j<72;j++){
    const a=j*tau/72
-   box([.009,j%6?.024:.057,.009],j%6?steel:gold,[1.166*Math.sin(a),1.166*Math.cos(a),.092],scope).rotation.z=-a
+   box([.009,j%6?.022:.047,.009],j%6?steel:gold,[1.18*Math.sin(a),1.18*Math.cos(a),.0895],scope).rotation.z=-a
   }
   face(R*2,R*2,(ctx,W,H)=>{
    const r=W/2,u=W/(diameter*1000),unit=period*u
@@ -185,7 +219,7 @@ export const microscope={
    },
    update(t){
     for(let j=0;j<packets.length;j++)packets[j].position.y=-1.44+3.65*((t*.345+j/7)%1)
-    ray.position.y=-.704+gap*(.5-.216*Math.cos(t*4.2))
+    ray.position.y=sampleY+gap*(.5-.216*Math.cos(t*4.2))
     scan.position.y=.573*Math.cos(t*2.2)
    }
   }

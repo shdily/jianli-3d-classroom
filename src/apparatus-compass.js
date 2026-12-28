@@ -3,6 +3,29 @@ import {apparatus,named,range,view,val,param,preset,choices,tau,rad} from './app
 import {assemblies} from './instrument-assemblies.js'
 
 const turns=[4,8,12],R=.15,mu=4*Math.PI*1e-7
+// A turn is open at the lower clamp: its ends are one pitch apart in z.
+// Adjacent meshes share both the centreline and the cross-section there.
+function winding(radius,pitch,start){
+ const shape=new T.BufferGeometry(),vertices=[],normals=[],faces=[]
+ const steps=104,sides=6,wire=.0104
+ for(let i=0;i<=steps;i++){
+  const a=start+i*tau/steps,c=Math.cos(a),s=Math.sin(a)
+  for(let j=0;j<sides;j++){
+   const u=Math.cos(j*tau/sides),v=Math.sin(j*tau/sides),r=radius+wire*u
+   vertices.push(r*c,r*s,pitch*(i/steps-.5)+wire*v)
+   const tilt=v*pitch/(tau*r)
+   normals.push(...new T.Vector3(c*u+s*tilt,s*u-c*tilt,v).normalize().toArray())
+   if(i<steps){
+    const a=i*sides+j,b=i*sides+(j+1)%sides
+    faces.push(a,a+sides,b,b,a+sides,b+sides)
+   }
+  }
+ }
+ shape.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ shape.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+ shape.setIndex(faces)
+ return shape
+}
 function measure([amps,idx,north]){
  const east=1e6*mu*turns[idx]*amps/(2*R),theta=Math.atan2(east,north)
  return [val('磁针偏角',theta/rad,'°',2),val('线圈中心磁场分量',east,'μT',3),val('合水平磁场',Math.hypot(east,north),'μT',3),val('偏角的正切',east/north,'',3)]
@@ -26,56 +49,83 @@ export const compass={
  related:['field','flux','magnets','emf'],
  build(k,v){
   const [I,idx,north]=v,[degrees,field]=measure(v).map(e=>e.value)
-  const {group,mat,basic,box,soft,ball,cyl,ring,chrome,steel,gold,cream,brass,ink,graphite,marine,aqua,deep,red,blue,
+  const {group,mat,basic,box,soft,mesh,cyl,ring,chrome,steel,gold,cream,brass,ink,graphite,marine,aqua,deep,red,
    bolt,deck,stand,arc,fluted,text,lcd,button,rearPanel,pack}=apparatus(k)
   const X=-.859,Y=.244,R=1.461,N=turns[idx],angle=degrees*rad
   const orange=basic('#ff8c37'),sky=basic('#2595ef'),green=basic('#00b678'),copper=mat('#ec7732',1,.68,.245)
   deck(5.977,2.884,-1.413,'05   /   MAGNETISM',aqua)
   const rim=named(group([X,Y,0]),'tangent-loop')
-  ring('z',R+.077,.091,deep,[0,0,0],rim,128)
-  ring('z',R-.067,.046,brass,[0,0,0],rim,128)
+  const annulus=(profile,m)=>{
+   const points=profile.map(([r,z])=>new T.Vector2(R+r,z))
+   const shell=mesh(new T.LatheGeometry(points,104),m,[0,0,0],rim)
+   shell.rotation.x=Math.PI/2
+  }
+  // A clear winding channel between inner and outer rails, open at the
+  // front and back except where the eight pairs of retaining cheeks sit.
+  annulus([[.019,-.159],[.12,-.159],[.145,-.134],[.145,.134],[.12,.159],[.019,.159],[.019,-.159]],deep)
+  annulus([[-.11,-.14],[-.091,-.159],[-.019,-.159],[-.019,.159],[-.091,.159],[-.11,.14],[-.11,-.14]],brass)
+  const pitch=.0228,start=-Math.acos(.321/R),turn=winding(R,pitch,start)
   for(let j=0;j<N;j++){
-   const z=(j-(N-1)*.5)*.024
-   named(ring('z',R,.0118,copper,[0,0,z],rim,104),'turn-'+j)
+   const z=(j-(N-1)*.5)*pitch
+   named(mesh(turn,copper,[0,0,z],rim),'turn-'+j)
   }
   for(let i=0;i<8;i++){
    const clamp=group([0,0,0],rim);clamp.rotation.z=tau*i/8
-   soft([.137,.27,.358],marine,[0,R+.027,0],clamp,.022)
-   for(const z of [-.183,.183])bolt([0,R+.037,z],clamp,.035)
+   box([.137,.031,.371],marine,[0,R+.16,0],clamp)
+   for(const sign of [-1,1]){
+    box([.137,.263,.032],marine,[0,R+.02,.172*sign],clamp)
+    const screw=bolt([0,R+.069,.19*sign],clamp,.035)
+    if(sign<0)screw.rotation.y=Math.PI
+   }
   }
   for(const s of [-1,1]){
-   soft([.528,.29,.803],graphite,[.437*s,-1.489,0],rim)
-   for(const z of [-.297,.297])bolt([.426*s,-1.337,z],rim,.054,'y')
+   // The saddle straddles the winding, resting on the top of the deck.
+   box([.528,.038,.803],graphite,[.437*s,-1.638,0],rim)
+   for(const sign of [-1,1]){
+    soft([.528,.131,.21],graphite,[.437*s,-1.5665,.296*sign],rim,.022)
+    box([.114,.072,.061],graphite,[.437*s,-1.482,.174*sign],rim)
+    bolt([.437*s,-1.499,.317*sign],rim,.046,'y')
+   }
   }
-  const sparks=range(6,i=>named(ball(.036,basic('#ffe05a'),[0,0,.169],rim),'current-'+i))
+  const spark=new T.SphereGeometry(.036,14,10),lit=basic('#ffe05a')
+  const sparks=range(6,i=>named(mesh(spark,lit,[0,0,.263],rim),'current-'+i))
   const pivot=named(group([X,Y,0]),'tangent-dial')
-  stand(X,.428,-1.413,1.455,.089)
-  stand(X,-.428,-1.413,1.455,.089)
+  for(const sign of [-1,1]){
+   stand(X,.663*sign,-1.413,1.376,.089)
+   cyl('y',.129,.031,graphite,[0,-.261,.663*sign],pivot)
+  }
   for(const [r,h,y,m] of [[.887,.186,-.155,deep],[.918,.059,-.044,gold],[.868,.044,-.028,cream],[.261,.018,.001,steel]]){
    cyl('y',r,h,m,[0,y,0],pivot)
   }
+  // Vertical bearing through the centre boss and a retaining screw below.
+  ring('y',.462,.012,brass,[0,-.248,0],pivot)
+  cyl('y',.081,.044,steel,[0,-.268,0],pivot,.068,24)
+  box([.082,.004,.012],ink,[0,-.291,0],pivot)
+  cyl('y',.054,.016,brass,[0,.017,0],pivot,.041,28)
+  cyl('y',.021,.096,chrome,[0,.07,0],pivot,.021,24)
   {
    ring('y',.84,.009,steel,[0,.001,0],pivot)
-   box([1.473,.004,.008],ink,[0,.002,0],pivot)
-   box([.008,.004,1.473],ink,[0,.002,0],pivot)
+   box([1.473,.004,.008],ink,[0,-.004,0],pivot)
+   box([.008,.004,1.473],ink,[0,-.004,0],pivot)
   }
-  const flat=(str,w,h,x,z,color='#173853')=>text(str,w,h,[x,.012,z],pivot,color,-Math.PI/2,0,-Math.PI/2)
+  const flat=(str,w,h,x,z,color='#173853')=>text(str,w,h,[x,.005,z],pivot,color,-Math.PI/2,0,-Math.PI/2)
   // Local +X points to magnetic north and local +Z to magnetic east.
   for(let i=0;i<180;i++){
    const a=2*i*rad,big=i%5===0,len=big?.103:.051
-   box([len,.007,big?.013:.007],ink,[(.824-len*.5)*Math.cos(a),.002,(.824-len*.5)*Math.sin(a)],pivot).rotation.y=-a
-   if(big&&(i<=40||i>=140)&&i!==0)flat((i<=40?'+':'−')+2*Math.min(i,180-i),.113,.065,.66*Math.cos(a),.66*Math.sin(a))
+   box([len,.007,big?.013:.007],ink,[(.824-len*.5)*Math.cos(a),-.0025,(.824-len*.5)*Math.sin(a)],pivot).rotation.y=-a
+   if(big&&(i<=40||i>=140)&&i!==0)flat((i<=40?'+':'−')+2*Math.min(i,180-i),.105,.065,.659*Math.cos(a),.659*Math.sin(a))
   }
-  for(const [i,str] of ['N','E','S','W'].entries())flat(str,.133,.121,.639*Math.cos(i*Math.PI/2),.639*Math.sin(i*Math.PI/2),i?'#11376b':'#bd3820')
+  for(const [i,str] of ['N','E','S','W'].entries())flat(str,.115,.116,.616*Math.cos(i*Math.PI/2),.616*Math.sin(i*Math.PI/2),i?'#11376b':'#bd3820')
   const needle=named(group([0,.069,0],pivot),'tangent-needle')
   needle.rotation.y=-angle
   for(const sign of [-1,1]){
-   const tip=cyl('x',.088,.743,sign>0?red:steel,[sign*.372,0,0],needle,0,4)
-   // Flatten the needle vertically so its tail clears the dial at all angles.
-   tip.rotation.z=-sign*Math.PI/2;tip.scale.x=.39;tip.scale.z=1.312
+   // Reach into the short 2° marks, leaving the outer rim unobstructed.
+   const tip=cyl('x',.088,.731,sign>0?red:steel,[sign*.4305,0,0],needle,.002,4)
+   tip.rotation.z=-sign*Math.PI/2;tip.scale.x=.32;tip.scale.z=.956
   }
-  cyl('y',.084,.081,graphite,[0,.01,0],needle)
-  cyl('y',.044,.047,gold,[0,.067,0],needle)
+  const hub=[[.025,-.031],[.076,-.031],[.084,-.02],[.084,.034],[.072,.05],[.025,.05],[.025,-.031]]
+  mesh(new T.LatheGeometry(hub.map(([r,y])=>new T.Vector2(r,y)),32),graphite,[0,0,0],needle)
+  cyl('y',.052,.031,gold,[0,.0655,0],needle,.042,24)
   const vec=named(group([0,.199,0],pivot),'field-vectors')
   const factor=.772/Math.hypot(40,50.27)
   const nx=north*factor,ez=field*factor
@@ -85,33 +135,50 @@ export const compass={
    if(r<1e-9){v.visible=false;return}
    const dir=end.clone().sub(start).normalize(),len=Math.min(.082,r*.41)
    const p=end.clone().addScaledVector(dir,-len)
-   k.rod(a,p.toArray(),.011,m,v)
-   const head=cyl('y',Math.min(.039,r*.15),len,m,end.clone().addScaledVector(dir,-len*.5).toArray(),v,0)
+   k.rod(a,p.toArray(),Math.min(.011,r*.078),m,v)
+   const head=cyl('y',Math.min(.035,r*.215),len,m,end.clone().addScaledVector(dir,-len*.5).toArray(),v,0,20)
    head.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir)
   }
   vector('field-north',[0,0,0],[nx,0,0],sky)
   vector('field-east',[nx,0,0],[nx,0,ez],orange)
-  vector('field-net',[0,.028,0],[nx,.028,ez],green)
+  vector('field-net',[0,.081,0],[nx,.081,ez],green)
   const panel=named(group([1.742,-.316,.099]),'tangent-control')
   soft([1.661,1.938,.835],deep,[0,0,0],panel,.113)
   rearPanel(panel,[0,0,-.42],1.244,1.319,'DC  /  A')
   soft([1.544,1.828,.113],cream,[0,0,.395],panel,.054)
   for(const i of [-1,1])for(const j of [-1,1])bolt([.692*i,.823*j,.456],panel,.033)
-  for(const side of [-1,1])soft([.292,.177,.498],graphite,[.493*side,-1.018,.006],panel)
+  for(const side of [-1,1])soft([.292,.171,.498],graphite,[.493*side,-1.0115,.006],panel)
   lcd(I.toFixed(1)+' A',1.161,.222,[0,.602,.497],panel)
   lcd(degrees.toFixed(1)+'°',1.161,.222,[0,.225,.497],panel,'#ffcb78')
   for(const [i,n] of turns.entries())button(n+' 匝',[(i-1)*.42,-.187,.498],1,i,.324,idx===i?aqua:marine,panel)
   button('−',[-.451,-.592,.513],0,Math.max(-1,+(I-.1).toFixed(1)),.329,deep,panel)
   button('⇄',[0,-.592,.513],0,-I,.391,red,panel)
   button('+',[.451,-.592,.513],0,Math.min(1,+(I+.1).toFixed(1)),.329,deep,panel)
+  // The rear end goes directly to the red terminal. The front end passes
+  // beneath the channel before returning to the insulated rear terminal.
+  const outletY=R*Math.sin(start),span=N*pitch/2,exit=.175
+  for(const sign of [-1,1]){
+   const junction=[.321,outletY,sign*exit]
+   k.rod([.321,outletY,sign*span],junction,.0104,copper,rim)
+   if(sign<0){
+    arc([junction,[.321,outletY,-.216],[.301,-1.403,-.25],[.301,-1.403,-.291]],.0104,copper,rim)
+   }else{
+    const bend=[.614,-1.537,exit]
+    arc([junction,[.401,-1.402,exit],[.544,-1.402,exit],[.614,-1.442,exit],bend],.0104,copper,rim)
+    k.rod(bend,[.614,-1.537,-exit],.0104,copper,rim)
+    arc([[.614,-1.537,-exit],[.614,-1.435,-exit],[.573,-1.403,-.213],[.573,-1.403,-.291]],.0104,copper,rim)
+   }
+  }
   const leads=named(group(),'tangent-leads')
   for(const s of [-1,1]){
    const m=s<0?red:graphite,x=1.742+s*.452
    cyl('y',.067,.207,m,[x,.69,-.061],leads)
    fluted('y',.119,.104,m,[x,.775,-.061],leads,22)
    const terminal=X+.437+.136*s
-   arc([[x,.817,-.061],[x,.972,-.289],[1.441+.319*s,.837,-.746-.136*s],[1.058+.173*s,-.962,-.856-.154*s],[.127+.13*s,-1.194,-.739-.119*s],[terminal,-.961,-.313],[terminal,-1.032,-.209]],.029,m,leads)
-   cyl('y',.052,.092,m,[terminal,-1.055,-.209],leads)
+   arc([[x,.817,-.061],[x,.972,-.289],[1.441+.319*s,.837,-.746-.136*s],[1.058+.173*s,-.962,-.856-.154*s],[.127+.13*s,-1.194,-.739-.119*s],[terminal,-.958,-.379],[terminal,-1.108,-.291]],.029,m,leads)
+   cyl('y',.071,.045,m,[terminal,-1.2345,-.291],leads,.063,24)
+   cyl('y',.041,.079,brass,[terminal,-1.1725,-.291],leads,.041,24)
+   cyl('y',.059,.048,m,[terminal,-1.11,-.291],leads,.052,24)
   }
   k.label('有效绕组',[0,R,.03],'#8e471c',rim)
   k.label('磁针北端',[.659,.028,0],'#a13e1e',needle)
@@ -126,12 +193,15 @@ export const compass={
    [vec,'磁场合成图','地磁水平分量和线圈中心场互相垂直。橙箭头长度除以蓝箭头长度，得到偏角正切的绝对值。'],
    [panel,'电流控制器','固定匝数后，电流加倍，中心磁场随之加倍。比较前后两次偏角的正切，检验线性关系。'],
    [leads,'引线与接线柱','两根引线接入绕组。交换接线会改变电流方向，理想模型忽略引线自身的磁场。'])
-  return {setView(i){rim.visible=i===0||i===3;vec.visible=i===2},update(t){
+  function update(t){
    sparks.forEach((p,j)=>{
     p.visible=Math.abs(I)>1e-8
     const a=t*.95*Math.sign(I)+j*tau/6
     p.position.set(R*Math.cos(a),R*Math.sin(a),.263)
    })
-  }}
+  }
+  function setView(i){rim.visible=i===0||i===3;vec.visible=i===2}
+  setView(0);update(0)
+  return {setView,update}
  }
 }

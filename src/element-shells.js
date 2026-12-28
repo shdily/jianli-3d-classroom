@@ -1,12 +1,22 @@
 import * as T from 'three'
 import {unit} from './workshop-units.js'
 import {particles,nistASD,periodicity} from './element-data.js'
-import {palette as C,tau,polar,batch,bars,pads,dots,disks,hoop,printBatch,panel,type,pickers,fasteners} from './element-tools.js'
+import {palette as C,tau,polar,batch,bars,pads,disks,printBatch,panel,type,pickers,fasteners} from './element-tools.js'
 
 const colors=[C.gold,C.aqua,C.sky,C.lilac]
 const layers=['K','L','M','N']
 const options=particles.map(p=>p.notation+' · '+p.zh+(p.charge?'离子':'原子'))
 const counts=p=>p.shells.filter(Boolean).join(' · ')
+const face=.0315,seat=.06
+
+// A closed, bevelled annulus has a true mounting surface on its back.
+function annulus(k,parent,name,inner,outer,z,h,color){
+ const lip=Math.min(.007,h/2,(outer-inner)/4)
+ const edge=[[inner,0],[outer,0],[outer,h-lip],[outer-lip,h],[inner+lip,h],[inner,h-lip],[inner,0]]
+ const strip=k.mesh(new T.LatheGeometry(edge.map(p=>new T.Vector2(...p)),96),color,[0,0,z],parent)
+ strip.rotation.x=Math.PI/2
+ strip.name=name
+}
 
 function housing(k,parent,accent){
  const plateMaterial=k.mat(C.steel,1,.68,.258),dark=k.mat(C.ink,1,.38,.31)
@@ -14,28 +24,42 @@ function housing(k,parent,accent){
   const o=k.mesh(new T.CylinderGeometry(radius,radius,depth,112),color,[0,0,z],parent)
   o.rotation.x=Math.PI/2
  }
- disk(2.22,.22,-.199,plateMaterial)
+ disk(2.22,.22,-.2,plateMaterial)
  const rear=k.group([0,0,-.31],parent)
  rear.rotation.y=Math.PI
- hoop(k,1.948,.026,C.navy,[0,0,.019],rear)
- hoop(k,.542,.02,accent,[0,0,.015],rear)
- fasteners(k,Array.from({length:8},(_,i)=>[...polar(1.81,tau*i/8,.014),.064]),rear)
- bars(k,'rear radial fins',Array.from({length:24},(_,i)=>[polar(1.145,tau*i/24,.016),[.99,.055,.03],C.navy,i*tau/24]),rear)
- disk(2.176,.096,-.057,dark)
- disk(2.017,.041,.011,k.mat('#14324b',1,.09,.53))
- hoop(k,2.201,.044,C.navy,[0,0,-.147],parent)
- hoop(k,2.193,.031,C.metal,[0,0,-.048],parent)
- hoop(k,2.045,.029,C.marine,[0,0,.024],parent)
+ annulus(k,rear,'rear rim',1.922,1.974,0,.045,C.navy)
+ annulus(k,rear,'rear boss',.522,.562,0,.035,accent)
+ const rearBolts=Array.from({length:8},(_,i)=>[...polar(1.81,tau*i/8,.064*.185),.064])
+ bars(k,'rear radial fins',Array.from({length:24},(_,i)=>[polar(1.145,tau*i/24,.015),[.99,.055,.03],C.navy,i*tau/24]),rear)
+ disk(2.176,.081,-.0495,dark)
+ disk(2.017,.0405,.01125,k.mat('#14324b',1,.09,.53))
+ annulus(k,parent,'outer rim',2.214,2.245,-.09,.073,C.navy)
+ annulus(k,parent,'case trim',2.178,2.214,-.09,.073,C.metal)
+ annulus(k,parent,'face rim',2.019,2.049,-.009,.041,C.marine)
+ // Two recessed straps fasten the ledger and readout to the rear plate.
+ const straps=[]
+ for(const sign of [-1,1]){
+  const x=sign*1.24
+  for(const [y,depth] of [[2.573,.112],[-2.762,.024]]){
+   const end=y+Math.sign(y)*.098,start=Math.sign(y)*1.672
+   straps.push([[x,(start+end)/2,-.36],[.136,Math.abs(end-start),.1],C.steel])
+   straps.push([[x,y,-.31+depth/2],[.134,.174,depth],C.metal])
+   for(const q of [Math.sign(y)*1.75,y])rearBolts.push([x,q,.1+.045*.185,.045])
+  }
+ }
+ fasteners(k,rearBolts,rear)
+ bars(k,'display brackets',straps,parent)
  const ribs=[],struts=[],markings=[],bolts=[]
  for(let i=0;i<144;i++){
   const a=i*tau/144
-  markings.push([polar(2.106,a,.015),[i%6?.044:.106,i%6?.016:.028,.025],i%6?C.metal:C.ice,a])
+  if(Math.abs((i%18)-9)>1)markings.push([polar(2.106,a,.0035),[i%6?.044:.106,i%6?.016:.028,.025],i%6?C.metal:C.ice,a])
  }
  for(let j=0;j<8;j++){
   const a=(j+.5)*tau/8
-  struts.push([polar(1.141,a,.038),[1.715,.058,.044],C.navy,a])
-  ribs.push([polar(2.158,a,.035),[.267,.151,.102],C.steel,a])
-  bolts.push([...polar(2.158,a,.092),.046])
+  const b=j*tau/8
+  struts.push([polar(1.15,b,(face+seat)/2),[1.698,.09,seat-face],C.navy,b])
+  ribs.push([polar(2.114,a,.0385),[.124,.151,.095],C.steel,a])
+  bolts.push([...polar(2.114,a,.086+.046*.185),.046])
  }
  bars(k,'minute ticks',markings,parent)
  bars(k,'spokes',struts,parent)
@@ -64,44 +88,52 @@ function registers(k,p,spread,parent,pick){
   const r=.782+.357*i,z=.125+gap*(3-i),tone=colors[i]
   const dwell=k.group([0,0,z],parent)
   dwell.name='shell '+layers[i];dwell.userData={level:i+1,count:n}
-  const rail=k.mesh(new T.RingGeometry(r-.094,r+.094,100),k.mat(n?C.marine:C.navy,1,.43,.34),[0,0,0],dwell)
-  rail.material.side=T.DoubleSide
-  hoop(k,r-.092,.018,n?tone:C.steel,[0,0,0],dwell)
-  hoop(k,r+.092,.019,C.steel,[0,0,0],dwell)
+  annulus(k,dwell,'counting plate',r-.107,r+.107,-.022,.022,k.mat(n?C.marine:C.navy,1,.43,.34))
+  annulus(k,dwell,'inner lip',r-.1,r-.075,0,.014,n?tone:C.steel)
+  annulus(k,dwell,'outer lip',r+.075,r+.1,0,.014,C.steel)
   for(let j=0;j<4;j++){
    const a=(j+.5)*tau/4
    const [x,y]=polar(r,a)
-   supports.push([[x,y,(z-.007)/2],[.045,.045,z-.007],C.steel])
-   if(z>.32){
-    for(const f of [.18,.84])supports.push([[x,y,z*f],[.063,.063,.053],C.metal])
-   }
+   const span=z-.022-seat
+   const cap=Math.min(.036,span/4)
+   supports.push([[x,y,seat+span/2],[.037,.037,span-2*cap],C.steel])
+   supports.push([[x,y,seat+cap/2],[.044,.044,cap],C.metal])
+   supports.push([[x,y,z-.022-cap/2],[.058,.058,cap],C.metal])
   }
   for(let j=0;j<48;j++){
    const a=j*tau/48
-   guides.push([polar(r,a,z+.006),[.076,.014,.014],n?C.metal:C.steel,a])
+   // Leave the seating circle unbroken underneath each lamp.
+   const nearest=n?Math.round(n*(a-Math.PI/2)/tau-.5):0
+   if(n&&2*r*Math.abs(Math.sin((a-Math.PI/2-tau*(nearest+.5)/n)/2))<.105)continue
+   if(Math.sin(a)>0&&Math.abs(r*Math.cos(a))<.28)continue
+   guides.push([polar(r,a,z+.004),[.076,.014,.008],n?C.metal:C.steel,a])
   }
   for(let j=0;j<n;j++){
    const a=Math.PI/2+tau*(j+.5)/n
-   washers.push([polar(r,a,z+.031),[.149,.149,.051],C.ink])
-   washers.push([polar(r,a,z+.062),[.13,.13,.036],C.ice])
-   lamps.push([polar(r,a,z+.125),.112,tone])
+   washers.push([polar(r,a,z+.012),[.065,.065,.024],C.steel])
+   washers.push([polar(r,a,z+.041),[.138,.138,.034],C.ink])
+   washers.push([polar(r,a,z+.069),[.123,.123,.022],C.ice])
+   lamps.push([polar(r,a,z+.08),[.109,.109,.144],tone])
   }
-  labels.push({p:[0,r,z+.056],size:[.49,.237],n,i,level:layers[i]})
+  labels.push({p:[0,r,z+.09],size:[.49,.237],n,i,level:layers[i]})
  }
  bars(k,'register etching',guides,parent)
  disks(k,'standoffs',supports,parent)
  const lights=unit(k.group([0,0,0],parent),'电子灯与灯座','一盏灯记一个电子。各环灯数相加给出电子总数。灯的位置不表示电子轨迹。')
  disks(k,'electron sockets',washers,lights)
- const bulbs=dots(k,'electron lamps',lamps,lights,k.mat('#ffffff',1,.2,.19))
+ const dome=new T.SphereGeometry(1,20,8,0,tau,0,Math.PI/2).rotateX(Math.PI/2)
+ const bulbs=batch(k,'electron lamps',dome,lamps,lights,k.mat('#ffffff',1,.2,.19))
  bulbs.userData.electrons=p.n
- pads(k,'level badges',labels.map(l=>[[0,l.p[1],l.p[2]-.047],[.544,.257,.073],l.n?C.navy:C.ink]),parent)
+ pads(k,'level badges',labels.map(l=>[[0,l.p[1],l.p[2]-.041],[.544,.257,.07],l.n?C.navy:C.ink]),parent)
  printBatch(k,'level counts',labels,4,180,92,(ctx,{level,n,i})=>{
   type(ctx,level+' '+n,90,51,70,n?colors[i]:C.metal,740)
  },parent)
  const coreZ=.226+4*gap
  const hub=unit(k.group([0,0,0],parent),'核电荷数窗','Z 是质子数。比较甲、乙时，即使电子数完全相同，Z 不同就属于不同元素。')
- disks(k,'hub shaft',[[[0,0,coreZ/2],[.323,.323,coreZ],C.steel],[[0,0,coreZ],[.548,.548,.182],C.metal],[[0,0,coreZ+.102],[.524,.524,.107],C.ink]],hub)
- hoop(k,.492,.018,C.aqua,[0,0,coreZ+.163],hub)
+ const rise=coreZ-.091-face
+ disks(k,'hub shaft',[[[0,0,face+rise/2],[.292,.292,rise],C.steel],
+  [[0,0,coreZ],[.548,.548,.182],C.metal],[[0,0,coreZ+.123],[.524,.524,.064],C.ink]],hub)
+ annulus(k,hub,'hub rim',.475,.508,coreZ+.155,.026,C.aqua)
  panel(k,'nuclear charge',[0,0,coreZ+.162],[.757,.563],[438,324],ctx=>{
   ctx.fillStyle=C.ink;ctx.fillRect(0,0,438,324)
   type(ctx,p.notation,219,98,167,C.white,800,'center',415)
@@ -118,7 +150,7 @@ function ledger(k,p,parent,index,pick){
  unit(tray,'轨道与自旋图','每格表示一个轨道。配对的两支箭头指向相反方向，表示两个电子自旋投影相反。')
  tray.name='orbital ledger'
  k.soft([4.679,.978,.248],C.navy,[0,0,-.127],tray,.103)
- k.soft([4.562,.848,.118],C.marine,[0,0,-.041],tray,.057)
+ k.soft([4.562,.848,.021],C.marine,[0,0,.0075],tray,.01)
  const sockets=[],boxes=[],shafts=[],tips=[],text=[]
  const width=.381,space=.117
  let x=-(10*width+5*space)/2,prior=0
@@ -133,13 +165,13 @@ function ledger(k,p,parent,index,pick){
    const target=p.charge===0&&p.z===first?first+slots.length:first
    const selector=pick('orbital transition',[a,.117,.092],[.369,.467,.159],index,target-1,tray)
    selector.userData={first,next:target,subshell:label,slot:j}
-   sockets.push([[a,.117,.036],[.369,.464,.061],colors[layer-1]])
-   boxes.push([[a,.117,.07],[.338,.431,.06],C.ink])
+   sockets.push([[a,.117,.04],[.369,.464,.044],colors[layer-1]])
+   boxes.push([[a,.117,.081],[.338,.431,.038],C.ink])
    for(let electron=0;electron<count;electron++){
     const sign=electron===0?1:-1
     const u=a-(count===2?.074*sign:0),tone=electron===0?C.white:C.gold
-    shafts.push([[u,.119-.044*sign,.123],[.033,.234,.043],tone])
-    tips.push([[u,.119+.111*sign,.123],[.066,.115,.04],tone,electron===0?0:Math.PI])
+    shafts.push([[u,.119-.05775*sign,.116],[.033,.2225,.032],tone])
+    tips.push([[u,.119+.111*sign,.12],[.066,.115,.02],tone,electron===0?0:Math.PI])
    }
   }
   x+=span+space;prior+=2*slots.length
@@ -158,7 +190,7 @@ function readout(k,p,index,selected,parent,pick,tone){
  const display=k.group([0,2.573,-.038],parent)
  unit(display,'粒子选择与总计','切换原子和离子，核对上方显示的分层数和电子总数。质子数减去电子数得到净电荷数。')
  k.soft([4.56,.649,.194],C.navy,[0,0,-.063],display,.093)
- k.soft([3.497,.541,.116],C.ink,[0,0,.009],display,.06)
+ k.soft([3.497,.541,.033],C.ink,[0,0,.0505],display,.016)
  panel(k,'particle ledger',[0,0,.078],[3.38,.475],[1080,152],ctx=>{
   ctx.fillStyle=C.ink;ctx.fillRect(0,0,1080,152)
   type(ctx,(index?'乙':'甲')+'   '+p.notation,31,79,87,tone,720,'left',302)
@@ -169,11 +201,11 @@ function readout(k,p,index,selected,parent,pick,tone){
  for(const side of [-1,1]){
   const next=(selected+side+options.length)%options.length
   const q=[side*2.007,0,.064]
-  controls.push([q,[.383,.449,.112],tone])
+  controls.push([[q[0],0,.077],[.383,.449,.086],tone])
   pick('previous or next particle',q,[.406,.486,.135],index,next,display)
  }
  pads(k,'particle selectors',controls,display)
- batch(k,'switch arrows',new T.ConeGeometry(1,1,12),controls.map(([pt],j)=>[[pt[0],0,.122],[.127,.158,.043],C.ink,j?-Math.PI/2:Math.PI/2]),display)
+ batch(k,'switch arrows',new T.ConeGeometry(1,1,12),controls.map(([pt],j)=>[[pt[0],0,.137],[.127,.158,.017],C.ink,j?-Math.PI/2:Math.PI/2]),display)
 }
 
 function build(k,[a,b,spread]){

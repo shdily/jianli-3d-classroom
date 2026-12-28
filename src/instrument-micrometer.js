@@ -3,6 +3,53 @@ import {workshop,tau,view,val,param,preset,named} from './instrument-parts.js'
 import {assemblies} from './instrument-assemblies.js'
 
 const pitch=.5,subdivisions=50
+
+// Unwrap the axial section along a single-start helix. Each flank has its
+// own normals. The nut runs half a pitch out of phase with the spindle.
+function thread(P,first,last,internal=false){
+ const radius=internal?[.227,.165,.165,.227]:[.147,.217,.217,.147]
+ const width=internal?[-.302,-.082,.082,.302]:[-.385,-.115,.115,.385]
+ const steps=Math.ceil(40*(last-first)),positions=[],uv=[],indices=[]
+ const edge=[0,1,1,2,2,3]
+ for(let i=0;i<=steps;i++){
+  const t=first+(last-first)*i/steps,angle=tau*t
+  for(const j of edge){
+   const r=radius[j]
+   positions.push(P*(t+width[j]+(internal?.5:0)),-r*Math.sin(angle),r*Math.cos(angle))
+   uv.push(i/steps,j/3)
+  }
+  if(i)for(let j=0;j<6;j+=2){
+   const a=6*(i-1)+j,b=a+6
+   if(internal)indices.push(a,a+1,b,b,a+1,b+1)
+   else indices.push(a,b,a+1,b,b+1,a+1)
+  }
+ }
+ // Close both exposed ends, including the faces along the section plane.
+ const n=steps*6
+ const ends=[0,1,3,0,3,5,n,n+3,n+1,n,n+5,n+3]
+ indices.push(...(internal?ends.reverse():ends))
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ geo.setIndex(indices)
+ geo.computeVertexNormals()
+ return geo
+}
+
+// Wrap graduations and printed numerals around the sleeve rather than
+// projecting a flat mark beyond the clearance of the thimble.
+function wrap(mark,radius,arc){
+ if(!mark)return
+ const {width,height}=mark.geometry.parameters
+ mark.geometry.dispose()
+ const g=mark.geometry=new T.PlaneGeometry(width,height,1,8)
+ const p=g.attributes.position
+ for(let i=0;i<p.count;i++){
+  const a=(arc+p.getY(i))/radius
+  p.setXYZ(i,p.getX(i),radius*Math.sin(a),radius*Math.cos(a))
+ }
+ g.computeVertexNormals()
+}
 function reading([turns,div]){
  const whole=pitch*turns,fine=div*pitch/subdivisions
  return [val('测量间隙',whole+fine,'mm',2),val('固定套筒',whole,'mm',1),val('微分筒',fine,'mm',2)]
@@ -28,7 +75,7 @@ export const micrometer={
  build(k,values){
   const [turns,div]=values,gap=reading(values)[0].value,scale=.334
   const P=pitch*scale,advance=gap*scale,angle=tau*(turns+div/subdivisions)
-  const {group,mesh,soft,box,mat,basic,steel,chrome,black,rubber,white,silver,gold,brass,cyl,sleeve:bore,ring,fluted,bolt,shape,text,pack}=workshop(k)
+  const {group,mesh,soft,box,mat,basic,steel,chrome,black,rubber,silver,gold,brass,cyl,sleeve:bore,ring,fluted,bolt,shape,text,pack}=workshop(k)
   const crimson=mat('#cc2544',1,.34,.226),darkred=mat('#8d1333',1,.39,.285),ink=basic('#13243b')
   const brushed=mat('#e3edf5',1,.51,.256),cyan=mat('#1ccdc5',1,.33,.22)
   const y=.639,anvil=-2.387,zero=-.073,head=zero+advance
@@ -37,7 +84,7 @@ export const micrometer={
   frame.lineTo(-3.099,.234)
   frame.bezierCurveTo(-3.11,-1.304,-2.49,-1.81,-1.645,-1.81)
   frame.bezierCurveTo(-.77,-1.81,-.313,-1.209,-.313,.199)
-  frame.lineTo(-.313,.82);frame.lineTo(-.734,.82);frame.lineTo(-.734,.243)
+  frame.lineTo(-.313,.341);frame.lineTo(-.734,.341);frame.lineTo(-.734,.243)
   frame.bezierCurveTo(-.734,-.608,-.971,-1.051,-1.655,-1.051)
   frame.bezierCurveTo(-2.407,-1.051,-2.642,-.58,-2.642,.273)
   frame.lineTo(-2.642,.807);frame.closePath()
@@ -48,23 +95,38 @@ export const micrometer={
   pad.bezierCurveTo(-1.159,-1.714,-.733,-1.461,-.591,-1.012)
   pad.lineTo(-.92,-.877);pad.bezierCurveTo(-1.278,-1.351,-2.125,-1.312,-2.434,-.877)
   pad.closePath()
-  for(const sign of [-1,1])shape(pad,.042,rubber,[0,0,.279*sign],undefined,.015)
-  for(const x of [-2.481,-.931])bolt([x,-1.156,.319],undefined,.074)
-  for(let i=-4;i<=4;i++)box([.074,.032,.022],silver,[-1.675+i*.108,-1.571+.006*i*i,.324])
-  text('0.01 mm',.827,.179,[-1.677,-1.392,.325],undefined,'#e0f5ff')
+  for(const sign of [-1,1]){
+   shape(pad,.042,rubber,[0,0,.279*sign],undefined,.015)
+   for(const x of [-2.481,-.931])bolt([x,-1.156,.319*sign],undefined,.074).rotation.y=sign<0?Math.PI:0
+   for(let i=-4;i<=4;i++)box([.074,.032,.022],silver,[-1.675+i*.108,-1.571+.006*i*i,.324*sign])
+   text('0.01 mm',.827,.179,[-1.677,-1.392,.325*sign],undefined,'#e0f5ff',0,sign<0?Math.PI:0)
+  }
+  // The frame seats under the right bearing. Its saddle and both stepped
+  // bores leave the actual shaft passage open in the cutaway as well.
+  const seat=new T.Shape()
+  seat.moveTo(-.257,.279)
+  seat.lineTo(.257,.279)
+  const half=Math.asin(.257/.307)
+  seat.absarc(0,y,.307,-Math.PI/2+half,-Math.PI/2-half,true)
+  seat.closePath()
+  shape(seat,.423,crimson,[-.527,0,0],undefined,0).rotation.y=Math.PI/2
   for(const [x,h,r] of [[-2.865,.586,.289],[-.536,.536,.314]]){
-   cyl('x',r,h,darkred,[x,y,0])
+   if(x<anvil)cyl('x',r,h,darkred,[x,y,0])
+   else bore('x',.23,r,h,darkred,[x,y,0])
    for(const sign of [-1,1])ring('x',r,.019,crimson,[x+sign*(h/2-.033),y,0])
   }
-  cyl('x',.159,.263,steel,[anvil-.1315,y,0])
-  cyl('x',.157,.029,black,[anvil-.015,y,0])
+  bore('x',.162,.232,.099,steel,[-.7685,y,0])
+  bore('x',.162,.249,.024,brass,[-.824,y,0])
+  bore('x',.158,.231,.049,steel,[-2.556,y,0])
+  cyl('x',.159,.234,steel,[anvil-.146,y,0])
+  cyl('x',.157,.021,black,[anvil-.0185,y,0])
   cyl('x',.149,.008,chrome,[anvil-.004,y,0])
   // The moving spindle's left face translates exactly one pitch per turn.
   const spindle=named(group([anvil+advance,y,0]),'spindle')
   spindle.rotation.x=angle
   const exposed=zero-.65-anvil-advance
-  cyl('x',.151,exposed,chrome,[exposed/2,0,0],spindle)
-  cyl('x',.154,.018,black,[.019,0,0],spindle)
+  cyl('x',.151,exposed-.027,chrome,[(exposed+.027)/2,0,0],spindle)
+  cyl('x',.154,.018,black,[.018,0,0],spindle)
   cyl('x',.154,.009,chrome,[.0045,0,0],spindle)
   const sample=named(group([anvil+advance/2,y,0]),'gauge-block')
   if(advance>0){
@@ -73,27 +135,28 @@ export const micrometer={
    if(gap>=1.2)text('mm',Math.min(advance*.722,.341),.112,[0,-.088,.252],sample,'#113747')
   }else sample.visible=false
   // Body index, spindle lock and cylindrical fixed sleeve.
-  bore('x',.229,.306,.173,black,[-.251,y,0])
+  bore('x',.229,.306,.1035,black,[-.21625,y,0])
   ring('x',.293,.018,gold,[-.164,y,0])
-  const lock=group([-.568,.975,.015]);lock.rotation.z=-.328
+  const lock=group([-.568,.989,.015]);lock.rotation.z=-.328
+  bore('y',.086,.119,.043,brass,[0,-.018,0],lock)
   cyl('y',.085,.187,steel,[0,0,0],lock)
   fluted('y',.131,.094,black,[0,.13,0],lock,27)
   const sleeve=named(group([zero,y,0]),'micrometer-sleeve')
   // Draw only the exposed sleeve and a short overlap inside the tapered rim.
   // At zero it must not emerge through the far end of the ratchet.
-  bore('x',.227,.271,advance+.29,brushed,[advance/2+.054,0,0],sleeve)
+  bore('x',.227,.271,advance+.2905,brushed,[advance/2+.05375,0,0],sleeve)
   box([advance+.061,.009,.004],ink,[advance/2-.027,0,.273],sleeve)
   for(let i=0;i<=turns;i++){
    const low=i%2===1
-   box([.009,low?.071:.097,.012],ink,[i*P-.004,low?-.046:.057,.272],sleeve)
-   if(!low)text(i/2+'',.126,.121,[i*P-.052,.171,.241],sleeve,'#0b1e33',-.675)
+   wrap(mesh(new T.PlaneGeometry(.009,low?.071:.097),ink,[i*P-.005,0,0],sleeve),.2724,low?-.046:.057)
+   if(!low)wrap(text(i/2+'',i?.116:.064,.121,[i*P-(i?.064:.038),0,0],sleeve,'#0b1e33'),.273,.174)
   }
   // A tapered thimble with 50 actual divisions. Tick j starts at angular
   // coordinate -2πj/50 around +X, facing +Z when j is the selected index.
   const thimble=named(group([head,y,0]),'micrometer-thimble')
   thimble.rotation.x=angle
   bore('x',.281,.286,.398,brushed,[.199,0,0],thimble,.472)
-  cyl('x',.472,.422,brushed,[.609,0,0],thimble,.472,96)
+  cyl('x',.472,.382,brushed,[.589,0,0],thimble,.472,96)
   ring('x',.471,.009,steel,[.724,0,0],thimble)
   for(let j=0;j<subdivisions;j++){
    const g=group([0,0,0],thimble)
@@ -102,7 +165,7 @@ export const micrometer={
    const tick=box([len*Math.hypot(1,s),j%5?.007:.011,.007],ink,[mid,0,.289+mid*s],g)
    tick.rotation.y=-Math.atan(s)
    if(j%5===0){
-    text(String(j),.163,.112,[.489,0,.473],g,'#0e2536')
+    wrap(text(String(j),.163,.112,[.489,0,0],g,'#0e2536'),.4735,0)
     const target=cyl('z',.081,.014,basic('#121c21',0),[.489,0,.476],g,.081,12)
     k.bind(target,1,j)
    }
@@ -125,15 +188,16 @@ export const micrometer={
   cut.rotation.x=angle
   const start=-.65-advance,span=.781-start
   cyl('x',.149,span,steel,[start+span/2,0,0],cut)
-  const pts=Array.from({length:391},(_,i)=>{
-   const x=start+span*i/390,a=tau*x/P
-   return new T.Vector3(x,-.182*Math.sin(a),.182*Math.cos(a))
-  })
-  mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts),658,.038,8,false),gold,[0,0,0],cut)
+  mesh(thread(P,(start+.085)/P,.712/P),gold,[0,0,0],cut)
   const nut=named(group([zero,y,0]),'fixed-nut')
-  const geometry=new T.CylinderGeometry(.271,.271,.737,52,1,true,Math.PI*.5,Math.PI)
-  const inner=brass.clone();inner.side=T.DoubleSide
-  mesh(geometry,inner,[.3685,0,0],nut).rotation.z=-Math.PI/2
+  const section=new T.Shape()
+  section.absarc(0,0,.271,-Math.PI/2,Math.PI/2,false)
+  section.absarc(0,0,.225,Math.PI/2,-Math.PI/2,true)
+  section.closePath()
+  shape(section,.737,brass,[.3685,0,0],nut,0).rotation.y=Math.PI/2
+  bore('x',.227,.271,.0915,brass,[-.04575,0,0],nut)
+  const groove=thread(P,.25,.75,true)
+  for(let i=0;i<3;i++)mesh(groove,brass,[P*i,0,0],nut)
   for(const end of [0,.737])ring('x',.271,.017,black,[end,0,0],nut)
   // A fixed marker pair over a single pitch makes the scale of the helix visible.
   for(const sign of [-1,1])box([.009,.126,.026],black,[.501+sign*P*.5,.397,0],nut)

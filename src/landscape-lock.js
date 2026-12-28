@@ -36,7 +36,13 @@ function build(k,vs){
  unit(yacht,'过闸船舶','船随水面升高。载重保持不变，开始和结束时的排水体积相同，两次相减时这部分抵消。')
  yacht.rotation.y=PI
  yacht.name='lock vessel';k.bind(yacht,1,pct===100?0:pct+10)
- for(let j=0;j<4;j++)drum([.588+.131*j,.336,0],.052,.196,j%2?C.amber:C.teal,yacht)
+ for(let j=0;j<4;j++)drum([.588+.131*j,.336,0],.052,.196,j%2?C.amber:C.teal,yacht,undefined,16)
+ // Lash the side fenders to the deck. The ties follow the hull's waterline.
+ for(const side of [-1,1])for(let j=0;j<3;j++){
+  const x=-.809+j*.734
+  box([x,.241,side*.374],[.073,.019,.065],C.steel,yacht)
+  rod([x,.14,side*.426],[x,.244,side*.396],.01,C.silver,yacht)
+ }
  for(const side of [-1,1]){
   const g=group([0,0,side*(bank+.17)],side<0?basin:cut)
   const z=side*(bank+.339)
@@ -48,7 +54,7 @@ function build(k,vs){
    for(let i=0,t=Math.floor(l*2.51);i<t;i++){
     const at=x+l*((i+.5)/t-.5)
     box([at,y*.506,.174*side],[.049,.944*y,.043],C.silver,g)
-    if(i%2===1)drum([at,y+.146,.032*side],.05,.134,C.navy,g)
+    if(i%2===1)drum([at,y+.146,.032*side],.05,.134,C.navy,g,undefined,12)
    }
    barrier(w,g,[x-l/2+.111,y+.076,.139*side],[x+l/2-.111,y+.076,.139*side],.232)
   }
@@ -56,7 +62,10 @@ function build(k,vs){
    const horizontal=sign*(half+(reach+.511)/2),height=sign<0?top+.066:base+.024
    const span=reach-.541
    soft([horizontal,height/2,z+side*(3.452-Math.abs(z))/2],[span,height,3.452-Math.abs(z)],'#90c5a5',side<0?basin:cut)
-   for(let i=0;i<4;i++)trees(w,side<0?basin:cut,horizontal+span*((i+.5)/4-.5),height,z+side*(.61+.189*Math.sin(i*431)),.652+(i%2)*.457)
+   for(let i=0;i<4;i++){
+    const size=.652+(i%2)*.457
+    trees(w,side<0?basin:cut,horizontal+span*((i+.5)/4-.5),height-.005*size,z+side*(.61+.189*Math.sin(i*431)),size)
+   }
   }
  }
  // Sliding leaves retract laterally. A leaf can only retract when the head
@@ -69,7 +78,19 @@ function build(k,vs){
    for(const sign of [-1,1])soft([.212*sign,(top+.459)/2,0],[.109,top+.459,.423],C.steel,frame)
    soft([0,top+.45,0],[.54,.176,.592],C.navy,frame)
    drum([0,top+.608,0],.137,.219,open?C.lagoon:C.orange,frame,undefined,16,'light')
-   const leaf=group([x,.004,side*bank*(open?1.567:.501)],side<0?hardware:cut)
+   // An enclosed lintel track carries the outer end of the leaf through
+   // the jambs into a braced pocket. Size the pocket for the full stroke.
+   const stop=2.067*bank+.061
+   const rail=(a,b,y,dx,dy,tone,offset=0)=>{
+    box([offset,y,side*((a+b)/2-bank-.213)],[dx,dy,b-a],tone,frame)
+   }
+   rail(bank-.098,stop-.037,top+.323,.245,.078,C.steel)
+   rail(stop-.041,stop+.041,(top+.374)/2,.491,top+.362,C.navy)
+   for(const f of [-1,1]){
+    rail(bank+.411,stop-.038,.081,.083,.147,C.steel,.202*f)
+    rail(bank+.411,stop-.038,top+.306,.083,.092,C.silver,.202*f)
+   }
+   const leaf=group([x,.009,side*bank*(open?1.567:.501)],side<0?hardware:cut)
    gate(leaf)
    leaf.name=(direction<0?'upper':'lower')+' gate '+side
    k.bind(leaf,1,direction<0?100:0)
@@ -81,16 +102,21 @@ function build(k,vs){
     rod([.117*f,.11,-.4*bank],[.117*f,H-.118,.4*bank],.031,C.amber,leaf)
    }
    box([0,H+.015,0],[.213,.093,bank],open?C.aqua:C.amber,leaf)
+   box([0,H+.098,side*(bank/2-.041)],[.166,.075,.073],C.silver,leaf)
   }
  }
- const control=w.cabin([-.081,top+.439,-bank-.92],basin)
+ const control=w.cabin([-.081,top+.435,-bank-.92],basin)
+ for(const x of [-.309,0,.309])box([x,.679,-.419],[.246,.348,.027],C.navy,control)
  soft([-.081,top+.353,-bank-.92],[1.788,.166,1.315],C.steel,basin)
  for(const dx of [-.72,.72])box([dx,(top+.332)/2,-bank-.93],[.129,top+.332,.169],C.steel,basin)
  k.bind(control,0,lift===4?1:lift+1)
  const mark=scale(base,top,-half+.43,bank+.409,10,pct/100,cut)
  mark.name='rise pointer'
+ for(const y of [0,top-base])box([0,y,-.059],[.152,.058,.065],C.steel,mark.parent)
  const marker=scale(base,top,-half+.43,bank+.11,10,pct/100,mid)
  marker.name='section pointer'
+ box([0,.034-base,0],[.243,.056,.194],C.navy,marker.parent)
+ box([0,.331-base,0],[.131,.56,.077],C.steel,marker.parent)
  const bypass=group([0,0,0],floor)
  unit(bypass,'旁通水路','两扇闸门关闭时，水经旁路从高处流到低处，直至闸室与上游水位相同。')
  const bypassZ=bank*2+.38
@@ -98,10 +124,19 @@ function build(k,vs){
  for(const x of [-half+.399,-.347]){
   w.rim([x,.472,bypassZ],.139,.087,C.silver,bypass,'x',8,.021)
   rod([x,.521,bypassZ],[x,.862,bypassZ],.025,C.navy,bypass)
-  torus([x,.848,bypassZ],.16,.034,C.orange,bypass)
+  // Connect each handwheel to the valve stem and support its gland.
+  drum([x,.641,bypassZ],.065,.093,C.silver,bypass,undefined,10)
+  drum([x,.848,bypassZ],.052,.071,C.navy,bypass,undefined,10)
+  for(let i=0;i<4;i++){
+   const a=(i+.5)*tau/4
+   rod([x+.044*Math.cos(a),.848,bypassZ+.044*Math.sin(a)],
+    [x+.155*Math.cos(a),.848,bypassZ+.155*Math.sin(a)],.014,C.orange,bypass)
+  }
+  torus([x,.848,bypassZ],.16,.034,C.orange,bypass,undefined,undefined,28)
   soft([x,.19,bypassZ],[.148,.375,.185],C.steel,bypass)
  }
- display('volume display',[.129,.433,3.268],2.968,.68,used.toFixed(1)+' m³',C.aqua,floor,.327,'还需 '+remaining.toFixed(1)+' m³')
+ const volume=display('volume display',[.129,.433,3.268],2.968,.68,used.toFixed(1)+' m³',C.aqua,floor,.327,'还需 '+remaining.toFixed(1)+' m³')
+ for(const x of [-1.193,1.193])soft([x,-.389,-.038],[.213,.09,.171],C.steel,volume,[.327,0,0])
  const upper=w.buoy([-4.331,top,.303],basin,C.lemon)
  w.buoy([4.247,base,-.259],basin,C.orange)
  k.bind(upper,0,lift===4?2:4)

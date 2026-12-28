@@ -1,3 +1,4 @@
+import * as T from 'three'
 import {apparatus,named,view,val,param,preset,tau} from './apparatus-parts.js'
 import {assemblies} from './instrument-assemblies.js'
 const D=2
@@ -24,82 +25,124 @@ export const photometer={
  related:['squarelaw','pinhole','inverse'],
  build(k,v){
   const [L,R,d]=v,[delta,el,er]=measure(v).map(t=>t.value)
-  const {group,mat,basic,box,soft,cyl,ring,fluted,bolt,chrome,steel,cream,aqua,marine,graphite,deep,red,gold,opal,
-   ink,text,lcd,button,deck,stand,collar,sleeve,rearPanel,pack}=apparatus(k)
+  const {group,mat,basic,box,soft,cyl,ring,fluted,bolt,chrome,steel,cream,marine,graphite,deep,red,gold,opal,
+   ink,text,lcd,button,deck,stand,sleeve,rearPanel,pack}=apparatus(k)
   const U=2.423,Y=.467,Z=-.155,X=(d-1)*U,amber=mat('#ff9038',1,.3,.23),blue=mat('#166bd6',1,.19,.26)
   deck(6.836,2.351,-1.431,'03   /   LIGHT',amber)
   soft([6.241,.358,.455],deep,[0,-.48,Z])
-  const rails=[],guideY=-.216
-  for(const sign of [-1,1]){
-   stand(sign*2.21,Z,-1.431,1.156,.133)
-   rails.push(named(cyl('x',.052,4.483,chrome,[0,guideY,Z+sign*.137]),'lux-rail-'+sign))
+  const rails=[],guideY=-.216,railZ=.137
+  const rule=named(group([0,-.492,.088]),'lux-rule')
+  // Two bored saddles locate the ends of both parallel shafts. The
+  // support posts below stop at the underside of the solid bed.
+  const profile=new T.Shape([[-.17,-.085],[.17,-.085],[.205,-.048],[.205,.047],[.179,.074],[-.179,.074],[-.205,.047],[-.205,-.048]].map(p=>new T.Vector2(...p)))
+  for(const side of [-1,1]){
+   const bore=new T.Path()
+   bore.absarc(side*railZ,0,.0525,0,tau,true)
+   profile.holes.push(bore)
   }
-  const rule=named(group([0,-.492,.089]),'lux-rule')
+  const saddle=new T.ExtrudeGeometry(profile,{depth:.124,bevelEnabled:false,curveSegments:18})
+  for(const sign of [-1,1]){
+   stand(sign*2.21,Z,-1.431,.749,.133)
+   k.mesh(saddle,steel,[sign*2.17-.062,guideY-rule.position.y,Z-rule.position.z],rule).rotation.y=Math.PI/2
+   rails.push(named(cyl('x',.052,4.483,chrome,[0,guideY,Z+sign*railZ]),'lux-rail-'+sign))
+  }
   box([5.49,.291,.031],cream,[0,0,0],rule)
   for(let i=0;i<=40;i++){
    const x=(i/20-1)*U,big=i%4===0
-   box([.008,big?.109:.066,.012],ink,[x,big?.079:.101,.027],rule)
-   if(big)text((i/20).toFixed(1),.24,.111,[x,-.06,.028],rule,'#173853')
+   box([.008,big?.109:.066,.006],ink,[x,big?.079:.101,.0185],rule)
+   if(big)text((i/20).toFixed(1),.24,.111,[x,-.06,.02],rule,'#173853')
   }
-  text('m',.11,.128,[2.64,-.061,.029],rule,'#163959')
+  text('m',.11,.128,[2.64,-.061,.02],rule,'#163959')
+  for(const sign of [-1,1])bolt([sign*2.67,.078,.018],rule,.03)
   const cart=named(group([X,0,Z]),'photometer-probe')
-  soft([.272,.072,.581],graphite,[0,-.12,.031],cart)
-  for(const s of [-1,1])named(sleeve('x',.058,.079,.342,gold,[0,guideY,s*.137],cart),'lux-sleeve-'+s)
-  cyl('y',.058,.22,steel,[0,.022,0],cart)
+  soft([.272,.053,.581],graphite,[0,-.1105,.031],cart,.016)
+  for(const s of [-1,1])named(sleeve('x',.058,.079,.342,gold,[0,guideY,s*railZ],cart),'lux-sleeve-'+s)
+  cyl('y',.088,.044,steel,[0,-.062,0],cart,.061)
+  cyl('y',.053,.167,chrome,[0,.0435,0],cart)
   cyl('y',.053,.111,red,[0,-.333,.326],cart,0).rotation.x=Math.PI
-  box([.046,.153,.057],red,[0,-.209,.326],cart)
+  box([.046,.1405,.057],red,[0,-.20725,.326],cart)
+  box([.092,.034,.092],red,[0,-.12,.326],cart)
   soft([.122,.68,.678],deep,[0,Y,0],cart)
   for(const sign of [-1,1]){
-   cyl('x',.282,.05,steel,[.067*sign,Y,0],cart)
-   cyl('x',.243,.032,sign<0?amber:blue,[.108*sign,Y,0],cart)
-   for(let i=0;i<4;i++)box([.016,.323,.01],chrome,[.128*sign,Y,(i-1.5)*.077],cart)
+   cyl('x',.282,.031,steel,[.0765*sign,Y,0],cart)
+   cyl('x',.243,.044,sign<0?amber:blue,[.114*sign,Y,0],cart)
+   // The collecting strips terminate outside the full light cone.
+   for(let i=0;i<4;i++){
+    const z=(i-1.5)*.077,inside=Math.sqrt(.156**2-(Math.abs(z)-.005)**2)
+    const outside=Math.sqrt(.234**2-(Math.abs(z)+.005)**2)
+    for(const s of [-1,1])box([.006,outside-inside,.01],chrome,[.139*sign,Y+s*(inside+outside)/2,z],cart)
+   }
   }
-  for(const s of [-1,1])button(s<0?'◀':'▶',[s*.144,.877,.131],2,Math.max(.4,Math.min(1.6,+(d+.05*s).toFixed(2))),.22,marine,cart)
+  soft([.584,.226,.081],deep,[0,.92,.018],cart,.027)
+  for(const side of [-1,1])bolt([side*.233,.933,-.024],cart,.031).rotation.y=Math.PI
+  for(const s of [-1,1])button(s<0?'◀':'▶',[s*.144,.923,.131],2,Math.max(.4,Math.min(1.6,+(d+.05*s).toFixed(2))),.22,marine,cart)
   const pulses=[],lamps=[],rays=named(group(),'lux-paths')
+  const pulseShape=new T.SphereGeometry(.037,16,10)
+  // Both curved seats bear on the barrel in the clear intervals on
+  // either side of the cooling rings. The post stops below the seats.
+  const saddleAngle=Math.asin(.136/.386),seatProfile=new T.Shape()
+  seatProfile.moveTo(-.136,-.44)
+  seatProfile.lineTo(.136,-.44)
+  seatProfile.absarc(0,0,.386,-Math.PI/2+saddleAngle,-Math.PI/2-saddleAngle,true)
+  seatProfile.closePath()
+  const seat=new T.ExtrudeGeometry(seatProfile,{depth:.058,bevelEnabled:false,curveSegments:6})
   for(const [index,sign] of [-1,1].entries()){
    const strength=index?R:L,shade=index?blue:amber
    const head=named(group([sign*U,Y,Z]),'lux-source-'+index)
    lamps.push(head)
    const body=group([0,0,0],head)
    body.rotation.y=index?Math.PI:0
-   for(const [r,len,ax,material] of [[.386,.499,-.26,deep],[.429,.099,-.029,shade],[.384,.021,.032,gold],[.329,.039,.058,graphite]]){
+   for(const [r,len,ax,material] of [[.386,.3825,-.26975,deep],[.429,.099,-.029,shade],[.384,.022,.0315,gold],[.329,.035,.06,graphite]]){
     cyl('x',r,len,material,[ax,0,0],body)
    }
    fluted('x',.353,.178,steel,[-.55,0,0],body,32,graphite)
-   for(let i=0;i<5;i++)ring('x',.38,.015,chrome,[-.368+i*.048,0,0],body)
+   for(let i=0;i<5;i++)ring('x',.38,.015,chrome,[-.368+i*.048,0,0],body,40)
+   ring('x',.268,.012,deep,[-.639,0,0],body,40)
+   for(let i=-3;i<=3;i++){
+    const y=i*.058,span=2*Math.sqrt(.223**2-y*y)
+    box([.009,.029,span],graphite,[-.6435,y,0],body)
+   }
+   for(const sign of [-1,1])bolt([-.639,sign*.305,0],body,.021).rotation.y=-Math.PI/2
    const glow=basic(index?'#81eaff':'#ffe774')
    glow.color.multiplyScalar(.38+strength/60)
-   cyl('x',.269,.023,glow,[.086,0,0],body)
+   cyl('x',.264,.0255,glow,[.09025,0,0],body)
+   sleeve('x',.331,.37,.0635,shade,[.07425,0,0],body)
    ring('x',.264,.024,chrome,[.103,0,0],body)
    for(let i=0;i<6;i++){
     const a=tau*i/6
     k.rod([.106,.281*Math.sin(a),.281*Math.cos(a)],[.106,.353*Math.sin(a),.353*Math.cos(a)],.013,steel,body)
    }
-   soft([.697,.294,.426],deep,[0,.552,0],head)
-   lcd(strength+' cd',.583,.175,[0,.55,.224],head)
-   rearPanel(head,[0,.552,-.224],.531,.211,'SOURCE')
+   box([.205,.042,.195],steel,[-.223,.416,0],body)
+   soft([.697,.294,.426],deep,[0,.584,0],head)
+   lcd(strength+' cd',.583,.175,[0,.584,.224],head)
+   rearPanel(head,[0,.584,-.224],.531,.211,'SOURCE')
    k.bind(head,index,strength>=64?4:strength+4)
-   cyl('y',.107,.342,steel,[sign*.159,-.503,0],head)
-   soft([.605,.195,.51],shade,[sign*.121,-.676,0],head)
+   for(const x of [-.124,-.42])k.mesh(seat,steel,[x-.029,0,0],body).rotation.y=Math.PI/2
+   box([.374,.039,.276],graphite,[-.272,-.4595,0],body)
+   cyl('y',.107,.1,steel,[-.239,-.529,0],body)
+   soft([.605,.189,.51],shade,[sign*.121,-.6735,0],head,.028)
    const target=X+sign*.136,start=sign*(U-.103)
    const tint=index?'#4cc5ff':'#ffb12b'
    cyl('x',index?.149:.087,Math.abs(target-start),basic(tint,.107+.144*strength/64),[(target+start)/2,Y,Z],rays,index?.087:.149)
    k.rod([start,Y,Z],[target,Y,Z],.013,basic(tint,.76),rays)
-   for(let i=0;i<3;i++)pulses.push({node:named(k.ball(.037,basic(tint),[start,Y,Z],rays),'lux-pulse'),target:target+sign*.04,start:start-sign*.04,i})
+   const pulseMaterial=basic(tint)
+   for(let i=0;i<3;i++)pulses.push({node:named(k.mesh(pulseShape,pulseMaterial,[start,Y,Z],rays),'lux-pulse'),target:target+sign*.04,start:start-sign*.04,i})
    pack(head)
   }
   const panel=named(group([0,-1.05,.851]),'photometer-comparison')
-  soft([2.608,.756,.42],deep,[0,0,0],panel,.066)
+  soft([2.608,.762,.42],deep,[0,0,0],panel,.066)
   rearPanel(panel,[0,0,-.215],2.275,.554,'LUX    /    DIFFERENCE')
   for(const side of [-1,1]){
    lcd((side<0?el:er).toFixed(2)+' lx',1.031,.201,[side*.612,.161,.225],panel,side<0?'#ffce7a':'#87e8ff')
    text(side<0?'−1':'+1',.177,.102,[side*1.114,-.157,.216],panel)
    for(const h of [-1,1])bolt([1.209*side,h*.292,.217],panel,.033)
   }
-  box([1.969,.034,.024],steel,[0,-.163,.224],panel)
-  for(let i=-10;i<=10;i++)box([.011,i%5?.056:.109,.014],opal,[.095*i,-.196,.228],panel)
+  box([1.969,.026,.012],steel,[0,-.16,.216],panel)
+  for(let i=-10;i<=10;i++)box([.011,i%5?.056:.109,.014],opal,[.095*i,-.196,.229],panel)
   text('0',.118,.117,[0,-.314,.232],panel)
   const xRatio=.95*delta/(el+er)
+  box([2.076,.025,.024],steel,[0,.0035,.222],panel)
+  box([.132,.019,.132],graphite,[xRatio,-.0185,.276],panel)
   const marker=named(cyl('y',.06,.132,red,[xRatio,-.094,.271],panel,0),'photometer-zero')
   marker.rotation.x=Math.PI
   k.label('左灯',[-U,.994,.027],'#a45108')

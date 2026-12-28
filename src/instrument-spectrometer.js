@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {workshop,tau,rad,view,val,param,choices,preset,named} from './instrument-parts.js'
 import {assemblies} from './instrument-assemblies.js'
 
@@ -30,30 +31,53 @@ export const spectrometer={
  related:['grating','wave','lens'],
  build(k,values){
   const [wavelength,density,i]=values,m=orders[i],angle=direction(wavelength,density,m)
-  const {group,mesh,box,soft,mat,basic,steel,chrome,black,gold,brass,blue,lens,cyl,ring,fluted,bolt,text,spark,pack}=workshop(k)
+  const {group,mesh,box,soft,mat,basic,steel,chrome,black,gold,brass,blue,lens,cyl,ring,fluted,bolt,text,pack}=workshop(k)
   const navy=mat('#16345d',1,.55,.24),dark=mat('#12233c',1,.32,.29),indigo=mat('#3349a5',1,.33,.25)
   const plate=mat('#e1e6ec',1,.62,.296),ivory=basic('#e5f5fc'),orange=basic('#ff7035'),copper=mat('#e58132',1,.63,.24)
   const at=(a,r,y)=>[r*Math.cos(a),y,r*Math.sin(a)]
   const H=.663
+  // Index the small cut profiles so pack() combines each with the other
+  // fixed members of the same material, without crossing assembly roots.
+  const profile=(outline,depth)=>mergeVertices(new T.ExtrudeGeometry(outline,{depth,bevelEnabled:false}))
+  // Hollow sections share the same machining profile on both optical tubes.
+  // Both ends have an annular face, leaving the optical axis unobstructed.
+  const sections=new Map()
+  function sleeve(axis,inside,outside,length,material,p,parent,end=outside,segments=40){
+   const key=[inside,outside,length,end,segments].join()
+   if(!sections.has(key)){
+    const d=length/2
+    const section=[[inside,-d],[outside,-d],[end,d],[inside,d],[inside,-d]]
+    sections.set(key,new T.LatheGeometry(section.map(([r,y])=>new T.Vector2(r,y)),segments))
+   }
+   const o=mesh(sections.get(key),material,p,parent)
+   if(axis==='x')o.rotation.z=-Math.PI/2
+   return o
+  }
   // Three levelling screws surround a stacked circular goniometer base.
   cyl('y',1.242,.266,navy,[0,-1.284,0],undefined,1.158,112)
   for(let j=0;j<3;j++){
    const a=(j/3+.064)*tau,g=group();g.rotation.y=-a
    soft([1.481,.217,.441],navy,[1.201,-1.29,0],g,.076)
-   cyl('y',.22,.101,brass,[1.78,-1.178,0],g)
-   fluted('y',.232,.191,black,[1.78,-1.059,0],g,29,navy)
-   cyl('y',.145,.034,gold,[1.78,-.955,0],g)
-   cyl('y',.103,.334,steel,[1.78,-1.482,0],g)
+   cyl('y',.211,.041,brass,[1.78,-1.161,0],g)
+   fluted('y',.232,.168,black,[1.78,-1.0565,0],g,29,navy)
+   cyl('y',.145,.034,gold,[1.78,-.9555,0],g)
+   cyl('y',.103,.1955,steel,[1.78,-1.49625,0],g)
+   cyl('y',.147,.038,brass,[1.78,-1.613,0],g)
    cyl('y',.24,.12,dark,[1.78,-1.692,0],g,.191)
-   ring('y',.225,.013,chrome,[1.78,-1.655,0],g)
+   ring('y',.211,.013,chrome,[1.78,-1.655,0],g)
   }
-  for(const [r,y,height,color,r2] of [[.938,-1.019,.261,brass,.756],[1.342,-.861,.166,navy],[1.895,-.755,.13,indigo],[1.934,-.65,.096,gold],[1.923,-.558,.101,navy],[1.868,-.493,.052,plate],[1.211,-.439,.072,navy],[.693,-.35,.149,copper],[.606,-.183,.18,steel],[.718,-.043,.128,dark]]){
-   cyl('y',r,height,color,[0,y,0],undefined,r2,128)
+  for(const [r,low,high,color,r2] of [[.938,-1.151,-.944,brass,.756],[1.342,-.944,-.82,navy],
+   [1.895,-.82,-.698,indigo],[1.934,-.698,-.602,gold],[1.923,-.602,-.519,navy],
+   [1.868,-.519,-.467,plate],[1.211,-.467,-.403,navy],[.693,-.403,-.328,copper],
+   [.419,-.328,-.166,steel],[.606,-.166,-.107,steel],[.718,-.107,.021,dark]]){
+   cyl('y',r,high-low,color,[0,(low+high)/2,0],undefined,r2,128)
   }
+  sleeve('y',.422,.552,.021,brass,[0,-.3175,0])
+  sleeve('y',.422,.552,.031,brass,[0,-.1815,0])
   for(const r of [1.258,1.46,1.838])ring('y',r,.011,brass,[0,-.46,0],undefined,128)
   for(let j=0;j<360;j++){
    const a=j*rad,n=j%10===0?.174:j%5===0?.107:.054
-   box([n,.009,j%10===0?.012:.007],dark,at(a,1.833-n/2,-.458)).rotation.y=-a
+   box([n,.009,j%10===0?.012:.007],dark,at(a,1.833-n/2,-.4625)).rotation.y=-a
   }
   for(let j=-60;j<=60;j+=10){
    const color=j?'#13233c':'#d64f23'
@@ -61,85 +85,124 @@ export const spectrometer={
   }
   for(let n=0;n<20;n++){
    const a=n*tau/20
-   bolt(at(a,1.14,-.393),undefined,.029,'y')
-   if(n%5===0)bolt(at(a,.615,.022),undefined,.037,'y')
+   if(n!==10)bolt(at(a,1.14,-.397),undefined,.029,'y')
+   if(n%10===0)bolt(at(a,.615,.027),undefined,.037,'y')
+   if(n%10===5)bolt(at(a+tau/12,.615,.027),undefined,.037,'y')
   }
   // The moving index and telescope share their optical axis with the chosen beam.
   const index=named(group(),'spectrometer-index'),arm=named(group(),'telescope-arm')
   arm.rotation.y=index.rotation.y=-angle
-  soft([2.801,.098,.233],navy,[1.489,-.252,0],arm)
-  soft([1.627,.038,.092],gold,[1.748,-.189,0],arm)
-  cyl('y',.14,.761,steel,[2.433,.118,0],arm)
-  cyl('y',.194,.198,brass,[2.433,-.132,0],arm)
-  for(const j of [-1,1])cyl('x',.276,.058,brass,[2.421+j*.202,H,0],arm)
-  box([.614,.027,.101],dark,[1.603,-.389,0],index)
-  box([.538,.014,.014],orange,[1.615,-.369,0],index)
-  const arrow=new T.ConeGeometry(.048,.118,3)
-  mesh(arrow,orange,[1.867,-.371,0],index).rotation.z=-Math.PI/2
+  sleeve('y',.422,.606,.11,navy,[0,-.252,0],arm,.606,64)
+  const root=Array.from({length:5},(_,j)=>new T.Vector2(.606*Math.cos((j-2)*tau/64),.606*Math.sin((j-2)*tau/64)))
+  const rail=new T.Shape([...root,new T.Vector2(2.89,root[4].y),new T.Vector2(2.89,root[0].y)])
+  mesh(profile(rail,.098).rotateX(Math.PI/2),navy,[0,-.203,0],arm)
+  soft([1.299,.033,.092],gold,[1.585,-.1865,0],arm,.012)
+  cyl('y',.14,.331,steel,[2.433,.1565,0],arm)
+  cyl('y',.194,.194,brass,[2.433,-.106,0],arm)
+  // The foot suspends the index just above the graduations. Its inward
+  // pointing tip leaves the signed numbers uncovered in the dial view.
+  cyl('y',.032,.072,dark,[1.924,-.337,0],arm)
+  box([.25,.026,.112],dark,[1.836,-.386,0],index)
+  box([.117,.012,.016],orange,[1.8265,-.367,0],index)
+  const arrow=new T.Shape([[1.66,0],[1.768,-.045],[1.768,.045]].map(p=>new T.Vector2(...p)))
+  mesh(profile(arrow,.012).rotateX(Math.PI/2),orange,[0,-.361,0],index)
   const arc=named(group(),'spectrometer-angle')
   const marks=Array.from({length:61},(_,h)=>new T.Vector3(...at(angle*h/60,.997,-.321)))
   mesh(new T.TubeGeometry(new T.CatmullRomCurve3(marks),60,.017,8,false),orange,[0,0,0],arc)
   for(const a of [0,angle])k.rod(at(a,.738,-.315),at(a,1.263,-.315),.011,a===0?ivory:orange,arc)
   const fixed=named(group(),'collimator')
+  box([.133,.0325,.253],brass,[-1.133,-.38675,0],fixed)
   soft([1.864,.171,.346],navy,[-1.947,-.285,0],fixed)
-  cyl('y',.156,.81,steel,[-2.238,.117,0],fixed)
-  cyl('y',.205,.176,brass,[-2.238,-.177,0],fixed)
+  bolt([-1.14,-.1935,0],fixed,.029,'y')
+  cyl('y',.156,.3455,steel,[-2.238,.14925,0],fixed)
+  cyl('y',.205,.176,brass,[-2.238,-.1115,0],fixed)
   function optics(side,g){
    const q=x=>[side*x,H,0]
-   cyl('x',.218,1.297,navy,q(2.292),g)
-   cyl('x',.19,.45,steel,q(3.112),g)
-   for(const x of [1.647,1.694,1.833,2.524,2.826,2.917])ring('x',.222,.017,gold,q(x),g)
-   for(const x of [1.741,2.687])fluted('x',.244,.137,black,q(x),g,34)
-   cyl('x',.252,.118,brass,q(1.559),g)
-   ring('x',.231,.021,chrome,q(1.501),g)
-   cyl('x',.197,.031,lens,q(1.504),g)
-   cyl('x',.177,.031,basic('#144269'),q(1.528),g)
-   cyl('z',.122,.128,gold,[side*2.28,H,.243],g)
-   fluted('z',.119,.108,dark,[side*2.28,H,.312],g,17)
+   sleeve('x',.164,.218,1.311,navy,q(2.2835),g)
+   sleeve('x',.137,.19,.268,steel,q(3.073),g)
+   // An annular objective cell, glass and retaining stop. The two tubes
+   // are open all the way to the slit or eyepiece, including the grips.
+   sleeve('x',.194,.252,.142,brass,q(1.557),g)
+   sleeve('x',.164,.194,.114,dark,q(1.571),g)
+   ring('x',.226,.016,chrome,q(1.47),g,40)
+   cyl('x',.194,.028,lens,q(1.5),g,.194,40)
+   for(const x of [1.65,1.823,1.884,2.478,2.826,2.917])ring('x',.232,.014,gold,q(x),g,40)
+   for(const x of [1.741,2.687]){
+    sleeve('x',.218,.237,.126,black,q(x),g)
+    for(let j=0;j<32;j++){
+     const a=j*tau/32
+     box([.11,.014,.021],black,[side*x,H+.243*Math.cos(a),.243*Math.sin(a)],g).rotation.x=a
+    }
+   }
+   soft([.549,.079,.22],navy,[side*2.318,.3615,0],g,.017)
+   for(const x of [2.094,2.542])sleeve('x',.218,.262,.068,brass,q(x),g)
+   cyl('z',.122,.056,gold,[side*2.28,H,.202],g)
+   cyl('z',.058,.027,steel,[side*2.28,H,.2435],g)
+   fluted('z',.119,.108,dark,[side*2.28,H,.311],g,17)
    bolt([side*2.28,H,.369],g,.051)
   }
   optics(1,arm);optics(-1,fixed)
-  cyl('x',.206,.176,dark,[3.286,H,0],arm,.265)
-  ring('x',.217,.037,black,[3.379,H,0],arm)
-  cyl('x',.177,.025,lens,[3.391,H,0],arm)
-  soft([.229,.51,.48],navy,[-3.337,H,0],fixed,.032)
-  box([.018,.271,.024],ivory,[-3.458,H,0],fixed)
-  fluted('y',.105,.114,gold,[-3.332,H+.289,0],fixed,19)
+  sleeve('x',.172,.206,.167,dark,[3.2905,H,0],arm,.265)
+  sleeve('x',.137,.172,.139,black,[3.2765,H,0],arm)
+  cyl('x',.172,.028,lens,[3.36,H,0],arm,.172,40)
+  ring('x',.217,.037,black,[3.411,H,0],arm,48)
+  const slit=new T.Shape([[-.24,-.255],[.24,-.255],[.24,.255],[-.24,.255]].map(p=>new T.Vector2(...p)))
+  slit.holes.push(new T.Path([[-.012,-.1355],[-.012,.1355],[.012,.1355],[.012,-.1355]].map(p=>new T.Vector2(...p))))
+  mesh(profile(slit,.244).rotateY(Math.PI/2),navy,[-3.451,H,0],fixed)
+  for(const side of [-1,1])box([.009,.271,.013],ivory,[-3.4555,H,side*.0185],fixed)
+  fluted('y',.105,.114,gold,[-3.332,H+.312,0],fixed,19)
   // Grating plane is YZ. Actual grooves are represented by a sparse sample.
   const grating=named(group(),'transmission-grating')
-  soft([.524,.127,1.274],navy,[0,.089,0],grating,.047)
+  soft([.524,.11,1.274],navy,[0,.076,0],grating,.033)
   for(const side of [-1,1]){
-   const z=side*.478
-   box([.095,1.131,.058],gold,[0,.664,z],grating)
-   cyl('y',.095,.236,brass,[0,.215,z],grating)
-   ring('y',.087,.011,chrome,[0,.314,z],grating)
-   bolt([0,.156,z+side*.08],grating,.047,'y')
-   box([.088,.067,.952],brass,[0,H+side*.498,0],grating)
+   const z=side*.4665
+   box([.095,1.064,.058],gold,[0,H,z],grating)
+   box([.088,.067,.875],brass,[0,H+side*.498,0],grating)
+   for(const face of [-1,1]){
+    box([.055,.152,.101],brass,[face*.075,.207,z],grating)
+    bolt([face*.156,.137,z],grating,.037,'y')
+   }
   }
-  box([.035,.949,.875],mat('#5ca5ff',.243,.196,.13),[0,H,0],grating)
+  box([.035,.929,.875],mat('#5ca5ff',.243,.196,.13),[0,H,0],grating)
   const lines=density/15
-  for(let j=0;j<lines;j++)box([.041,.936,.004],steel,[0,H,.868*((j+.5)/lines-.5)],grating)
-  text(density+' /mm',.532,.085,[-.055,1.161,0],grating,'#13233c',0,-Math.PI/2)
+  for(let j=0;j<lines;j++)box([.003,.929,.004],steel,[-.019,H,.868*((j+.5)/lines-.5)],grating)
+  for(const face of [-1,1])text(density+' /mm',.532,.071,[face*.047,1.161,0],grating,'#13233c',0,face*Math.PI/2)
   k.bind(grating,1,density===600?300:density+150)
   const light=named(group(),'diffracted-rays'),spots=[]
   const incoming=basic('#effbff'),zero=basic('#6b96bf')
-  k.rod([-1.514,H,0],[0,H,0],.018,incoming,light)
+  k.rod([-1.486,H,0],[0,H,0],.018,incoming,light)
   const fan=named(group(),'wavelength-fan')
   // Keep the straight reference clear of the swung telescope at low angles.
   for(let j=0;j<12;j++)k.rod([.207+j*.21,H,0],[.28+j*.21,H,0],.007,zero,j<6?light:fan)
+  const packet=new T.SphereGeometry(.038,16,10),dot=new T.SphereGeometry(.048,18,12)
+  // At 300 lines/mm the first-order endpoints are less than one marker
+  // diameter apart. Narrow only the tangential extent, keeping the target
+  // long in the radial direction and centred on the calculated ray.
+  const spacing=2*3.202*Math.sin(Math.abs(direction(500,density,m)-direction(450,density,m))/2)
   for(let n=0;n<5;n++){
    const lambda=450+n*50,theta=direction(lambda,density,m),selected=lambda===wavelength
-   const color=basic(colors[n]),end=at(theta,1.514,H)
+   const color=basic(colors[n]),end=at(theta,selected?1.486:1.478,H)
    k.rod([0,H,0],end,selected?.021:.008,color,light)
    k.rod(end,at(theta,3.202,H),selected?.021:.009,color,fan)
-   const outlet=spark(colors[n],selected?.069:.048,at(theta,3.202,H),fan)
+   const outlet=mesh(dot,color,at(theta,3.202,H),fan)
+   const radius=selected?.069:.048
+   outlet.rotation.y=-theta
+   outlet.scale.set(radius/.048,radius/.048,Math.min(radius,spacing*(selected?.53:.39))/.048)
    k.bind(outlet,0,lambda)
    if(selected){
     k.label(lambda+' nm',at(theta,3.202,H),'#103f74',fan)
-    for(let j=0;j<3;j++)spots.push(named(spark(colors[n],.038,[0,H,0],light),'light-packet-'+j))
+    for(let j=0;j<3;j++)spots.push(named(mesh(packet,color,[0,H,0],light),'light-packet-'+j))
    }
   }
-  const selector=named(group([0,-.684,1.923]),'order-selector')
+  // Use the same angular divisions as the brass rim. A curved saddle
+  // supports the two outer keys as well as the two near the centre.
+  const selector=named(group([0,-.65,2.0215]),'order-selector')
+  const back=Array.from({length:15},(_,j)=>{
+   const a=(j-7)*tau/128
+   return new T.Vector2(1.934*Math.sin(a),1.934*Math.cos(a)-selector.position.z)
+  })
+  const saddle=new T.Shape([...back,new T.Vector2(back.at(-1).x,-.0545),new T.Vector2(back[0].x,-.0545)])
+  mesh(new T.ExtrudeGeometry(saddle,{depth:.09,bevelEnabled:false}).rotateX(Math.PI/2),dark,[0,.045,0],selector)
   for(let j=0;j<4;j++){
    const x=(j-1.5)*.323
    const key=soft([.287,.172,.109],j===i?copper:blue,[x,0,0],selector,.028)

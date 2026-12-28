@@ -27,20 +27,48 @@ function build(k,vs){
   // Parallel strata keep each block an exact unit cube. Fine lines on the cut
   // faces are visual marks only. The volume used above is never rounded.
   let y=0
-  const parts=floating?[draft/side*.35,draft/side*.65,1-draft/side]:[.277,.413,.31]
+  const parts=floating?[draft/side*.35,draft/side*.65,1-draft/side-.002,.002]:[.277,.413,.31]
   for(const [i,thickness] of parts.entries()){
    box([0,y+thickness/2,0],[1,thickness,1],cold[i+(floating?0:1)],g,undefined,'matte')
    y+=thickness
   }
-  if(floating)box([0,1.001,0],[1,.002,1],cold[3],g)
-  for(let j=0;j<4;j++){
-   const a=-.395+j*.213
-   rod([a,.994,.498],[a+.065,.715,.505],.006,cold[3],g)
-   rod([a+.065,.715,.505],[a+.202,.634,.505],.004,cold[2],g)
-   rod([a,1.003,.493],[a+.127,1.003,.212],.006,cold[2],g)
-   rod([a+.127,1.003,.212],[a+.123,1.003,-.486],.004,cold[2],g)
+  // Flush markings do not add material above the measured freeboard.
+  // A depth bias keeps them legible even when the ice is almost gone.
+  const points=[],colors=[]
+  function stripe(a,b,width,tone){
+   const color=new T.Color(tone)
+   for(const [p,s] of [[a,-1],[b,-1],[b,1],[a,-1],[b,1],[a,1]]){
+    points.push(p[0]+s*width,p[1],p[2])
+    colors.push(...color.toArray())
+   }
   }
+  for(let j=0;j<4;j++){
+   const a=-.395+j*.206
+   for(const z of [-.5,.5]){
+    const start=z>0?a:a+.123
+    stripe([start,1,z],[start+.065,.715,z],.006,cold[3])
+    stripe([start+.065,.715,z],[start+.133,.634,z],.004,cold[2])
+   }
+   stripe([a,1,.5],[a+.127,1,.212],.006,cold[2])
+   stripe([a+.127,1,.212],[a+.123,1,-.5],.004,cold[2])
+  }
+  const cracks=new T.BufferGeometry()
+  cracks.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  cracks.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  k.mesh(cracks,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,polygonOffset:true,
+   polygonOffsetFactor:-1,polygonOffsetUnits:-1}),[0,0,0],g)
   k.bind(g,1,Math.min(100,percent+10))
+ }
+ function feet(panel,width,z){
+  // Undo the display tilt for its feet without detaching them in the
+  // exploded view. Each brace ends on the panel's rear face.
+  const upright=group([0,0,0],panel,[-panel.rotation.x,0,0])
+  const y=.008-panel.position.y
+  for(const x of [-width,width]){
+   const end=new T.Vector3(x,-.26,-.0495).applyEuler(panel.rotation)
+   box([x,y+.027,z],[.15,.054,.184],C.navy,upright)
+   rod([x,y+.054,z],end.toArray(),.038,C.steel,upright)
+  }
  }
  const displays=[]
  for(const [index,rise] of [seaMM,landMM].entries()){
@@ -50,14 +78,14 @@ function build(k,vs){
   unit(tank,index?'陆冰池与托架':'浮冰池与标尺',index?'托架高于最高水面。融水顺导流槽流入池中，除以池面面积就得到水位升幅。':'橙色基准线标出初始水位。每小格表示 5 毫米，浮冰融化后要比较融水体积与原排水体积。')
   unit(body,index?'陆冰池水体':'浮冰池水体',index?'池水增加的体积等于全部流入的融水体积。相同融水量分摊到更大面积上，升幅更小。':'淡水融化后刚好填补原排开的体积。咸水密度较大，同质量融水占的体积略大于原排开的体积。')
   const tint=index?C.orange:C.teal
-  soft([0,.11,0],[4.788,.158,4.775],C.navy,tank)
-  box([0,.185,0],[4.45,.02,4.45],C.blue,tank)
+  soft([0,.0885,0],[4.788,.161,4.775],C.navy,tank)
+  box([0,.179,0],[4.45,.02,4.45],C.blue,tank)
   for(const sx of [-1,1])for(const sz of [-1,1]){
    const a=sx*2.285,b=sz*2.285
-   rod([a,.141,b],[a,3.461,b],.061,C.steel,tank)
-   drum([a,.251,b],.114,.237,tint,tank)
-   drum([a,3.449,b],.098,.157,C.navy,tank)
-   drum([a,3.56,b],.057,.075,C.silver,tank,'y',6)
+   rod([a,.37,b],[a,3.37,b],.061,C.steel,tank)
+   drum([a,.2695,b],.114,.201,tint,tank,'y',16)
+   drum([a,3.449,b],.098,.158,C.navy,tank,'y',16)
+   drum([a,3.5655,b],.057,.075,C.silver,tank,'y',6)
   }
   // Frame only, so the thin surface and the displacement can be viewed intact.
   for(const sx of [-1,1]){
@@ -70,19 +98,21 @@ function build(k,vs){
   }
   box([0,3.43,-2.281],[4.57,.079,.075],C.silver,tank)
   const waterH=waterline-.189
-  // Only the sides and floor belong to the water shell. Cut the free surface
-  // around the ice footprint so it never slices through the opaque block.
+  // The solid pool floor already closes the bottom. Cut the surface
+  // around both the guide and the floating ice.
   const wet=new T.BoxGeometry(4.45,waterH,4.45)
   const triangles=Array.from(wet.index.array)
-  wet.setIndex(triangles.filter(i=>wet.attributes.normal.getY(i)<.5))
+  wet.setIndex(triangles.filter(i=>Math.abs(wet.attributes.normal.getY(i))<.5))
   wet.clearGroups()
   const water=k.mesh(wet,k.mat(salt?'#1595e5':'#00b9da',.266,.02,.34),[0,.189+waterH/2,0],body)
   water.name='waterline '+index
   const square=(path,r)=>{path.moveTo(-r,-r);path.lineTo(r,-r);path.lineTo(r,r);path.lineTo(-r,r);path.closePath();return path}
   const shape=square(new T.Shape(),2.225)
   if(!index&&side>0)shape.holes.push(square(new T.Path(),horizontal*side/2))
-  const plane=k.mesh(new T.ShapeGeometry(shape),k.mat('#39e7f7',.38,.12,.23),[0,waterline,0],body)
-  plane.rotation.x=-PI/2
+  const bore=new T.Path()
+  bore.absarc(-1.926,-1.834,.051,0,tau,true)
+  shape.holes.push(bore)
+  const plane=k.mesh(new T.ShapeGeometry(shape).rotateX(-PI/2),k.mat('#39e7f7',.38,.12,.23),[0,waterline,0],body)
   plane.name='water surface '+index
   for(const sign of [-1,1]){
    box([0,waterline,sign*2.235],[4.463,.027,.022],C.aqua,body,undefined,'light')
@@ -90,48 +120,72 @@ function build(k,vs){
   }
   const marker=w.scale(surface,surface+.7,1.889,2.329,20,rise/100,tank)
   marker.name='tank pointer '+index
+  marker.scale.y=.43
+  for(const h of [surface,surface+.7])box([2.1055,h,2.303],[.25,.054,.045],C.steel,tank)
   const label=display('water change '+index,[0,.772,2.7],2.898,.934,'+'+rise.toFixed(2)+' mm',index?C.lemon:C.aqua,tank,.18,index?'陆冰融水入池':'浮冰原位融化')
+  feet(label,1.005,-.139)
   displays.push(label)
   const gauge=group([-1.926,0,1.834],tank)
   unit(gauge,'导杆与浮标','浮标套在竖直导杆外。对比两只浮标和固定基准线，判断水面变化。波纹只提示读数位置。')
-  rod([0,.16,0],[0,3.693,0],.039,C.steel,gauge)
-  drum([0,3.629,0],.112,.142,C.navy,gauge)
-  ball([0,3.738,0],.073,C.orange,gauge,'light')
+  drum([0,.227,0],.112,.076,C.navy,gauge,'y',16)
+  rod([0,.265,0],[0,3.558,0],.039,C.steel,gauge)
+  drum([0,3.629,0],.112,.142,C.navy,gauge,'y',16)
+  ball([0,3.773,0],.073,C.orange,gauge,'light')
   const disc=group([0,waterline,0],gauge)
-  w.shell([0,.04,0],.208,.08,.157,C.snow,disc,'y',0,tau)
-  w.torus([0,.058,0],.195,.042,tint,disc)
+  disc.name='float '+index
+  w.shell([0,.014,0],.208,.092,.157,C.snow,disc,'y',0,tau)
+  w.torus([0,.027,0],.221,.016,tint,disc,'y',undefined,32)
 
   // The sentinel floats move along vertical guides. Only rings animate.
   const ripple=group([0,.013,0],disc)
-  w.torus([0,0,0],.255,.011,C.snow,ripple)
-  w.actions.push(t=>{ripple.scale.setScalar(.9+.132*(Math.sin(t*3)+1))})
+  ripple.name='ripple '+index
+  w.torus([0,0,0],.255,.011,C.snow,ripple,'y',undefined,32)
+  w.actions.push(t=>{ripple.scale.setScalar(1+.046*(Math.sin(t*3)+1))})
   if(!index)ice([0,waterline-draft*vertical,0],tank,'floating ice',true)
   else{
    // The ice on the ledge does not touch or displace the water.
    const shelf=group([0,3.612,-.603],tank)
+   shelf.name='ice ledge'
    for(const j of [-1,1]){
-    rod([2.274*j,3.436,-2.28],[1.605*j,3.522,-1.899],.112,C.silver,tank)
-    rod([2.274*j,3.436,.785],[1.605*j,3.522,.662],.103,C.steel,tank)
+    for(const z of [-1.889,.662]){
+     box([1.9845*j,3.423,z],[.499,.091,.195],C.silver,tank)
+     box([1.725*j,3.429,z],[.02,.122,.24],C.steel,tank)
+    }
    }
-   for(let j=0;j<3;j++)soft([0,-.079-.116*j,0],[3.579-.149*j,.144,3.237-.133*j],['#bda27f','#9c795c','#806859'][j],shelf)
-   for(let j=0;j<5;j++)box([-1.525+.763*j,-.102,1.61],[.078,.116,.036],C.lemon,shelf)
+   box([0,-.061,0],[3.579,.122,3.237],'#bda27f',shelf)
+   soft([0,-.183,0],[3.43,.122,3.104],'#9c795c',shelf)
+   soft([0,-.305,0],[3.281,.122,2.971],'#806859',shelf)
+   for(const x of [-1.525,-.762,0,1.525])box([x,-.06,1.6325],[.078,.089,.028],C.lemon,shelf)
+   box([.763,-.06,-1.6325],[.078,.089,.028],C.lemon,shelf)
    ice([0,0,0],shelf,'land ice',false)
-   const lip=group([.553,-.118,1.81],shelf,[-.011,0,0])
-   box([0,0,0],[.638,.067,.769],C.steel,lip)
-   for(const a of [-1,1])box([a*.285,.061,0],[.055,.1,.77],C.navy,lip)
+   const lip=group([.553,0,1.6185],shelf),run=.61,grade=.176
+   lip.name='melt channel'
+   // A sheared section has vertical end faces. The upstream end sits
+   // flush on the ledge and the downstream lip is lower by run × grade.
+   const shear=new T.Matrix4().makeShear(0,0,0,0,0,-grade)
+   const section=(width,height)=>new T.BoxGeometry(width,height,run).applyMatrix4(shear)
+   const rail=section(.055,.098)
+   const strip=(x,y,shape,color)=>{
+    w.put(shape,color,[x,y-grade*run/2,run/2],undefined,undefined,lip)
+   }
+   strip(0,-.08,section(.638,.05),C.steel)
+   for(const a of [-1,1])strip(a*.2915,-.006,rail,C.navy)
    if(melt>0&&melt<mass){
-    box([0,.048,0],[.477,.045,.757],C.lagoon,lip)
+    strip(0,-.0405,section(.528,.029),C.lagoon)
+    const start=shelf.position.y-.026-grade*run-.018
+    const edge=shelf.position.z+lip.position.z+run
     w.pulseDots('meltwater',22,.039,C.sky,tank,(node,i,t)=>{
-     const start=3.54,q=(t*.989+i/22)%1
-     node.position.set(.553+Math.sin(i*19.22)*.18,start-(start-waterline-.071)*q*q,1.638+.156*q)
+     const q=(t*.989+i/22)%1
+     node.position.set(lip.position.x+Math.sin(i*19.22)*.18,start-(start-waterline-.071)*q*q,edge+.039+.156*q)
      node.scale.y*=1.8
     })
    }
   }
   tag(side?(index?'陆冰 · 未先排水':'浮冰 · 已排开池水'):(index?'陆冰已融尽':'浮冰已融尽'),[x,index?3.62+side*7:waterline+side*7-draft*7,-.29],index?C.orange:C.blue,[0,index?2:1])
  }
- scaleBar(w,floor,0,2.745,1.59,percent/100,C.orange,C.sky)
+ scaleBar(w,group([0,.0095,0],floor),0,2.745,1.59,percent/100,C.orange,C.sky)
  const meter=display('melt fraction',[0,.752,2.62],1.083,.748,percent+'%',C.snow,floor,.216,'已融')
+ feet(meter,.346,-.148)
  tag('起始水位线 · 橙色',[-.215,surface,2.114],C.navy,[3])
  return w.finish(i=>{meter.visible=displays[0].visible=displays[1].visible=i===0||i===3})
 }

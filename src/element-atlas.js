@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {unit} from './workshop-units.js'
 import {elements,element,sameFamily,periodEnds} from './element-data.js'
-import {palette as C,tau,polar,bars,pads,disks,dots,hoop,pickers,printBatch,panel,type,fasteners,rgb} from './element-tools.js'
+import {palette as C,tau,polar,batch,bars,pads,dots,hoop,pickers,printBatch,panel,type,fasteners,rgb} from './element-tools.js'
 
 const modeNames=['同周期','同族或系','相邻序号']
 const periodColors=['#ff92a3','#ffb268','#ffda63','#6ee5b8','#57d6fa','#86a9ff','#c59ffa']
@@ -9,7 +9,7 @@ const familyColors=['#ff7e74','#ffba60','#92e8bc','#87dcbc','#66dcbd','#59e1d7',
 const gapX=.536,gapY=.51
 const colX=column=>(column-9.5)*gapX
 const rowY=row=>2.13-(row-1)*gapY
-const planeDepth=.13
+const planeDepth=.13,faceZ=.0585,socketZ=.1035
 
 export function keyLocation(a){
  const y=a.series?(a.period===6?-1.708:-2.218):rowY(a.period)
@@ -26,6 +26,30 @@ function hue(a,mode){
  if(a.series)return a.period===6?'#5fe9d3':'#aa9aff'
  return familyColors[a.group-1]
 }
+// An octagonal section with flat printing faces and a short bevel.
+// All 118 instances share one profile per layer. Section coordinates
+// are depth and half width, relative to the bounding box of each key.
+function keyProfile(section){
+ const points=[],faces=[]
+ for(const [i,[z,a]] of section.entries()){
+  const b=a-.073
+  for(const [x,y] of [[-b,-a],[b,-a],[a,-b],[a,b],[b,a],[-b,a],[-a,b],[-a,-b]])points.push(x,y,z)
+  if(!i)continue
+  for(let j=0;j<8;j++){
+   const p=(i-1)*8+j,q=(i-1)*8+(j+1)%8
+   faces.push(p,q,p+8,p+8,q,q+8)
+  }
+ }
+ const end=(section.length-1)*8
+ for(let i=1;i<7;i++)faces.push(0,i+1,i,end,end+i,end+i+1)
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+ geo.setIndex(faces)
+ const flat=geo.toNonIndexed()
+ geo.dispose()
+ flat.computeVertexNormals()
+ return flat
+}
 function keybed(k,chosen,mode,pick){
  const sockets=[],caps=[],seams=[],sides=[],printing=[],rim=[]
  for(const a of elements){
@@ -34,20 +58,22 @@ function keybed(k,chosen,mode,pick){
   const color=hue(a,mode)
   const depth=current?.302:active?.164:.074
   const z=planeDepth+depth
-  sockets.push([[x,y,.084],[.514,.486,.139],C.ink])
-  seams.push([[x,y,.127+depth*.44],[.477,.452,depth+.027],current?C.gold:active?C.marine:C.steel])
+  const seat=z-.062-(current?.027:0)
+  sockets.push([[x,y,(faceZ+socketZ)/2],[.514,.486,socketZ-faceZ],C.ink])
+  seams.push([[x,y,(socketZ+seat)/2],[.449,.421,seat-socketZ],current?C.gold:active?C.marine:C.steel])
   caps.push([[x,y,z],[.491,.459,.124],current?C.ink:active?color:rgb(color,'#e9f2ff',.51)])
-  sides.push([[x+.139,y+.135,z+.062],[.113,.027,.009],current?C.gold:rgb(color,C.ink,.33)])
-  if(current)rim.push([[x,y,z-.023],[.517,.487,.125],C.gold])
+  sides.push([[x+.139,y+.135,z+.0645],[.113,.027,.005],current?C.gold:rgb(color,C.ink,.33)])
+  if(current)rim.push([[x,y,seat+.0135],[.517,.487,.027],C.gold])
   printing.push({p:[x,y,z+.068],size:[.484,.45],a,current})
   const node=pick('element-key',[x,y,z-.014],[.495,.466,.158],0,a.z)
   node.userData={z:a.z,symbol:a.symbol,period:a.period,group:a.group,series:a.series,active}
  }
  const socketsGroup=unit(k.group(),'键座与升降柱','每个键座对应一个元素。高亮模式改变键帽抬升的高度，原子序数保持不变。')
- pads(k,'element sockets',sockets,socketsGroup)
- pads(k,'element risers',seams,socketsGroup)
- pads(k,'element gilding',rim)
- pads(k,'element caps',caps,undefined,.141,k.mat('#ffffff',1,.09,.33))
+ batch(k,'element sockets',keyProfile([[-.5,.5],[.18,.5],[.5,.462]]),sockets,socketsGroup)
+ batch(k,'element risers',keyProfile([[-.5,.5],[.5,.46]]),seams,socketsGroup)
+ batch(k,'element gilding',keyProfile([[-.5,.482],[0,.5],[.5,.493]]),rim)
+ batch(k,'element caps',keyProfile([[-.5,.486],[.19,.5],[.426,.464],[.5,.43]]),
+  caps,undefined,k.mat('#ffffff',1,.09,.33))
  bars(k,'index glints',sides)
  printBatch(k,'element inscriptions',printing,12,128,120,(ctx,{a,current})=>{
   const ink=current?C.white:'#061a32'
@@ -55,11 +81,11 @@ function keybed(k,chosen,mode,pick){
   type(ctx,a.symbol,64,77,67,ink,800,'center',112)
  })
  const [x,y]=keyLocation(chosen)
- const pulse=k.group([x,y,.513]);pulse.name='selection corners'
+ const pulse=k.group([x,y,.516]);pulse.name='selection corners'
  const corners=[]
  for(const u of [-1,1])for(const v of [-1,1]){
-  corners.push([[.197*u,.228*v,0],[.111,.025,.025],C.gold])
-  corners.push([[.243*u,.183*v,0],[.025,.108,.025],C.gold])
+  corners.push([[.196*u,.228*v,0],[.119,.025,.025],C.gold])
+  corners.push([[.243*u,.17*v,0],[.025,.091,.025],C.gold])
  }
  bars(k,'focus brackets',corners,pulse,k.basic('#ffffff'))
  return pulse
@@ -67,36 +93,42 @@ function keybed(k,chosen,mode,pick){
 
 function datumFrame(k,pick,chosen,mode){
  // The main table has real gaps, leaving physical room for the instrument.
- k.soft([10.58,5.92,.252],C.navy,[0,0,-.206],k.root,.126)
- k.soft([10.51,5.83,.16],k.mat('#96b7ce',1,.65,.25),[0,0,-.09],k.root,.072)
- k.soft([10.37,5.674,.141],k.mat('#e8f1f5',1,.22,.42),[0,.021,-.012],k.root,.069)
+ k.soft([10.58,5.92,.189],C.navy,[0,0,-.2375],k.root,.094)
+ k.soft([10.51,5.83,.104],k.mat('#96b7ce',1,.65,.25),[0,0,-.091],k.root,.05)
+ k.soft([10.37,5.674,.0975],k.mat('#e8f1f5',1,.22,.42),[0,.021,.00975],k.root,.048)
  const back=k.group([0,0,-.332])
  back.rotation.y=Math.PI
+ const rails=[[[0,0,.008],[3.669,1.329,.016],C.ink],[[0,0,.031],[3.598,1.258,.03],C.steel]]
+ const screws=[]
  for(const s of [-1,1]){
-  k.soft([9.4,.096,.047],C.steel,[0,s*2.36,.024],back)
-  for(const x of [-4.2,4.2])k.soft([.63,.239,.086],C.ink,[x,s*2.36,.081],back)
+  rails.push([[0,s*2.36,.0235],[9.4,.096,.047],C.steel])
+  for(const t of [-1,1]){
+   rails.push([[4.2*t,s*2.36,.09],[.63,.239,.086],C.ink])
+   screws.push([4.93*t,2.61*s,.075*.185,.075],[1.586*t,.41*s,.046+.052*.185,.052])
+  }
  }
- fasteners(k,[-1,1].flatMap(i=>[-1,1].map(j=>[4.93*i,2.61*j,.012,.075])),back)
- bars(k,'rear vents',Array.from({length:13},(_,i)=>[[(i-6)*.186,0,.012],[.082,.72,.02],C.ink,.19]),back)
+ pads(k,'rear access cover and rails',rails,back,.041)
+ fasteners(k,screws,back)
+ bars(k,'rear vents',Array.from({length:13},(_,i)=>[[(i-6)*.186,0,.056],[.082,.72,.02],C.ink,.19]),back)
  const bolts=[],ticks=[],inscriptions=[],gates=[]
- for(const side of [-1,1])for(const end of [-1,1])bolts.push([5.037*side,2.672*end,.065,.063])
+ for(const side of [-1,1])for(const end of [-1,1])bolts.push([5.037*side,2.672*end,faceZ+.063*.185,.063])
  fasteners(k,bolts)
  for(let j=1;j<=18;j++){
   const x=colX(j)
   inscriptions.push({p:[x,2.614,.071],size:[.32,.245],text:String(j)})
-  ticks.push([[x,2.439,.071],[.146,.021,.014],C.steel])
+  ticks.push([[x,2.439,faceZ+.007],[.146,.021,.014],C.steel])
  }
  for(let j=1;j<=7;j++){
   inscriptions.push({p:[-5.002,rowY(j),.074],size:[.307,.257],text:String(j)})
-  ticks.push([[4.977,rowY(j),.075],[.129,.041,.019],periodColors[j-1]])
+  ticks.push([[4.977,rowY(j),faceZ+.0095],[.129,.041,.019],periodColors[j-1]])
  }
  for(const row of [6,7]){
   const x=colX(3),y=rowY(row),a=row===6?57:89,tone=periodColors[row-1]
-  gates.push([[x,y,.092],[.472,.421,.062],C.navy])
+  gates.push([[x,y,faceZ+.031],[.472,.421,.062],C.navy])
   inscriptions.push({p:[x,y,.13],size:[.453,.426],text:String(a),second:String(a+14)})
   const yy=row===6?-1.708:-2.218
-  gates.push([[-4.081,yy,.088],[1.61,.441,.071],C.navy])
-  ticks.push([[-4.782,yy,.128],[.043,.282,.02],tone])
+  gates.push([[-4.081,yy,faceZ+.033],[1.61,.441,.066],C.navy])
+  ticks.push([[-4.736,yy,.1295],[.043,.282,.01],tone])
   pick('series bridge',[x,y,.12],[.472,.421,.089],0,a)
   pick('series name',[-4.081,yy,.124],[1.61,.441,.082],0,a)
   panel(k,'detached series '+row,[-4,yy,.129],[1.377,.338],[420,100],ctx=>{
@@ -104,7 +136,7 @@ function datumFrame(k,pick,chosen,mode){
    type(ctx,(row===6?'镧系':'锕系')+'  ·  第 '+row+' 周期',210,52,51,tone,720)
   })
  }
- unit(pads(k,'series bays',gates),'镧系与锕系入口','从 57 或 89 开始，各接出十五个元素。两条独立横排分别属于第六、第七周期。')
+ unit(pads(k,'series bays',gates,undefined,.06),'镧系与锕系入口','从 57 或 89 开始，各接出十五个元素。两条独立横排分别属于第六、第七周期。')
  printBatch(k,'table indices',inscriptions,8,100,90,(ctx,{text,second})=>{
   if(second){
    type(ctx,text,50,24,39,C.white)
@@ -114,17 +146,19 @@ function datumFrame(k,pick,chosen,mode){
  })
  // Bottom linear indicator puts the chosen Z back in numerical order.
  const scaleX=i=>-4.78+(i-1)*9.56/117
+ ticks.push([[0,-2.651,.0655],[9.809,.188,.014],C.ice])
  for(let i=1;i<=118;i++){
-  ticks.push([[scaleX(i),-2.651,.069],[.038,i%10===0?.156:.075,.019],i<=chosen.z?C.marine:'#9db6c8'])
+  ticks.push([[scaleX(i),-2.651,.082],[.038,i%10===0?.156:.075,.019],i<=chosen.z?C.marine:'#9db6c8'])
  }
- const cursor=k.soft([.116,.22,.082],C.orange,[scaleX(chosen.z),-2.651,.106],k.root,.032)
+ const cursor=k.soft([.116,.22,.082],C.orange,[scaleX(chosen.z),-2.651,.1325],k.root,.032)
  cursor.name='atomic number cursor'
+ ticks.push([[cursor.position.x,-2.651,.176],[.019,.144,.005],C.ink])
  bars(k,'reference marks',ticks)
  // Separate the group identifiers from the height selector.
  const keys=[]
  for(let i=0;i<modeNames.length;i++){
   const x=colX(15)+(i-1)*.86,y=rowY(1)
-  keys.push([[x,y,.112],[.802,.393,.102],i===mode?C.navy:'#c2d7e4'])
+  keys.push([[x,y,faceZ+.051],[.802,.393,.102],i===mode?C.navy:'#c2d7e4'])
   pick('highlight mode',[x,y,.14],[.802,.406,.16],1,i)
  }
  const controls=unit(k.group(),'高亮方式选择器','横向比较同周期，纵向找同族。相邻序号模式能追踪跨行时原子序数如何连续增加。')
@@ -137,14 +171,28 @@ function datumFrame(k,pick,chosen,mode){
 function selector(k,pick,a){
  const base=k.group([colX(7.5),1.623,0])
  unit(base,'元素读数窗','中央显示当前元素和原子序数。用右侧的加一、减一键找相邻元素。')
- k.soft([5.267,1.408,.216],C.navy,[0,0,.13],base,.1)
- k.soft([5.156,1.29,.103],C.marine,[0,0,.221],base,.05)
- k.soft([5.058,1.192,.089],C.ink,[0,0,.269],base,.042)
+ k.soft([5.267,1.408,.111],C.navy,[0,0,.114],base,.055)
+ k.soft([5.156,1.29,.071],C.marine,[0,0,.205],base,.035)
+ k.soft([5.058,1.192,.073],C.ink,[0,0,.277],base,.036)
  const dial=k.group([-1.837,0,.32],base)
- disks(k,'rotor rim',[[[0,0,0],[.636,.636,.124],C.steel],[[0,0,.071],[.583,.583,.069],C.ink]],dial)
- hoop(k,.584,.021,C.metal,[0,0,.083],dial)
- hoop(k,.426,.016,C.aqua,[0,0,.12],dial)
+ // A fixed centre carries the symbol. Two concentric races rotate
+ // independently around it; the lights can never run through a tick.
+ function section(name,profile,color,parent){
+  const geometry=new T.LatheGeometry(profile.map(v=>new T.Vector2(...v)),64)
+  geometry.rotateX(Math.PI/2)
+  const part=k.mesh(geometry,color,[0,0,0],parent)
+  part.name=name
+ }
+ batch(k,'rotor rim',new T.CylinderGeometry(1,1,1,64).rotateX(Math.PI/2),[
+  [[0,0,.0185],[.636,.636,.05],C.steel],
+  [[0,0,.0745],[.583,.583,.062],C.ink],
+  [[0,0,.123],[.405,.405,.035],C.ink]
+ ],dial)
+ section('dial bezel',[[.585,.0435],[.631,.0435],[.631,.093],[.611,.117],
+  [.585,.117],[.585,.0435]],C.metal,dial)
  const rotor=k.group([0,0,.14],dial),teeth=[]
+ section('graduation carrier',[[.438,-.033],[.58,-.033],[.58,-.012],
+  [.438,-.012],[.438,-.033]],C.navy,rotor)
  for(let i=0;i<52;i++){
   const u=tau*i/52
   teeth.push([polar(.509,u),[i%13===0?.136:.079,.022,.024],i%13===0?C.gold:C.ice,u])
@@ -155,7 +203,10 @@ function selector(k,pick,a){
   type(ctx,a.symbol,152,123,192,C.white,800,'center',269)
  },dial)
  const halo=k.group([0,0,.144],dial)
- dots(k,'dial lights',[[polar(.43,.34),.047,C.gold],[polar(.43,.34+Math.PI),.047,C.gold]],halo)
+ section('light carrier',[[.409,-.037],[.434,-.037],[.434,0],[.409,0],[.409,-.037]],C.marine,halo)
+ hoop(k,.422,.008,C.aqua,[0,0,.008],halo)
+ dots(k,'dial lights',[[polar(.422,.34,.036),.02,C.gold],[polar(.422,.34+Math.PI,.036),.02,C.gold]],halo)
+ k.soft([2.245,1.09,.015],C.ink,[-.007,0,.321],base,.007)
  panel(k,'element readout',[-.007,0,.332],[2.213,1.064],[800,380],ctx=>{
   ctx.fillStyle=C.ink;ctx.fillRect(0,0,800,380)
   // Older mobile systems may lack the uncommon post-Lr CJK extensions.
@@ -168,12 +219,12 @@ function selector(k,pick,a){
  const keys=[]
  for(const dir of [-1,1]){
   const neighbor=element(a.z+dir)
-  const p=[1.797,-dir*.274,.359]
+  const p=[1.797,-dir*.274,.372]
   keys.push([p,[1.216,.459,.117],neighbor?C.marine:C.navy])
   if(neighbor)pick('neighbor',p,[1.222,.462,.151],0,neighbor.z,base)
  }
  pads(k,'adjacent selectors',keys,base)
- printBatch(k,'adjacent labels',keys.map(([p],i)=>({p:[p[0],p[1],.425],size:[1.11,.422],next:element(a.z+(i?1:-1))})),2,340,132,(ctx,{next},w,h,i)=>{
+ printBatch(k,'adjacent labels',keys.map(([p],i)=>({p:[p[0],p[1],.436],size:[1.11,.422],next:element(a.z+(i?1:-1))})),2,340,132,(ctx,{next},w,h,i)=>{
   if(!next){type(ctx,'—',170,66,61,C.metal);return}
   type(ctx,(i?'＋':'−')+'1',62,69,58,C.aqua)
   type(ctx,next.symbol,227,69,78,C.white)

@@ -15,7 +15,7 @@ export function buildHydro(k,a){
  const tailrace=o=>unit(o,'尾水管与下游','水流经过转轮后向下转弯，从逐渐扩大的出口排到下游。流量为零时没有过机水流。')
  turbine(station)
  unit(upper,'定子与发电机座','线圈固定在转子周围。转子磁场相对线圈变化，引起感应电动势。')
- const tail=.31,upstream=tail+.096*a.head,spinning=a.flow>0
+ const tail=.31,ground=.109,upstream=tail+.096*a.head,spinning=a.flow>0
  const coverage=a.lit/a.loads,rate=a.flow*.226
  const cliff='#647898',river='#04aebf',air='#a2f8fc'
  deck(w,main,12.63,6.27)
@@ -86,10 +86,12 @@ export function buildHydro(k,a){
   box([.008,4.786,f*2.277],[.779,.062,.538],C.navy,dam)
  }
  const scale=group([-.155,0,2.602],dam)
+ scale.name='head scale'
  box([0,2.333,0],[.361,4.187,.105],C.navy,scale)
  for(let j=0;j<=40;j++){
   const h=tail+j*.096
-  box([j%5===0?-.016:-.076,h,.064],[j%5===0?.274:.154,j%10===0?.044:.017,.018],j%10===0?C.amber:C.snow,scale)
+  const width=j%5===0?.274:j%10>=8?.046:.154
+  box([-.153+width/2,h,.0615],[width,j%10===0?.044:.017,.018],j%10===0?C.amber:C.snow,scale)
  }
  // Each major tick has the corresponding numerical head in metres.
  const seven=[[0,.067,.069,.012],[.035,.034,.012,.062],[.035,-.034,.012,.062],[0,-.067,.069,.012],[-.035,-.034,.012,.062],[-.035,.034,.012,.062],[0,0,.069,.012]]
@@ -97,12 +99,14 @@ export function buildHydro(k,a){
  for(let i=1;i<=4;i++){
   for(const [x,d] of [[-.06,i],[.06,0]])for(const j of digits[d]){
    const [u,v,w,h]=seven[j]
-   box([x+u,tail+i*.96-.151+v,.08],[w,h,.01],C.snow,scale,undefined,'light')
+   box([x+u,tail+i*.96-.151+v,.0575],[w,h,.01],C.snow,scale,undefined,'light')
   }
  }
- bind([0,upstream,.119],[.462,.107,.117],C.orange,0,a.head===40?20:40,scale)
- box([-.489,upstream,.03],[.613,.039,.058],C.lemon,scale,undefined,'light')
- for(let i=0;i<2;i++)box([-.494,upstream-.072*i,.029],[.583,.014,.026],C.snow,scale)
+ bind([0,upstream,.129],[.462,.107,.117],C.orange,0,a.head===40?20:40,scale)
+ box([-.214,upstream,.044],[.065,.087,.053],C.steel,scale)
+ box([-.521,upstream,.03],[.549,.039,.058],C.lemon,scale,undefined,'light')
+ box([-.521,upstream,.0625],[.549,.012,.007],C.snow,scale,undefined,'light')
+ box([0,upstream,.19],[.412,.012,.005],C.snow,scale,undefined,'light')
  // Side hills, varied tree line and broad shafts. The outlet of the pressure
  // pipe is tangent to the volute and below the minimum free water surface.
  const rock=new T.DodecahedronGeometry(1)
@@ -113,7 +117,8 @@ export function buildHydro(k,a){
  }
  for(let i=0;i<11;i++){
   const x=(i<5?-2.32:3.454)+(i<5?i:i-5)*.423,z=(i<5?-1.61:2.384)+.197*Math.sin(i*2)
-  trees(w,main,x,.126,z,.539+(i%3)*.204)
+  const size=.539+(i%3)*.204
+  trees(w,main,x,ground-size*.005,i===2?-.921:z,size)
  }
  // Two banks retain the shallow tailrace and frame the water outlet.
  for(const [x,z,length] of [[.823,2.986,5.289],[-1.013,1.36,1.618],[1.964,1.36,3.018]]){
@@ -129,22 +134,37 @@ export function buildHydro(k,a){
  // Pressure pipe and two upstream flanges. The cross-section narrows around
  // the distributor. In the runner view the foremost casing is removed.
  const feed=unit(group(),'压力引水管','在最低库水位以下引水，末端接到蜗壳切线方向。流量决定每秒送到转轮的水量。')
- const intake=elbow([[-4.859,.965,intakeZ],[-3.753,.965,intakeZ],[-2.67,.965,intakeZ],
-  [-2.194,.965,intakeZ],[-1.37,1.022,1.001],[.13,1.022,1.001]],.211)
+ const intake=elbow([[-4.859,.965,intakeZ],[-2.194,.965,intakeZ],
+  [-1.37,1.022,1.001],[.13,1.022,1.001]],.211)
  pipe(intake,.214,'#077bbd',feed,78,20)
  pulse(intake,.222,air,8,rate,feed)
- for(const x of [-3.014,-2.264,-1.226,-.532]){
+ // Locate the flange bores on straight sections of the pressure line.
+ // The saddle arc shares the actual 48-sided flange's bottom vertices.
+ const saddle=new T.Shape()
+ const seat=.267*Math.SQRT1_2
+ saddle.moveTo(-seat,-.332);saddle.lineTo(seat,-.332)
+ for(let j=6;j>=-6;j--)saddle.lineTo(.267*Math.sin(j*PI/24),-.267*Math.cos(j*PI/24))
+ saddle.closePath()
+ const casting=new T.ExtrudeGeometry(saddle,{depth:.062,bevelEnabled:false}).translate(0,0,-.031)
+ for(const x of [-3.014,-2.51,-1.047,-.532]){
   const y=x<-2?.965:1.022,z=x<-2?intakeZ:1.001
   rim([x,y,z],.267,.065,C.steel,feed,X,12,.012,.216)
-  torus([x+.041,y,z],.215,.023,C.amber,feed,X)
-  if(x<-.8)soft([x,(y-.139)/2,z],[.21,y-.37,.426],C.silver,feed)
+  torus([x+.06,y,z],.223,.01,C.amber,feed,X,'paint',32)
+  if(x<-.8){
+   const base=ground+.066,top=y-.332
+   box([x,ground+.033,z],[.369,.066,.513],cliff,feed)
+   soft([x,(base+top)/2,z],[.21,top-base,2*seat],C.silver,feed)
+   w.put(casting,C.steel,[x,y,z],[1,1,1],[0,PI/2,0],feed)
+   for(const u of [-1,1])for(const v of [-1,1])
+    drum([x+u*.141,base+.013,z+.165*v],.024,.026,C.steel,feed,Y,6,'metal')
+  }
  }
  const scroll=t=>{
   const r=.91-.322*t
   return new T.Vector3(Math.sin(t*tau)*r,1.022,Math.cos(t*tau)*r)
  }
  function volute(start,stop,parent){
-  const rows=54,n=20,verts=[],faces=[]
+  const rows=Math.round((stop-start)*55),n=20,verts=[],faces=[]
   for(let i=0;i<=rows;i++){
    const t=start+(stop-start)*i/rows
    const p=scroll(t),r=.213-.143*t
@@ -162,7 +182,11 @@ export function buildHydro(k,a){
   geo.setIndex(faces);geo.computeVertexNormals()
   w.put(geo,C.blue,[0,0,0],[1,1,1],[0,0,0],parent)
  }
- volute(0,1,station)
+ // The removable front sector follows the forward guide vanes in the
+ // runner view. Adjacent sectors share complete cross sections.
+ volute(0,.2,jacket)
+ volute(.2,.8,station)
+ volute(.8,1,jacket)
  const path=new T.CatmullRomCurve3(Array.from({length:89},(_,i)=>scroll(i/88)))
  // Incoming streams turn inward, then leave through the draft tube.
  for(let j=0;j<8;j++){
@@ -172,18 +196,35 @@ export function buildHydro(k,a){
    new T.Vector3(0,.643,0)])
   pulse(radial,.055,C.aqua,2,rate*2,station,t)
  }
+ // Batch the moving flow markers per assembly. Keep the open section
+ // clear in the runner view without stopping circulation elsewhere.
+ function markers(parent,geometry,n){
+  const batch=new T.InstancedMesh(geometry,k.basic('#ffffff'),n)
+  batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  batch.frustumCulled=false
+  parent.add(batch)
+  return batch
+ }
+ let refreshScroll
  if(spinning){
-  const marker=group([0,0,0],station)
-  for(let i=0;i<11;i++){
-   const g=group([0,0,0],marker)
-   torus([0,0,0],.222,.018,C.aqua,g,Z,'light',24)
-   actions.push(t=>{
-    const u=(t*rate*.77+i/11)%1
+  const rings=markers(station,new T.TorusGeometry(.222,.018,6,24),11)
+  const forward=new T.Vector3(0,0,1),g=new T.Object3D()
+  for(let i=0;i<11;i++)rings.setColorAt(i,new T.Color(C.aqua))
+  let time=0
+  refreshScroll=()=>{
+   let count=0
+   for(let i=0;i<11;i++){
+    const u=(time*rate*.77+i/11)%1
+    if(!jacket.visible&&(u<.2||u>.8))continue
     g.position.copy(path.getPoint(u))
-    g.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),path.getTangent(u))
+    g.quaternion.setFromUnitVectors(forward,path.getTangent(u))
     g.scale.setScalar(1-u*.638)
-   })
+    g.updateMatrix();rings.setMatrixAt(count++,g.matrix)
+   }
+   rings.count=count;rings.instanceMatrix.needsUpdate=true
+   rings.boundingBox=rings.boundingSphere=null
   }
+  actions.push(t=>{time=t;refreshScroll()})
  }
  const wheel=group([0,1.041,0],station),upperRotor=group([0,0,0],wheel)
  wheel.name='runner';upperRotor.name='generator rotor'
@@ -204,15 +245,26 @@ export function buildHydro(k,a){
   vane([.108*Math.cos(b),-.011,-.108*Math.sin(b)],.319,.151,.133,i%3?C.orange:C.amber,wheel,b)
  }
  taper([0,-.228,0],.165,.056,.175,C.steel,wheel)
- drum([0,.259,0],.107,.704,C.silver,wheel,Y,30,'metal')
- drum([0,.966,0],.107,.743,C.silver,upperRotor,Y,30,'metal')
+ // Butt the shaft segments against the two flange faces. The upper
+ // piece leaves with the alternator, exposing the same joint below.
+ drum([0,.31375,0],.107,.1885,C.silver,wheel,Y,30,'metal')
  rim([0,.463,0],.195,.11,C.navy,wheel,Y,10,.027)
+ drum([0,.5645,0],.107,.093,C.silver,wheel,Y,30,'metal')
+ drum([0,.744,0],.107,.266,C.silver,upperRotor,Y,30,'metal')
  const outlet=tailrace(group([0,0,0],station))
- const draft=elbow([[0,.816,0],[0,.485,0],[0,.485,.458],[0,.485,1.694]],.305)
- pipe(draft,.248,C.teal,outlet,64,22)
+ // The former short quadratic turn had a radius smaller than the duct.
+ // A smooth quarter circle clears the inner wall all the way to the cone.
+ const draft=new T.CurvePath(),bend=.31,handle=4*(Math.SQRT2-1)*bend/3
+ const point=(y,z)=>new T.Vector3(0,y,z)
+ const inlet=point(.816,0),corner=point(.485+bend,0),end=point(.485,bend)
+ draft.add(new T.LineCurve3(inlet,corner))
+ draft.add(new T.CubicBezierCurve3(corner,point(corner.y-handle,0),point(.485,bend-handle),end))
+ draft.add(new T.LineCurve3(end,point(.485,1.3685)))
+ pipe(draft,.248,C.teal,outlet,48,32)
  pulse(draft,.264,air,5,rate*1.3,outlet)
  rim([0,.485,.977],.31,.085,C.steel,outlet,Z,12,.014,.251)
- w.put(new T.CylinderGeometry(.344,.25,.515,34,1,true),C.blue,[0,.485,1.626],[1,1,1],[PI/2,0,0],outlet)
+ w.put(new T.CylinderGeometry(.344,.248,.515,32,1,true),C.blue,[0,.485,1.626],[1,1,1],[PI/2,0,0],outlet)
+ torus([0,.485,1.3685],.255,.013,C.silver,outlet,Z,'metal',32)
  if(spinning){
   const thickness=.118+.029*a.flow
   const stream=elbow([[0,.485,1.455],[0,.485,1.868],[0,.297,2.285]],.095)
@@ -222,26 +274,31 @@ export function buildHydro(k,a){
  torus([0,.485,1.88],.345,.031,C.silver,outlet,Z)
  // The ring of spray grows in the direction of the downstream reach.
  if(spinning){
-  for(let j=0;j<18;j++){
-   const g=tailrace(group([0,0,0],main))
-   ball([0,0,0],[.039,.035,.08],j%2?C.aqua:C.snow,g,'light')
-   actions.push(t=>{
+  const spray=markers(tailrace(group([0,0,0],main)),new T.SphereGeometry(1,10,6),18)
+  const g=new T.Object3D()
+  for(let j=0;j<18;j++)spray.setColorAt(j,new T.Color(j%2?C.aqua:C.snow))
+  actions.push(t=>{
+   for(let j=0;j<18;j++){
     const u=(j*.647+t*(.47+rate))%1
     g.position.set(.13+Math.sin(7.345*j)*(.205+.168*u)+u*u*.412,tail+.027+.098*Math.sin(u*PI),1.978+.77*u)
-    g.scale.setScalar(.36+Math.sin(PI*u)*.86)
-   })
-  }
+    g.scale.set(.039,.035,.08).multiplyScalar(.36+Math.sin(PI*u)*.86)
+    g.updateMatrix();spray.setMatrixAt(j,g.matrix)
+   }
+   spray.instanceMatrix.needsUpdate=true
+   spray.boundingBox=spray.boundingSphere=null
+  })
  }
  // Four legs bridge the water turbine. The upper machine is a vertical
  // generator with an independently visible rotor, stator and winding ends.
  for(const f of [-1,1])for(const h of [-1,1]){
   const besidePipe=f<0&&h>0
   const x=(besidePipe?1.17:1.062)*f,z=(besidePipe?.363:.691)*h
-  soft([x,.207,z],[.313,.199,.349],C.steel,upper)
-  box([x,.953,z],[.132,1.451,.175],C.navy,upper)
-  for(const q of [-1,1])box([x+.083*q,.956,z],[.039,1.451,.216],C.silver,upper)
-  rod([x,1.238,z],[x*.649,1.686,z*.939],.064,C.steel,upper)
-  box([x,1.737,z],[.331,.135,.319],C.silver,upper)
+  soft([x,ground+.0995,z],[.313,.199,.349],C.steel,upper)
+  box([x,.964,z],[.132,1.312,.175],C.navy,upper)
+  for(const q of [-1,1])box([x+.083*q,.964,z],[.039,1.312,.216],C.silver,upper)
+  rod([x,1.238,z],[x*.649,1.704,z*.939],.064,C.steel,upper)
+  box([x*.649,1.739,z*.939],[.183,.032,.184],C.steel,upper)
+  box([x,1.68475,z],[.331,.1295,.319],C.silver,upper)
  }
  // Annular floor leaves a clear hole for the common vertical shaft.
  function disc(y,inside,outside,c){
@@ -255,37 +312,52 @@ export function buildHydro(k,a){
   const b=i*tau/24
   drum([Math.sin(b)*1.182,1.831,Math.cos(b)*1.182],.037,.049,C.steel,upper,Y,6,'metal')
  }
- drum([0,1.328,0],.492,.832,C.navy,upperRotor,Y,48)
+ drum([0,1.3265,0],.492,.695,C.navy,upperRotor,Y,48)
  for(let i=0;i<12;i++){
   const b=i*tau/12
-  box([.471*Math.sin(b),1.32,.471*Math.cos(b)],[.207,.691,.142],i%2?C.red:C.blue,upperRotor,[0,b,0])
+  box([.471*Math.sin(b),1.3265,.471*Math.cos(b)],[.207,.693,.142],i%2?C.red:C.blue,upperRotor,[0,b,0])
  }
  for(const y of [.928,1.725])rim([0,y,0],.537,.102,C.steel,upperRotor,Y,14,.034)
- drum([0,1.84,0],.137,.21,C.amber,upperRotor,Y,32)
- torus([0,2.826,0],.378,.025,C.amber,upper)
+ drum([0,1.887,0],.137,.222,C.amber,upperRotor,Y,32)
+ drum([0,2.012,0],.127,.028,C.steel,upperRotor,Y,32)
+ box([0,2.031,.054],[.034,.01,.09],C.lemon,upperRotor,[0,0,0],'light')
+ // Carry the stationary guard on the spider, above both the rotating
+ // end plate and its raised bolt heads.
+ torus([0,3.007,0],.378,.025,C.amber,upper)
  for(let i=0;i<18;i++){
   const b=tau*i/18,x=Math.sin(b),z=Math.cos(b)
   const g=z>.25?statorLid:upper
-  box([.788*x,2.355,.788*z],[.24,.736,.265],C.steel,g,[0,b,0])
-  for(const f of [-1,1])rod([.673*x+f*.061*z,1.994,.673*z-f*.061*x],[.673*x+f*.061*z,2.753,.673*z-f*.061*x],.041,C.copper,g)
+  box([.958*x,1.825,.958*z],[.172,.03,.246],C.steel,g,[0,b,0])
+  drum([.91*x,1.877,.91*z],.055,.074,C.silver,g,Y,12,'metal')
+  drum([1.039*x,1.852,1.039*z],.029,.024,C.navy,g,Y,6,'metal')
+  // Leave clearance between adjacent stator teeth and put each pair
+  // of copper legs in front of the iron, inside the end turns.
+  box([.77425*x,2.355,.77425*z],[.226,.736,.2375],C.steel,g,[0,b,0])
+  for(const f of [-1,1])rod([.614*x+f*.061*z,1.994,.614*z-f*.061*x],[.614*x+f*.061*z,2.753,.614*z-f*.061*x],.037,C.copper,g)
   for(const y of [1.995,2.751]){
    ball([.685*x,y,.685*z],[.116,.086,.119],C.orange,g,'metal')
    for(let j=0;j<3;j++)box([(.679+j*.053)*x,y+((y>2.3)?1:-1)*.06,(.679+j*.053)*z],[.179,.096,.039],C.copper,g,[0,b,0],'metal')
   }
   box([.926*x,2.355,.926*z],[.226,.825,.066],C.teal,g,[0,b,0])
-  for(const f of [-1,1])box([.968*x+f*.062*z,2.358,.968*z-f*.062*x],[.029,.706,.045],C.sky,g,[0,b,0])
+  for(const f of [-1,1])box([.9815*x+f*.062*z,2.358,.9815*z-f*.062*x],[.029,.706,.045],C.sky,g,[0,b,0])
  }
  for(const y of [1.928,2.845])torus([0,y,0],.911,.065,C.navy,upper,Y,'metal')
  for(let i=0;i<6;i++){
   const b=tau*i/6
-  rod([.201*Math.sin(b),2.939,.201*Math.cos(b)],[.91*Math.sin(b),2.876,.91*Math.cos(b)],.052,C.silver,upper)
+  rod([.201*Math.sin(b),2.945,.201*Math.cos(b)],[.91*Math.sin(b),2.882,.91*Math.cos(b)],.052,C.silver,upper)
+  drum([.378*Math.sin(b),2.984,.378*Math.cos(b)],.021,.051,C.steel,upper,Y,10)
  }
  rim([0,2.969,0],.246,.072,C.navy,upper,Y,12,.025,.151)
  actions.push(t=>{wheel.rotation.y=spinning?1.73*t:0})
  // Rear service crane, hoist carriage parked away from the generating shaft.
  const crane=group([.14,.122,-1.51],main)
+ crane.name='service crane'
+ crane.userData.assembly=upper.userData.assembly
  for(const f of [-1,1]){
   const x=1.65*f
+  box([x,.00725,0],[.62,.0405,.61],cliff,crane)
+  for(const side of [-1,1])for(const end of [-1,1])
+   drum([x+.267*side,.0435,.219*end],.027,.032,C.silver,crane,Y,6,'metal')
   soft([x,.163,0],[.463,.271,.582],C.steel,crane)
   box([x,1.763,0],[.114,3.194,.131],C.amber,crane)
   for(const h of [-1,1]){
@@ -295,9 +367,15 @@ export function buildHydro(k,a){
   }
  }
  box([0,3.42,0],[3.889,.167,.241],C.amber,crane)
- for(const y of [3.323,3.529])box([0,y,0],[3.932,.038,.322],C.orange,crane)
+ for(const y of [3.3175,3.5225])box([0,y,0],[3.932,.038,.322],C.orange,crane)
  for(let i=0;i<8;i++)box([-1.71+i*.463,3.422,.126],[.24,.093,.023],C.steel,crane)
- soft([1.051,3.224,0],[.518,.181,.271],C.navy,crane)
+ soft([1.051,3.208,0],[.518,.181,.271],C.navy,crane)
+ for(const s of [-1,1])for(const f of [-1,1]){
+  const x=1.051+s*.184
+  box([x,3.304,f*.1785],[.058,.198,.035],C.steel,crane)
+  box([x,3.269,f*.14825],[.058,.04,.0255],C.steel,crane)
+  drum([x,3.378,f*.14175],.0415,.0385,C.silver,crane,Z,16,'metal')
+ }
  for(const x of [.983,1.117])rod([x,3.198,0],[x,2.723,0],.013,C.steel,crane)
  drum([1.052,2.702,0],.096,.115,C.orange,crane,Z,14)
  torus([1.052,2.545,0],.074,.02,C.steel,crane,Z)
@@ -316,7 +394,8 @@ export function buildHydro(k,a){
  bind([2.021,.578,.304],[.483,.294,.079],a.delta>=0?C.lagoon:C.orange,3,a.loads===2000?3500:2000,main)
  box([2.021,.574,.349],[.227,.046,.018],C.snow,main)
  if(a.delta>=0)box([2.021,.574,.349],[.046,.229,.018],C.snow,main)
- for(let i=0;i<5;i++)torus([1.899,1.097+i*.136,.05],.124,.039,C.silver,main)
+ w.shell([1.899,1.369,.052],.091,.647,.026,C.blue,main,Y,0,tau)
+ for(let i=0;i<5;i++)torus([1.899,1.097+i*.136,.052],.124,.039,C.silver,main,Y,'paint',24)
  const tags=[
   k.label('净水头 '+a.head+' m',[-3.698,upstream+.24,2.445],'#0e5094'),
   k.label('引水管',[-1.705,1.227,.974],'#004882'),
@@ -328,6 +407,7 @@ export function buildHydro(k,a){
  return w.done(index=>{
   upper.visible=upperRotor.visible=index!==2
   jacket.visible=index!==2
+  refreshScroll?.()
   statorLid.visible=index!==3
   tags.forEach(({anchor},i)=>{anchor.visible=[[0,1,2,3,4,5],[0,1],[1,2,4],[3],[5]][index]?.includes(i)??false})
  })

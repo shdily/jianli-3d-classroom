@@ -11,37 +11,62 @@ function build(k,vs){
  const {group,box,rod,soft,drum,ball,torus,display,tag,floor}=w
  const yard=group([0,.146,0],floor)
  unit(yard,'水平测量场','两杆都要竖直，影子落在同一水平面，才能得到两个有相同锐角的直角三角形。')
- soft([0,-.083,0],[10.851,.138,6.283],'#7ac596',yard)
- for(const z of [-1.275,1.191]){
-  soft([-.303,-.018,z],[8.264,.024,1.484],z<0?'#de7357':'#da7653',yard)
-  for(let j=-1;j<=1;j++)box([-.303,-.004,z+j*.558],[8.15,.006,.028],C.snow,yard)
+ const grass=-.024
+ soft([0,-.081,0],[10.851,.114,6.283],'#7ac596',yard)
+ // The flush strips leave y = 0 as the common datum for both rulers.
+ for(const z of [-.977,1.192]){
+  const colour=z<0?'#de7357':'#da7653'
+  let start=-.742
+  for(const j of [-1,0,1]){
+   const at=j*.558-.014
+   box([-.303,-.012,z+(start+at)/2],[8.264,.024,at-start],colour,yard)
+   box([-.303,-.012,z+at+.014],[8.264,.024,.028],C.snow,yard)
+   start=at+.028
+  }
+  box([-.303,-.012,z+(start+.742)/2],[8.264,.024,.742-start],colour,yard)
  }
- for(let i=0;i<15;i++)trees(w,yard,-4.917+i*.692,0,-2.628,.57+.34*Math.sin(i*.933+2)**2)
- const school=group([4.488,0,-.64],yard,[0,-.249,0])
+ for(let i=0;i<15;i++)trees(w,yard,-4.917+i*.692,grass-.005,-2.628,.57+.34*Math.sin(i*.933+2)**2)
+ const school=group([4.567,grass,-.64],yard,[0,-.094,0])
  soft([0,.935,0],[1.079,1.87,2.909],C.snow,school)
  for(const side of [-1,1])for(let j=0;j<6;j++)for(const y of [.401,.972,1.503]){
-  box([side*.55,y,-1.186+.471*j],[.035,.334,.38],C.navy,school)
-  box([side*.579,y+.017,-1.186+.471*j],[.031,.267,.328],j%3===0?C.lemon:C.sky,school)
+  box([side*.557,y,-1.186+.471*j],[.035,.334,.38],C.navy,school)
+  box([side*.59,y+.017,-1.186+.471*j],[.031,.267,.328],j%3===0?C.lemon:C.sky,school)
  }
- for(let j=0;j<3;j++)box([0,.598*j+.122,1.486],[1.159,.072,.115],C.blue,school)
- box([0,.337,1.475],[.501,.648,.091],C.teal,school)
+ for(const side of [-1,1]){
+  box([side*.406,.122,1.512],[.307,.072,.115],C.blue,school)
+  box([side*.126,.324,1.5],[.248,.648,.091],C.teal,school)
+  drum([side*.046,.304,1.556],.018,.021,C.lemon,school,Z,12)
+ }
+ for(const y of [.71,1.116])box([0,y,1.512],[1.095,.072,.115],C.blue,school)
  for(const side of [-1,1])for(const y of [.401,.972,1.503]){
-  box([side*.255,y,-1.467],[.366,.343,.037],C.navy,school)
-  box([side*.255,y,-1.499],[.298,.279,.03],C.sky,school)
+  box([side*.255,y,-1.473],[.366,.343,.037],C.navy,school)
+  box([side*.255,y,-1.5065],[.298,.279,.03],C.sky,school)
  }
- soft([0,1.919,0],[1.246,.104,3.107],C.blue,school)
- drum([0,1.491,1.5],.301,.112,C.steel,school,Z)
- drum([0,1.491,1.57],.266,.039,C.snow,school,Z)
- rod([0,1.491,1.591],[.12,1.565,1.591],.019,C.indigo,school)
- rod([0,1.491,1.591],[0,1.697,1.591],.012,C.indigo,school)
- const extra=group([0,0,0],yard)
+ soft([0,1.922,0],[1.246,.104,3.107],C.blue,school)
+ drum([0,1.491,1.5105],.301,.112,C.steel,school,Z)
+ drum([0,1.491,1.586],.266,.039,C.snow,school,Z)
+ rod([0,1.491,1.6245],[.12,1.565,1.6245],.019,C.indigo,school)
+ rod([0,1.491,1.6555],[0,1.697,1.6555],.012,C.indigo,school)
+ drum([0,1.491,1.638],.029,.065,C.orange,school,Z,12)
+ const extra=group([0,grass,0],yard)
  for(const idx of [0,1,2]){
   const x=-4.649+.481*idx,z=2.795-idx*.118
   box([x,.18,z],[.425,.042,.224],C.snow,extra)
-  for(const a of [-1,1])rod([x+.131*a,0,z],[x+.131*a,.18,z],.034,C.steel,extra)
+  for(const a of [-1,1])rod([x+.131*a,0,z],[x+.131*a,.159,z],.034,C.steel,extra)
  }
- for(let i=0;i<4;i++)trees(w,yard,-4.803,0,-1.397+.847*i,.872)
+ for(let i=0;i<4;i++)trees(w,yard,-4.803,grass-.005,-1.397+.847*i,.872)
+ // Attach a level foot to the underside of each tilted readout. It follows
+ // the readout when switching between the field and the parallel-ray view.
+ function stand(screen,height,width,surface){
+  const half=(height+.125)/2,r=.025,angle=-screen.rotation.x
+  const foot=group([0,-half-r,0],screen,[angle,0,0])
+  const drop=screen.position.y-surface-(half+r)*Math.cos(angle)
+  box([0,-drop+.008,0],[width,.016,.135],C.steel,foot)
+  rod([-width*.39,0,0],[width*.39,0,0],r,C.navy,foot)
+  for(const sign of [-1,1])rod([sign*width*.3,-drop+.016,0],[sign*width*.3,-r,0],.023,C.steel,foot)
+ }
  const matrix=group([0,0,0],yard),objects=[],readouts=[]
+ const sleeve=profile=>new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),22)
  for(const [index,x,z,H,L,hue] of [[0,.408,1.192,1,small,C.indigo],[1,-2.911,-.977,height,big,C.blue]]){
   const h=H*s,len=L*s
   const stick=group([x,0,z],matrix);stick.name=index?'flagpole':'reference'
@@ -50,23 +75,45 @@ function build(k,vs){
   k.bind(stick,index,index?(big===9?5:big+1):(small===2?1:small+.25))
   drum([0,h/2,0],index?.047:.027,h,index?C.silver:C.indigo,stick,Y,22,'metal')
   const rays=unit(group([0,0,0],stick),'平行光与影尖','两道金线的倾角相同。它们分别经过杆顶，再与地面相交，形成两个影尖。')
-  box([len*.5,.003,0],[len,.012,index?.164:.105],C.ink,rays)
-  drum([len,.017,0],index?.115:.07,.027,C.orange,rays)
-  const line=group([0,0,.259],stick)
+  // The projection runs all the way from the shaft axis to the tip, even
+  // where its first few centimetres are hidden by the pedestal.
+  box([len/2,.001,0],[len,.002,index?.164:.105],C.ink,rays)
+  drum([len,.011,0],index?.115:.07,.018,C.orange,rays)
+  const line=group([0,0,.337],stick)
   unit(line,index?'旗杆量尺':'标杆量尺','从杆底对应的零点读到橙色影尖。每大格一米，每小格四分之一米。')
   line.name=index?'pole rule':'stick rule'
   const end=group([len,0,0],line);end.name='shadow tip'
-  box([len/2,.011,0],[len,.043,.19],C.lemon,line)
-  for(let j=0;j<=L*4;j++)box([j*s*.25,.038,j%4===0?0:-.036],[j%4===0?.026:.018,.01,j%4===0?.171:.097],C.ink,line)
-  for(const a of [0,len])box([a,.055,.021],[.049,.063,.261],hue,line)
-  readouts.push(display('shadow length',[index?len*.39:-.743,.177,index?.757:.447],index?1.046:.77,.255,L+' m',C.lemon,stick,.559))
+  box([len/2,.014,0],[len+.026,.028,.19],C.lemon,line)
+  for(let j=0;j<=L*4;j++)box([j*s*.25,.033,j%4===0?0:-.036],[j%4===0?.026:.018,.01,j%4===0?.171:.097],C.ink,line)
+  for(const a of [-.031,len+.031])box([a,.031,0],[.036,.062,.212],hue,line)
+  const meter=display('shadow length',[index?len*.39:-.743,.261,index?.757:.447],index?1.046:.77,.255,L+' m',C.lemon,stick,.559)
+  stand(meter,.255,index?.67:.46,index?grass:0)
+  readouts.push(meter)
   if(!index){
-   for(let j=0;j<10;j++)drum([0,(j+.5)*h/10,0],.03,h*.098,j%2?C.snow:C.indigo,stick,Y,12)
-   drum([0,.026,0],.088,.051,hue,stick)
+   // Ten paint bands share the shaft. Only the ends need a closing face.
+   const band=new T.CylinderGeometry(.032,.032,1,22,1,true)
+   for(let j=0;j<10;j++)w.put(band,j%2?C.snow:C.indigo,[0,(j+.5)*h/10,0],[1,h/10,1],undefined,stick)
+   const lip=new T.RingGeometry(.027,.032,22).rotateX(-PI/2)
+   w.put(lip,C.snow,[0,h,0],undefined,undefined,stick)
+   w.put(lip,C.indigo,[0,0,0],undefined,undefined,stick)
+   w.put(sleeve([[.032,.002],[.088,.002],[.088,.009],[.054,.016],[.032,.016],[.032,.002]]),hue,undefined,undefined,undefined,stick)
   }else{
-   for(const [r,y] of [[.22,.054],[.143,.15],[.102,.255]])drum([0,y,0],r,.11,hue,stick)
-   for(let i=0;i<7;i++)drum([0,.34+(h-.46)*i/6,0],.056,.027,C.navy,stick)
-   rod([-.069,.176,0],[-.069,h-.121,0],.0095,C.snow,stick)
+   const pedestal=sleeve([[.047,.002],[.22,.002],[.22,.092],[.143,.092],[.143,.195],[.102,.195],[.102,.307],[.047,.307],[.047,.002]])
+   w.put(pedestal,hue,undefined,undefined,undefined,stick)
+   for(let i=0;i<6;i++){
+    const a=i*PI/3
+    drum([.18*Math.cos(a),.101,.18*Math.sin(a)],.019,.018,C.silver,stick,Y,6)
+   }
+   const collar=sleeve([[.047,-.0135],[.056,-.0135],[.056,.0135],[.047,.0135],[.047,-.0135]])
+   for(let i=0;i<7;i++)w.put(collar,C.navy,[0,.34+(h-.46)*i/6,0],undefined,undefined,stick)
+   // The hoist edge is fixed to two clips. The free halyard runs on the
+   // front of the mast, clear of the moving fabric at every wind phase.
+   rod([-.073,.195,.084],[-.073,h-.096,.084],.0095,C.snow,stick)
+   rod([0,h-.096,.047],[-.073,h-.096,.084],.011,C.steel,stick)
+   for(const y of [h-.804,h-.146]){
+    rod([-.047,y,0],[-.086,y,0],.013,C.steel,stick)
+    rod([-.086,y,0],[-.073,y,.084],.009,C.snow,stick)
+   }
    const flag=new T.PlaneGeometry(1.299,.658,30,10)
    const positions=flag.attributes.position,base=positions.array.slice()
    const cloth=k.mesh(flag,k.mat(C.teal,1,.082,.399),[0,h-.475,0],stick)
@@ -74,7 +121,7 @@ function build(k,vs){
    cloth.frustumCulled=false
    const colors=[]
    for(let i=0;i<positions.count;i++){
-    const fraction=(base[i*3]+.65)/1.299
+    const fraction=(base[i*3]-base[0])/1.299
     const col=new T.Color(fraction<.15?C.lemon:Math.abs(base[i*3+1]-.127*Math.sin(fraction*10))<.066?C.aqua:'#0284b5')
     colors.push(col.r,col.g,col.b)
    }
@@ -82,27 +129,29 @@ function build(k,vs){
    cloth.material.vertexColors=true;cloth.material.color.set('#ffffff')
    w.actions.push(t=>{
     for(let i=0;i<positions.count;i++){
-     const d=base[i*3]+.65
-     positions.setXYZ(i,-.053-d,base[i*3+1]+d*(.047*Math.sin(t*2-d*4)-.037),d*.13*Math.sin(4*t-7*d+base[i*3+1]))
+     const d=base[i*3]-base[0]
+     positions.setXYZ(i,-.086-d,base[i*3+1]+d*(.047*Math.sin(t*2-d*4)-.037),d*.13*Math.sin(4*t-7*d+base[i*3+1]))
     }
     positions.needsUpdate=true;flag.computeVertexNormals()
    })
   }
-  const origin=[0,h,0],tip=[len,0,0]
+  const origin=[0,h,0],rayAt=y=>[len-y*L/H,y,0]
   const extended=[-.66,h+.66*H/L,0]
-  rod(extended,tip,.018,C.amber,rays)
+  rod(extended,rayAt(.02),.018,C.amber,rays)
   ball(origin,.046,C.orange,rays,'light')
-  const path=new T.LineCurve3(new T.Vector3(...extended),new T.Vector3(...tip))
+  const path=new T.LineCurve3(new T.Vector3(...extended),new T.Vector3(...rayAt(.06)))
   w.pulse(path,.037,C.lemon,index?7:3,1.52/path.getLength(),rays)
   // Both diagrams share an identical linear scale in X and Y.
   const right=group([0,0,0],stick)
-  box([.098,.181,0],[.17,.016,.022],C.snow,right)
-  box([.181,.106,0],[.016,.176,.022],C.snow,right)
-  for(const j of [0,1])torus([len,.018,0],.16+.041*j,.005,C.lemon,rays,Y,'light',36)
+  const a=index?.282:.181,inner=index?.102:.032
+  box([(inner+a+.008)/2,a,0],[a+.008-inner,.016,.022],C.snow,right)
+  box([a,a/2,0],[.016,a-.016,.022],C.snow,right)
+  for(const j of [0,1])torus([len,.018,0],.16+.041*j,.005,C.lemon,rays,Y,'light',24)
   tag(index?'旗杆顶端':'1 m 标杆',[0,h,0],hue,index?[0,1,3]:[0,1,2],stick)
   tag(index?'旗杆影尖':'标杆影尖',[len,.037,0],C.orange,index?[1,3]:[1,2],stick)
  }
  const screen=display('derived height',[-1.435,.417,2.668],2.087,.613,height.toFixed(2)+' m',C.aqua,yard,.439,'推算旗杆高度')
+ stand(screen,.613,1.26,grass)
  return w.finish(i=>{
   screen.visible=i===0;school.visible=i!==1;extra.visible=i===0
   objects[0].position.set(...(i===1?[2.524,0,-.977]:[.408,0,1.192]))

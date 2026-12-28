@@ -33,6 +33,13 @@ export const scope={
   const panel=mat('#dfe9eb',1,.25,.31),wire=basic('#26f0c8'),amber=basic('#ffbb52')
   const shell=named(group(),'scope-housing'),CRT=named(group([x,y,0]),'scope-crt')
   const screen=named(group([x,y,z]),'scope-screen')
+  // Turn the full wall section, including its bore and the rolled edge.
+  function barrel(profile,m,pos,parent){
+   const path=[...profile,profile[0]].map(([r,q])=>new T.Vector2(r,q))
+   const part=mesh(new T.LatheGeometry(path,32),m,pos,parent)
+   part.rotation.x=Math.PI/2
+   return part
+  }
   soft([6.294,3.642,3.512],casing,[0,0,-.394],shell,.151)
   soft([6.356,3.661,.195],dark,[0,0,1.247],shell,.081)
   soft([6.187,3.528,.158],panel,[0,0,1.341],shell,.072)
@@ -41,10 +48,10 @@ export const scope={
   // The graticule has ten horizontal by eight vertical major divisions.
   soft([w+.105,h+.119,.091],basic('#062732'),[0,0,.057],screen,.044)
   const grid=basic('#227178'),axes=basic('#59adb0')
-  for(let a=-5;a<=5;a++)box([a?.006:.011,h,.004],a?grid:axes,[a*division,0,.109],screen)
-  for(let a=-4;a<=4;a++)box([w,a?.006:.011,.004],a?grid:axes,[0,a*division,.109],screen)
-  for(let a=-25;a<=25;a++)if(a%5)box([.006,.043,.006],axes,[a*division/5,0,.112],screen)
-  for(let a=-20;a<=20;a++)if(a%5)box([.043,.006,.006],axes,[0,a*division/5,.112],screen)
+  for(let a=-5;a<=5;a++)box([a?.006:.011,h,.004],a?grid:axes,[a*division,0,.1045],screen)
+  for(let a=-4;a<=4;a++)box([w,a?.006:.011,.004],a?grid:axes,[0,a*division,.1085],screen)
+  for(let a=-25;a<=25;a++)if(a%5)box([.006,.043,.006],axes,[a*division/5,0,.1135],screen)
+  for(let a=-20;a<=20;a++)if(a%5)box([.043,.006,.006],axes,[0,a*division/5,.1135],screen)
   const voltage=u=>A*Math.sin(tau*f*timeScale*u),Y=u=>division*voltage(u)/V,X=u=>-w*.5+division*u
   // A ribbon of constant width normal to the tangent keeps high-frequency traces legible.
   const samples=Math.max(384,Math.ceil(10*f*timeScale*64))
@@ -78,7 +85,10 @@ export const scope={
    for(const z0 of [-1.691,1.06])soft([.575,.159,.481],black,[sign*2.558,-1.871,z0],shell,.059)
    for(const q of [-1,1])bolt([3.005*q,1.628*sign,1.428],shell,.048)
    for(let m=0;m<18;m++)box([.022,.925,.034],dark,[sign*3.148,.452,-1.733+m*.127],shell)
-   for(let m=0;m<4;m++)bolt([sign*3.154,m%2?1.451:-1.451,m<2?-1.733:.923],shell,.054,'x')
+   for(let m=0;m<4;m++){
+    const fastener=bolt([sign*3.152,m%2?1.451:-1.451,m<2?-1.733:.923],shell,.054,'x')
+    fastener.rotation.y=sign*Math.PI/2
+   }
    soft([.396,.194,.552],dark,[sign*1.273,1.771,-.186],shell,.045)
    soft([.166,.342,.234],silver,[sign*1.273,1.926,-.186],shell)
    for(let a=0;a<13;a++)box([.832,.015,.044],dark,[sign*2.371,1.824,-1.596+a*.153],shell)
@@ -112,23 +122,32 @@ export const scope={
    cyl('z',.184,.027,silver,[0,0,.255],o)
    for(let h=0;h<=24;h++){
     const a=angle(h*(count-1)/24)
-    box([.01,h%3?.032:.069,.006],dark,[.393*Math.sin(a),.393*Math.cos(a),.007],o).rotation.z=-a
+    // The indices that can actually be selected carry a long graduation.
+    const major=h%(24/(count-1))===0
+    box([major?.016:.009,major?.069:.032,.006],dark,[.393*Math.sin(a),.393*Math.cos(a),-.02],o).rotation.z=-a
    }
    const a=angle(value)
    box([.037,.197,.016],dark,[.123*Math.sin(a),.123*Math.cos(a),.276],o).rotation.z=-a
-   text(title,.708,.102,[0,.494,.016],o,'#133a55')
-   text(reading,.728,.126,[0,-.406,.016],o,'#123450')
+   text(title,.708,.102,[0,.494,-.02],o,'#133a55')
+   text(reading,.728,.126,[0,-.406,-.02],o,'#123450')
    k.bind(o,l,l<2?(value===count-1?scope.params[l].min:values[l]+.5):(value+1)%count)
    pack(o)
   }
   const sockets=named(group(undefined,shell),'scope-inputs')
   soft([1.928,.678,.098],dark,[2.008,-1.205,1.461],sockets)
   for(const a of [1.435,2.489]){
-   for(const [r,h,q,m] of [[.199,.034,0,black],[.167,.137,.077,chrome],[.116,.032,.153,white],[.042,.036,.179,gold]])cyl('z',r,h,m,[a,-1.218,1.534+q],sockets)
-   ring('z',.154,.018,steel,[a,-1.218,1.703],sockets)
+   // The panel socket has a recessed centre contact, dielectric, outer
+   // conductor and two opposing bayonet lugs. Its flange seats on the panel.
+   const origin=[a,-1.218,1.51]
+   cyl('z',.201,.026,black,[a,-1.218,1.523],sockets,.201,32)
+   barrel([[.122,.026],[.178,.026],[.178,.052],[.158,.065],[.158,.171],
+    [.166,.178],[.166,.195],[.158,.202],[.128,.202],[.122,.194]],chrome,origin,sockets)
+   barrel([[.044,.026],[.122,.026],[.122,.143],[.114,.151],[.044,.151]],white,origin,sockets)
+   barrel([[.023,.026],[.044,.026],[.044,.156],[.03,.156],[.023,.149]],gold,origin,sockets)
+   for(const s of [-1,1])cyl('x',.019,.037,steel,[a+s*.174,-1.218,1.619],sockets,.019,16)
   }
-  text('INPUT',.387,.094,[1.435,-1.479,1.536],sockets)
-  text('SYNC',.368,.094,[2.489,-1.479,1.536],sockets)
+  text('INPUT',.387,.094,[1.435,-1.479,1.514],sockets)
+  text('SYNC',.368,.094,[2.489,-1.479,1.514],sockets)
   cyl('z',.074,.035,wire,[1.952,-1.217,1.523],sockets)
   // Cutaway. Electron path enters vertical then horizontal deflection stages.
   const body=mat('#2c9dbe',.104,.21,.19)
@@ -155,11 +174,39 @@ export const scope={
   cyl('z',.274,.173,dark,[0,0,-2.087],CRT)
   for(let l=0;l<9;l++)cyl('z',.018,.183,steel,[.19*Math.cos(l*tau/9),.19*Math.sin(l*tau/9),-2.232],CRT)
   const gun=named(group(undefined,CRT),'scope-gun')
-  for(const depth of [-1.948,-1.807,-1.675,-1.506])ring('z',.134,.033,gold,[0,0,depth],gun)
+  // The emitter closes the gap between the tube base and the first ray.
+  // Annular electrodes are held by ceramic rails outside the beam aperture.
+  const porcelain=mat('#f7e9c4',1,.085,.42)
+  cyl('z',.087,.0095,amber,[0,0,-1.99575],gun,.071,32)
+  for(const sign of [-1,1])cyl('z',.019,.6,porcelain,[sign*.19,0,-1.7005],gun,.019,16)
+  for(const [depth,hole,half] of [[-1.948,.051,.029],[-1.807,.072,.049],[-1.675,.084,.049],[-1.506,.077,.069]]){
+   barrel([[hole,-half],[.14,-half],[.14,half-.017],[.159,half-.013],[.159,half-.004],
+    [.153,half],[hole,half],[hole,half-.012],[.128,half-.012],[.128,-half+.012],[hole,-half+.012]],
+    gold,[0,0,depth],gun)
+   for(const sign of [-1,1])box([.048,.034,.02],steel,[sign*.162,0,depth],gun)
+  }
   const plates=named(group(undefined,CRT),'scope-plates')
   for(const sign of [-1,1]){
+   // The upstream rods carry both ends of the vertical plate pair.
+   cyl('z',.019,.588,porcelain,[sign*.19,0,-1.1065],plates,.019,16)
+   for(const depth of [-1.315,-.954])cyl('y',.022,.268,porcelain,[sign*.19,0,depth],plates,.022,16)
    box([.462,.048,.498],gold,[0,sign*.158,-1.136],plates)
-   box([.045,.938,.338],mint,[sign*.187,0,-.464],plates)
+   // Spread the downstream supports outside the maximum vertical trace.
+   const elbow=[sign*.158,sign*.433,-.658]
+   k.rod([sign*.19,0,-.817],elbow,.018,porcelain,plates)
+   mesh(new T.SphereGeometry(.018,10,6),porcelain,elbow,plates)
+   cyl('z',.018,.064,porcelain,[sign*.158,sign*.433,-.626],plates,.018,16)
+   for(const depth of [-.594,-.334])cyl('x',.019,.363,porcelain,[0,sign*.433,depth],plates,.019,16)
+   // Show the nearer plate in section, retaining its rim and full extent.
+   // The exit gap also clears the finite beam diameter at either sweep end.
+   if(sign<0)box([.045,.938,.338],mint,[-.204,0,-.464],plates)
+   else{
+    for(const s of [-1,1]){
+     box([.045,.072,.338],mint,[.204,s*.433,-.464],plates)
+     box([.045,.794,.03],mint,[.204,0,-.464+s*.154],plates)
+    }
+    box([.033,.794,.278],mat('#00bda7',.29,.2,.31),[.204,0,-.464],plates)
+   }
   }
   const beam=Array.from({length:3},(_,i)=>named(cyl('y',.012,1,basic('#fd9e35'),[0,0,0],CRT),'beam-link-'+i))
   const labels=[

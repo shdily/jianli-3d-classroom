@@ -19,9 +19,11 @@ function imageOfRings(W,R){
   const max=3.2**2/(W*R*.001),n=Math.ceil(max*22)
   const gradient=ctx.createRadialGradient(0,0,0,0,0,.5*w)
   for(let i=0;i<=n;i++){
-   const m=i/n*max,q=Math.sin(Math.PI*m)**2
+   // Give every integer order its own gradient stop, including the exact
+   // radius under the white markers when the outer order is fractional.
+   const m=Math.min(i/22,max),q=Math.sin(Math.PI*m)**2
    const col=hue.clone().multiplyScalar(.016+.984*q).getStyle()
-   gradient.addColorStop(Math.sqrt(i/n),col)
+   gradient.addColorStop(Math.sqrt(m/max),col)
   }
   ctx.fillStyle=gradient;ctx.beginPath();ctx.arc(0,0,w*.5,0,tau);ctx.fill()
  }
@@ -45,63 +47,77 @@ export const rings={
  related:['twoslit','grating','lens'],
  build(k,v){
   const [wave,R,m]=v,rad=measure(v)[0].value
-  const {group,mesh,shape,mat,basic,soft,box,ball,cyl,ring,bolt,fluted,gold,steel,chrome,deep,graphite,cream,marine,aqua,
-   ink,red,opal,deck,stand,collar,lcd,button,rearPanel,pack,face,text}=apparatus(k)
+  const {group,mesh,shape,mat,basic,soft,box,cyl,ring,bolt,fluted,gold,steel,chrome,deep,graphite,cream,marine,
+   ink,opal,deck,stand,collar,lcd,button,rearPanel,pack,face,text}=apparatus(k)
   const X=-1.148,Y=-.869,C=1.368,Z=.103,U=.904/3.2
   const hue=tint(wave),beam=basic(hue,.51),pointer=basic('#ff8b28')
-  const postZ=-1.118
+  const postZ=-1.155
   deck(5.741,2.596,-1.394,'04   /   INTERFERENCE',marine,0,-.203)
   const post=named(stand(X,postZ,-1.394,2.787,.091),'rings-support')
   const housing=named(group(),'rings-housing')
-  for(const h of [.427,1.227]){
-   collar([X,h,postZ],housing,.144)
-   k.rod([X,h,postZ],[X,h,h<1?-.349:-.264],.062,chrome,housing)
+  for(const [h,seat] of [[.424,-.358],[1.227,-.265]]){
+   // Leave the radial lock screw accessible beside the support arm.
+   collar([X,h,postZ],housing,.144).rotation.y=Math.PI/2
+   k.rod([X,h,postZ+.128],[X,h,seat-.052],.052,chrome,housing)
+   cyl('z',.078,.074,steel,[X,h,seat-.037],housing,.078,24)
   }
   // Lens and plate are coaxial; both split at z=0 for the inspection view.
   const front=named(group([X,Y,0]),'film-front')
   const back=named(group([X,Y,0]),'film-back')
   const planeRadius=.859
   const sag=r=>.267*.8/R*(r/planeRadius)**2
-  const profile=Array.from({length:58},(_,i)=>{
-   const x=planeRadius*i/57
-   return new T.Vector2(x,sag(x))
-  })
+  // Use the same radial knots on both halves and on the section. Include
+  // the selected radius so the highlighted gap ends on the actual surface.
+  const r=rad*planeRadius/3.2
+  const radii=Array.from({length:39},(_,i)=>planeRadius*i/38)
+  radii.push(r);radii.sort((a,b)=>a-b)
+  const profile=radii.map(x=>new T.Vector2(x,sag(x)))
   profile.push(new T.Vector2(planeRadius,.429),new T.Vector2(0,.429))
   const glass=mat('#289fc1',.4,.26,.175)
   const lenses=[],plates=[]
   for(const side of [-1,1]){
    const part=side===1?front:back,a=side===1?-Math.PI/2:Math.PI/2
-   lenses.push(mesh(new T.LatheGeometry(profile,60,a,Math.PI),glass,[0,0,0],part))
-   plates.push(mesh(new T.CylinderGeometry(.932,.932,.15,64,1,false,a,Math.PI),glass,[0,-.075,0],part))
+   lenses.push(mesh(new T.LatheGeometry(profile,48,a,Math.PI),glass,[0,0,0],part))
+   plates.push(mesh(new T.CylinderGeometry(.932,.932,.15,48,1,false,a,Math.PI),glass,[0,-.075,0],part))
   }
-  const section=named(group([X,Y,.002]),'film-section')
+  const section=named(group([X,Y,.005]),'film-section')
   const cut=new T.Shape()
   cut.moveTo(-planeRadius,.429)
-  for(let i=-57;i<=57;i++){
-   const x=planeRadius*i/57
-   cut.lineTo(x,sag(x))
-  }
+  for(const x of radii.slice(1).reverse())cut.lineTo(-x,sag(x))
+  for(const x of radii)cut.lineTo(x,sag(x))
   cut.lineTo(planeRadius,.429);cut.closePath()
   shape(cut,.01,mat('#459ec1',1,.24,.24),[0,0,0],section,0)
-  box([1.86,.147,.01],marine,[0,-.076,0],section)
+  box([1.864,.15,.01],marine,[0,-.075,0],section)
   text('R = '+R.toFixed(1)+' m',.613,.108,[0,.276,.013],section)
   for(const sign of [-1,1]){
-   const r=rad*planeRadius/3.2
-   const gap=named(cyl('y',.011,sag(r),pointer,[sign*r,sag(r)/2,.023],section),'film-gap-'+sign)
+   const gap=named(cyl('y',.01,sag(r),pointer,[sign*r,sag(r)/2,.016],section,.01,16),'film-gap-'+sign)
    gap.userData.nm=m*wave/2
-   k.rod([0,.012,.022],[sign*r,.012,.022],.006,opal,section)
+   k.rod([sign*r,-.04,.012],[sign*r,0,.012],.005,opal,section)
   }
-  for(const [r,h,y,material] of [[.966,.114,-.209,graphite],[.981,.053,-.264,gold],[.887,.154,-.351,deep],[.732,.155,-.451,steel]]){
-   cyl('y',r,h,material,[X,Y+y,0])
+  k.rod([-r,-.035,.012],[r,-.035,.012],.005,opal,section)
+  for(const [radius,top,base,material] of [[.966,-.15,-.242,graphite],[.981,-.242,-.295,gold],[.887,-.295,-.41,deep],[.732,-.41,-.525,steel]]){
+   cyl('y',radius,top-base,material,[X,Y+(top+base)/2,0])
   }
   const clamp=named(group(),'film-clamps')
-  for(const s of [-1,1]){
-   const p=[X+.854*s,Y+.058,-.544]
-   cyl('y',.059,.722,chrome,p,clamp)
-   soft([.379,.071,.149],graphite,[p[0]-s*.1,Y+.495,p[2]],clamp)
-   fluted('y',.092,.08,gold,[p[0],Y+.565,p[2]],clamp,20)
+  const annulus=(inner,outer,h,material,p,parent)=>{
+   const edge=h/2
+   const corners=[[inner,-edge],[outer,-edge],[outer,edge],[inner,edge],[inner,-edge]]
+   return mesh(new T.LatheGeometry(corners.map(([x,y])=>new T.Vector2(x,y)),64),material,p,parent)
   }
-  ring('y',planeRadius,.016,chrome,[X,Y+.445,0],clamp)
+  // The toes of the two bridge clamps bear on the flat annulus. The
+  // threaded posts sit on radial lugs outside the rim of the glass plate.
+  annulus(.765,.844,.024,chrome,[X,Y+.441,0],clamp)
+  ring('y',.845,.011,gold,[X,Y+.441,0],clamp)
+  for(const s of [-1,1]){
+   const bridge=group([X,Y,0],clamp)
+   bridge.rotation.y=Math.PI/2-s*.988
+   soft([.176,.089,.16],deep,[1,-.196,0],bridge,.021)
+   cyl('y',.065,.057,steel,[1.002,-.123,0],bridge,.065,24)
+   cyl('y',.048,.5685,chrome,[1.002,.18975,0],bridge,.048,24)
+   cyl('y',.032,.021,steel,[.804,.4635,0],bridge,.032,24)
+   soft([.338,.07,.148],graphite,[.918,.509,0],bridge,.017)
+   fluted('y',.087,.08,gold,[1.002,.584,0],bridge,16)
+  }
   const optics=named(group(),'rings-optics')
   const divider=group([X,.424,0],optics)
   divider.rotation.z=-Math.PI/4
@@ -110,21 +126,37 @@ export const rings={
    box([.757,.04,.026],steel,[0,0,.345*s],divider)
    box([.026,.041,.699],graphite,[.377*s,0,0],divider)
   }
-  for(const [r,h,y,color] of [[.142,.174,.859,graphite],[.221,.146,.99,chrome],[.274,.364,1.221,deep],[.191,.17,1.476,gold],[.213,.169,1.602,graphite]]){
-   cyl('y',r,h,color,[X,y,0],optics)
+  // A recessed objective leaves an open entrance pupil below the glass.
+  annulus(.109,.142,.145,graphite,[X,.8445,0],optics)
+  cyl('y',.109,.018,marine,[X,.837,0],optics)
+  for(const [radius,bottom,top,color] of [[.221,.917,1.039,chrome],[.274,1.039,1.3315,deep],[.191,1.4285,1.518,gold],[.213,1.518,1.6865,graphite]]){
+   cyl('y',radius,top-bottom,color,[X,(top+bottom)/2,0],optics)
   }
   fluted('y',.271,.097,steel,[X,1.38,0],optics,36,graphite)
   ring('y',.161,.017,chrome,[X,1.691,0],optics)
-  cyl('y',.153,.012,ink,[X,1.693,0],optics)
-  stand(-2.419,-.059,-1.39,1.82,.087,optics)
-  for(const [r,len,x,color] of [[.27,.474,-2.407,deep],[.241,.107,-2.139,gold],[.18,.174,-2.009,steel],[.147,.03,-1.91,basic(hue)]]){
-   cyl('x',r,len,color,[x,.424,0],optics)
+  cyl('y',.143,.012,ink,[X,1.6925,0],optics)
+  stand(-2.419,0,-1.394,1.525,.087,optics)
+  for(const [radius,left,right,color] of [[.27,-2.644,-2.17,deep],[.241,-2.17,-2.0855,gold],[.18,-2.0855,-1.925,steel],[.147,-1.925,-1.895,basic(hue)]]){
+   cyl('x',radius,right-left,color,[(left+right)/2,.424,0],optics)
   }
   for(let i=0;i<5;i++)ring('x',.273,.014,steel,[-2.561+i*.066,.424,0],optics)
-  k.rod([-1.91,.424,0],[X,.424,0],.033,beam,optics)
-  k.rod([X,.424,0],[X,Y+.437,0],.033,beam,optics)
-  k.rod([X+.055,Y+.437,0],[X+.055,.785,0],.022,beam,optics)
-  const light=named(ball(.036,basic(hue),[0,0,0],optics),'rings-light')
+  // Separate the two paths gradually inside the lens for visibility.
+  // The ray and the tracer share the contact point, not the top of the lens.
+  const path=[[-1.895,.424,0],[X,.424,0],[X,Y,0],[X+.063,Y+.429,0],[X+.063,.828,0]]
+  k.rod(path[0],path[1],.033,beam,optics)
+  k.rod(path[1],path[2],.033,beam,optics)
+  // Shear instead of tilting the end faces into the plate at the centre.
+  const lift=path[3][1]-path[2][1],drift=path[3][0]-path[2][0]
+  const exitBeam=new T.CylinderGeometry(.022,.022,lift,12).translate(0,lift/2,0)
+  exitBeam.applyMatrix4(new T.Matrix4().makeShear(0,0,drift/lift,0,0,0))
+  mesh(exitBeam,beam,path[2],optics)
+  k.rod(path[3],path[4],.022,beam,optics)
+  const light=named(mesh(new T.SphereGeometry(.036,16,12),basic(hue),path[0],optics),'rings-light')
+  const trace=path.map(p=>new T.Vector3(...p))
+  trace[0].x+=.036
+  trace[4].y-=.036
+  const split=.588+.412*trace[2].distanceTo(trace[3])/(trace[2].distanceTo(trace[3])+trace[3].distanceTo(trace[4]))
+  const times=[0,.302,.588,split,1]
   // Independent screen coordinate in millimetres, including the dark centre.
   const board=named(group([C,Z,.211]),'rings-monitor')
   soft([2.354,2.537,.368],deep,[0,0,0],board,.134)
@@ -135,17 +167,15 @@ export const rings={
   ring('z',.987,.027,gold,[0,.112,.342],board)
   cyl('z',.96,.035,ink,[0,.112,.35],board)
   face(1.808,1.808,imageOfRings(wave,R),[0,.112,.37],board,0,0,0,435)
-  const edges=[]
   for(const s of [-1,1]){
-   const tip=named(group([s*rad*U,.112,.389],board),'rings-edge-'+s)
+   const tip=named(group([s*rad*U,.112,.376],board),'rings-edge-'+s)
    box([.012,.222,.012],opal,undefined,tip)
-   edges.push(tip)
   }
-  const dot=named(ball(.019,pointer,[0,.112,.397],board),'rings-dot')
+  const dot=named(mesh(new T.SphereGeometry(.019,16,12),pointer,[0,.112,.406],board),'rings-dot')
   lcd('m '+m,.401,.171,[-.649,-.99,.302],board)
-  lcd('r '+rad.toFixed(3)+' mm',.973,.171,[.111,-.99,.302],board)
+  lcd('r '+rad.toFixed(4)+' mm',.973,.171,[.111,-.99,.302],board)
   button('+',[.813,-.992,.303],2,m>=9?1:m+1,.183,marine,board)
-  for(const s of [-1,1])soft([.396,.269,.496],graphite,[C+s*.755,-1.276,.169])
+  for(const s of [-1,1])soft([.396,.2285,.496],graphite,[C+s*.755,-1.27975,.169])
   k.bind(board,0,wave===650?450:wave+20)
   k.label('反射暗环',[0,.997,.389],'#234564',board)
   k.label('分光片',[X,.644,.054],'#0b7367',optics)
@@ -160,16 +190,17 @@ export const rings={
    [[optics,housing],'光源与分光镜组','分光片把水平入射光折向空气膜。两界面的反射光在回程叠加，其中一部分透过分光片进入上方镜头。'],
    [section,'空气膜截面','橙色标记给出同一级暗环两端的膜厚。向外跨过一个暗环，空气膜的往返光程就增加一个波长。'],
    [board,'干涉图与读数屏','两条短白线之间相隔一个暗环直径。记录相邻两级的半径平方差，可用它除以波长估计曲率半径。'])
+  function update(t){
+   dot.position.x=rad*U*Math.sin(t*1.7)
+   const s=(t*.358)%1
+   const i=s<times[1]?0:s<times[2]?1:s<times[3]?2:3
+   light.position.lerpVectors(trace[i],trace[i+1],(s-times[i])/(times[i+1]-times[i]))
+  }
+  update(0)
   return {setView(i){
    front.visible=clamp.visible=optics.visible=housing.visible=i!==1
    section.visible=i===1
-  },update(t){
-   dot.position.x=rad*U*Math.sin(t*1.7)
-   const s=(t*.358)%1
-   if(s<.302)light.position.set(-1.91+(X+1.91)*s/.302,.424,0)
-   else if(s<.588)light.position.set(X,.424-(.424-Y-.44)*(s-.302)/.286,0)
-   else light.position.set(X+.055,Y+.44+(.785-Y-.44)*(s-.588)/.412,0)
-  }}
+  },update}
  }
 }
 

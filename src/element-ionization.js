@@ -6,6 +6,7 @@ import {palette as C,batch,bars,pads,dots,pickers,printBatch,panel,type,fastener
 const options=elements.slice(0,20).map(a=>a.symbol+' · '+a.zh)
 const alpha='#ffb42b',beta='#ff689b',passing='#13d4b5',above='#427bea'
 const y0=-1.777,scale=.165
+const lintel=2.7755
 const level=n=>y0+scale*n
 const at=i=>(i-9.5)*.451
 const supers='⁰¹²³⁴⁵⁶'
@@ -17,34 +18,45 @@ function compactConfig(i){
 
 function chassis(k,pick){
  const feet=[],ruler=[],rails=[],lines=[],bolts=[],panels=[]
- const yMid=level(12.5)
- k.soft([10.428,.794,1.185],C.navy,[0,-2.185,-.157],k.root,.139)
- k.soft([10.234,.624,1.205],C.steel,[0,-2.186,-.127],k.root,.107)
- k.soft([10.497,.152,1.24],C.ink,[0,-1.853,-.108],k.root,.066)
+ const yMid=(y0+lintel)/2,H=lintel-y0
+ // The threshold columns and both rulers share the top face of this cap.
+ k.soft([10.428,.6645,1.185],C.navy,[0,-2.20025,-.157],k.root,.074)
+ k.soft([10.234,.624,.04],C.steel,[0,-2.2,.4555],k.root,.019)
+ k.soft([10.497,.091,1.24],C.ink,[0,-1.8225,-.108],k.root,.037).name='datum deck'
  k.soft([10.142,.115,1.068],C.metal,[0,-2.59,-.135],k.root,.05)
  for(const sign of [-1,1]){
-  feet.push([[sign*4.206,-2.722,-.1],[1.162,.233,.967],C.navy])
-  feet.push([[sign*4.206,-2.62,-.1],[1.024,.142,1.003],C.metal])
-  for(const q of [-1,1])bolts.push([sign*(4.887+q*.138),-2.189,.492,.067])
+  feet.push([[sign*4.206,-2.76425,-.1],[1.162,.1485,.967],C.navy])
+  feet.push([[sign*4.206,-2.66875,-.1],[1.024,.0425,1.003],C.metal])
+  for(const q of [-1,1])bolts.push([sign*(4.887+q*.138),-2.189,.4755+.067*.185,.067])
   const x=4.801*sign
-  rails.push([[x,yMid,-.141],[.488,4.538,.523],C.steel])
-  rails.push([[x,yMid,.06],[.45,4.496,.177],C.navy])
-  rails.push([[x+.27*sign,yMid,-.09],[.108,4.242,.305],C.ink])
-  rails.push([[x+.27*sign,yMid,.083],[.047,4.184,.025],C.sky])
+  rails.push([[x,yMid,-.141],[.488,H,.523],C.steel])
+  rails.push([[x,yMid,.13825],[.45,H,.0355],C.navy])
+  rails.push([[x+.298*sign,yMid,-.09],[.108,4.242,.305],C.ink])
+  rails.push([[x+.298*sign,yMid,.075],[.047,4.184,.025],C.sky])
   for(let j=0;j<=25;j++){
    const y=level(j),major=j%5===0
    lines.push([[x-sign*.178,y,.162],[major?.085:.052,major?.025:.015,.012],major?C.white:C.metal])
    if(major)ruler.push({p:[x+sign*.026,y+(j===0?.119:0),.17],size:[.305,.242],label:j})
   }
  }
- for(let i=0;i<=25;i++){
+ for(let i=1;i<=25;i++){
   const major=i%5===0
-  lines.push([[0,level(i),-.325],[9.14,major?.012:.006,.008],major?'#7ea7c0':'#d0dfe8'])
+  lines.push([[0,level(i),-.325],[9.114,major?.012:.006,.008],major?'#7ea7c0':'#d0dfe8'])
  }
  for(const s of [-1,1]){
   const x=s*5.065
-  for(let i=0;i<6;i++)panels.push([[x,level(i*5),-.272],[.23,.233,.51],C.navy])
+  for(let i=0;i<6;i++){
+   const y=level(i*5)+(i?0:.14)
+   panels.push([[x,y,-.46475],[.23,.211,.1245],C.navy])
+   if(i)panels.push([[s*5.099,y,-.3225],[.084,.151,.16],C.steel])
+  }
  }
+ // A rear channel ties all three readouts together and carries the
+ // fine horizontal wires without placing opaque material behind a column.
+ bars(k,'grid supports',[-4.522,0,4.522].flatMap(x=>[
+  [[x,yMid,-.358],[.046,H,.058],C.steel],
+  [[x,lintel+.126,-.362],[.046,.252,.048],C.steel]
+ ]))
  pads(k,'isolation feet',feet)
  pads(k,'energy rulers',rails,undefined,.044)
  pads(k,'rail bridges',panels)
@@ -65,7 +77,7 @@ function towers(k,[a,b,energy,selection],pick){
   const inA=i===a,inB=i===b,contrast=inA&&inB?C.lilac:inA?alpha:inB?beta:null
   const color=contrast||(ok?passing:above)
   const windowColor=ok?passing:above
-  wells.push([[x,-2.163,.486],[.418,.562,.134],contrast||C.navy])
+  wells.push([[x,-2.163,.51425],[.418,.562,.0775],contrast||C.navy])
   tags.push({p:[x,-2.165,.562],size:[.416,.545],symbol:elements[i].symbol,z:i+1,contrast})
   const control=pick('energy column',[x,(y0+top)/2,.044],[.371,h+.076,.39],selection,i)
   control.userData={z:i+1,ev:threshold,top,reached:ok}
@@ -73,36 +85,41 @@ function towers(k,[a,b,energy,selection],pick){
   const mid=y0+h/2
   // Every column and its central cap share this physical zero and scale.
   columns.push([[x,mid,0],[.131,h,.131],color])
-  sleeves.push([[x,mid,0],[.179,h,.179],color])
+  const clear=h-.166
+  sleeves.push([[x,mid,0],[.179,clear,.179],color])
   for(const side of [-1,1]){
-   filaments.push([[x+.128*side,mid,.082],[.013,h,.018],C.ice])
-   filaments.push([[x+.169*side,mid,-.044],[.012,h,.019],C.navy])
+   filaments.push([[x+.128*side,mid,.082],[.013,clear,.018],C.ice])
+   filaments.push([[x+.156*side,mid,-.044],[.012,clear,.019],C.navy])
   }
-  for(const y of [y0+.043,top-.047]){
-   hats.push([[x,y,0],[.183,.081,.183],C.navy])
-   hats.push([[x,y+(y===top-.047?.035:-.037),0],[.19,.022,.19],C.metal])
-  }
-  dotsAt.push([[x,top-.014,0],[.145,.028,.145],windowColor])
-  locks.push([[x,-2.475,.554],[.34,.047,.043],windowColor])
+  // Sleeves and terminal collars meet at the same two shoulders. The
+  // measured central prism runs through every bore up to the exact top.
+  hats.push([[x,y0+.011,0],[.19,.022,.19],C.metal])
+  hats.push([[x,y0+.0525,0],[.183,.061,.183],C.navy])
+  hats.push([[x,top-.0525,0],[.183,.061,.183],C.navy])
+  dotsAt.push([[x,top-.011,0],[.19,.022,.19],windowColor])
+  locks.push([[x,-2.475,.497],[.34,.047,.043],windowColor])
   if(ok)within.push({x,top,i,h})
   if(contrast){
    // Directional marks remain separate even when both selectors coincide.
    if(inA)flags.push([[x-.092,top+.146,.047],[.081,.142,.071],alpha,Math.PI])
    if(inB)flags.push([[x+.092,top+.146,.047],[.081,.142,.071],beta,Math.PI])
   }
-  for(let n=1;n<threshold-.28;n++){
-   if(n%5===0)ties.push([[x,level(n),0],[.142,.022,.142],C.ice])
-  }
+  for(let n=5;level(n)+.011<top-.083;n+=5)ties.push([[x,level(n),0],[.138,.022,.138],C.ice])
  }
  const keys=unit(k.group(),'元素键与阈值灯','每个键对应一根数据柱。灯亮表示该元素的第一电离能不高于标尺读数。')
  pads(k,'element switches',wells,keys)
  batch(k,'first ionization energy',new T.CylinderGeometry(1,1,1,12),columns,k.root,k.mat('#ffffff',1,.18,.247))
  batch(k,'prismatic sleeves',new T.CylinderGeometry(1,1,1,12,1,true),sleeves,k.root,k.mat('#ffffff',.225,.016,.123))
  bars(k,'vertical electrode lines',filaments)
- batch(k,'column end stops',new T.CylinderGeometry(1,1,1,22),hats)
- batch(k,'five eV bands',new T.CylinderGeometry(1,1,1,18),ties)
+ const ring=inner=>{
+  const profile=[[inner,-.5],[1,-.5],[1,.5],[inner,.5],[inner,-.5]]
+  return new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),12)
+ }
+ const collar=ring(.722)
+ batch(k,'column end stops',collar,hats)
+ batch(k,'five eV bands',ring(.96),ties)
  batch(k,'comparison flags',new T.ConeGeometry(1,1,10),flags)
- batch(k,'threshold caps',new T.CylinderGeometry(1,1,1,24),dotsAt)
+ batch(k,'threshold caps',collar,dotsAt)
  bars(k,'threshold lamps',locks,keys,k.basic('#ffffff'))
  printBatch(k,'element symbols',tags,10,136,170,(ctx,o)=>{
   const ink=o.contrast?C.ink:C.white
@@ -133,24 +150,30 @@ function cursor(k,energy){
  // Draw exactly one stroke through the columns' central measuring plane.
  const stripe=k.basic(accent,.88)
  stripe.depthTest=false
- const beam=k.rod([-4.613,0,0],[4.613,0,0],.012,stripe,gauge)
+ const beam=k.rod([-4.523,0,0],[4.523,0,0],.012,stripe,gauge)
  beam.renderOrder=4
- const cursors=[]
+ const cursors=[],shoes=[]
  for(const side of [-1,1]){
-  cursors.push([[side*4.515,0,0],[.109,.206,.092],accent,side*Math.PI/2])
+  // Ride the inner vertical face of the ruler. The arrow tips pass in
+  // front of the end columns even at the very lowest energy setting.
+  shoes.push([[side*4.54,0,.184],[.034,.228,.46],C.metal])
+  cursors.push([[side*4.464,0,.308],[.103,.118,.092],accent,side*Math.PI/2])
  }
+ bars(k,'ruler shoes',shoes,gauge)
  batch(k,'threshold cursors',new T.ConeGeometry(1,1,12),cursors,gauge)
  return gauge
 }
 
 function dataBar(k,[a,b,energy,selection],pick){
- const y=2.966,plates=[]
+ const y=lintel+.4285,plates=[]
+ const links=[]
  const screens=[]
  for(const [i,z] of [a,b].entries()){
   const x=i?3.375:-3.375,color=i?beta:alpha
   plates.push([[x,y,-.066],[3.442,.857,.543],C.navy])
-  plates.push([[x,y,.191],[3.348,.763,.106],selection===i?color:C.steel])
-  screens.push([[x,y,.251],[3.223,.654,.047],C.ink])
+  plates.push([[x,y,.22475],[3.348,.763,.0385],selection===i?color:C.steel])
+  screens.push([[x,y,.25925],[3.223,.654,.0305],C.ink])
+  for(const dy of [-.214,.214])links.push([[Math.sign(x)*1.63325,y+dy,-.034],[.0415,.143,.226],C.metal])
   pick('select channel',[x,y,.219],[3.442,.823,.128],3,i)
   panel(k,'channel '+(i?'B':'A'),[x,y,.282],[3.166,.631],[950,196],ctx=>{
    ctx.fillStyle=C.ink;ctx.fillRect(0,0,950,196)
@@ -160,8 +183,10 @@ function dataBar(k,[a,b,energy,selection],pick){
    type(ctx,selection===i?'点柱换选':'点此切换',914,154,46,selection===i?color:C.metal,710,'right')
   })
  }
- plates.push([[0,y,-.021],[3.225,.859,.44],C.marine])
- screens.push([[0,y,.203],[3.115,.724,.069],C.ink])
+ plates.push([[0,y,-.021],[3.225,.857,.44],C.marine])
+ screens.push([[0,y,.21825],[3.115,.724,.0385],C.ink])
+ bars(k,'readout links',links)
+ bars(k,'rear bus',[[[0,y,-.38],[9.56,.353,.085],C.steel],[[0,y,-.28925],[2.697,.279,.0965],C.navy]])
  panel(k,'cutoff readout',[0,y,.25],[3.045,.667],[910,200],ctx=>{
   ctx.fillStyle=C.ink;ctx.fillRect(0,0,910,200)
   type(ctx,'标尺   '+energy.toFixed(2)+' eV',455,65,96,'#ff966c',760,'center',838)

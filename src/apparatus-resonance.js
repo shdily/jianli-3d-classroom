@@ -25,26 +25,41 @@ export const resonance={
  related:['standing','wave','echo'],
  build(k,v){
   const [f,index]=v,[L,lambda]=measure(v).map(x=>x.value),factor=index*2+1
-  const {group,mesh,mat,basic,box,soft,ball,cyl,ring,chrome,steel,gold,cream,ink,graphite,marine,aqua,deep,blue,
+  const {group,mesh,mat,basic,box,soft,cyl,ring,sleeve,chrome,steel,gold,cream,ink,graphite,marine,aqua,deep,blue,
    bolt,deck,stand,collar,arc,fluted,text,lcd,button,rearPanel,pack}=apparatus(k)
-  const water=mat('#069be7',.77,.25,.206),cyan=basic('#54e6fa'),orange=basic('#ff8a39'),pale=basic('#9dbfd4'),glass=mat('#89e2fd',.147,.01,.16)
+  const water=mat('#069be7',.77,.25,.206),cyan=basic('#54e6fa'),orange=basic('#ff8a39'),pale=basic('#9dbfd4'),glass=mat('#89e2fd',.087,.01,.16)
   const X=-.925,H=1.393,cm=.0314,Y=H-L*cm,bot=-1.817,base=-2.106,d=H-Y
   deck(4.976,2.209,base,'06   /   ACOUSTICS',blue)
   stand(-1.847,-.128,base,4.215,.07)
-  for(const h of [-1.547,1.251]){
+  const heights=[-1.547,1.251]
+  for(const h of heights){
    collar([-1.847,h,-.128])
    k.rod([-1.847,h,-.128],[X,h,-.267],.049,steel)
-   ring('y',.238,.026,graphite,[X,h,0])
+   box([.102,.08,.075],steel,[X,h,-.274])
+   // The clamping band bears on a liner, outside the glass bore.
+   sleeve('y',.228,.236,.087,steel,[X,h,0])
+   sleeve('y',.235,.264,.069,graphite,[X,h,0])
   }
   const glassTube=named(group([X,0,0]),'resonance-tube')
-  mesh(new T.CylinderGeometry(.228,.228,H-bot,56,1,true),glass,[0,(H+bot)/2,0],glassTube)
-  ring('y',.228,.022,steel,[0,H,0],glassTube)
-  cyl('y',.251,.127,graphite,[0,bot-.056,0],glassTube)
-  cyl('y',.213,Y-bot,water,[0,(Y+bot)/2,0],glassTube)
-  named(cyl('y',.217,.008,cyan,[0,Y,0],glassTube),'resonance-level')
-  for(const side of [-1,1])box([.012,H-bot,.01],pale,[.218*side,(H+bot)/2,.03],glassTube)
+  for(const r of [.228,.216]){
+   mesh(new T.CylinderGeometry(r,r,H-bot,56,1,true),glass,[0,(H+bot)/2,0],glassTube).renderOrder=2
+  }
+  ring('y',.223,.014,steel,[0,H,0],glassTube)
+  cyl('y',.251,.082,graphite,[0,bot-.041,0],glassTube)
+  ring('y',.243,.011,steel,[0,bot-.043,0],glassTube,40)
+  cyl('y',.215,Y-bot,water,[0,(Y+bot)/2,0],glassTube,.215,56).renderOrder=1
+  // Keep the central water marker inside the stationary gold node ring.
+  named(cyl('y',.19,.006,cyan,[0,Y,0],glassTube),'resonance-level')
+  for(const side of [-1,1])box([.008,H-bot,.01],pale,[.221*side,(H+bot)/2,.03],glassTube)
   const meter=named(group([X-.545,H,0]),'resonance-ruler')
   soft([.403,3.347,.092],deep,[0,-1.576,.061],meter,.041)
+  for(const h of heights){
+   const z=-.128-.139*(meter.position.x+1.847)/(X+1.847)
+   cyl('z',.046,.01-z,steel,[0,h-H,(z+.01)/2],meter)
+   box([.271,.087,.038],graphite,[0,h-H,-.003],meter)
+   for(const s of [-1,1])cyl('z',.022,.018,chrome,[s*.101,h-H,-.028],meter,.022,12)
+  }
+  box([.032,3.246,.043],steel,[.208,-1.574,.06],meter)
   text('cm',.126,.070,[.061,.055,.109],meter)
   for(let n=0;n<=100;n++){
    const big=n%10===0,len=big?.178:n%5===0?.122:.081
@@ -52,31 +67,50 @@ export const resonance={
    if(big)text(n+'',.166,.1,[-.097,-cm*n,.112],meter)
   }
   named(box([.275,.012,.014],orange,[.161,Y-H,.135],meter),'resonance-index')
-  box([.031,.081,.033],orange,[.308,Y-H,.126],meter)
+  box([.041,.084,.082],graphite,[.22,Y-H,.09],meter)
+  box([.031,.081,.033],orange,[.291,Y-H,.156],meter)
   const speaker=named(group([X,H+.279,0]),'resonance-source')
-  for(const [rad,h,y,m] of [[.176,.093,.111,graphite],[.211,.072,.055,steel],[.239,.075,-.006,marine],[.25,.038,-.067,gold]])cyl('y',rad,h,m,[0,y,0],speaker)
+  for(const [rad,h,y,m] of [[.176,.0745,.12025,graphite],[.211,.061,.0525,steel],[.239,.07,-.013,marine]])cyl('y',rad,h,m,[0,y,0],speaker)
+  sleeve('y',.174,.25,.038,gold,[0,-.067,0],speaker)
   const membrane=named(cyl('y',.186,.024,deep,[0,-.113,0],speaker),'resonance-membrane')
+  const cap=mesh(new T.SphereGeometry(.069,20,6,0,tau,Math.PI/2,Math.PI/2),graphite,[0,-.011,0],membrane)
+  cap.scale.y=.37
+  for(const r of [.095,.147])ring('y',r,.006,marine,[0,-.013,0],membrane,32)
   // Thin flexible rim connects the oscillating cone to the rigid frame.
-  const surround=named(cyl('y',.182,1,graphite,[0,-.1,0],speaker),'resonance-surround')
-  k.rod([-1.847,H+.395,-.128],[X,H+.395,0],.062,chrome)
+  const surround=named(sleeve('y',.159,.182,1,graphite,[0,-.0935,0],speaker),'resonance-surround')
+  surround.scale.y=.015
+  k.rod([-1.847,H+.395,-.128],[X-.17,H+.395,-.018],.045,chrome)
+  cyl('x',.051,.078,steel,[-.192,.116,-.018],speaker)
   collar([-1.847,H+.395,-.128])
   const wires=named(group(),'resonance-wires')
   for(const sign of [-1,1]){
+   const a=X+.072*sign,b=.642+sign*.174
    cyl('y',.032,.094,gold,[.072*sign,.188,0],speaker)
-   arc([[X+.072*sign,1.884,0],[X+.09*sign,2.008,-.112],[.013+sign*.035,1.917,-.529],[.384+sign*.1,1.394,-.462],[.642+sign*.174,.87,-.304]],.021,sign>0?graphite:blue,wires)
-   cyl('z',.057,.094,steel,[.642+sign*.174,.87,-.313],wires)
+   cyl('y',.046,.034,deep,[.072*sign,.17,0],speaker)
+   // Separate the leads in depth while crossing the upper bracket. Both
+   // enter the rear jacks along their axes, behind the controller case.
+   arc([[a,1.896,0],[a,1.992+sign*.036,-.012],[a,2.036+sign*.059,-.12],[X+.17+sign*.12,2.051+sign*.059,-.283-sign*.087],
+    [.013+sign*.07,1.936+sign*.037,-.563-sign*.108],[b-.065,1.313,-.55-sign*.099],
+    [b,.952,-.507],[b,.87,-.434],[b,.87,-.36]],.021,sign>0?graphite:blue,wires)
+   cyl('z',.057,.094,steel,[b,.87,-.313],wires)
+   cyl('z',.039,.052,deep,[b,.87,-.376],wires)
   }
   const outlet=named(group([-.48,-1.914,.111]),'resonance-pump')
-  cyl('x',.056,.537,gold,[-.251,0,-.09],outlet)
-  cyl('y',.097,.135,graphite,[0,-.127,-.055],outlet)
-  cyl('y',.077,.206,gold,[X+.48,-.048,-.111],outlet)
+  // A bent connection clears the bottom plug, then turns into the valve.
+  const tap=X-outlet.position.x
+  arc([[tap,.013,-.111],[tap,-.046,-.111],[tap+.038,-.091,-.109],
+   [-.311,-.102,-.084],[-.249,-.08,-.059],[-.203,-.017,-.022],[-.166,0,-.021],[-.096,0,-.021]],.041,gold,outlet)
+  cyl('y',.097,.1325,graphite,[0,-.12575,-.055],outlet)
+  cyl('y',.077,.043,gold,[tap,-.005,-.111],outlet)
+  cyl('x',.067,.048,steel,[-.128,0,-.021],outlet)
   cyl('z',.113,.2,deep,[0,0,0],outlet)
   fluted('z',.162,.122,marine,[0,0,.143],outlet,22,steel)
   const air=named(group([X,Y,0]),'resonance-air')
   ;range(index+1,j=>named(ring('y',.202,.009,gold,[0,j*cm*lambda/2,0],air,28),'resonance-node-'+j))
   const count=12*factor
+  const layer=new T.CylinderGeometry(.163,.163,.006,24)
   const slabs=range(count+1,j=>{
-   const plate=named(cyl('y',.163,.006,j===count?orange:cyan,[0,d*j/count,0],air,.163,24),'resonance-slab-'+j)
+   const plate=named(mesh(layer,j===count?orange:cyan,[0,d*j/count,0],air),'resonance-slab-'+j)
    // The zero-displacement layer coincides with the water surface.
    if(!j)plate.visible=false
    return plate
@@ -88,7 +122,7 @@ export const resonance={
   soft([1.71,2.03,.049],ink,[0,.408,.244],panel,.033)
   for(const side of [-1,1]){
    for(const sign of [-1,1])bolt([.839*sign,1.547*side,.263],panel,.033)
-   soft([.278,.58,.567],graphite,[.637*side,-1.958,-.027],panel)
+   soft([.278,.58,.567],graphite,[.637*side,-1.961,-.027],panel)
    for(let i=0;i<5;i++)box([.013,.023,.344],graphite,[side*.999,.61+.113*i,0],panel)
   }
   text('纵向位移',.56,.111,[0,1.524,.27],panel,'#183a5c')
@@ -100,9 +134,9 @@ export const resonance={
   const plot=named(group([.105,-.366,.294],panel),'resonance-plot')
   const chartHeight=1.619
   for(let i=0;i<=12;i++){
-   box([1.118,.004,.004],graphite,[0,i*chartHeight/12,-.01],plot)
+   box([1.118,.004,.004],graphite,[0,i*chartHeight/12,-.020],plot)
   }
-  box([.01,chartHeight,.004],pale,[0,chartHeight*.5,-.008],plot)
+  box([.01,chartHeight,.004],pale,[0,chartHeight*.5,-.014],plot)
   ;range(index+1,j=>{
    const q=2*j/factor
    return named(box([1.112,.013,.008],gold,[0,q*chartHeight,-.007],plot),'resonance-node-line-'+j)
@@ -116,8 +150,10 @@ export const resonance={
    plot.add(edge)
   }
   const scan=named(new T.Line(curve,new T.LineBasicMaterial({color:'#ffd081'})),'resonance-trace')
+  scan.position.z=.005
   plot.add(scan)
-  const dots=range(31,i=>named(ball(.017,orange,[profile[3*i][0],profile[3*i][1],.011],plot),'resonance-dot-'+i))
+  const bead=new T.SphereGeometry(.017,12,8)
+  const dots=range(31,i=>named(mesh(bead,orange,[profile[3*i][0],profile[3*i][1],.026],plot),'resonance-dot-'+i))
   lcd(f+' Hz',.669,.202,[-.411,-.816,.308],panel)
   lcd(L.toFixed(2)+' cm',.869,.202,[.436,-.816,.308],panel,'#ffd888')
   for(let i=0;i<3;i++)button('第 '+(i+1)+' 次',[(i-1)*.542,-1.219,.308],1,i,.472,i===index?aqua:marine,panel)
@@ -125,7 +161,7 @@ export const resonance={
   k.label('声源',[0,.13,0],'#934813',speaker)
   k.label('水面',[0,Y,0],'#006f92',glassTube)
   k.label('位移图',[.144,.739,.3],'#145790',panel)
-  pack(meter);pack(speaker);pack(wires);pack(glassTube);pack(outlet);pack(plot);pack(panel);pack()
+  pack(meter);pack(membrane);pack(speaker);pack(wires);pack(glassTube);pack(outlet);pack(plot);pack(panel);pack()
   assemblies(k,['支架与管夹','管夹保持管轴竖直，水面水平。刻度尺的零点对准管口，所以读到的是上方空气柱的长度。'],
    [[speaker,wires],'声源与振膜','振膜带动空气沿管轴往复运动。在声速固定时，频率越高，波长越短，同一次共鸣所需的空气柱也越短。'],
    [[glassTube,outlet],'共鸣管与调水阀','阀门调节水位。水面近似封闭端，位移为零。降低水位会增大从水面到管口的距离。'],
