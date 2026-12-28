@@ -62,6 +62,9 @@ function thermometer(k,[t],s){
   k.tick(u=>p.position.set(-1.07,y+unit*(10+10*u),-.02))
  }else if(s===3){
   k.tick(u=>p.position.set(-.43+.86*u,y+unit*(12+u*(t-12)),.01))
+ }else if(t===0){
+  // Sweep across the zero line without simulating a temperature change.
+  k.tick(u=>p.position.set(1.02+.48*u,y,.214))
  }else k.tick(u=>p.position.set(1.25,y+unit*t*u,.01))
 }
 

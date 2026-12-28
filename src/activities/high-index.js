@@ -1,4 +1,6 @@
 import {activities as core} from './high.js'
 import {activities as extension} from './high-more.js'
 import {activities as additional} from './high-extra.js'
-export const activities=[...core,...extension,...additional]
+import {activities as math} from './high-math.js'
+import {activities as physics} from './high-physics.js'
+export const activities=[...core,...extension,...additional,...math,...physics]

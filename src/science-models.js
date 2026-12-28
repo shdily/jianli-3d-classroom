@@ -28,7 +28,7 @@ function halo(k,subject,pos,color,rad=.42,parent=k.root){
  s.userData.helper=true
  s.rotation.x=0
  k.tick(t=>s.scale.setScalar(1+.095*sin(tau*2*t)))
- k.label(subject,pos,color,parent)
+ return k.label(subject,pos,color,parent)
 }
 // Repeated microstructures share a geometry and draw call. Disposing the
 // scene's geometry releases the instance matrix buffer too.
@@ -679,7 +679,7 @@ function cell(k,[opacity],step,plant){
   if(plant)g.scale.setScalar(.72)
   egg([0,0,0],[.455,.229,.215],mito,g)
   tube(arc(50,u=>[-.337+.674*u,.125*sin(u*PI*8),.115-.034*cos(u*tau)]),.022,cristae,g)
-  if(!plant&&i===0&&step===2)halo(k,'线粒体',[0,0,.27],yellow,.52,g)
+  if(!plant&&i===0&&step===2)halo(k,'线粒体',[0,0,.27],yellow,.52,g).pin=[78,-34]
  })
  if(!plant&&step!==2)k.label('线粒体',[.95,.79,.72],yellow)
  const np=plant?[-1.83,.06,.26]:[-.56,.03,.36],rn=plant?.462:.705
@@ -699,7 +699,10 @@ function cell(k,[opacity],step,plant){
   tube(arc(38,t=>[rn*.61*cos(t*tau+angle),rn*((j-2)*.202+.16*sin(12*t+angle)),rn*.36*sin(t*tau+angle)]),.021,magenta,inside)
  }
  if(step===3)halo(k,'细胞核',[0,0,rn],'#fde5ff',rn+.083,inside)
- else if(!plant||step>0)k.label('细胞核',[0,0,rn],'#fde5ff',inside)
+ else if(!plant||step>0){
+  const nucleus=k.label('细胞核',[0,0,rn],'#fde5ff',inside)
+  if(!plant&&step===2)nucleus.pin=[0,51]
+ }
  // The small spheres depict the textured appearance of the cytoplasm,
  // not a count of any particular organelles.
  const fleck=luminous(k,plant?'#b1ff47':'#63eafe',.23,.08)
@@ -867,11 +870,16 @@ function molecules(k,[n],step,isWater){
    g.rotation.y=step===1?0:sin(t*tau)*(step===3?1.36:.48)
    g.rotation.x=step===1?0:.19*sin(t*tau+j*.31)
   })
-  if(j===0){
+  // In the triangular arrangement, use the lower molecule so atom labels
+  // leave all three arcs exposed even on narrow screens.
+  const centeredAngle=step===1&&isWater&&(n===1||n===3)
+  if(j===(centeredAngle&&n===3?2:0)){
    const a=rad(104.5/2)
-   label(isWater?'氧 O':'碳 C',[0,0,.47],isWater?'#ffa79c':ivory,g)
-   label(isWater?'氢 H':'氧 O',isWater?[-1.23*sin(a),1.23*cos(a),.23]:[-1.21,0,.38],isWater?ivory:'#ffa79c',g)
-   if(step===1)label(isWater?'约 104.5°':'180°',[0,isWater?.84:.69,0],yellow,g)
+   const hydrogenPos=[-1.23*sin(a)-(centeredAngle?.2:0),1.23*cos(a),.23]
+   label(isWater?'氧 O':'碳 C',centeredAngle?[.4,-.08,.26]:[0,0,.47],isWater?'#ffa79c':ivory,g)
+   label(isWater?'氢 H':'氧 O',isWater?hydrogenPos:[-1.21,0,.38],isWater?ivory:'#ffa79c',g)
+   if(step===1&&isWater)label('约 104.5°',[0,.84,0],yellow,g).pin=[0,-36]
+   else if(step===1)label('180°',[0,.69,0],yellow,g)
   }
   if(j===n-1&&step>=2)label(n+' 个 '+(isWater?'H₂O':'CO₂'),[0,-.42,0],pale,g)
  }

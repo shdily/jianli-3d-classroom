@@ -222,8 +222,9 @@ function projectile(k,[v,a],step){
  k.rod([0,.018,-.831],[0,.018,.831],.018,k.basic(ice),guide)
  k.ring(.18,.015,k.basic(amber),[0,.022,0],guide)
  const vertical=segment(k,.01,k.basic('#00977e',.95))
- k.label(step===2?'滞空 ≈ '+round(flight)+' s':'最高点 ≈ '+round(peak)+' m',path(.5),ice)
- k.label('水平射程 ≈ '+round(range)+' m',path(1))
+ const apex=k.label(step===2?'滞空 ≈ '+round(flight)+' s':'最高点 ≈ '+round(peak)+' m',path(.5),ice)
+ const landing=k.label('水平射程 ≈ '+round(range)+' m',path(1))
+ if(step===3){apex.pin=[0,-36];landing.pin=[0,36]}
  k.rod([0,y,0],path(.5),.012,k.basic(ice,.55))
  if(step===0){
   const origin=path(0),dx=vx/v*1.36,dy=vy/v*1.36
@@ -727,7 +728,11 @@ function methane(k,[pairIndex,yaw],step){
   k.rod(mul(P,.309),mul(P,.328),.115,k.basic(color),g)
   k.rod(mul(P,.744),mul(P,.87),.103,metal,g)
   k.rod(mul(P,.752),mul(P,.77),.109,k.basic(color),g)
-  if(chosen)k.label('H'+(i+1),P,amber,g)
+  if(chosen){
+   const sign=Math.sign(P[1])
+   const hydrogen=k.label('H'+(i+1),step===3?plus(P,[0,.2*sign,0]):P,amber,g)
+   if(step===3)hydrogen.pin=[0,-36*sign]
+  }
   for(let j=i+1;j<4;j++)k.rod(P,points[j],.009,k.basic(ice,step===0?.67:.41),g)
   sheet(k,points.filter((_,j)=>j!==i),i%2?'#7453ff':'#00baff',step===0?.116:.062,g)
  }
@@ -745,7 +750,9 @@ function methane(k,[pairIndex,yaw],step){
   ruling(k,sample(16,t=>[arc(t),arc(t,.96)]),ivory,.82,g)
   k.label('109.47°',arc(.5),red,g)
  }else k.label('碳 C',O,ice,g)
- k.tick(t=>g.rotation.y=PI*yaw/180+tau*t)
+ // Keep opposite edges on either side of carbon during comparison.
+ // The yaw control and the first three steps still allow a full turn.
+ k.tick(t=>g.rotation.y=PI*yaw/180+(step===3?.2*sin(tau*t):tau*t))
 }
 function surface(k,[r],step){
  const {ratio}=calc.surface(r),scale=1.89/(r+3)*1.1
