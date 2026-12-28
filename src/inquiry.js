@@ -1,13 +1,8 @@
 import {$,$$,esc,icon,read,save} from './ui.js'
 import {preferredLevel} from './levels.js'
+import {list,units,courseUnit} from 'virtual:inquiry-loaders'
 
 const labels={p:'小学',m:'初中',h:'高中',u:'大学'}
-const load={
- p:()=>import(/* webpackChunkName: "inquiry-primary" */ './activities/primary-index.js'),
- m:()=>import(/* webpackChunkName: "inquiry-middle" */ './activities/middle-index.js'),
- h:()=>import(/* webpackChunkName: "inquiry-high" */ './activities/high-index.js'),
- u:()=>import(/* webpackChunkName: "inquiry-college" */ './activities/college-index.js')
-}
 const route=key=>'#experiments/inquiry/'+key
 export function inquiryGallery(shelf,catalog,filter){
  const phase=Object.hasOwn(labels,filter)?filter:Object.keys(labels).find(k=>labels[k]===preferredLevel())||'p'
@@ -18,7 +13,7 @@ export function inquiryGallery(shelf,catalog,filter){
   '</div><label class="search">'+icon('Search')+'<input id="inquirySearch" type="search" aria-label="搜索本学段探究" placeholder="搜知识点、学科或现象"></label></div>'+
   '<p class="inquiryTotal" role="status">正在打开'+labels[phase]+'探究…</p><div class="tilegrid" id="inquiries"></div><button class="bordered" id="inquiryMore" hidden>显示更多</button>'
  const area=$('#inquiries'),search=$('#inquirySearch'),more=$('#inquiryMore'),total=$('.inquiryTotal')
- load[phase]().then(({activities})=>{
+ list[phase]().then(({default:activities})=>{
   if(!area.isConnected)return
   const courses=new Map(catalog.map(c=>[c.id,c]))
   let match,offset
@@ -33,13 +28,34 @@ export function inquiryGallery(shelf,catalog,filter){
    offset+=batch.length
    more.hidden=offset>=match.length
   }
-  const filterList=()=>{
-   const words=search.value.trim().toLowerCase().split(/\s+/)
-   match=activities.filter(x=>{
+  // The gallery needs only the prompts. Reuse the same lesson chunks for
+  // full-text search, and build the searchable text once per open gallery.
+  let index
+  async function buildIndex(){
+   const ids=new Set(activities.map(x=>courseUnit[x.course]))
+   const chunks=await Promise.all([...ids].map(i=>units[i]()))
+   const entries=new Map()
+   for(const chunk of chunks)for(const x of chunk.default){
     const c=courses.get(x.course)
-    const text=[x.title,x.question,c.title,c.subject,x.observe,x.explain].join(' ').toLowerCase()
-    return words.every(w=>text.includes(w))
-   })
+    entries.set(x.id,[x.title,x.question,c.title,c.subject,x.observe,x.explain].join(' ').toLowerCase())
+   }
+   return entries
+  }
+  const filterList=async()=>{
+   const query=search.value.trim().toLowerCase()
+   if(query){
+    total.textContent='正在检索'+labels[phase]+'探究…'
+    let entries
+    try{entries=await(index??=buildIndex())}
+    catch{
+     index=null
+     if(area.isConnected&&search.value.trim().toLowerCase()===query)total.textContent='未能载入探究正文，请检查课堂文件夹是否完整。'
+     return
+    }
+    if(!area.isConnected||search.value.trim().toLowerCase()!==query)return
+    const words=query.split(/\s+/)
+    match=activities.filter(x=>words.every(w=>entries.get(x.id).includes(w)))
+   }else match=activities
    offset=0;area.replaceChildren()
    total.textContent=labels[phase]+' · '+match.length+' 个探究问题'+(match.length?'':'，试试其他关键词')
    add()
@@ -49,8 +65,8 @@ export function inquiryGallery(shelf,catalog,filter){
 }
 
 export async function openInquiry(id,course){
- if(!Object.hasOwn(load,id[0]))return
- const {activities}=await load[id[0]]()
+ if(!Object.hasOwn(labels,id[0])||!Object.hasOwn(courseUnit,course.id))return
+ const {default:activities}=await units[courseUnit[course.id]]()
  const x=activities.find(x=>x.id===id&&x.course===course.id)
  if(!x)return
  const index=x.a.findIndex((v,i)=>v!==x.b[i]),param=course.params[index]

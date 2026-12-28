@@ -47,6 +47,43 @@ for(const c of catalog){
  finder[c.id]={terms:terms[c.id]||[],words:[...c.params.map(p=>p.label),...text.steps.flatMap(s=>[s.title,s.formula])].join(' ')}
 }
 const byId=new Map(catalog.map(c=>[c.id,c]))
+// Direct inquiry links block model setup until the experiment's initial
+// conditions are known. Keep each course together, packing neighbours into
+// small classic chunks so file:// works without fetching a JSON manifest.
+function inquiryModules(){
+ const modules={},units=[],courses={},lists=[]
+ const lazy=(name,data)=>{
+  modules[name]='export default '+JSON.stringify(data)
+  return '()=>import(/* webpackChunkName: "'+name+'" */ "virtual:'+name+'")'
+ }
+ for(const level of Object.keys(levels)){
+  const rows=activities.filter(x=>x.id[0]===level)
+  const cards=rows.map(({id,course,title,question})=>({id,course,title,question}))
+  const byCourse=new Map()
+  for(const x of rows){
+   if(!byCourse.has(x.course))byCourse.set(x.course,[])
+   byCourse.get(x.course).push(x)
+  }
+  const first=units.length
+  let group=[],bytes=0
+  const flush=()=>{
+   if(!group.length)return
+   units.push(lazy('inquiry-unit-'+level+'-'+(units.length-first),group))
+   group=[];bytes=0
+  }
+  for(const [course,items] of byCourse){
+   const size=Buffer.byteLength(JSON.stringify(items))
+   if(bytes+size>32*1024)flush()
+   if(Object.hasOwn(courses,course))throw Error('探究学段不一致 '+course)
+   courses[course]=units.length
+   group.push(...items);bytes+=size
+  }
+  flush()
+  lists.push(level+':'+lazy('inquiry-list-'+level,cards))
+ }
+ modules['inquiry-loaders']='export const list={'+lists.join(',')+'},units=['+units.join(',')+'],courseUnit='+JSON.stringify(courses)
+ return new webpack.experiments.schemes.VirtualUrlPlugin(modules)
+}
 const axis=x=>x.a.findIndex((n,i)=>n!==x.b[i])
 for(const x of activities){
  const variable=byId.get(x.course).params[axis(x)].label
@@ -64,7 +101,7 @@ const compiler=webpack({
  context:process.cwd(),mode:'production',devtool:false,target:['web','es2020'],
  entry:{home:'./src/home.js',lesson:'./src/app.js',lab:'./src/lab.js',experiment:'./src/experiment.js'},
  output:{path:temp,filename:'[name].[contenthash:10].js',chunkFilename:'[name].[contenthash:10].js',publicPath:'assets/',chunkLoading:'jsonp',chunkLoadTimeout:15000,uniqueName:'jianli3d'},
- plugins:[new webpack.DefinePlugin({__MODEL_PACKS__:JSON.stringify(packs),__GUIDE_FILES__:JSON.stringify(guides),__FINDER__:JSON.stringify(finder),__PRACTICE__:JSON.stringify(practice),__CATALOG__:JSON.stringify(compact),__EXPERIMENTS__:JSON.stringify(cards),__VERSION__:JSON.stringify(version)})],
+ plugins:[inquiryModules(),new webpack.DefinePlugin({__MODEL_PACKS__:JSON.stringify(packs),__GUIDE_FILES__:JSON.stringify(guides),__FINDER__:JSON.stringify(finder),__PRACTICE__:JSON.stringify(practice),__CATALOG__:JSON.stringify(compact),__EXPERIMENTS__:JSON.stringify(cards),__VERSION__:JSON.stringify(version)})],
  optimization:{moduleIds:'deterministic',chunkIds:'deterministic',minimize:false,splitChunks:{chunks:'all',minSize:8500,cacheGroups:{
    three:{name:'webgl',test:/[\\/]node_modules[\\/]three[\\/]/,priority:50,enforce:true,reuseExistingChunk:true},
    icons:{name:'icons',test:/[\\/]node_modules[\\/]lucide[\\/]/,priority:48,enforce:true,reuseExistingChunk:true},
