@@ -88,6 +88,26 @@ const layouts=[
  ...Array.from({length:9},(_,k)=>[0,3,Math.floor(k/3),k%3,3,6])
 ]
 const bounds=obj=>new T.Box3().setFromObject(obj,true)
+// Enable texture planes to check the face-on sightline at equal masses.
+// A stationary centre of mass puts the pointer directly below "100".
+globalThis.document={createElement:()=>({
+ getContext(){return {fillText:t=>{this.text=t}}}
+})}
+try{
+ const {root}=lab.create([0,0,0,0,0,0])
+ root.updateMatrixWorld(true)
+ const pointer=root.getObjectByName('center-of-mass')
+ const marks=root.children.filter(o=>/^\d+$/.test(o.material?.map?.image?.text))
+ assert.equal(marks.length,11)
+ const top=bounds(pointer).max.y
+ for(const mark of marks)assert(top<bounds(mark).min.y,'质心指针挡住轨道刻度数字')
+ const hundred=marks.find(o=>o.material.map.image.text==='100')
+ near(pointer.position.x,hundred.position.x)
+ const eye=new T.Vector3(pointer.position.x,bounds(hundred).min.y+.025,3)
+ const ray=new T.Raycaster(eye,new T.Vector3(0,0,-1))
+ assert.equal(ray.intersectObject(root)[0].object,hundred)
+ dispose(root)
+}finally{delete globalThis.document}
 for(const values of layouts){
  assert.ok(valid(values))
  const model=lab.create(values), run=collision(values)

@@ -116,7 +116,8 @@ function create(values){
   if(j%10===0)label(String(100+2*j),.38,.174,[x,-1.14,.717],'#ecf6ff')
  }
  label('cm',.24,.155,[3.74,-1.14,.717],'#ecf6ff')
- const pointer=group([0,-1.32,.76])
+ // Leave the whole numeral band visible when the pointer crosses a label.
+ const pointer=group([0,-1.408,.76])
  pointer.name='center-of-mass'
  cyl(0,.115,.163,yellow,[0,.069,0],pointer).scale.z=.25
  soft([.63,.276,.064],brass,[0,-.15,0],pointer,.024)

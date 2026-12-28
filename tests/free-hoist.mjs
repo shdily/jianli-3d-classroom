@@ -157,6 +157,20 @@ function inspect(values){
  const endOffset=(o,sign)=>point(o).y+sign*o.geometry.parameters.height*o.scale.y/2
  const leftScale=bounds(get('高度尺')),rightScale=bounds(get('行程尺'))
  const heightPointer=get('高度指针'),pullPointer=get('行程指针')
+ // The bracket must meet the cap and pointer, not pierce the arrow on the
+ // front of the orange grip. All three move as one rigid assembly.
+ const cap=bounds(get('手柄右端盖')),stem=bounds(get('行程连杆')),bar=bounds(pullPointer)
+ near(cap.max.x,stem.min.x)
+ near(stem.max.z,bar.min.z)
+ near(stem.min.x,bar.min.x)
+ assert(stem.min.x>bounds(hands).max.x)
+ if(preset){
+  const ray=new T.Raycaster()
+  for(const x of [-.074,0,.074]){
+   ray.set(initial.clone().add(new T.Vector3(x,0,2)),new T.Vector3(0,0,-1))
+   assert.equal(ray.intersectObject(grip,true)[0]?.object.name,'手柄主体','行程指针遮挡方向标记')
+  }
+ }
  const goal=point(get('高度目标')),limit=point(get('行程目标'))
  near(goal.y,start.y+height*100*cm)
  near(limit.y,initial.y+direction*distance*100*cm)

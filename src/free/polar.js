@@ -201,31 +201,32 @@ function create(values){
   }
  }
  function dial(parent,slot,kind,angle){
-  const knob=group([0,-1.12,.4555],parent)
+  // The dial backs onto the front of the base and bracket at z = 0.45.
+  const knob=group([0,-1.12,.4855],parent)
   knob.name='旋钮'+slot/2
   knob.userData.slot=slot
   barrel(.235,.071,steel,[0,0,0],knob,'z')
   barrel(.208,.033,ink,[0,0,.052],knob,'z')
-  const mark=group([0,0,.078],knob)
+  const mark=group([0,0,.076],knob)
   mark.rotation.z=angle
   const color=basic(colors[kind])
   box([.038,.352,.015],color,[0,0,0],mark)
-  ball(.034,color,[0,.167,0],mark)
+  barrel(.034,.007,color,[0,.167,.011],mark,'z')
  }
  function station(i){
   const slot=2*i-1,kind=values[slot],angle=axes[values[slot+1]]*degree
   const mount=group([steps[i],Y,Z])
   mount.userData.slot=slot
   mount.name='镜座'+i
-  soft([1.04,.175,.9],blue,[0,-1.225,0],mount,.042)
-  soft([.367,.27,.27],ink,[0,-1.104,.285],mount,.044)
-  soft([.24,.13,.77],ink,[0,-1.073,.03],mount,.032)
+  soft([1.04,.175,.9],blue,[0,-1.225,0],mount,.042).name='滑座'
+  soft([.367,.1685,.3],ink,[0,-1.05325,.3],mount,.044).name='旋钮托架'
+  soft([.24,.1295,.505],ink,[0,-1.07275,-.1025],mount,.032).name='镜杆托架'
   dial(mount,slot+1,kind,angle)
   for(const sign of [-1,1])cyl(.055,.055,.022,brass,[sign*.39,-1.1265,.263],mount)
   cyl(.126,.126,.071,steel,[0,-.9725,0],mount)
   if(kind){
-   rod([0,-1,0],[0,-.695,0],.063,steel,mount)
-   cyl(.112,.112,.061,brass,[0,-.731,0],mount)
+   rod([0,-.937,0],[0,-.769,0],.063,steel,mount)
+   cyl(.112,.112,.061,brass,[0,-.7385,0],mount)
    filter(mount,kind,angle)
   }else{
    cyl(.106,.106,.012,ink,[0,-.931,0],mount)
@@ -269,10 +270,11 @@ function create(values){
  barrel(.434,.634,pearl,[-.093,0,0],lamp)
  for(let i=0;i<4;i++)barrel(.457,.038,blue,[-.38+.069*i,0,0],lamp)
  barrel(.382,.146,ink,[.297,0,0],lamp)
- barrel(.34,.08,brass,[.41,0,0],lamp)
- barrel(.29,.004,ink,[.452,0,0],lamp)
- rim(.159,.019,orange,.453,lamp)
- barrel(.085,.006,orange,[.451,0,0],lamp)
+ // Separate the black mask from the emitter without moving the beam origin.
+ barrel(.34,.076,brass,[.408,0,0],lamp)
+ barrel(.29,.004,ink,[.448,0,0],lamp).name='光源遮光面'
+ rim(.159,.019,orange,.468,lamp)
+ barrel(.085,.004,orange,[.452,0,0],lamp).name='出光面'
  soft([.286,.155,.037],ink,[.042,0,.433],lamp,.018)
  box([.181,.044,.008],mint,[.042,0,.457],lamp)
  soft([.708,.916,.871],blue,[.086,0,0],sensor,.108)

@@ -54,6 +54,21 @@ for(let m=0;m<4;m++)for(let a=0;a<5;a++)for(let b=0;b<5;b++)for(let l=0;l<10;l++
  if((m!==1||!b)&&(q.F===q.limit||loads[l-1]===q.limit))remember(values)
 }
 assert.equal(measurements+blocked+incomplete,1000)
+// Read the inscriptions, not the solver: the second slot can be occupied
+// without contributing to the force, including before assembly.
+const inscriptions=[]
+globalThis.document={createElement:()=>({getContext:()=>({fillText:t=>inscriptions.push(t)})})}
+try{
+ for(const mode of [0,1,2,3])for(const b of [0,2,4]){
+  inscriptions.length=0
+  const {root}=lab.create([mode,1,b,0])
+  const choice=b?b*25+' N/m':'空位'
+  const display=mode===1&&b?'备用':choice
+  assert.deepEqual(inscriptions.filter(s=>s.startsWith('乙')),['乙 '+choice,'乙  '+display])
+  assert.equal(!!root.getObjectByName('乙线圈'),mode>1&&!!b)
+  dispose(root)
+ }
+}finally{delete globalThis.document}
 for(const p of lab.presets)remember(p.values)
 const checks={
  calibrate:[[4,40],[12,360]],zero:[[8,160],[16,320]],joint:[[24,360],[16,240]],

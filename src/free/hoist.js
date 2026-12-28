@@ -225,12 +225,13 @@ function create(values){
  }
  const grip=tag(named(group([endX,handleStart,0]),'手柄'),4)
  named(soft([.257,.263,.276],amber,[0,0,0],grip,.041),'手柄主体')
- for(const s of sides)cyl('x',.091,.04,navy,[s*.1485,0,0],grip)
+ for(const s of sides)named(cyl('x',.091,.04,navy,[s*.1485,0,0],grip),s>0?'手柄右端盖':'手柄左端盖')
  text(down?'↓':'↑',.212,.251,[0,0,.144],grip)
  const hand=tag(group([0,0,0],grip),4)
- box([.035,.032,.161],chrome,[.083,0,.2185],hand)
- const distance=1.39-endX
- named(box([distance-.083,.036,.033],amber,[(distance+.083)/2,0,.3155],hand),'行程指针')
+ // Mount on the flat end of the right cap, clear of the direction decal.
+ const mount=.1485+.04/2,distance=1.39-endX
+ named(box([.035,.032,.319],chrome,[mount+.0175,0,.1395],hand),'行程连杆')
+ named(box([distance-mount,.036,.033],amber,[(distance+mount)/2,0,.3155],hand),'行程指针')
  const pointer=tag(group([0,loadY,0],carriage),3)
  const out=G?.245:.03
  box([.056,.026,.299-out],chrome,[-(G?.265:0),0,(.299+out)/2],pointer)

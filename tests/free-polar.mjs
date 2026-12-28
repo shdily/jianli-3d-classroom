@@ -92,12 +92,25 @@ function pick(root,name){
 
 const scenes=[...lab.presets.map(x=>x.values),...investigations.flatMap(x=>[x.a,x.b]),[0,0,0,0,0,0,0],[4,3,15,3,15,3,15]]
 const limits=new T.Box3(new T.Vector3(-4,-2.45,-2.1),new T.Vector3(4,2.45,2.1))
+const bounds=o=>new T.Box3().setFromObject(o,true)
+const flush=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,'装配接触面存在重叠或间隙 '+(a-b))
 for(const values of scenes){
  values.forEach((v,i)=>assert.ok(lab.slots[i].options[v]))
  const path=trace(values)
  const {root,update}=lab.create(values)
  root.updateMatrixWorld()
  assert.equal(pick(root,'光源'),0)
+ // Probe the aperture itself, ignoring the separate translucent beam.
+ const lamp=root.getObjectByName('光源'),emitter=lamp.getObjectByName('出光面')
+ const mask=lamp.getObjectByName('光源遮光面')
+ flush(bounds(mask).max.x,bounds(emitter).min.x)
+ flush(bounds(emitter).max.x,bounds(root.getObjectByName('光束0')).min.x)
+ for(const [y,z] of [[.05,0],[0,.071],[.064,-.033]]){
+  const from=lamp.localToWorld(new T.Vector3(.68,y,z))
+  const hits=new T.Raycaster(from,new T.Vector3(-1,0,0)).intersectObject(lamp)
+  assert.equal(hits[0].object,emitter)
+  assert.ok(hits.find(h=>h.object===mask).distance-hits[0].distance>.003)
+ }
  const slots=new Set()
  root.traverse(o=>{if(o.userData.slot!==undefined)slots.add(o.userData.slot)})
  assert.deepEqual(slots,new Set(lab.slots.map((_,i)=>i)))
@@ -105,7 +118,15 @@ for(const values of scenes){
   const mount=root.getObjectByName('镜座'+i)
   const axis=mount.getObjectByName('光轴标线')
   assert.equal(Boolean(axis),Boolean(values[2*i-1]))
-  near(root.getObjectByName('旋钮'+i).children[2].rotation.z,angles[values[2*i]])
+  const knob=mount.getObjectByName('旋钮'+i)
+  const base=bounds(mount.getObjectByName('滑座'))
+  const bracket=bounds(mount.getObjectByName('旋钮托架'))
+  const support=bounds(mount.getObjectByName('镜杆托架'))
+  flush(base.max.y,bracket.min.y);flush(base.max.y,support.min.y)
+  flush(support.max.z,bracket.min.z)
+  flush(bounds(knob).min.z,base.max.z);flush(bounds(knob).min.z,bracket.max.z)
+  flush(bounds(knob.children[1]).max.z,bounds(knob.children[2]).min.z)
+  near(knob.children[2].rotation.z,angles[values[2*i]])
   assert.equal(pick(root,'旋钮'+i),2*i)
   if(axis){
    near(axis.rotation.x,angles[values[2*i]])

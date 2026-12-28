@@ -143,7 +143,10 @@ function create(values){
   for(const a of sides)for(const b of sides)bolt([a*.743,b*1.695,.148],panel,.035)
  }
  pack(frame)
- const labels=[modes[mode],...['甲','乙'].map((s,i)=>s+' '+(values[i+1]?stiffness[values[i+1]]+' N/m':'空位')),F?F+' N':'空载']
+ // The chosen springs remain in their slots even before a linkage is selected.
+ // B in the force calculation only represents a connected second spring.
+ const selected=slots.slice(1,3).map(({options},i)=>options[values[i+1]])
+ const labels=[modes[mode],...selected.map((name,i)=>'甲乙'[i]+' '+name),F?F+' N':'空载']
  for(const [i,label] of labels.entries()){
   const key=tag(named(group([(i-1.5)*1.84,deck-.25,.925]),slots[i].name),i)
   soft([1.733,.404,.07],trim,[0,0,.035],key,.03)
@@ -151,11 +154,11 @@ function create(values){
   box([.053,.19,.012],i===1?warm:i===2?aqua:white,[-.71,0,.096],key)
   text(label,1.29,.252,[.044,0,.093],key)
  }
- for(const [i,K] of [A,B].entries()){
+ for(const [i,choice] of selected.entries()){
   const card=tag(group([-2.484,.02+(i?-.825:.825),.142]),i+1)
   const tint=i?'#5cebdc':'#ffad4a'
   const s=ok?springs[i]:null
-  const label=i&&mode===1?'备用':K?K+' N/m':'空位'
+  const label=i&&mode===1&&values[2]?'备用':choice
   box([1.433,.026,.01],i?aqua:warm,[0,.314,.005],card)
   text('甲乙'[i]+'  '+label,1.43,.233,[0,.561,.006],card,tint)
   text(s?fmt(s.force,'N'):'—',1.409,.315,[0,.062,.006],card)
