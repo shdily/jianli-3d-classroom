@@ -9,4 +9,6 @@ import {activities as reason} from './middle-reason.js'
 import {activities as world} from './middle-world.js'
 import {activities as measure} from './middle-measure.js'
 import {activities as particles} from './middle-particles.js'
-export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles]
+import {activities as organisms} from './middle-organisms.js'
+import {activities as geometry} from './middle-geometry.js'
+export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry]

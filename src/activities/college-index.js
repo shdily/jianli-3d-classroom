@@ -8,4 +8,7 @@ import {activities as analysis} from './college-analysis.js'
 import {activities as fields} from './college-fields.js'
 import {activities as structure} from './college-structure.js'
 import {activities as orbits} from './college-orbits.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits]
+import {activities as dynamics} from './college-dynamics.js'
+import {activities as calculus} from './college-calculus.js'
+import {activities as machines} from './college-machines.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines]

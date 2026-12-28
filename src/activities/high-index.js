@@ -8,4 +8,6 @@ import {activities as relations} from './high-relations.js'
 import {activities as systems} from './high-systems.js'
 import {activities as computing} from './high-computing.js'
 import {activities as oscillation} from './high-oscillation.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation]
+import {activities as earth} from './high-earth.js'
+import {activities as functions} from './high-functions.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions]

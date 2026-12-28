@@ -8,4 +8,7 @@ import {activities as making} from './primary-making.js'
 import {activities as shapes} from './primary-shapes.js'
 import {activities as sky} from './primary-sky.js'
 import {activities as numbers} from './primary-numbers.js'
-export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers]
+import {activities as observation} from './primary-observation.js'
+import {activities as space} from './primary-space.js'
+import {activities as field} from './primary-field.js'
+export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field]

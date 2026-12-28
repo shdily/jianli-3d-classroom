@@ -596,21 +596,25 @@ function circuit(k,params,step,type){
 function cell(k,[opacity],step,plant){
  const {ball,mat,group,soft,view,tube}=k
  const alpha=1-opacity/100
- view(plant?[.39,-.28,.21,-.21][step]:[.26,-.31,.22,.05][step],[.34,.19,.28,.05][step],plant?1:1.1)
+ view(plant?[.39,-.28,-.10,-.21][step]:[.26,-.31,.22,.05][step],[.34,.19,plant?.09:.28,.05][step],plant?1:1.1)
  const egg=(pos,axes,m,parent)=>{
   const e=ball(1,m,pos,parent);e.scale.set(...axes);return e
  }
  const membrane=shell(plant?'#2ef99e':'#0feafa',alpha)
  const magenta=luminous(k,'#e060ff',.27,.16),golden=luminous(k,'#ffac35',.21,.24)
- const sparks=[]
+ const sparks=[],organelles=[]
+ // Reserve space for each organelle in cell coordinates. Only the faint
+ // texture particles move here, so compute their exclusions once per build.
+ const reserve=(x,y,z,a,rx,ry,rz)=>organelles.push({x,y,z,c:cos(a),s:sin(a),rx,ry,rz})
  if(plant){
   // Cell wall and inner membrane enclose a large, fluid-filled vacuole.
   const wall=shell('#5eba26',alpha,1.07)
   const edge=soft([5.36,3.16,2.58],wall,[0,0,0],k.root,.56)
+  edge.name='cell-wall'
   k.bind?.(edge,0,opacity<95?95:50)
   k.tick(t=>wall.uniforms.power.value=.93+(step===0?.34*sin(tau*t)**2:0))
-  soft([5.06,2.86,2.28],membrane,[0,0,0],k.root,.43)
-  soft([4.94,2.74,2.16],shell('#00b968',.05,.45),[0,0,0],k.root,.4)
+  soft([5.06,2.86,2.28],membrane,[0,0,0],k.root,.43).name='cell-membrane'
+  soft([4.94,2.74,2.16],shell('#00b968',.05,.45),[0,0,0],k.root,.4).name='cytoplasm'
   // Short parallel fibrils emphasize the thickness of the plant wall.
   const strands=[],wallGreen=k.mat('#509b36',.374,.081,.39)
   for(const sign of [-1,1])for(let j=0;j<6;j++){
@@ -620,12 +624,15 @@ function cell(k,[opacity],step,plant){
   }
   batch(k,new T.BoxGeometry(),wallGreen,strands)
   const vacuole=shell('#199feb',.46,1.16)
-  soft([3.24,2.09,1.8],vacuole,[.27,0,0],k.root,.68)
+  soft([3.04,1.72,1.86],vacuole,[.27,0,0],k.root,.68).name='vacuole'
   k.tick(t=>vacuole.uniforms.power.value=.83+(step===1?.35*sin(tau*t)**2:0))
   const grana=[],link=[]
   const leaf=shell('#51c020',.291,1.24)
-  for(const [x,y,z,a] of [[-1.48,.96,.48,-.27],[.51,1.17,.26,.12],[1.8,.94,.53,-.59],[2.17,-.14,-.24,1.52],[-1.34,-1.02,.37,-.45],[1.54,-1.06,.39,.22],[.15,-1.19,-.03,.12]]){
+  const sites=[[-1.48,1.02,.48,-.27],[.51,1.115,.26,.08],[1.8,1.02,.46,-.39],[2.17,-.14,-.24,1.52],[-1.34,-1.055,.37,-.31],[1.54,-1.10,.39,.14],[.15,-1.115,-.03,.08]]
+  for(const [x,y,z,a] of sites){
    const chloroplast=group([x,y,z])
+   chloroplast.name='chloroplast'
+   reserve(x,y,z,a,.428,.2,.245)
    chloroplast.rotation.z=a
    egg([0,0,0],[.428,.2,.245],leaf,chloroplast)
    // Stylised thylakoid stacks are tucked into the chloroplast, never
@@ -636,32 +643,41 @@ function cell(k,[opacity],step,plant){
     grana.push([[x+tx*cos(a)-ty*sin(a),y+tx*sin(a)+ty*cos(a),z],[.085,.021,.129],[0,0,a]])
    }
   }
-  batch(k,new T.CylinderGeometry(1,1,1,12),luminous(k,'#06a622',.13,.12),grana)
+  batch(k,new T.CylinderGeometry(1,1,1,12),luminous(k,'#06a622',.13,.12),grana).name='thylakoids'
   batch(k,new T.BoxGeometry(),luminous(k,'#80f729',.22),link)
   k.tick(t=>leaf.uniforms.power.value=1.08+(step===2?.4*sin(tau*t)**2:0))
   if(step===0){
    k.label('细胞壁',[-2.65,.71,.42],yellow)
    k.label('细胞膜',[2.51,-.45,.34],pale)
-  }else if(step===1)halo(k,'中央大液泡',[.32,.1,.94],pale,.82)
-  else if(step===2)halo(k,'叶绿体',[1.8,.94,.8],pale,.49)
+  }else if(step===1)halo(k,'中央大液泡',[.27,0,.96],pale,.73)
+  else if(step===2){
+   const [x,y,z]=sites[1]
+   halo(k,'叶绿体',[x,y,z+.27],pale,.45).pin=[56,-20]
+  }
   if(step!==0&&step!==1)k.label('液泡',[.21,-.24,.93],pale)
  }else{
   const e=egg([0,0,0],[2.44,1.68,1.53],membrane)
+  e.name='cell-membrane'
   k.bind?.(e,0,opacity>50?50:95)
   const film=egg([0,0,0],[2.37,1.61,1.46],shell('#7357ef',.145,.75))
+  film.name='cytoplasm'
   // Folds around the nucleus and a curved stack of flattened Golgi sacs.
   const rough=[]
   for(const j of [-1,1])for(let i=0;i<4;i++){
-   const y=j*(.67+.123*i)
-   const strand=arc(18,t=>[-1.04+t*1.42,y+j*.18*sin(t*PI),-.19+.29*sin(t*PI+.28*i)])
-   tube(strand,.054,magenta).scale.z=1.48
+   const y=j*(.74+.15*i)
+   const strand=arc(18,t=>[-1+t*1.38,y+j*.154*sin(t*PI),-.155+.19*sin(t*PI+.28*i)])
+   const fold=tube(strand,.05,magenta)
+   fold.name='rough-er'
+   fold.scale.z=1.48
    for(let t=1;t<18;t+=2)rough.push([[strand[t][0],strand[t][1],strand[t][2]*1.48+.055],.024])
   }
   specks(k,rough,k.basic('#ffc3fa'))
   for(let j=0;j<4;j++){
-   const strand=arc(12,t=>[1.15+.25*sin(t*PI)+j*.105,-.48+t*.9,-.14+.31*t])
-   tube(strand,.066,golden).scale.z=1.62
-   for(const v of [strand[0],strand[12]])sparks.push([[v[0],v[1]*1.3,v[2]*1.62],.045+.01*j])
+   const strand=arc(12,t=>[1.19+.19*sin(t*PI)+j*.159,-.40+t*.80,-.14+.31*t])
+   const sac=tube(strand,.056,golden)
+   sac.name='golgi-sac'
+   sac.scale.z=1.62
+   for(const v of [strand[0],strand[12]])sparks.push([[v[0],v[1]*1.38,v[2]*1.62],.04+.008*j])
   }
   k.tick(t=>{
    e.material.uniforms.power.value=1.01+(step===0?.3*sin(tau*t)**2:0)
@@ -673,21 +689,24 @@ function cell(k,[opacity],step,plant){
  const mito=shell('#ff6323',.572,1.16)
  const cristae=luminous(k,'#ffe352',.28,.08)
  k.tick(t=>mito.uniforms.power.value=1.2+(!plant&&step===2?.52*sin(tau*t)**2:0))
- const mPlaces=plant?[[-2,-.8,.12,.76],[2,.62,-.37,.31]]:[[.95,.79,.47,-.43],[-1.58,-.45,.4,.77],[1.04,-.84,.27,.41],[-1.26,.88,-.45,.36]]
+ const mPlaces=plant?[[-2,-.8,.12,.76],[2.08,.64,-.46,.85]]:[[.95,.79,.47,-.43],[-1.64,-.54,.28,-.55],[1.04,-.84,.27,.41],[-1.54,.67,.19,.41]]
  mPlaces.forEach(([x,y,z,a],i)=>{
   const g=group([x,y,z]);g.rotation.z=a
+  g.name='mitochondrion'
   if(plant)g.scale.setScalar(.72)
+  reserve(x,y,z,a,.455*g.scale.x,.229*g.scale.y,.215*g.scale.z)
   egg([0,0,0],[.455,.229,.215],mito,g)
-  tube(arc(50,u=>[-.337+.674*u,.125*sin(u*PI*8),.115-.034*cos(u*tau)]),.022,cristae,g)
+  tube(arc(50,u=>[-.31+.62*u,.103*sin(u*PI*8),.098-.025*cos(u*tau)]),.022,cristae,g)
   if(!plant&&i===0&&step===2)halo(k,'线粒体',[0,0,.27],yellow,.52,g).pin=[78,-34]
  })
  if(!plant&&step!==2)k.label('线粒体',[.95,.79,.72],yellow)
  const np=plant?[-1.83,.06,.26]:[-.56,.03,.36],rn=plant?.462:.705
  const envelope=shell('#7e37ed',.473,1.13)
- ball(rn,envelope,np)
+ ball(rn,envelope,np).name='nuclear-envelope'
+ reserve(...np,0,rn,rn,rn)
  k.tick(t=>envelope.uniforms.power.value=1.1+(step===3?.42*sin(tau*t)**2:0))
  const inside=group(np)
- ball(.351*rn,luminous(k,'#ff58c6',.32,.11),[rn*.12,.066,.31*rn],inside)
+ ball(.312*rn,luminous(k,'#ff58c6',.32,.11),[rn*.12,.08*rn,.44*rn],inside).name='nucleolus'
  const pores=[]
  for(let i=0;i<48;i++){
   const height=(i+.5)/24-1,q=sqrt(1-height*height),a=2.4*i
@@ -695,8 +714,9 @@ function cell(k,[opacity],step,plant){
  }
  specks(k,pores,k.basic('#ffdefb'),inside)
  for(let j=0;j<5;j++){
-  const angle=j*.62
-  tube(arc(38,t=>[rn*.61*cos(t*tau+angle),rn*((j-2)*.202+.16*sin(12*t+angle)),rn*.36*sin(t*tau+angle)]),.021,magenta,inside)
+  // Parallel undulating strands behind the nucleolus. Separate the ends
+  // and adjacent strands even at the smaller plant nucleus scale.
+  tube(arc(38,t=>[rn*1.26*(t-.5),rn*((j-2)*.205+.08*sin(12*t)),rn*(-.17+.15*cos(t*tau+j*.5))]),.021,magenta,inside).name='chromatin'
  }
  if(step===3)halo(k,'细胞核',[0,0,rn],'#fde5ff',rn+.083,inside)
  else if(!plant||step>0){
@@ -708,10 +728,17 @@ function cell(k,[opacity],step,plant){
  const fleck=luminous(k,plant?'#b1ff47':'#63eafe',.23,.08)
  for(let j=0;j<166;j++){
   const a=j*2.39996,b=sin(j*7.93),d=cos(j*4.131)
-  const pos=plant?[(2.26+.076*b)*Math.sign(cos(a))*Math.sqrt(Math.abs(cos(a))),(1.23+.07*d)*Math.sign(sin(a))*Math.sqrt(Math.abs(sin(a))),.79*d]:[(1.91+.16*d)*cos(a),(1.24+.108*b)*sin(a),.7*d]
-  sparks.push([pos,.012+.023*(j%11)/11])
+  const pos=plant?[(2.26+.076*b)*Math.sign(cos(a))*Math.sqrt(Math.abs(cos(a))),(1.23+.07*d)*Math.sign(sin(a))*Math.sqrt(Math.abs(sin(a))),.79*d]:[(1.84+.12*d)*cos(a),(1.21+.08*b)*sin(a),.65*d]
+  const r=.012+.023*(j%11)/11
+  if(organelles.some(({x,y,z,c,s,rx,ry,rz})=>{
+   const dx=pos[0]-x,dy=pos[1]-y
+   // Include the whole particle and its animated z excursion in the margin.
+   return ((dx*c+dy*s)/rx)**2+((dy*c-dx*s)/ry)**2+((pos[2]-z)/rz)**2<=(1+(r+.015)/Math.min(rx,ry,rz))**2
+  }))continue
+  sparks.push([pos,r])
  }
  const particles=specks(k,sparks,fleck)
+ particles.name='cytoplasm-granules'
  k.tick(t=>particles.position.z=.015*sin(4*PI*t))
 }
 function lungs(k,[p],step){

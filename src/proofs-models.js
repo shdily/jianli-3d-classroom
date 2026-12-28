@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {proofsCalc as calc,choose,taylorAt} from './proofs.js'
 import {trace,measure} from './lesson-trace.js'
 const {PI,sin,cos,sqrt,round,min,max,abs,hypot}=Math
@@ -147,10 +148,21 @@ function commonbase(k,[m,n],s){
    const grip=handle(k,'fraction-'+row,x+w/denom,y,.307,xx=>({[row]:w/max(.05,xx-x)}),c)
    k.label('1/'+denom,[0,0,.05],c,grip)
    if(s>=1){
-    const grid=[]
-    for(let j=1;j<count;j++)grid.push([[j*tile,-.305,.199],[j*tile,.305,.199]])
-    const rulers=lattice(k,grid,ink,.91,line)
-    if(s===1)k.tick(u=>{rulers.scale.y=.05+.95*ease(u)})
+    // Keep the original boundaries visible when the common subdivision
+    // grows in. One mesh per family keeps the fine ticks legible on phones.
+    const stride=count/denom
+    for(const major of [true,false]){
+     const pieces=[]
+     for(let j=1;j<count;j++)if((j%stride===0)===major)
+      pieces.push(new T.BoxGeometry(major?.046:.024,major?.681:.44,.012).translate(j*tile,0,0))
+     if(!pieces.length)continue
+     const geometry=mergeGeometries(pieces,false)
+     const ticks=named(k.mesh(geometry,k.basic(major?ink:'#39677d'),[0,0,.194],line),
+      major?'original-ticks':'common-ticks',{row})
+     if(s===1&&!major)k.tick(u=>{ticks.scale.y=.04+.96*ease(u)})
+    }
+    // A row already on the common scale has no new divisions to grow.
+    if(s===1&&stride===1)measure(k,[[0,.351,.283],[w,.351,.283]],{parent:line,color:gold,radius:.052})
    }
   }
  }
