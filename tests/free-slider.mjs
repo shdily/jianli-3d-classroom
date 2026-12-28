@@ -10,7 +10,11 @@ import {dispose} from '../src/primitives.js'
 const cases=[
  ['rheostat',2,1],
  ['ramp',3,1],
- ['michelson',1,12]
+ ['michelson',1,12],
+ ['clockwork',3,3],
+ ['hydraulic',3,1],
+ ['plates',1,1],
+ ['selector',1,2]
 ]
 async function testSlider(page,key,slot,turn){
  const {lab}=await loadBench(key)
@@ -19,14 +23,14 @@ async function testSlider(page,key,slot,turn){
  const {stops,root}=lab.create(values)
  root.updateMatrixWorld()
  const [yaw,pitch]=benches[key].pose
- const start=values[slot],last=stops.length-1
- // The ramp starts at its far endpoint. Leave the second reading different
- // from the pinned one to check both captions after the second gesture.
- const target=start===last?last-1:last
  const {options,name}=lab.slots[slot]
+ const start=values[slot],last=options.length-1
+ // Some handles start at the far endpoint. Leave the second reading
+ // different from the pinned one to check both captions.
+ const target=start===last?last-1:last
  const fixed=lab.solve(values)
  try{
-  assert.equal(stops.length,options.length)
+  assert.equal(stops?.length,options.length,lab.title+' · '+name+'的每个选项都应有对应的拖动位置')
   const q=s=>page.locator(s),canvas=q('.freeFrame canvas')
   const tick=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
   const check=async(i,twin)=>{
@@ -93,7 +97,7 @@ async function testSlider(page,key,slot,turn){
      await q('#freeUndo').click()
      await check(start,twin)
      assert(await q('#freeUndo').isDisabled())
-     if(front&&!twin){
+     if(front){
       await canvas.scrollIntoViewIfNeeded()
       // Re-read the page offset after the offscreen undo button scrolled
       // the narrow layout. The panel dimensions and projection stay fixed.
@@ -120,9 +124,12 @@ async function testSlider(page,key,slot,turn){
   dispose(root)
  }
 }
+const selected=new Set(process.argv.slice(2))
+for(const key of selected)assert(cases.some(([id])=>id===key),'未知的滑块装置 '+key)
 const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome'})
 try{
  for(const args of cases){
+  if(selected.size&&!selected.has(args[0]))continue
   const page=await browser.newPage({offline:true,reducedMotion:'reduce'})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))

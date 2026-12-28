@@ -59,7 +59,7 @@ try{
   assert.deepEqual(await values(),x.b)
   await p.setViewportSize({width:320,height:768})
   const i=(slot+1)%lab.slots.length
-  await q('[data-slot="'+i+'"]').selectOption(String((x.b[i]+1)%lab.slots[i].options.length))
+  await q('[data-slot="'+i+'"]').selectOption({value:String((x.b[i]+1)%lab.slots[i].options.length)})
   assert.match(await q('#freeHint').textContent(),/2 (处|个条件)/)
   assert.equal(await q('#freePair tbody tr').count(),rows.length)
   if(process.env.REVIEW_STUDIO&&['p','transient'].includes(key))await q('#freeCompare').screenshot({path:'.cache/pair-'+key+'-320.png'})

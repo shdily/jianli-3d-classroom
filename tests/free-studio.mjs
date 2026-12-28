@@ -66,7 +66,7 @@ try{
   await q('#freeClear').click()
   const empty=lab.empty||lab.slots.map(()=>0)
   await assertState(empty)
-  if(['p','float','hoist','shadow','geartrain','rheostat','ramp','michelson','clockwork'].includes(key)){
+  if(['p','float','hoist','shadow','geartrain','rheostat','ramp','michelson','clockwork','hydraulic','plates','selector'].includes(key)){
    assert(await q('#freePlay').isDisabled())
    assert.equal(await q('#freePlay').textContent(),'静止')
   }
@@ -79,7 +79,8 @@ try{
   const values=[]
   for(const [j,slot] of lab.slots.entries()){
    values.push(slot.options.length-1)
-   await q('[data-slot="'+j+'"]').selectOption(String(values.at(-1)))
+   // A displayed quantity (e.g. dielectric constant 3) can match another option's index.
+   await q('[data-slot="'+j+'"]').selectOption({value:String(values.at(-1))})
   }
   await assertState(values)
   await q('#freeRecord').click()

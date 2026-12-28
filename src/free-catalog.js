@@ -107,6 +107,18 @@ export const benches={
  clockwork:{level:'p',title:'机械钟表',pose:[.09,.09],load:()=>Promise.all([
   import(/* webpackChunkName: "free-clockwork" */ './free/clockwork.js'),
   import(/* webpackChunkName: "free-clockwork" */ './free/clockwork-lessons.js')
+ ])},
+ hydraulic:{level:'m',title:'液压升降台',pose:[.12,.11],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-hydraulic" */ './free/hydraulic.js'),
+  import(/* webpackChunkName: "free-hydraulic" */ './free/hydraulic-lessons.js')
+ ])},
+ plates:{level:'h',title:'平行板电容器',pose:[.17,.13],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-plates" */ './free/plates.js'),
+  import(/* webpackChunkName: "free-plates" */ './free/plates-lessons.js')
+ ])},
+ selector:{level:'u',title:'速度选择器',pose:[.1,.11],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-selector" */ './free/selector.js'),
+  import(/* webpackChunkName: "free-selector" */ './free/selector-lessons.js')
  ])}
 }
 export async function loadBench(key){
