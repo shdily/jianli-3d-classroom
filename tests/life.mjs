@@ -6,6 +6,7 @@ import {rootParts,earParts,ionNames,isoNames,diversityIndex,pressureAt} from '..
 import {lifeModels} from '../src/life-models.js'
 import {lifeMissions} from '../src/life-missions.js'
 import {makeKit,dispose} from '../src/primitives.js'
+import {studyParts} from '../src/lesson-parts.js'
 
 const answers={stomata:[[0]],root:[[4]],ear:[[4]],elbow:[[60]],mixture:[[8]],solute:[[20,80]],isotopes:[[9]],ions:[[12]],ecosystem:[[20,15]],carbon:[[2]],diversity:[[4,4]],boyle:[[2]]}
 const quiz={stomata:1,root:0,ear:2,elbow:1,mixture:0,solute:1,isotopes:2,ions:0,ecosystem:2,carbon:0,diversity:1,boyle:1}
@@ -59,6 +60,7 @@ function geometry(id,[a,b],k,s){
    assert.equal(o.name,e.value<=a?'N₂':'O₂')
    assert.equal(o.children.length,2)
    near(vec(o.children[0]).distanceTo(vec(o.children[1])),.49)
+   near(o.children.reduce((d,node)=>d+node.geometry.parameters.radius,0),.49)
   }
  }else if(id==='solute'){
   near(get('solute').userData.massAngle/(2*Math.PI),a/(a+b))
@@ -72,12 +74,22 @@ function geometry(id,[a,b],k,s){
  }else if(id==='isotopes'){
   assert.equal(count('proton'),8);assert.equal(count('neutron'),a)
   assert.ok(label.includes(isoNames[a-8]))
+  const particles=get('proton').parent.children.filter(o=>o.name==='proton'||o.name==='neutron')
+  for(const [i,p] of particles.entries())for(const q of particles.slice(i+1)){
+   assert.ok(p.position.distanceTo(q.position)>p.geometry.parameters.radius+q.geometry.parameters.radius)
+  }
  }else if(id==='ions'){
   assert.equal(count('proton'),a);assert.equal(count('electron'),10)
   assert.ok(label.includes(ionNames[a-8]))
   assert.equal(k.root.children.find(o=>o.isInstancedMesh).count,Math.min(a,10))
  }else if(id==='ecosystem'){
   assert.ok(label.includes('生产者 10000 kJ')&&label.includes('初级消费者 '+100*a+' kJ')&&label.includes('次级消费者 '+a*b+' kJ'))
+  assert.equal(get('larva-feet').count,12)
+  assert.equal(count('bird-foot'),2)
+  for(const feet of [get('larva-feet'),get('bird-foot')]){
+   const floor=feet.parent.children[1],bounds=new T.Box3().setFromObject(feet)
+   near(bounds.min.y,vec(floor).y+floor.geometry.parameters.height/2)
+  }
   for(const index of [0,1]){
    const opts=[...k.controls.values()].filter(entry=>entry.index===index).map(entry=>entry.value)
    assert.deepEqual(opts,[5,10,15,20])
@@ -104,10 +116,25 @@ function geometry(id,[a,b],k,s){
   assert.equal([...k.controls.values()][0].value,3-a)
  }else if(id==='diversity'){
   for(const [j,n] of [a,b,4].entries())assert.equal(count('fish-'+j),n)
+  assert.equal(count('gravel'),3)
+  for(const gravel of k.root.getObjectsByProperty('name','gravel')){
+   const p=new T.Vector3(),matrix=new T.Matrix4()
+   for(let i=0;i<gravel.count;i++){
+    gravel.getMatrixAt(i,matrix);p.setFromMatrixPosition(matrix)
+    assert.ok(Math.abs(p.x)+.096<2.121/2&&Math.abs(p.z)+.081<.915/2)
+    near(p.y-.08,-1.228+.113/2)
+   }
+  }
   checkReading(k.labels[3].text,diversityIndex(a,b))
  }else if(id==='boyle'){
   const piston=get('piston'),plot=get('plot')
   near(piston.position.y,.477*a)
+  const wall=piston.parent.children.find(o=>o.geometry?.parameters?.openEnded)
+  for(const o of piston.children.filter(node=>node.isMesh)){
+   const p=o.geometry.parameters
+   const radius=p.radius?p.radius+p.tube:Math.max(p.radiusTop,p.radiusBottom)
+   assert.ok(radius<wall.geometry.parameters.radiusTop,'piston clearance')
+  }
   near((plot.position.x-.082)/.49,a)
   near((plot.position.y+1.387)/.00955,300/a)
   assert.equal(hit(plot,plot.position.x,0)[0],a)
@@ -176,7 +203,12 @@ for(const id of keys){
      assert.ok(o.matrixWorld.elements.every(Number.isFinite),task+' invalid transform')
      if(o.isInstancedMesh)assert.ok(o.instanceMatrix.array.every(Number.isFinite))
     })
-    if(t===0)geometry(id,v,k,step)
+    if(t===0){
+     geometry(id,v,k,step)
+     const pieces=studyParts(k,l)
+     assert.ok(pieces.length>=2&&pieces.every(p=>p.note&&p.name&&p.nodes.length),task+' missing part description')
+    }
+    if(id==='isotopes')near(k.root.getObjectByName('proton').parent.rotation.y,(step+t)*Math.PI/2)
     if(id==='boyle'){
      const gas=k.root.getObjectByName('gas')
      assert.equal(gas.count,48)

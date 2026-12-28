@@ -10,18 +10,24 @@ const arc=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(n?i/n:0))
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 const from=a=>new T.Vector3(...a)
 const mint='#05b892',gold='#ff9123',coral='#ed3e43',cyan='#037ccc',ink='#223d45',ivory='#fff0ce',lime='#93db22'
+function part(node,name,note){
+ node.userData.assembly={name,note}
+ return node
+}
 function egg(k,pos,size,material,parent){
  const o=k.ball(1,material,pos,parent)
  o.scale.set(...size);return o
 }
 function hoop(k,pos,r,c=gold,parent=k.root){
  const hoop=k.ring(r,.029,luminous(k,c,.22),pos,parent)
+ hoop.userData.helper=true
  hoop.rotation.x=0
  k.tick(t=>hoop.scale.setScalar(1+.047*sin(tau*2*t)))
  return hoop
 }
 function pulse(k,path,color,r=.056){
  const marker=beacon(k,path[0],color,k.root,r)
+ marker.userData.helper=true
  const curve=new T.CatmullRomCurve3(path.map(from))
  k.tick(t=>curve.getPointAt(t,marker.position))
  return marker
@@ -38,6 +44,7 @@ function stomata(k,[d],s){
  // Fill the changing outline of both guard cells. There is only one pore,
  // including when the two inner walls touch at the closed setting.
  const cells=[],walls=[k.mat('#5dbb77',.79,.08,.39),k.mat('#69c489',.77,.08,.4)]
+ const skin=part(k.group(),'周围的表皮细胞','这些表皮细胞围绕在一对保卫细胞的外侧，中间留出气孔所在的位置。')
  for(const side of [-1,1])for(let i=0;i<5;i++){
   const line=(col,t)=>{
    const u=2*(i+t)/5-1
@@ -48,16 +55,15 @@ function stomata(k,[d],s){
   for(const col of [0,1]){
    const points=[...arc(24,t=>line(col,t)),...arc(24,t=>line(col+1,1-t))]
    const geo=new T.ExtrudeGeometry(new T.Shape(points),{depth:.482,bevelEnabled:false})
-   const tile=k.mesh(geo,walls[(i+col)%2],[0,0,-.497])
+   k.mesh(geo,walls[(i+col)%2],[0,0,-.497],skin)
    const border=points.map(p=>[p.x,p.y,-.007])
-   k.tube([...border,border[0]],.009,'#31825d')
+   k.tube([...border,border[0]],.009,'#31825d',skin)
    const center=line(col,.5).lerp(line(col+1,.5),.5)
    cells.push([[center.x,center.y,-.097],[.118,.096,.062]])
   }
  }
- for(const y of [-1.716,1.716])for(let x=-3;x<=3;x++)k.soft([.802,.346,.485],walls[Math.abs(x)%2],[x*.816,y,-.252])
- specks(k,cells,k.mat('#497849',.72))
- const points=[]
+ for(const y of [-1.716,1.716])for(let x=-3;x<=3;x++)k.soft([.802,.346,.485],walls[Math.abs(x)%2],[x*.816,y,-.252],skin)
+ specks(k,cells,k.mat('#497849',.72),skin)
  for(const side of [-1,1]){
   const pos=[],tri=[],n=42,m=26
   for(let i=0;i<=n;i++)for(let j=0;j<=m;j++){
@@ -74,6 +80,7 @@ function stomata(k,[d],s){
   geo.setIndex(tri);geo.computeVertexNormals()
   const mat=shell('#19c04d',.72,1.22);mat.side=T.DoubleSide
   const guard=k.mesh(geo,mat)
+  const points=[]
   guard.name='guard'
   guard.userData.assembly={name:(side===-1?'左':'右')+'侧保卫细胞',note:'两枚保卫细胞围成孔隙。改变开度只改变通道宽度，不能由开度直接读出蒸腾速率。'}
   if(!d||s<2)trace(k,t=>{
@@ -87,19 +94,21 @@ function stomata(k,[d],s){
    points.push([[x,1.53*u,.18*sin(j)],[.107,.14,.114],[0,0,j*.6]])
   }
   const edge=arc(48,t=>[side*gap*(1-(t*2-1)**2)**.58,(t*2-1)*1.526,0])
-  if(d||side===1)k.tube(edge,.021,'#136b41')
+  if(d||side===1)k.tube(edge,.021,'#136b41',guard)
   const nucleus=egg(k,[side*(gap+.605-.0485*d),0,-.089],[.213,.28,.211],luminous(k,'#b1e737',.18))
+  nucleus.userData.assembly=guard.userData.assembly
+  specks(k,points,luminous(k,'#3ca432'),guard)
   k.dragXY?.(nucleus,x=>({0:clamp(Math.round((Math.abs(x)-.605)/.1295),0,4)}))
   const slot=gap+.605-.0485*d
   if(side===-1)k.label('保卫细胞',[side*slot,0,.364],lime)
   k.tick(t=>mat.uniforms.power.value=1.16+.16*sin(tau*t))
  }
- specks(k,points,luminous(k,'#3ca432'))
  k.label(d?'孔隙 · 第 '+d+' 档':'已闭合',[0,0,.034],gold)
  if(d>0&&s>=2){
   for(const [dir,c] of [[1,cyan],[-1,gold]]){
    const a=[0,-dir*.57,-dir*1.18],b=[0,-dir*.57,dir*1.18]
-   k.arrow(a,b,c,.039);pulse(k,[a,[0,-dir*.57,0],b],c)
+   part(k.arrow(a,b,c,.039),dir===1?'水蒸气逸出':'二氧化碳进入','箭头表示本课条件下通过气孔的扩散方向，长度不代表气体通量。')
+   pulse(k,[a,[0,-dir*.57,0],b],c)
    k.label(dir===1?'水蒸气逸出':'二氧化碳进入',b,c)
   }
  }
@@ -109,13 +118,16 @@ function root(k,[n],s){
  const colors=['#ffac35','#aa5dcb','#0ab79e','#5cba38']
  const sections=[[-1.99,-1.41],[-1.41,-.7],[-.7,.42],[.42,1.98]]
  const stem=k.group([-.13,0,0])
+ const notes=['根冠覆盖根的最前端，保护后面的分生组织。','这里的细胞排列紧密，能通过分裂产生新细胞。','细胞沿根的长轴明显伸长，推动幼根伸长。','许多表皮细胞向外伸出根毛，增大吸收水和无机盐的表面积。']
  for(const [j,[bottom,top]] of sections.entries()){
-  const section=k.group([0,0,0],stem)
+  const section=part(k.group([0,0,0],stem),rootParts[j],notes[j])
   const m=luminous(k,colors[j],n===j+1?.39:.12,.11)
   if(j===0){
    const path=arc(18,t=>new T.Vector2(.595*sin(t*PI/2),bottom+(top-bottom)*t))
    const cap=k.mesh(new T.LatheGeometry(path,48),m,[0,0,0],section)
    cap.material.side=T.DoubleSide
+   // A cut face keeps the root cap closed when viewed on its own.
+   k.mesh(new T.CircleGeometry(.595,48),m,[0,top-.001,0],section).rotation.x=-PI/2
    const cells=[]
    for(let i=1;i<5;i++){
     const u=i/5,r=.588*sin(u*PI/2)
@@ -145,6 +157,7 @@ function root(k,[n],s){
   k.label((j+1)+' '+rootParts[j],[j%2?.56:-.56,(bottom+top)/2,.33],n===j+1?gold:colors[j],stem)
   if(j+1===n){
    const ring=k.ring(.682,.038,luminous(k,'#ff7915',.27),[0,0,0],stem)
+   ring.userData.helper=true
    k.tick(t=>ring.position.y=bottom+.06+(top-bottom-.12)*(.5-.5*cos(t*tau)))
   }
  }
@@ -153,12 +166,14 @@ function ear(k,[n],s){
  k.view([.16,-.14,.12,.015][s],[.26,.1,.17,.02][s],1.08)
  const stations=[[-2.54,.14,0],[-1.51,.185,0],[-.51,.58,0],[1.34,-.13,0],[2.76,-.716,0]]
  const tones=['#e8975a','#ee635b','#e2ac55','#02bba5','#e06624']
+ const notes=['空气中的声波沿外耳道到达鼓膜。','气压变化使薄膜振动，振动传给听小骨。','锤骨、砧骨和镫骨依次传递振动。','螺旋形耳蜗内的毛细胞把机械刺激转换成电信号。','听神经把来自耳蜗的信息传向大脑。']
  const nodes=stations.map((pos,j)=>{
-  const g=k.group()
+  const g=part(k.group(),earParts[j],notes[j])
   k.bind?.(g,0,j+1)
   return g
  })
  const wall=shell('#d06646',.427,1.14)
+ wall.side=T.DoubleSide
  k.mesh(new T.CylinderGeometry(.451,.541,1.82,48,1,true),wall,[-2.44,.14,0],nodes[0]).rotation.z=-PI/2
  k.ring(.536,.05,tones[0],[-3.343,.14,0],nodes[0]).rotation.set(0,PI/2,0)
  const canal=k.mat('#b75035',.42,.01,.47)
@@ -201,11 +216,17 @@ function ear(k,[n],s){
   ridges.push([[x+.088*v.x,y+.088*v.y,z+.122],[.014,.035,.026],[0,0,Math.atan2(v.y,v.x)-PI/2]])
  }
  specks(k,ridges,k.mat('#139579',1,.06,.323),cochlea)
+ // Gather the nerve fibres behind the spiral rather than leaving their
+ // proximal ends floating in space on a rear view.
+ const bundle=[1.14,.15,-.37]
+ k.tube([coil[93], [1.2,.15,.046],bundle],.082,tones[4],nodes[4])
+ egg(k,bundle,[.109,.134,.107],tones[4],nodes[4])
  for(let j=0;j<5;j++){
   k.tube([[1.14,.06+j*.045,-.37],[1.97,.04-j*.055,-.52],[2.39,-.476+j*.062,-.19],[3.31,-.949+j*.075,0]],.035,luminous(k,tones[4]),nodes[4])
  }
  for(let i=0;i<3;i++){
   const wave=k.ring(.27,.023,luminous(k,cyan),[-3,.14,0],nodes[0])
+  wave.userData.helper=true
   wave.rotation.set(0,PI/2,0)
   k.tick(t=>wave.position.x=-3.32+1.765*((i+4*t)%3)/3)
  }
@@ -229,8 +250,9 @@ function elbow(k,[deg],s){
  forearm.name='forearm'
  forearm.userData.assembly={name:'前臂与腕部',note:'腕部绕肘关节画弧，肘到腕的距离不随屈肘角改变。'}
  const bone=k.mat('#f0c68b',1,.08,.37),tendon=k.mat('#ffd49f',1,.13,.42)
- k.rod([-2.58,0,0],[0,0,0],.161,bone,elbow)
- egg(k,[-2.56,0,0],[.239,.297,.233],bone,elbow)
+ const humerus=part(k.group([0,0,0],elbow),'上臂骨','上臂保持不动。比较前臂转过的角度和两段骨之间的夹角。')
+ k.rod([-2.58,0,0],[0,0,0],.161,bone,humerus)
+ egg(k,[-2.56,0,0],[.239,.297,.233],bone,humerus)
  for(const z of [-.135,.135]){
   k.rod([0,z*.54,z],[2.27,z*.54,z],.084,bone,forearm)
   egg(k,[2.26,z*.54,z],[.145,.134,.109],bone,forearm)
@@ -250,23 +272,24 @@ function elbow(k,[deg],s){
   for(let i=-2;i<=2;i++)k.tube(arc(12,t=>[(t-.5)*.86,i*.236*sin(t*PI),.689*sin(t*PI)*sqrt(1-(i*.24)**2)]),.014,k.basic('#ffddaf',.55),body)
   k.tick(t=>body.material.emissiveIntensity=(s===type?.16+.32*sin(tau*t)**2:.075))
   if(s===type)measure(k,[end,start].map(([x,y])=>[x,y,.55]),{parent:elbow})
-  k.rod(start,end,.054,tendon,elbow)
+  k.rod(start,end,.054,tendon,elbow).userData.assembly=base.userData.assembly
   return base
  }
  const attachment=[.49*cos(a)-.102*sin(a),.49*sin(a)+.102*cos(a),.135]
  const end=[-.32-.25*sin(a/2),.45+.22*sin(a/2),.12]
  const flexor=muscle([-2.55,.236,.111],end,.25+.122*sin(a/2),coral,1)
- k.rod(end,attachment,.052,tendon,elbow)
+ k.rod(end,attachment,.052,tendon,elbow).userData.assembly=flexor.userData.assembly
  const extensor=muscle([-2.55,-.247,-.097],[-.24,-.326,-.129],.31-.072*sin(a/2),cyan,2)
  const curved=arc(18,t=>[.302*sin(a*t),-.302*cos(a*t),-.131])
- if(a)k.tube([[-.24,-.326,-.129],...curved],.042,tendon,elbow)
- else k.rod([-.24,-.326,-.129],curved[0],.042,tendon,elbow)
+ const tail=a?k.tube([[-.24,-.326,-.129],...curved],.042,tendon,elbow):k.rod([-.24,-.326,-.129],curved[0],.042,tendon,elbow)
+ tail.userData.assembly=extensor.userData.assembly
  k.rod([0,-.296,-.131],[0,0,-.13],.069,bone,forearm)
+ const angles=part(k.group([0,0,0],elbow),'角度示意','橙色弧线表示从伸直位置转过的角度，最后一步的绿色弧线表示两段骨之间的夹角。')
  if(a>0){
-  k.tube(arc(51,t=>[1.15*cos(a*t),1.15*sin(a*t),.23]),.019,luminous(k,gold),elbow)
-  for(let i=0;i<7;i++)k.rod([.196+i*.151,0,.216],[.277+i*.151,0,.216],.013,gold,elbow)
+  k.tube(arc(51,t=>[1.15*cos(a*t),1.15*sin(a*t),.23]),.019,luminous(k,gold),angles)
+  for(let i=0;i<7;i++)k.rod([.196+i*.151,0,.216],[.277+i*.151,0,.216],.013,gold,angles)
  }
- if(s===3)k.tube(arc(51,t=>[.79*cos(a+(PI-a)*t),.79*sin(a+(PI-a)*t),.41]),.022,luminous(k,mint),elbow)
+ if(s===3)k.tube(arc(51,t=>[.79*cos(a+(PI-a)*t),.79*sin(a+(PI-a)*t),.41]),.022,luminous(k,mint),angles)
  if(s===0)measure(k,[[-2.56,0,.57],[0,0,.57],[2.38*cos(a),2.38*sin(a),.57]],{parent:elbow})
  if(s===3)trace(k,t=>[.79*cos(a+(PI-a)*t),.79*sin(a+(PI-a)*t),.55],{parent:elbow,color:mint})
  k.label('肱二头肌',[0,.24,0],coral,flexor)
@@ -278,18 +301,20 @@ function elbow(k,[deg],s){
 // Molecule and mass representations use separate staging conventions.
 function mixture(k,[n],s){
  k.view([.29,.08,-.17,.04][s],[.28,.095,.23,.08][s],1.08)
- k.soft([6.63,3.11,.54],k.mat('#1c424a',1,.51,.21),[0,0,-.53],k.root,.174)
- k.soft([6.54,3.02,.09],k.mat('#00595f',1,.37,.19),[0,0,-.231])
+ const board=part(k.group(),'分子计数板','上、下两排各有五格，每格放一对原子，代表一个分子。')
+ k.soft([6.63,3.11,.54],k.mat('#1c424a',1,.51,.21),[0,0,-.53],board,.174)
+ k.soft([6.54,3.02,.09],k.mat('#00595f',1,.37,.19),[0,0,-.215],board)
  const trays=[]
  for(let i=0;i<10;i++){
   const x=(i%5-2)*1.246,y=i<5?.663:-.663
   trays.push([[x,y,-.16],[1.194,1.246,.13]])
-  const g=k.group([x,y,.13])
+  const g=k.group([x,y,.27])
   g.name=i<n?'N₂':'O₂'
+  part(g,i<n?'氮分子':'氧分子',i<n?'一对蓝球表示一个氮分子，这里共有 '+n+' 个。':'一对红球表示一个氧分子，这里共有 '+(10-n)+' 个。')
   k.bind?.(g,0,i+1)
   const body=k.mat(i<n?'#007bff':'#f22539',1,.24,.214)
-  for(const sign of [-1,1])k.ball(.277,body,[sign*.245,0,0],g)
-  const label=k.ring(.56,.016,k.basic(i<n?'#2ba6fe':'#ff8c78'),[x,y,-.045])
+  for(const sign of [-1,1])k.ball(.245,body,[sign*.245,0,0],g)
+  const label=k.ring(.56,.016,k.basic(i<n?'#2ba6fe':'#ff8c78'),[x,y,-.045],board)
   label.rotation.x=0
   k.tick(t=>{
    g.rotation.z=.753*cos(i*4.1)+.28*sin(t*tau+i)
@@ -299,7 +324,7 @@ function mixture(k,[n],s){
    body.emissive.set(i<n?'#1362bd':'#b31807').multiplyScalar(f?.68:.12)
   })
  }
- batch(k,new T.BoxGeometry(),k.mat('#143340'),trays)
+ batch(k,new T.BoxGeometry(),k.mat('#143340'),trays,board)
  k.label('氮分子 '+n+' 个',[-2.91,1.36,-.06],cyan)
  k.label('氧分子 '+(10-n)+' 个',[2.91,-1.36,-.06],coral)
 }
@@ -326,14 +351,16 @@ function solute(k,[s,w],step){
   start+=A
  }
  const ticks=arc(100,t=>[[1.805*cos(t*tau),1.805*sin(t*tau),.048],[Math.round(t*100)%5?.049:.128,.021,.011],[0,0,t*tau]]).slice(0,-1)
- batch(k,new T.BoxGeometry(),k.basic('#457a75'),ticks,group)
+ part(batch(k,new T.BoxGeometry(),k.basic('#457a75'),ticks,group),'百分刻度','圆周被分成 100 个小格，每小格表示总质量的 1%。')
  for(const [j,[mass,c]] of sectors.entries()){
   const baseX=1.04+j*1.39,baseY=-1.49,qty=mass/5,H=.152
-  k.soft([1.16,.139,1],ink,[baseX,baseY-.07,0])
+  const column={name:(j?'水':'蔗糖')+'的质量柱',note:'每一块代表 5 g，共有 '+qty+' 块，总质量为 '+mass+' g。'}
+  k.soft([1.16,.139,1],ink,[baseX,baseY-.07,0]).userData.assembly=column
   const blocks=arc(qty-1,t=>[[baseX,baseY+H*(t*(qty-1)+.5),0],[.966,H-.014,.86]])
-  batch(k,new T.BoxGeometry(),luminous(k,c,.11,.34),blocks)
+  batch(k,new T.BoxGeometry(),luminous(k,c,.11,.34),blocks).userData.assembly=column
   const handle=k.soft([1.044,.111,.94],k.mat('#293b45',1,.58,.2),[baseX,baseY+qty*H+.063,0])
-  k.rod([baseX-.31,baseY+qty*H+.064,.473],[baseX+.31,baseY+qty*H+.064,.473],.018,k.basic(c))
+  handle.userData.assembly=column
+  k.rod([baseX-.31,baseY+qty*H+.064,.473],[baseX+.31,baseY+qty*H+.064,.473],.018,k.basic(c)).userData.assembly=column
   const project=(_,y)=>({[j]:j?clamp(Math.round((y-baseY-.063)/H/2)*10,40,100):clamp(Math.round((y-baseY-.063)/H)*5,5,30)})
   project.planeZ=.473
   k.dragXY?.(handle,project)
@@ -354,13 +381,16 @@ function isotopes(k,[n],step){
   const h=2*(j+.5)/N-1,w=sqrt(1-h*h),a=j*2.399963
   const proton=j%2===0&&j<16
   const p=[1.035*w*cos(a),1.035*h,1.035*w*sin(a)]
-  const particle=k.ball(.413,luminous(k,proton?coral:cyan,.19),p,center)
+  // Oxygen-18 has the closest pair of centres (just over .752 apart).
+  const particle=k.ball(.374,luminous(k,proton?coral:cyan,.19),p,center)
   particle.name=proton?'proton':'neutron'
+  part(particle,proton?'质子':'中子',proton?'氧的原子核里始终有 8 个质子。':'该氧原子核含有 '+n+' 个中子。中子数变化，质量数随之变化。')
  }
  const focus=k.ring(1.455,.019,k.basic(step===0?coral:cyan),[0,0,0],center)
+ focus.userData.helper=true
  focus.rotation.x=-.91
- k.tick(t=>center.rotation.y=t*PI*.6)
- const positions=[]
+ k.tick(t=>center.rotation.y=(step+t)*PI/2)
+ const positions=[],board=part(k.group(),'核内粒子计数板','上排数质子，下排数中子。这两排球和左侧球团表示同一个原子核。')
  for(let j=0;j<10;j++){
   const x=.637+j*.319
   for(const line of [0,1]){
@@ -368,15 +398,16 @@ function isotopes(k,[n],step){
    if(line===0&&j>=8)continue
    positions.push([[x,y,-.149],[.29,.352,.27]])
    const shown=line?j<n:true
-   const o=k.ball(.141,shown?luminous(k,line?cyan:coral,.28):k.mat('#698389',.25),[x,y,.109])
+   const o=k.ball(.141,shown?luminous(k,line?cyan:coral,.28):k.mat('#698389',.25),[x,y,.13],board)
    if(line&&j>=7)k.bind?.(o,0,j+1)
   }
  }
- batch(k,new T.BoxGeometry(),k.mat(ink,1,.32,.39),positions)
+ batch(k,new T.BoxGeometry(),k.mat(ink,1,.32,.39),positions,board)
+ const menu=part(k.group(),'同位素选择键','从左到右依次为氧 16、氧 17、氧 18。')
  for(let i=0;i<3;i++){
-  const x=.975+i*1.016,button=k.soft([.934,.43,.536],i===n-8?cyan:ink,[x,-1.41,0])
+  const x=.975+i*1.016,button=k.soft([.934,.43,.536],i===n-8?cyan:ink,[x,-1.41,0],menu)
   k.bind?.(button,0,i+8)
-  for(let j=0;j<=i;j++)k.ball(.063,k.basic(ivory),[x+(j-i/2)*.223,-1.41,.279])
+  for(let j=0;j<=i;j++)k.ball(.063,k.basic(ivory),[x+(j-i/2)*.223,-1.41,.279],menu)
  }
  k.label(isoNames[n-8],[-1.77,1.52,0],gold)
  k.label('质子 8 个',[1.66,.645,.259],coral)
@@ -391,6 +422,7 @@ function ions(k,[z],s){
    const x=-3.03+.551*i
    const tile=k.group([x,y,0])
    tile.name=row?'electron':'proton'
+   part(tile,row?'电子':'质子',row?'本课所选粒子都有 10 个电子，每个电子带一个单位的负电荷。':'当前粒子有 '+z+' 个质子，每个质子带一个单位的正电荷。')
    k.ball(.244,luminous(k,c,.23),[0,0,0],tile)
    k.rod([-.113,0,.25],[.113,0,.25],.033,k.basic(ivory),tile)
    if(!row)k.rod([0,-.113,.25],[0,.113,.25],.033,k.basic(ivory),tile)
@@ -403,16 +435,18 @@ function ions(k,[z],s){
    }
   }
  }
- batch(k,new T.BoxGeometry(),k.mat('#3e9088',.76),positive)
+ part(batch(k,new T.BoxGeometry(),k.mat('#3e9088',.76),positive),'正负电荷配对线','连线把一个正电荷和一个负电荷配成一对，剩下的电荷决定净电荷。')
+ const menu=part(k.group(),'粒子选择键','合拢后切换粒子，观察质子数怎样变化。')
  for(let i=0;i<5;i++){
   const x=(i-2)*1.037
-  const tab=k.soft([.944,.451,.449],i===z-8?luminous(k,ink):k.mat('#65958e',1,.3,.16),[x,-1.477,0])
+  const tab=k.soft([.944,.451,.449],i===z-8?luminous(k,ink):k.mat('#65958e',1,.3,.16),[x,-1.477,0],menu)
   k.bind?.(tab,0,i+8)
-  for(let j=0;j<=i;j++)k.ball(.047,k.basic(i===z-8?gold:ivory),[x+(j-i/2)*.161,-1.479,.256])
+  for(let j=0;j<=i;j++)k.ball(.047,k.basic(i===z-8?gold:ivory),[x+(j-i/2)*.161,-1.479,.256],menu)
  }
  k.tick(t=>negative.forEach(o=>o.scale.setScalar(1+.084*sin(tau*t))))
  if(!negative.length){
   const light=beacon(k,[-3.03,.34,0],mint)
+  light.userData.helper=true
   k.tick(t=>light.position.x=-3.03+4.96*t)
  }
  k.label('质子 × '+z,[-3.04,1.166,0],coral)
@@ -429,6 +463,7 @@ function ecosystem(k,[a,b],s){
   const x=(j-1)*2.43,y=-1.306+.692*j,g=k.group([x,y,0])
   platforms.push(g)
   g.name='level-'+j
+  part(g,levels[j],['植物','食叶幼虫','食虫鸟'][j]+'所在的营养级获得 '+energy[j]+' kJ 能量。比较能量大小请读数，台座尺寸相同。')
   k.cyl(.943,.789,.269,k.mat('#305059',1,.58,.28),[0,-.158,0],g)
   k.cyl(.932,.946,.088,k.mat('#745334',1,.1,.68),[0,.001,0],g)
   k.ring(.945,.028,luminous(k,colors[j],.29),[0,-.039,0],g)
@@ -447,8 +482,9 @@ function ecosystem(k,[a,b],s){
   const rate=j===1?a:b,fromX=x-1.725
   const start=[fromX,y-.135,.175],finish=[x-.772,y+.406,.175]
   const color=s===3||s===0||s===j?'#f26922':'#497975'
-  k.arrow(start,finish,color,.053)
+  part(k.arrow(start,finish,color,.053),'能量传递方向','能量从生产者传给初级消费者，再传给次级消费者。')
   const flux=beacon(k,start,colors[j],k.root,.073)
+  flux.userData.helper=true
   const begin=from(start),end=from(finish)
   k.tick(t=>{
    const u=clamp(2*t-j+1,0,1)
@@ -457,6 +493,7 @@ function ecosystem(k,[a,b],s){
   })
   // Four discrete efficiencies per transfer. Choose a notch or slide the pointer.
   const rail=k.group([x,y-.606,.478],k.root)
+  part(rail,'第 '+j+' 段效率调节器','这一段的传递效率为 '+rate+'%，将上一级的能量乘以该比例得到本级能量。')
   k.soft([1.75,.289,.253],ink,[0,0,0],rail)
   for(let i=1;i<=4;i++){
    const q=5*i,dx=.413*(i-2.5)
@@ -471,7 +508,7 @@ function ecosystem(k,[a,b],s){
   if(s===j)k.label('本段 '+rate+'%',[fromX+.49,y+.142,.175],gold)
  }
  // Broad leaves with raised midribs.
- const stem=platforms[0],plant=k.group([0,.062,0],stem)
+ const stem=platforms[0],plant=k.group([0,.045,0],stem)
  k.tube([[0,0,0],[.04,.713,0],[-.079,1.473,0]],.042,'#33823d',plant)
  for(let i=0;i<7;i++){
   const y=.234+.187*i,x=.024-.024*i,ang=i%2?.556:-.626
@@ -483,7 +520,7 @@ function ecosystem(k,[a,b],s){
  }
  k.tick(t=>plant.rotation.z=.045*sin(tau*t))
  // A leaf-feeding larva, followed by an insect-eating bird.
- const larva=platforms[1]
+ const larva=platforms[1],feet=[]
  for(let j=0;j<7;j++){
   const x=(j-3)*.187,y=.376+.193*cos((j-3)*1.08)
   const seg=egg(k,[x,.384+(j===0?.147:y*.366),0],[.199,.221,.237],j===0?gold:j%2?'#77c42a':'#20ac60',larva)
@@ -493,12 +530,19 @@ function ecosystem(k,[a,b],s){
    k.ball(.164,ink,[-.54,.237,z*.758],seg)
    k.tube([[-.353,.631,.464*z],[-.498,1.01,.653*z],[-.763,1.42,.709*z]],.074,ink,seg)
   }
-  if(j>0)for(const z of [-1,1])k.rod([x,.377,z*.096],[x-.033,.13,z*.23],.039,'#743f22',larva)
+  if(j>0)for(const z of [-1,1]){
+   const foot=[x-.033,.085,z*.23]
+   k.rod([x,.46,z*.096],foot,.039,'#743f22',larva)
+   feet.push([foot,[.065,.04,.051]])
+  }
  }
+ specks(k,feet,k.mat('#743f22'),larva).name='larva-feet'
  const bird=platforms[2],body=k.group([0,.757,0],bird)
  for(const z of [-1,1]){
-  k.rod([0,.501,z*.155],[-.073,.138,z*.165],.035,'#d27d31',bird)
-  k.rod([-.291,.127,z*.165],[.026,.127,z*.165],.03,'#d27d31',bird)
+  const heel=[-.073,.075,z*.165]
+  k.rod([0,.501,z*.155],heel,.035,'#d27d31',bird)
+  k.rod([-.291,.075,z*.165],[.026,.075,z*.165],.03,'#d27d31',bird).name='bird-foot'
+  k.rod(heel,[-.252,.068,z*.258],.023,'#d27d31',bird)
  }
  const chest=egg(k,[0,0,0],[.528,.436,.366],gold,body)
  chest.rotation.z=-.56
@@ -548,12 +592,16 @@ function carbon(k,[i],s){
    const m=selected?(j===0?core:light):atom
    const ball=k.ball(diamond?selected?.286:.196:selected?.218:.191,m,points[j],net)
    ball.name=selected?j?'near-carbon':'focus-carbon':'outer-carbon'
+   if(!selected)part(ball,'其余碳原子','外围只画出晶体的一小段，边缘的原子仍可与图外的碳原子相连。')
+   else if(j)part(ball,'相邻碳原子',diamond?'四个直接相连的邻居位于正四面体的四个顶点。':'三个直接相连的邻居和中心碳原子位于同一层。')
+   else part(ball,'中心碳原子','金色标明计数的起点，切换模型可比较与它直接相连的碳原子个数。')
    ball.userData.layer=layer
   }
   for(const [u,v] of links){
    const on=!layer&&u===0
    const bond=k.rod(points[u],points[v],on?.069:.048,on?core:metal,net)
    bond.name=on?'focus-bond':'bond'
+   part(bond,on?'中心碳的化学键':'其余化学键',diamond?'这些键沿不同的空间方向延伸，形成三维网络。':'图中的连线表示层内连接，相邻两层之间没有画这样的键。')
    if(on){
     const d=diamond?.286:.218
     // Read the bond between the two surfaces. Keep the marker outside both
@@ -578,23 +626,25 @@ function diversity(k,[a,b],s){
  for(let j=0;j<3;j++){
   const x=2.319*(j-1),N=counts[j],tone=tones[j]
   const tank=k.group([x,0,0])
+  part(tank,'观察水箱','三个水箱分别显示三个物种，便于比较各自的个体数量。')
   k.soft([2.121,2.836,.915],water,[0,.189,0],tank,.117)
   for(const yy of [-1.228,1.613])k.soft([2.152,.113,.951],glass,[0,yy,0],tank)
   for(const sign of [-1,1])k.rod([sign*1.026,-1.2,-.385],[sign*1.026,1.593,-.385],.036,glass,tank)
   const bubbles=arc(15,t=>[[.83*sin(91*t),1.207*cos(27*t)+.18,-.33],.018+(.012*cos(64*t))])
   const bubble=specks(k,bubbles,k.mat('#7ce4cf',.46),tank)
   k.tick(t=>bubble.position.y=.065*sin(tau*t))
-  const gravel=arc(32,t=>[[1.007*sin(39*t),-1.131,.361*sin(81*t)],[.096,.08,.081]])
-  specks(k,gravel,rock,tank)
+  const gravel=arc(32,t=>[[.922*sin(39*t),-1.0915,.32*sin(81*t)],[.096,.08,.081]])
+  specks(k,gravel,rock,tank).name='gravel'
   for(let i=0;i<3;i++){
    const x0=.728-.087*i
-   k.tube(arc(9,t=>[x0-.162*t+.046*sin(9*t),-1.128+t*(.384-.054*i),-.246]),.046,'#58ad3c',tank)
+   k.tube(arc(9,t=>[x0-.162*t+.046*sin(9*t),-1.1715+t*(.384-.054*i),-.374]),.046,'#58ad3c',tank).name='aquatic-plant'
   }
   const body=luminous(k,tone,.19,.18),trim=k.mat(j===1?'#2ad6bd':'#ffcb57',1,.13,.28)
   for(let f=0;f<N;f++){
    const left=f%2===0,odd=N%2===1&&f===N-1
    const X=odd?0:left?-.476:.476,Y=.204+((Math.ceil(N/2)-1)/2-Math.floor(f/2))*.608
    const fish=k.group([X,Y,left?.065:-.065],tank)
+   part(fish,names[j]+'种鱼','这个物种共有 '+N+' 尾，占样本总数的 '+N+'/'+(a+b+4)+'。')
    fish.name='fish-'+j
    fish.rotation.y=left?PI:0
    const h=[.167,.138,.221][j]
@@ -611,20 +661,21 @@ function diversity(k,[a,b],s){
    if(j===2)egg(k,[.018,.028,0],[.085,.122,.117],trim,fish)
    k.tick(t=>{
     const p=t*tau+f*1.978+j
-    fish.position.set(X+.046*sin(p),Y+.027*cos(p),.12*sin(p*.813))
+    fish.position.set(X+.046*sin(p),Y+.027*cos(p),.12*sin(p+j*.813))
     tail.rotation.y=.53*sin(3*p)
    })
   }
   k.label(names[j]+'种 '+N+' 尾',[0,1.606,.086],tone,tank)
   if(j===2)continue
-  const base=k.soft([2.148,.361,.81],ink,[0,-1.475,0],tank)
+  const menu=part(k.group([0,0,0],tank),names[j]+'种数量调节器','合拢后点击或拖动，改变这一物种的个体数。')
+  const base=k.soft([2.148,.371,.81],ink,[0,-1.47,0],menu)
   const select=u=>({[j]:clamp(Math.round((u-x)/.284+4),1,7)})
   k.dragXY?.(base,select)
   for(let n=1;n<=7;n++){
-   const notch=k.soft([.245,.23,.154],n<=N?tone:'#4a6f71',[(n-4)*.284,-1.474,.415],tank)
+   const notch=k.soft([.245,.23,.154],n<=N?tone:'#4a6f71',[(n-4)*.284,-1.474,.415],menu)
    k.bind?.(notch,j,n)
   }
-  const cursor=k.cyl(0,.096,.174,luminous(k,tone),[(N-4)*.284,-1.748,.47],tank)
+  const cursor=k.cyl(0,.096,.174,luminous(k,tone),[(N-4)*.284,-1.748,.47],menu)
   k.dragXY?.(cursor,Object.assign(u=>select(u),{planeZ:cursor.position.z}))
  }
  const D=diversityIndex(a,b)
@@ -635,23 +686,31 @@ function boyle(k,[v],s){
  k.view([.28,.098,-.14,.04][s],[.247,.202,.134,.097][s],1.038)
  const X=-1.779,base=-1.604,H=.477*v,R=1.076
  const vessel=k.group([X,base,0])
+ part(vessel,'气缸与体积刻度','透明缸体的横截面积恒定，活塞下表面到缸底的距离与气体体积成正比。')
  const metal=k.mat('#35555c',1,.67,.22),brass=k.mat('#e89730',1,.62,.22)
- const plate=k.cyl(1.159,1.227,.157,metal,[0,-.082,0],vessel)
+ const plate=k.cyl(1.159,1.227,.157,metal,[0,-.0785,0],vessel)
  plate.name='cylinder-base'
- k.ring(1.14,.036,brass,[0,-.025,0],vessel)
- k.mesh(new T.CylinderGeometry(R,R,3.045,64,1,true),shell('#17a3bb',.18,.94),[0,1.5225,0],vessel)
- k.ring(R,.054,metal,[0,3.045,0],vessel)
+ part(plate,'缸底','活塞的下表面和固定缸底之间是本课研究的气体。')
+ k.ring(1.17,.018,brass,[0,-.025,0],vessel).userData.assembly=plate.userData.assembly
+ const wall=shell('#17a3bb',.18,.94)
+ wall.side=T.DoubleSide
+ k.mesh(new T.CylinderGeometry(R,R,3.045,64,1,true),wall,[0,1.5225,0],vessel)
+ // Keep the rim and guide rods clear of the entire piston sweep, including
+ // V = 6 L where the top face of the piston comes close to the rim.
+ k.ring(R+.054,.054,metal,[0,3.045,0],vessel)
  for(const sign of [-1,1]){
-  k.rod([sign*R,0,0],[sign*R,3.045,0],.037,metal,vessel)
+  k.rod([sign*(R+.04),0,0],[sign*(R+.04),3.0,0],.037,metal,vessel)
  }
  const setVolume=q=>({0:clamp(Math.round(q*2)*.5,1,6)})
  const piston=k.group([0,H,0],vessel)
  piston.name='piston'
- k.cyl(R-.022,R-.022,.148,metal,[0,.074,0],piston)
- k.ring(R-.032,.038,luminous(k,gold,.33),[0,.076,0],piston)
- k.cyl(.176,.237,.271,brass,[0,.28,0],piston)
+ part(piston,'活塞与手柄','上下拖动活塞改变体积。每个位置对应一种等温平衡状态。')
+ for(const y of [.025,.123])k.cyl(R-.022,R-.022,.05,metal,[0,y,0],piston)
+ k.cyl(R-.051,R-.051,.048,metal,[0,.074,0],piston)
+ k.ring(R-.027,.024,luminous(k,gold,.33),[0,.074,0],piston)
+ k.cyl(.176,.237,.2425,brass,[0,.26925,0],piston)
  const grip=k.cyl(.572,.471,.133,luminous(k,gold,.111,.49),[0,.457,0],piston)
- k.ring(.458,.029,metal,[0,.523,0],piston)
+ k.ring(.458,.029,metal,[0,.5525,0],piston)
  k.dragXY?.(piston,(_,y)=>setVolume((y-base-.074)/.477))
  k.dragXY?.(grip,(_,y)=>setVolume((y-base-.457)/.477))
  const ruler=arc(12,t=>[[-R-.12,.477*6*t,.054],[Math.round(12*t)%2?.124:.221,.022,.094]])
@@ -662,6 +721,7 @@ function boyle(k,[v],s){
  const particles=arc(47,t=>[[0,H*.5,0],.054])
  const gas=batch(k,new T.SphereGeometry(1,12,9),luminous(k,'#00bcba',.36,.21),particles,vessel)
  gas.name='gas'
+ part(gas,'气体粒子示意','粒子标记的总数保持不变。动画只示意粒子运动，不模拟粒子间碰撞。')
  const object=new T.Object3D();object.scale.setScalar(.054)
  const reflect=(x,L)=>L-Math.abs(x%(2*L)-L)
  gas.frustumCulled=false
@@ -685,23 +745,26 @@ function boyle(k,[v],s){
   grid.push([[x0+j*.49,.045,-.115],[.012,2.865,.019]])
   grid.push([[1.552,y0+.4775*j,-.115],[2.94,.012,.019]])
  }
- batch(k,new T.BoxGeometry(),k.mat('#5a8887',.62),grid)
- k.arrow([x0,y0,0],[3.42,y0,0],ink,.028)
- k.arrow([x0,y0,0],[x0,1.836,0],ink,.028)
+ const axes=part(k.group(),'压强与体积坐标系','横轴表示气体体积，纵轴表示绝对压强。两轴都从零开始。')
+ batch(k,new T.BoxGeometry(),k.mat('#5a8887',.62),grid,axes)
+ k.arrow([x0,y0,0],[3.42,y0,0],ink,.028,axes)
+ k.arrow([x0,y0,0],[x0,1.836,0],ink,.028,axes)
  const curve=arc(96,t=>chart(1+5*t))
+ const graph=part(k.group(),'等温线','在这条曲线上，压强与体积的乘积恒为 300 kPa·L。')
  const project=x=>setVolume((x-x0)/.49)
- for(const o of outline(k,curve,mint,.036))k.dragXY?.(o,project)
+ for(const o of outline(k,curve,mint,.036,graph))k.dragXY?.(o,project)
  for(let j=1;j<=6;j++){
-  const marker=k.ball(.066,j===3?gold:'#07584a',chart(j))
+  const marker=k.ball(.066,j===3?gold:'#07584a',chart(j),graph)
   k.bind?.(marker,0,j)
  }
  const [x,y]=chart(v)
  const target=k.ball(.109,luminous(k,coral,.27),[x,y,.055])
+ part(target,'当前状态点','拖动红点，分别沿两条辅助线读取体积和压强。')
  target.name='plot'
  k.dragXY?.(target,Object.assign(x=>project(x),{planeZ:target.position.z}))
  hoop(k,[x,y,.051],.159,gold)
- k.rod([x,y,0],[x,y0,0],.019,coral)
- k.rod([x,y,0],[x0,y,0],.019,coral)
+ k.rod([x,y,0],[x,y0,0],.019,coral).userData.assembly=target.userData.assembly
+ k.rod([x,y,0],[x0,y,0],.019,coral).userData.assembly=target.userData.assembly
  k.label('活塞 · '+v+' L',[0,.476,0],gold,piston)
  k.label('p / kPa',[x0,1.832,0],mint)
  k.label('V / L',[3.417,y0,0],mint)

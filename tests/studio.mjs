@@ -71,6 +71,15 @@ for(const [id,build] of Object.entries(studioModels)){
    }
    if(id==='clock'){
     assert.equal(all('minute-tick').length,60)
+    assert.equal(all('second-hand').length,1)
+    const domes=nodes.filter(o=>o.geometry?.type==='LatheGeometry')
+    assert.equal(domes.length,2)
+    for(const o of domes){
+     const {points}=o.geometry.parameters
+     assert.ok(points[0].equals(points.at(-1)))
+     const outer=points.findIndex(p=>p.x===.478)
+     assert.ok(o.geometry.attributes.normal.getZ(outer)>0)
+    }
     for(const [i,key] of ['hour-hand','minute-hand'].entries()){
      const hand=one(key)
      const angle=i?b*PI/30:(a%12+b/60)*PI/6
@@ -112,6 +121,30 @@ for(const [id,build] of Object.entries(studioModels)){
    for(const t of [0,.19,.51,.822,1]){
     k.ticks.forEach(fn=>fn(t));k.root.updateMatrixWorld(true);frames++
     assert(nodes.every(o=>o.matrixWorld.elements.every(Number.isFinite)))
+    if(id==='clock'){
+     const [hour,minute,second]=['hour-hand','minute-hand','second-hand'].map(one)
+     near(hour.rotation.z,-(a%12+b/60)*PI/6)
+     near(minute.rotation.z,-b*PI/30)
+     near(second.rotation.z,-2*PI*(step+t))
+     const p=second.localToWorld(new T.Vector3(0,1,0))
+     near(p.x,sin(2*PI*t));near(p.y,cos(2*PI*t))
+     if(a===12&&b===0){
+      // At twelve, both grips must remain independently draggable even
+      // though the minute hand is in front of the hour hand.
+      const ray=new T.Raycaster()
+      ray.layers.enable(1)
+      for(const [hand,length] of [[hour,.917],[minute,1.459]]){
+       ray.set(new T.Vector3(0,length*.806,10),new T.Vector3(0,0,-1))
+       assert.equal(ray.intersectObjects([...k.controls.keys()],true)[0].object.parent,hand)
+      }
+      const [marks,short,long,seconds]=[one('minute-tick').parent,hour,minute,second].map(group=>{
+       const bounds=new T.Box3()
+       group.traverse(o=>{if(o.geometry&&o.layers.isEnabled(0))bounds.expandByObject(o)})
+       return bounds
+      })
+      assert(marks.max.z<short.min.z&&short.max.z<long.min.z&&long.max.z<seconds.min.z)
+     }
+    }
     if(id==='mirror'){
      assert.equal(all('socket').length,8)
      if(step===3&&t===1){
