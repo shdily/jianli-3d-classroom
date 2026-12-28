@@ -124,10 +124,59 @@ function landingGear(spread){
   }
  }
 }
+// Check each removable guard against the fixed motor in its own radial frame.
+const feet=all('电机支座'),rings=all('旋翼防护外环'),stays=all('防护环支条')
+assert.equal(stays.length,16)
+const mounts=stays.map((stay,i)=>{
+ const corner=Math.floor(i/4),foot=feet[corner],ring=rings[corner],p=world(foot)
+ const a=Math.atan2(p.z,-p.x)+Math.PI/2*(i%4+.5)
+ return {foot,ring,stay,a}
+})
+function guardJoints(spread){
+ for(const {foot,ring,stay,a} of mounts){
+  const base=world(foot),center=world(ring)
+  const point=(angle,r,t)=>new V(r*Math.cos(angle)+t*Math.sin(angle),0,
+   -r*Math.sin(angle)+t*Math.cos(angle)).add(center)
+  const surface=(node,p,dy)=>{
+   const ray=new T.Raycaster(p.clone().setY(p.y-dy*.5),new V(0,dy,0))
+   const hit=ray.intersectObject(node,true)[0]
+   assert(hit)
+   return hit.point.y
+  }
+  // The outer shoe remains flush with the narrow flat of the guard at
+  // both ends and in the middle, including when lifted off the motor.
+  for(const t of [-.055,0,.055])for(const r of [1.009,1.017]){
+   const at=point(a+.182,r,t),underside=surface(ring,at,1)
+   near(underside,center.y+.131)
+   near(surface(stay,at,-1),underside)
+  }
+  const bounds=box(stay)
+  near(bounds.max.y,center.y+.131)
+  for(const t of [-.034,.034]){
+   const at=point(a,.306,t),lug=surface(foot,at,-1),ferrule=surface(stay,at,1)
+   near(lug,base.y-.113)
+   near(ferrule,bounds.min.y)
+   near(ferrule-lug,.162*spread)
+  }
+  // A lower bound on the projection of every triangle clears the
+  // motor's outer bead even between the sampled disassembly positions.
+  const axis=new V(Math.cos(a),0,-Math.sin(a)),p=new V()
+  stay.traverse(o=>{
+   if(!o.isMesh)return
+   const pos=o.geometry.attributes.position
+   for(let i=0;i<pos.count;i++){
+    p.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld).sub(center)
+    assert(p.dot(axis)>.2629)
+    if(p.y>.125)assert(Math.hypot(p.x,p.z)<1.021)
+   }
+  })
+ }
+}
 for(const [t,spread,mode] of [[0,0,'cut'],[Math.PI/(2*.917),.25,'flow'],[3*Math.PI/(2*.917),.5,'shell'],
  [4.25,.75,'cut'],[5.8,1,'flow']]){
  pose(t,spread,mode)
  postClearances(spread);opticalAxis(t);landingGear(spread)
+ guardJoints(spread)
 }
 assert.deepEqual(pose(0,0),start)
 console.log('drone', {parts:pieces.length,triangles,coils,sightlines,clamps:legs.length})

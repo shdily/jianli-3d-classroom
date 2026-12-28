@@ -346,8 +346,15 @@ export function guitar(k,[fret,tension],step){
   k.bind(pad,0,n)
  }
  const head=section('琴头与弦钮','沿上弦枕往琴头看，两侧的弦钮分别控制六根弦的松紧。在线密度和有效弦长相同时，张力越大，音越高。')
+ const tuners=Array.from({length:6},(_,i)=>[2.396+.378*Math.min(i,5-i),i<3?.235:-.235])
+ const headBack=.066,headTop=.3,collarTop=.325,postTop=.473
+ const ringPoints=(x,y,r,n=12)=>Array.from({length:n},(_,j)=>{
+  const a=2*PI*j/n
+  return new T.Vector2(x+r*cos(a),y+r*sin(a))
+ })
  const face=polygon([[2.129,.236],[2.294,.353],[3.376,.343],[3.583,.413],[3.54,0],[3.583,-.413],[3.376,-.343],[2.294,-.353],[2.129,-.236]])
- slab(face,.066,.22,rose,head)
+ for(const [x,y] of tuners)face.holes.push(new T.Path(ringPoints(x,y,.055)))
+ slab(face,headBack,.22,rose,head).name='headstock-body'
  slab(face,.286,.014,ebony,head).name='headstock-face'
  for(const x of [3.185,3.35]){
   const r=x===3.185?.056:.084
@@ -384,12 +391,26 @@ export function guitar(k,[fret,tension],step){
  const bearings=[],pegs=[],anchors=[],pins=[]
  const profile=(points,sides=24)=>new T.LatheGeometry(points.map(([r,z])=>new T.Vector2(r,z)),sides)
  const cap=profile([[0,0],[.039,0],[.039,.014],[.037,.025],[.03,.033],[.022,.037],[0,.037]])
- const tuners=Array.from({length:6},(_,i)=>[2.396+.378*Math.min(i,5-i),i<3?.235:-.235])
- for(const [z,r,d,m] of [[.3,.094,.025,brass],[.473,.033,.01,brass],[-.021,.103,.087,nickel],
-  [-.037,.07,.016,brass],[-.04,.041,.003,ebony]]){
-  const fitting=inlays(tuners,z,r,d,m,head)
-  if(z>0)tuningPart(fitting)
+ // Both sections of the bushing have the same open bore. Its inscribed
+ // radius clears the turning spindle regardless of winding orientation.
+ function bushing(name,outer,sides,z,end){
+  const shape=new T.Shape(ringPoints(0,0,outer,sides))
+  shape.holes.push(new T.Path(ringPoints(0,0,.045)))
+  const geo=new T.ExtrudeGeometry(shape,{depth:end-z,bevelEnabled:false})
+  // Keep the smooth cylindrical finish of the original brass collar.
+  const {position,normal}=geo.attributes
+  for(let j=0;j<position.count;j++)if(!normal.getZ(j)){
+   const x=position.getX(j),y=position.getY(j),r=Math.hypot(x,y)
+   const direction=r<.05?-1:1
+   normal.setXYZ(j,direction*x/r,direction*y/r,0)
+  }
+  tuningPart(repeat(geo,brass,tuners.map(([x,y])=>[x,y,z]),head,name))
  }
+ bushing('post-sleeves',.054,12,headBack,headTop)
+ bushing('post-collars',.094,24,headTop,collarTop)
+ tuningPart(inlays(tuners,postTop,.033,.01,brass,head))
+ for(const [z,r,d,m] of [[-.021,.103,.087,nickel],[-.037,.07,.016,brass],[-.04,.041,.003,ebony]])
+  inlays(tuners,z,r,d,m,head)
  repeat(slot,nickel,tuners.map(([x,y])=>[x,y,-.049]),head,'',(t,i)=>t.makeRotationZ(.36+i*.4))
  const buttons=y=>tuners.map(([x,v])=>[x,Math.sign(v)*y,.021])
  repeat(new T.CylinderGeometry(.031,.031,.1155,12),nickel,buttons(.39575),head,'',
@@ -399,7 +420,7 @@ export function guitar(k,[fret,tension],step){
  for(let i=0;i<6;i++){
   const [x,y]=tuners[i]
   const selected=i===1,g=selected?fifth:strings,r=gauge(i),m=selected?active:i<3?brass:nickel
-  const post=disk(x,y,.325,postRadius,.148,nickel,head)
+  const post=disk(x,y,headBack,postRadius,postTop-headBack,nickel,head)
   post.name='post-'+i
   const a=[bridge,lineY(i,bridge),.515+r],b=[nut,lineY(i,nut),.442+r]
   const entry=pinX+.039+r,tilt=1.08

@@ -291,18 +291,24 @@ function fixedDuct(ctx){
  part(band(g,[0,0,.51],.593,.027,silver,80),'进水口圆唇',front,'圆滑的前缘过渡到导管内壁，表示进水口形状。')
  band(g,[0,0,.516],.649,.018,orange,80)
  const motor=part(k.group([0,0,0],g),'推进电机壳',rear,'壳体由四根支臂定位。前端环绕转轴，后端的圆弧尾盖与外壳相接，内部驱动部件从略。')
+ // Clear the shaft even at the midpoint of a flat on the polygonal bore.
+ const bore=.080
  profile(motor,[0,0,0],[
   [.16,-.325],[.16,-.013],[.149,.004],
-  [.122,.013],[.078,.013],[.078,-.325],[.16,-.325]
+  [.122,.013],[bore,.013],[bore,-.325],[.16,-.325]
  ],slate,36)
  profile(motor,[0,0,0],[
   ...arc(9,t=>[.158*sin(t*PI/2),-.357-.149*cos(t*PI/2)]),
   [.168,-.351],[.169,-.333],[.16,-.325],[0,-.325]
  ],steel,36)
  profile(motor,[0,0,0],[
-  [.078,.013],[.121,.013],[.121,.026],[.105,.041],[.078,.041],[.078,.013]
+  [bore,.013],[.121,.013],[.121,.026],[.105,.041],[bore,.041],[bore,.013]
  ],silver,32)
- part(axle(g,[0,0,.056],.078,.143,silver,24),'推进转轴',front,'连接驱动单元与桨毂，传递转矩。')
+ // The rear face of the hub lands on the shoulder at duct z=.088.
+ part(profile(g,[0,0,.056],[
+  [0,-.0715],[.078,-.0715],[.078,.002],[.083,.007],[.1,.007],[.104,.011],
+  [.104,.029],[.101,.032],[.059,.032],[.059,.0685],[.056,.0715],[0,.0715]
+ ],silver,32),'推进转轴',front,'连接驱动单元与桨毂，传递转矩。')
  let spoke
  for(let j=0;j<4;j++){
   const a=.564+j*PI/2
@@ -326,8 +332,24 @@ function fixedDuct(ctx){
  return g
 }
 
-function drive(ctx,sign,duct){
- const {k,mount,mesh,axle,orb,band,night,body,brass}=ctx
+// Matching angular subdivisions keep the rolled band on its cylindrical
+// land. The hub has blind sockets on opposite faces for the shaft and nose.
+function hubGeometry(){
+ const lathe=points=>new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),56).rotateX(PI/2)
+ const hub=lathe([[0,-.051],[.061,-.051],[.061,-.089],[.064,-.092],[.154,-.092],
+  [.161,-.085],[.161,.055],[.149,.055],[.149,.092],[.112,.092],[.112,.072],[0,.072]])
+ const band=lathe([[.149,-.019],...arc(10,t=>[.164+.019*sin(t*PI),-.019*cos(t*PI)]),
+  [.149,.019],[.149,-.019]])
+ const edge=Math.asin(.005/.102)
+ const cap=lathe([[0,-.014],[.11,-.014],[.11,.005],...arc(11,t=>{
+  const a=edge+t*(PI/2-edge)
+  return [.145*cos(a),.102*sin(a)]
+ })])
+ return {hub,band,cap}
+}
+
+function drive(ctx,sign,duct,turned){
+ const {k,mount,mesh,night,body,brass}=ctx
  const g=mount('双推进器',[sign*driveX,driveY,driveZ],[sign*.372,.055,-.162])
  g.add(...duct.children.slice())
  const rotor=k.group([0,0,.18],g)
@@ -337,9 +359,9 @@ function drive(ctx,sign,duct){
  bronze.side=T.DoubleSide
  const prop=part(k.group([0,0,0],rotor),'螺旋桨与桨毂',front,'弯曲的叶片与桨毂作为一件转动。两侧镜像桨叶以相反方向转动，动画表示同向推进。')
  mesh(prop,propeller(sign),bronze,[0,0,0])
- axle(prop,[0,0,0],.161,.184,night,40)
- band(prop,[0,0,.074],.164,.019,brass)
- part(orb(rotor,[0,0,.087],[.145,.145,.102],body),'桨毂整流帽',front,'桨毂前方的圆形整流帽覆盖轴端。')
+ mesh(prop,turned.hub,night,[0,0,0])
+ mesh(prop,turned.band,brass,[0,0,.074])
+ part(mesh(rotor,turned.cap,body,[0,0,.087]),'桨毂整流帽',front,'桨毂前方的圆形整流帽覆盖轴端。')
  const water=k.group([0,0,0],g)
  water.name='wake'
  const paths=[]
@@ -667,8 +689,8 @@ export function buildSubmarine(k,[depth=3000,spread=0]=[],step=0,preview=false){
  const ctx={...studio(k),mount,slide,joints:[]}
  const crew=capsule(ctx)
  framework(ctx);instruments(ctx)
- const duct=fixedDuct(ctx)
- const drives=[drive(ctx,-1,duct.clone()),drive(ctx,1,duct)]
+ const duct=fixedDuct(ctx),turned=hubGeometry()
+ const drives=[drive(ctx,-1,duct.clone(),turned),drive(ctx,1,duct,turned)]
  const claw=clawGeometry(ctx)
  const fingers=[manipulator(ctx,-1,claw),manipulator(ctx,1,claw)]
  groups.forEach(weld)

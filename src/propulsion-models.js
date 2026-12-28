@@ -178,6 +178,24 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  const low=group(undefined,front),lowComp=group(undefined,compressor),high=group(undefined,compressor)
  const highTurbine=group(undefined,turbine),lowTurbine=group(undefined,turbine),hotShell=group(undefined,center)
  const d=TAU-angle*PI/180,a=1.12+angle*PI/360
+ // A swept vane extends to both sides of its local radial axis. Centre
+ // the whole foil's angular envelope in one pitch so the first and last
+ // fixed vanes clear the cut faces equally. A complete annulus keeps its
+ // original indexing, and the rotating rows always span a full turn.
+ const stator=(parent,x,geometry,material,nominal)=>{
+  const count=Math.ceil(nominal*d/TAU)
+  let start=a
+  if(angle>0){
+   const p=geometry.attributes.position
+   let lo=Infinity,hi=-Infinity
+   for(let i=0;i<p.count;i++){
+    const phase=Math.atan2(p.getZ(i),p.getY(i))
+    lo=Math.min(lo,phase);hi=Math.max(hi,phase)
+   }
+   start+=(d/count-lo-hi)/2
+  }
+  return row(parent,x,0,geometry,material,count,start,d)
+ }
  const findPart=(node,name,note=parts[name])=>{
   node.userData.concept=name
   const dir={'进气唇口':[-1,0,0],'风扇':[-1,0,0],'外涵道':[0,1,0],'轴流压气机':[-1,0,0],'环形燃烧室':[0,-1,0],'双转子涡轮':[1,0,0],'尾喷管':[1,0,0]}
@@ -281,7 +299,7 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  // Start behind the swept fan tip, with a lip contacting the fixed vanes.
  const guideSeat=lathe(guideMount,steel,[[-1.872,1.506],[-1.785,1.482],[-1.594,1.482],[-1.585,1.506]],a,d)
  guideSeat.name='风扇导叶支承环'
- piece(row(guideMount,-1.683,0,airfoil(.894,1.482,.273,-1,.068),steel,Math.ceil(31*d/TAU),a,d),'风扇出口导向叶片',[0,1,0],'固定的导叶接收风扇后方带旋转分量的气流。比较导叶和风扇的方向，留意动静叶之间的轴向间距。')
+ piece(stator(guideMount,-1.683,airfoil(.894,1.482,.273,-1,.068),steel,31),'风扇出口导向叶片',[0,1,0],'固定的导叶接收风扇后方带旋转分量的气流。比较导叶和风扇的方向，留意动静叶之间的轴向间距。')
  // The inner lip splits the bypass flow from the high-pressure core.
  const compressorSkin=[[-1.71,.859],[-1.64,.903],[-1.46,.911],[-.84,.882],[-.13,.894],[.19,.92],[.46,.923]]
  shell(hotShell,blue,[...compressorSkin,[.49,.833],[-1.34,.753],[-1.63,.782]],a,d,copper).name='压气机外壁'
@@ -329,7 +347,7 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   const count=23+i*2
   piece(row(rotor,x,0,airfoil(inner+.031,outer,.14,1,.036,false,count),i%3===1?deep:titanium,count),stage+'动叶',[0,1,0],'动叶随转子旋转，对气流做功。相邻静叶不随转子旋转。级数和翼型为示意。')
   band(rotor,i<2?teal:copper,x+.048,inner+.031,.017,.006)
-  piece(row(compressor,x+.114,0,airfoil(inner+.043,outer,.101,-1,.015),i%2?silver:steel,Math.ceil((25+i*2)*d/TAU),a,d),stage+'静叶',[0,1,0],'静叶对气流进行导向和扩压，为气流进入后一级调整方向。')
+  piece(stator(compressor,x+.114,airfoil(inner+.043,outer,.101,-1,.015),i%2?silver:steel,25+i*2),stage+'静叶',[0,1,0],'静叶对气流进行导向和扩压，为气流进入后一级调整方向。')
   shroud(compressor,x+.114,outer,.753+(x+.114+1.34)*.08/1.83,blue)
  }
 
@@ -363,7 +381,7 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   const stage=i===0?'高压涡轮':'低压涡轮第 '+i+' 级'
   const count=34-i*2
   piece(row(rotor,x,0,airfoil(inner+.04,outer,.157,-1,.035,false,count),i===0?copper:i%2?steel:silver,count),stage+'动叶',[0,1,0],'高温气流在涡轮动叶上做功，驱动同一根轴上的对应转子。')
-  piece(row(turbine,x-.115,0,airfoil(inner+.044,outer,.109,1,.018),titanium,Math.ceil(31*d/TAU),a,d),stage+'导向叶片',[0,1,0],'在动叶前引导并加速燃气。这一排叶片与机匣固定，不随轴旋转。')
+  piece(stator(turbine,x-.115,airfoil(inner+.044,outer,.109,1,.018),titanium,31),stage+'导向叶片',[0,1,0],'在动叶前引导并加速燃气。这一排叶片与机匣固定，不随轴旋转。')
   shroud(turbine,x-.115,outer,i===0?.798:.757+(x-.115-1.251)*.063/1.181,i===0?hot:steel)
   // A flat land above the local taper supports one axial row of bolts.
   // Only the two bevels meet the skin, so the cut never shows a floating

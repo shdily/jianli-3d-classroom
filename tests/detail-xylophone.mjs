@@ -3,6 +3,7 @@ import * as T from 'three'
 import {xylophone} from '../src/xylophone-model.js'
 import {barTone} from '../src/music.js'
 import {makeKit,dispose} from '../src/primitives.js'
+import {studyParts} from '../src/lesson-parts.js'
 
 const near=(a,b,d=1e-6)=>assert(Math.abs(a-b)<d,a+' ≠ '+b)
 const sample=(o,i)=>new T.Vector3().fromBufferAttribute(o.geometry.attributes.position,i).applyMatrix4(o.matrixWorld)
@@ -11,6 +12,32 @@ const down=new T.Vector3(0,-1,0)
 const ray=(o,x,z)=>new T.Raycaster(new T.Vector3(x,1,z),down).intersectObject(o,false)[0]?.point.y
 let frames=0,hits=0,meshes=0,triangles=0
 let minCord=Infinity,minAir=Infinity,minPin=Infinity,minPad=Infinity
+
+// Look into each separated part from its mating side. An open shell
+// can share the correct outer rim but still have no socket or end face.
+function checkMalletJoint(k,head){
+ const parts=studyParts(k,{id:'xylophone'})
+ const cup=parts.find(p=>p.name==='圆槌头').nodes
+ const stem=parts.find(p=>p.name==='琴槌').nodes
+ const seat=head.worldToLocal(sample(head,head.geometry.parameters.points.length-1)).y
+ for(let i=0;i<32;i++){
+  const a=(i+.5)*Math.PI/16
+  const point=(r,y)=>new T.Vector3(r*Math.sin(a),y,r*Math.cos(a))
+  const cast=(objects,p,d)=>{
+   const ray=new T.Raycaster(head.localToWorld(p),d.transformDirection(head.matrixWorld),0,.2)
+   const hit=ray.intersectObjects(objects,false)[0]
+   assert(hit,'missing contact surface on separated mallet')
+   return head.worldToLocal(hit.point)
+  }
+  const top=r=>cast(cup,point(r,.21),point(0,-1)).y
+  const bottom=r=>cast(stem,point(r,.02),point(0,1)).y
+  near(top(.068),seat);near(bottom(.068),seat)
+  near(top(.017),seat-.087);near(bottom(.017),seat-.078)
+  const wall=cast(cup,point(0,seat-.04),point(1,0))
+  const pin=cast(stem,point(.07,seat-.04),point(-1,0))
+  near(Math.hypot(wall.x,wall.z)-Math.hypot(pin.x,pin.z),.004*Math.cos(Math.PI/32))
+ }
+}
 
 function mounting(root,boards){
  const named=name=>root.getObjectByName(name)
@@ -150,6 +177,7 @@ for(let bar=1;bar<=8;bar++)for(let force=1;force<=3;force++){
    k.ticks.forEach(tick=>tick(t))
    const h=coords(head)
    near(h.x,origin.x)
+   if(f===0||f===24||f===192)checkMalletJoint(k,head)
    const gap=h.y-.178-top()
    if(f%48===0){
     near(gap,0);near(h.z,0)

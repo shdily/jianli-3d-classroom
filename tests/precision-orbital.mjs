@@ -104,6 +104,46 @@ function tender(ship,find){
  }
 }
 
+// Inspect the assembled seats from the screw axes, even after the wing
+// has translated and the surrounding model has changed scale.
+function solarMounts(wing){
+ const seats=wing.getObjectByName('clamp.titanium'),base=wing.getObjectByName('rounded.white')
+ const screws=wing.children.filter(o=>o.userData.part==='太阳翼支座螺钉')
+ const washers=wing.children.filter(o=>o.userData.part==='太阳翼支座平垫圈')
+ assert.equal(seats.count,8);assert.equal(screws.length,16);assert.equal(washers.length,16)
+ const truss=wing.children.filter(o=>o.name.startsWith('web.')||['pipe.titanium','pipe.tile'].includes(o.name))
+ let front=-Infinity
+ for(const row of truss)for(let i=0;i<row.count;i++){
+  for(const p of vertices(row,matrix(row,i)))front=Math.max(front,p.z)
+ }
+ assert(Number.isFinite(front))
+ for(const screw of screws){
+  const {x,y}=screw.position
+  const pad=washers.find(w=>w.position.x===x&&w.position.y===y)
+  const ring=vertices(pad,pad.matrix),bolt=vertices(screw,screw.matrix)
+  const bottom=Math.min(...ring.map(p=>p.z)),tip=Math.min(...bolt.map(p=>p.z))
+  const radius=p=>Math.hypot(p.x-x,p.y-y)
+  const thread=Math.max(...bolt.filter(p=>p.z<bottom).map(radius))
+  assert(tip-front>.0107,'太阳翼支座螺钉侵入桁架')
+  const down=(u,v)=>ray(wing,V(u,v,bottom+.01),V(0,0,-1)).intersectObjects([seats,base])[0]
+  const floor=down(x,y)
+  assert.equal(floor.object.name,base.name,'支座没有留出螺孔')
+  const seatZ=wing.worldToLocal(floor.point).z
+  assert(seatZ>front&&tip-seatZ>.0077,'螺钉抵到孔底')
+  for(let j=0;j<12;j++){
+   const a=j*Math.PI/6,r=thread+.0003
+   assert.equal(down(x+r*Math.cos(a),y+r*Math.sin(a)).object.name,base.name,'螺纹碰到孔壁')
+  }
+  const rim=ring.filter(p=>Math.abs(p.z-bottom)<1e-6&&radius(p)>.02)
+  assert(rim.length>=6)
+  for(const p of rim){
+   const face=down(p.x,p.y)
+   assert.equal(face.object.name,seats.name)
+   near(wing.worldToLocal(face.point).z,p.z)
+  }
+ }
+}
+
 let frames=0
 try{
  const {k,engine,find,list}=await inspectScene(exhibitFor('station'))
@@ -113,6 +153,8 @@ try{
   const z=antenna(hub,find)
   assert(z>1)
   tender(ship,find)
+  solarMounts(engine.components[3])
+  assert.equal(find([{object:engine.components[3].getObjectByName('clamp.titanium'),instanceId:0}]).code,'P113')
   for(const {node} of list.filter(item=>item.name==='太阳电池板')){
    const [skin,frame]=node.children
    const surface=vertices(frame).filter(p=>Math.abs(p.x)<=.32751&&Math.abs(p.y)<=.46601)
@@ -135,6 +177,7 @@ try{
    for(let j=0;j<=48;j++){
     const t=j*station.actual.period/24,u=1-Math.abs(j/24-1)
     pose(u,t)
+    if(j%12===0)solarMounts(station.components[3])
     near(outer.rotation.z,.048+t*n*Math.PI/30);near(inner.rotation.z,.29-.116*t)
     assert(outer.position.z+front<back,'spinning rim against antenna')
     near(ship.position.z,2.046+1.208*u)

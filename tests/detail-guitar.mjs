@@ -21,6 +21,47 @@ const join=(a,b)=>{
  for(let i=0;i<8;i++)near(vertex(a,8*last(a)+i).distanceTo(vertex(b,i)),0)
 }
 let meshes=0,triangles=0,frames=0,minSide=Infinity,minCrown=Infinity
+// Probe the inner faces from inside each shaft. The midpoints of the
+// twelve flat bore walls set the limiting clearance for a turning post.
+function tunerJoints(get){
+ const head=get('琴头与弦钮'),body=get('headstock-body'),face=get('headstock-face')
+ const sleeves=get('post-sleeves'),collars=get('post-collars')
+ const housing=head.children.find(o=>o.isInstancedMesh&&o.geometry.parameters?.radiusTop===.103)
+ const ray=new T.Raycaster(),matrix=new T.Matrix4()
+ function span(o,i){
+  o.getMatrixAt(i,matrix)
+  return new T.Box3().setFromBufferAttribute(o.geometry.attributes.position).applyMatrix4(matrix)
+ }
+ near(box(body).max.z,box(face).min.z)
+ for(let i=0;i<6;i++){
+  const post=get('post-'+i),r=post.geometry.parameters.radiusTop
+  const {x,y}=post.position
+  const seat=span(housing,i),shaft=box(post),liner=span(sleeves,i),lip=span(collars,i)
+  near(shaft.min.z,seat.max.z)
+  near(liner.min.z,box(body).min.z)
+  near(liner.min.z,seat.max.z)
+  near(liner.max.z,lip.min.z)
+  near(lip.min.z,box(face).max.z)
+  assert(shaft.max.z>lip.max.z)
+  for(const part of [seat,liner,lip]){
+   const center=part.getCenter(vec())
+   near(center.x,x);near(center.y,y)
+  }
+  for(const part of [sleeves,collars])assert.equal(part.userData.assembly.name,post.userData.assembly.name)
+  for(let j=0;j<12;j++){
+   const a=(j+.5)*Math.PI/6
+   const direction=vec(Math.cos(a),Math.sin(a),0).transformDirection(head.matrixWorld)
+   for(const [piece,bounds,bore] of [[body,box(body),.055],[face,box(face),.055],[sleeves,liner,.045],[collars,lip,.045]]){
+    const z=T.MathUtils.lerp(bounds.min.z,bounds.max.z,.41)
+    ray.set(head.localToWorld(vec(x,y,z)),direction)
+    const hit=ray.intersectObject(piece,false)[0]
+    assert(hit&&hit.distance>r+.001,'卷弦柱与轴孔干涉')
+    if(piece.isInstancedMesh)assert.equal(hit.instanceId,i)
+    near(hit.distance,bore*Math.cos(Math.PI/12))
+   }
+  }
+ }
+}
 function hardware(root,get){
  const timber=get('面板与音孔').parent
  const ray=new T.Raycaster()
@@ -115,6 +156,7 @@ for(let fret=0;fret<=12;fret++)for(const tension of [48,64,80]){
  k.root.updateMatrixWorld(true)
  const get=name=>{const node=k.root.getObjectByName(name);assert(node,name);return node}
  if(!fret&&tension===64)hardware(k.root,get)
+ if(fret===0||fret===6||fret===12)tunerJoints(get)
  const length=.65/2**(fret/12),frequency=110*.65/length*Math.sqrt(tension/64)
  const tone=stringTone(fret,tension)
  near(tone.frequency,frequency)

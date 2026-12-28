@@ -185,6 +185,32 @@ function portGeometry(track){
  g.computeVertexNormals()
  return g
 }
+// The roller runs on the centre of a pin captured by the two fork ears.
+// Both valve trains use these same profiles. The original rolling surface
+// and its contact radius stay independent of the recessed end faces.
+function followerGeometry(){
+ const n=48,bevel=.0015
+ const turn=points=>new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),n)
+ const tread=new T.CylinderGeometry(rollerR,rollerR,.102,n,1,true)
+ const bore=turn([[rollerR,.051],[.027,.051],[.023,.048],[.0165,.048],
+  [.0165,-.048],[.023,-.048],[.027,-.051],[rollerR,-.051]])
+ const pin=turn([[0,-.085],[.017,-.085],[.021,-.081],[.021,-.0755],[.015,-.0755],
+  [.015,.0755],[.021,.0755],[.021,.081],[.017,.085],[0,.085]])
+ pin.rotateX(PI/2)
+ const ear=new T.Shape(),hole=new T.Path()
+ ear.moveTo(-.024,-.0695);ear.lineTo(.024,-.0695)
+ ear.lineTo(.024,0);ear.absarc(0,0,.024,0,PI)
+ ear.closePath()
+ // Extrusion offsets the flats of the polygon, so compensate at the
+ // vertices to match the pin's 48-sided section through the straight bore.
+ const r=.015+bevel/cos(PI/n)
+ for(let j=0;j<n;j++)hole[j?'lineTo':'moveTo'](r*cos(j*TAU/n),-r*sin(j*TAU/n))
+ hole.closePath();ear.holes.push(hole)
+ const fork=new T.ExtrudeGeometry(ear,{depth:.018,curveSegments:12,
+  bevelEnabled:true,bevelThickness:bevel,bevelSize:bevel,bevelSegments:1})
+ fork.translate(0,0,-.009)
+ return {tread,bore,pin,fork}
+}
 function valves(k,[rpm,cylinder],step){
  const m=finishes(k),{steel,graphite,blue,orange,navy,ivory,edge,gold,teal}=m
  const g=k.group([0,-.04,0]),base=.439,bottom=-1.618
@@ -237,6 +263,7 @@ function valves(k,[rpm,cylinder],step){
  studyPart(k.tube([[0,1.3645,0],[.04,1.499,0],[0,1.726,-.239],[0,1.841,-.797]],.053,graphite,g),'点火导线','导线把点火系统的高压脉冲送到火花塞。模型保留接线位置，省略点火线圈和控制电路。')
  const light=k.glow([0,.284,.055],'#ff8619',.924,g)
  const camGeometry=camOutline()
+ const follower=followerGeometry()
  const markerGeometry=new T.SphereGeometry(.044,16,10)
  const journal=turned([[.043,.7165],[.154,.7165],[.154,.7675],[.079,.7675],[.064,.783],[.064,1.026],[.043,1.026]])
  const ferrule=turned([[.179,-.045],[.214,-.045],[.222,-.035],[.222,.035],[.214,.045],[.179,.045]])
@@ -271,10 +298,12 @@ function valves(k,[rpm,cylinder],step){
   k.cyl(.142,.142,.058,graphite,[0,1.237,0],v)
   k.cyl(.159,.149,.036,color,[0,1.274,0],v)
   const rollerY=camY-camBase-rollerR
-  const roller=m.disc(v,0,rollerY,0,rollerR,.102,steel)
+  const roller=k.mesh(follower.tread,steel,[0,rollerY,0],v)
+  roller.rotation.x=PI/2
   roller.name=intake?'进气滚子':'排气滚子'
-  m.disc(v,0,rollerY,0,.015,.17,navy)
-  for(const side of [-1,1])k.soft([.051,.081,.021],edge,[0,1.3325,.065*side],v,.009)
+  k.mesh(follower.bore,steel,[0,0,0],roller)
+  k.mesh(follower.pin,navy,[0,rollerY,0],v).name=roller.name+'销'
+  for(const side of [-1,1])k.mesh(follower.fork,edge,[0,rollerY,.065*side],v)
   const spring=k.mesh(springGeometry,gold,[x,0,0],g)
   const guide=k.mesh(journal,edge,[x,0,0],g)
   const foot=k.soft([.118,.051,.32],edge,[x,.742,-.30],g,.011)

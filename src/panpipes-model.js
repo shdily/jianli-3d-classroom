@@ -39,11 +39,14 @@ function turnings(k){
  }
 }
 
-// Form both sawn edges directly from the turning profile, including the
-// bevels. The open side of the section is at z=0, facing the observer.
-function edges(k,parent,profiles,material){
+// The cut faces lie at z=0. The mating surfaces behind them are exposed
+// when the rim, barrel and stopper are inspected separately. Use the same
+// 32 half-turn facets as the walls, with a sharp normal at each shoulder.
+function edges(k,parent,profiles,material,contacts){
  const faces=profiles.flatMap(points=>[-1,1].map(side=>new T.Shape(points.map(([x,h])=>new T.Vector2(side*x,h)))))
- return k.mesh(new T.ShapeGeometry(faces).deleteAttribute('uv'),material,origin,parent)
+ const surfaces=contacts.map(pair=>new T.LatheGeometry(pair.map(([x,y])=>new T.Vector2(x,y)),32,pi/2,pi))
+ const geometry=mergeGeometries([new T.ShapeGeometry(faces),...surfaces])
+ return k.mesh(geometry.deleteAttribute('uv'),material,origin,parent)
 }
 
 // Concave seats match the vertices of the 64-sided barrel. Their flat
@@ -114,10 +117,18 @@ export function panpipes(k,[pipe,mode],step){
   const lowerBand=active&&lathe(parent,cuff,teal,foot,half)
   if(half){
    const upper=points=>points.map(([x,y])=>[x,top+y])
-   const rimFace=edges(k,parent,[upper(lip),upper(neck),cuff],rim)
-   edges(k,parent,[[[R,-.06],[R,L-.056],[r,L-.056],[r,-.06]]],ivory)
-   const stopFace=edges(k,parent,[[[0,-.095],...plug],[...heel,[0,-.112]]],navy)
-   const trimFace=edges(k,parent,[[[0,-.112],...shoe,[0,-.095]],upper(trim),...rings],brass)
+   const close=p=>[p.at(-1),p[0]]
+   const lips=[upper(lip),upper(neck),cuff],bands=[upper(trim),...rings]
+   const rimFace=edges(k,parent,lips,rim,lips.map(close))
+   const wall=[[R,-.06],lips[0][0],lips[0].at(-1),[r,-.06]]
+   edges(k,parent,[wall],ivory,[[wall[1],wall[2]],close(wall),[[r,0],wall[3]]])
+   // Close only the contacts with the brass shoe. The air column still
+   // ends on the existing plug face at y=0 and the mouth stays open.
+   const upperSeat=[0,-.095],lowerSeat=[0,-.112]
+   const stopFace=edges(k,parent,[[upperSeat,...plug],[...heel,lowerSeat]],navy,
+    [[upperSeat,plug[0]],[heel.at(-1),lowerSeat]])
+   const trimFace=edges(k,parent,[[lowerSeat,...shoe,upperSeat],...bands],brass,
+    [[lowerSeat,shoe[0]],[shoe.at(-1),upperSeat],...bands.map(close)])
    part([mouthpiece,trimRing,footRings,lowerBand,rimFace,trimFace],'剖面管口与护箍',
     '沿护箍找到剖面上端的开口。空气能从这里进出，开口处的位移振幅最大。换一种共振模式，开口仍是位移波腹。')
    part([stopper,base,stopFace],'剖面封底塞',

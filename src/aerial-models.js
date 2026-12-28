@@ -363,6 +363,17 @@ function repeatAt(c,key,group,build){
   c.sections.set(key,group)
  }
 }
+// At the underside of the guard only a narrow flat between the bevel
+// and the coloured bead is available. The tapered shoe widens below it.
+function guardShoe(){
+ const section=new T.Shape()
+ section.moveTo(-.0035,.1295).lineTo(.0035,.1295).lineTo(.0035,.124)
+  .lineTo(.032,.116).lineTo(.04,.106).lineTo(.04,.064)
+  .lineTo(.028,.051).lineTo(-.032,.051).lineTo(-.045,.064)
+  .lineTo(-.045,.106).lineTo(-.032,.116).lineTo(-.0035,.124).closePath()
+ // Include the bevel in the contact height (.1295 + .0015 = .131).
+ return new T.ExtrudeGeometry(section,{depth:.118,bevelSize:.0015,bevelThickness:.003,bevelSegments:3}).translate(0,0,-.059)
+}
 function corner(c,s,r){
  const {k,mount,box,orb,rod,axle,band,cable,mesh,profile,white,graphite,night,saffron,tip,teal,blueSteel,accent,copper,silver}=c
  const x=s*2.185,z=r*1.295,y=.264
@@ -464,10 +475,15 @@ function corner(c,s,r){
   const a=inward+turn*(i+.5)/4
   const strut=part(k.group([0,0,0],guard),'防护环支条',down,'从固定支座向外支承防护环，位于旋转桨叶下方。')
   if(c.lesson==='drone')studyPart(strut,'防护环支条','从侧面看，支条从固定支座伸到外环，在桨叶下方留出旋转空间。桨叶转动时，支条和外环仍相对机臂静止。')
-  axle(foot,polar(a,.26,-.133),.043,.04,graphite,12,Y)
-  axle(strut,polar(a,.26,-.102),.04,.022,blueSteel,12,Y)
-  rod(strut,polar(a,.26,-.093),polar(a+.182,1.016,.158),.026,blueSteel)
-  box(strut,polar(a+.182,1.022,.161),[.087,.093,.141],graphite,.022).rotation.y=a+.182
+  // The detachable ferrule lifts past the motor's .255 outer bead.
+  // Its underside and the fixed lug meet on the -.113 plane.
+  axle(foot,polar(a,.306,-.134),.073,.042,graphite,16,Y,.068)
+  axle(strut,polar(a,.306,-.096),.043,.034,blueSteel,16,Y)
+  const root=polar(a,.306,-.081),end=polar(a+.182,1.013,.086)
+  const shoulder=v(root).lerp(v(end),.88).toArray()
+  rod(strut,root,shoulder,.026,blueSteel)
+  rod(strut,shoulder,end,.032,blueSteel)
+  mesh(strut,c.guardShoe,graphite,polar(a+.182,1.013,0)).rotation.y=a+.182
  }
  const mark=part(k.group(polar(r>0?-PI/2:PI/2,1.048,.222),guard),'外环识别灯',[0,0,r],'固定于外环的标识灯帮助观察环和叶片的相对运动。')
  box(mark,[0,0,0],[.289,.131,.075],graphite,.023)
@@ -493,7 +509,7 @@ function aircraft(k,bind=null,lesson){
   return group
  }
  const c={...studio(k),...finishes(k),mount,lesson,sections:new Map(),
-  coil:new RoundedBoxGeometry(.071,.103,.067,1,.016),wake:wakeGeometry(k)}
+  coil:new RoundedBoxGeometry(.071,.103,.067,1,.016),wake:wakeGeometry(k),guardShoe:guardShoe()}
  // A single bevel on small tabs and grille slats avoids spending more
  // triangles on each millimetre of trim than on the moving blade roots.
  const blocks=new Map(),housing=c.box

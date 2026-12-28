@@ -79,11 +79,43 @@ function checkStrap(ring,skin){
  joins++
 }
 
+// Check the complete blade skins against the actual cut in the nacelle.
+// A shaft centreline or a vane's instance origin misses the swept tips.
+function checkStators(rows,wall){
+ const {phiStart,phiLength}=wall.geometry.parameters
+ const start=phiStart+Math.PI/2,turn=2*Math.PI
+ const m=new T.Matrix4(),v=V()
+ assert.equal(rows.length,14)
+ for(const row of rows){
+  if(phiLength===turn){
+   row.getMatrixAt(0,m)
+   v.set(0,1,0).transformDirection(m.premultiply(row.matrixWorld))
+   near(v.y,Math.cos(start));near(v.z,Math.sin(start))
+   continue
+  }
+  const p=row.geometry.attributes.position
+  let first=Infinity,last=-Infinity
+  for(let i=0;i<row.count;i++){
+   row.getMatrixAt(i,m)
+   m.premultiply(row.matrixWorld)
+   for(let j=0;j<p.count;j++){
+    v.fromBufferAttribute(p,j).applyMatrix4(m)
+    const phase=(Math.atan2(v.z,v.y)-start+2*turn)%turn
+    first=Math.min(first,phase);last=Math.max(last,phase)
+   }
+  }
+  assert(first>.008&&phiLength-last>.008,row.userData.part+' 越过机匣剖边')
+  near(first,phiLength-last)
+ }
+}
+
 const cuts=[174,...Array.from({length:17},(_,i)=>15*i)]
 for(const cut of cuts){
  const k=makeKit(),e=buildEngine(k,cut%2?[10,2,cut]:[50,10,cut],1,true)
  const get=n=>k.root.getObjectByName(n),all=n=>k.root.getObjectsByProperty('name',n)
  const cold=e.components[2],hot=get('涡轮机匣外壁').parent
+ const stators=[]
+ k.root.traverse(o=>{if(o.isInstancedMesh&&/静叶|导向叶片/.test(o.userData.part))stators.push(o)})
  const snapshot=()=>[cold,hot,...all('机匣螺钉座'),e.high,e.low].flatMap(o=>o.matrixWorld.toArray())
  const pose=(t,u)=>{e.split(u);e.advanceAt(t);k.root.updateMatrixWorld(true)}
  pose(0,0)
@@ -100,6 +132,7 @@ for(const cut of cuts){
   near(hot.scale.y,1+.21*u);near(cold.position.x,-.31*u)
   bolts(cold,[get('外涵道壁')]);bolts(hot,all('涡轮机匣连接环'))
   panels(get,all)
+  checkStators(stators,get('外涵道壁'))
   frames++
  }
  pose(0,0);assert.deepEqual(snapshot(),initial)

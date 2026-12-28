@@ -118,6 +118,46 @@ function rail(A,B,height,radius){
  return new T.TubeGeometry(ellipse,384,radius,8,true)
 }
 
+function boundedArc(trace,r){
+ const curve=new T.CatmullRomCurve3(trace.map(p=>new T.Vector3(...p)))
+ const tube=new T.TubeGeometry(curve,160,r,8)
+ const {tubularSegments:last,radialSegments:sides}=tube.parameters
+ // The endpoint buttons detach in the parts view. Close both cuts using
+ // exact copies of the rims, with flat normals independent of the tube wall.
+ const first=tube.attributes.position.count
+ for(const [name,attr] of Object.entries(tube.attributes)){
+  const data=new Float32Array((first+2*sides)*attr.itemSize)
+  data.set(attr.array)
+  tube.setAttribute(name,new T.BufferAttribute(data,attr.itemSize))
+ }
+ const {position,normal,uv}=tube.attributes,wall=tube.index.array
+ const index=new Uint16Array(wall.length+6*(sides-2))
+ index.set(wall)
+ let at=wall.length
+ for(const end of [0,1]){
+  const row=end*last,start=first+end*sides,axis=tube.tangents[row],sign=end?1:-1
+  for(let j=0;j<sides;j++){
+   position.copyAt(start+j,position,row*(sides+1)+j)
+   normal.setXYZ(start+j,sign*axis.x,sign*axis.y,sign*axis.z)
+   uv.setXY(start+j,.5+.5*cos(turn*j/sides),.5+.5*sin(turn*j/sides))
+   if(j<2)continue
+   index[at++]=start
+   index[at++]=start+j-1+end
+   index[at++]=start+j-end
+  }
+ }
+ tube.setIndex(new T.BufferAttribute(index,1))
+ return tube
+}
+
+function endButton(radius,arcR){
+ // Flat seats span both the support pin below and the travelling shoe
+ // above. Keep the upper face flush with the arc to avoid a step.
+ const seat=.016
+ const flank=seq(22,t=>[seat+(radius-seat)*sin(PI*t),-arcR*cos(PI*t)])
+ return lathe([[0,-arcR],...flank,[0,arcR]],32)
+}
+
 // Eccentric anomaly gives an exact point on the ellipse. It is used only
 // to tessellate the arc between two *time-derived* limits, never as a clock.
 function fans(k,g,q,far,F,A,B,color){
@@ -229,7 +269,7 @@ function instrument(k,q,step,x,which,shared){
   if(split&&which!==far)continue
   const col=far?teal:amber,sample=t=>point(q.window(far,t))
   const trace=seq(128,sample)
-  const edge=k.mesh(new T.TubeGeometry(new T.CatmullRomCurve3(trace.map(p=>new T.Vector3(...p))),160,arcR,8),enamel(k,col,.3,.22),O,g)
+  const edge=k.mesh(boundedArc(trace,arcR),enamel(k,col,.3,.22),O,g)
   k.bind(edge,1,nextN(q.n))
   const fan=fans(k,g,q,far,F,A,B,col)
   const region=[edge,fan.waiting,fan.swept]
@@ -247,12 +287,12 @@ function instrument(k,q,step,x,which,shared){
   // Each translucent radius keeps its own draw and sort position.
   const bottom=track+orbitR-.003,top=level-arcR+.003
   const posts=new T.InstancedMesh(shared.post??=new T.CylinderGeometry(.011,.011,top-bottom,12),alloy,2)
-  const stops=new T.InstancedMesh(shared.stop??=new T.SphereGeometry(split?.029:.044,32,22),cap,2)
+  const stops=new T.InstancedMesh(shared.stop??=endButton(split?.029:.044,arcR),cap,2)
   const matrix=new T.Matrix4(),limits=[posts,stops]
   for(const [i,end] of [trace[0],trace.at(-1)].entries()){
    limits.push(k.rod(F,end,.008,border,g))
    posts.setMatrixAt(i,matrix.makeTranslation(end[0],(bottom+top)/2,end[2]))
-   stops.setMatrixAt(i,matrix.makeScale(1,.61,1).setPosition(...end))
+   stops.setMatrixAt(i,matrix.makeTranslation(...end))
   }
   g.add(posts,stops)
   studyPart(limits,'时段起止标记','弧线两端的圆帽和连到焦点的细线标出起止位置。增大等分数 n，每段用时 T/n 缩短，两端就沿轨道向这段的时间中点靠拢。')

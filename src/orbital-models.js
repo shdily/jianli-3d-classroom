@@ -2,7 +2,7 @@
 // trusses, solar cells, airlocks and a crew tender. No external meshes.
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {fastenerKit,markPiece as piece} from './fasteners.js'
 import {texture} from './primitives.js'
 import {ringDynamics} from './orbital.js'
@@ -283,8 +283,29 @@ function partHeight(part){
   return 2*distance*slope/.958
  }
 }
+// A raised, bored bridge seats both washers on a flat face. Its blind
+// holes end on the top of the support, above the uninterrupted chords.
+function wingClamp(offset,height){
+ const shape=new T.Shape(),r=.0325,bevel=.0015
+ shape.absarc(0,offset,r,0,PI,false)
+ shape.absarc(0,-offset,r,PI,TAU,false)
+ shape.closePath()
+ for(const s of [-1,1]){
+  const hole=new T.Path()
+  hole.absarc(0,s*offset,.014,0,TAU,true)
+  shape.holes.push(hole)
+ }
+ const raw=new T.ExtrudeGeometry(shape,{depth:height-2*bevel,curveSegments:12,
+  bevelThickness:bevel,bevelSize:.0012,bevelSegments:1}).translate(0,0,bevel).deleteAttribute('uv')
+ const clamp=mergeVertices(raw,1e-8)
+ raw.dispose()
+ return clamp
+}
 function solarWings(k,host,m,geos,screw){
- const B=batch(host,m,geos)
+ const seat=.08,face=.162,offset=.037
+ // The fastener kit places the washer underside .008 radii above its datum.
+ const boltRadius=.021,datum=face-.008*boltRadius
+ const B=batch(host,m,{...geos,clamp:wingClamp(offset,face-seat)})
  const panel=texture(512,288,ctx=>{
   const gradient=ctx.createLinearGradient(0,0,423,309)
   for(const [stop,color] of [[0,'#071f54'],[.31,'#0b3da5'],[.5,'#1959c9'],[.72,'#12348e'],[1,'#101f68']])gradient.addColorStop(stop,color)
@@ -337,8 +358,9 @@ function solarWings(k,host,m,geos,screw){
      B.pipe(seat(pinRadius+.018),seat(pinRadius),.019,'amber')
     }
    }
-   B.box([x,0,.012],[.091,.19,.196],'white',null,true)
-   for(let sign of [-1,1])screw(host,[x,.065*sign,.11],.021,[0,0,1],'太阳翼支座',m.titanium)
+   B.box([x,0,(seat-.086)/2],[.091,.19,seat+.086],'white',null,true)
+   B.push('clamp','titanium',[x,0,seat])
+   for(const sign of [-1,1])screw(host,[x,offset*sign,datum],boltRadius,[0,0,1],'太阳翼支座',m.titanium)
   }
   for(const x of [.566,1.019,3.947]){
    B.box([side*x,0,0],[.156,.263,.243],'dark',null,true)

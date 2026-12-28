@@ -99,6 +99,46 @@ function edgeDistance(p,outline){
  }
  return best
 }
+let minForkGap=Infinity
+function checkFollower({cam,roller,valve,profile},pin){
+ const ears=valve.children.filter(o=>Math.abs(o.position.z)===.065)
+ const plate=valve.children.find(o=>o.geometry?.parameters.radiusTop===.159)
+ assert.equal(ears.length,2)
+ near(pos(pin).distanceTo(pos(roller)),0)
+ const ray=new T.Raycaster(),a=PI/48
+ ray.layers.enableAll() // Include the individual sources of the two instanced ears.
+ const radius=(obj,z)=>{
+  ray.set(pos(roller).add(new T.Vector3(0,0,z)),new T.Vector3(cos(a),sin(a),0))
+  return ray.intersectObject(obj,true)[0].distance
+ }
+ const axle=radius(pin,0)
+ near(axle,.015*cos(a))
+ near(radius(roller,0)-axle,.0015*cos(a))
+ ray.set(pos(pin).add(new T.Vector3(.004,.001,.2)),new T.Vector3(0,0,-1))
+ assert.equal(ray.intersectObjects([roller,...ears],true).length,0,'滚子或叉板封住了销孔')
+ let outer=0
+ for(const ear of ears){
+  const side=Math.sign(ear.position.z),b=bounds(ear),r=bounds(roller)
+  near(radius(ear,ear.position.z),axle)
+  near(b.min.y,bounds(plate).max.y)
+  near(side>0?b.min.z-r.max.z:r.min.z-b.max.z,.0035)
+  assert.ok(b.max.y-bounds(pin).max.y>.004)
+  // Enclose both fork cheeks by a rounded end over vertical sides.
+  const p=ear.geometry.attributes.position
+  for(let j=0;j<p.count;j++)outer=Math.max(outer,hypot(p.getX(j),Math.max(0,p.getY(j))))
+ }
+ // Subtract half a chord to cover points between sampled cam vertices.
+ const halfChord=Math.max(...profile.slice(1).map((p,i)=>p.distanceTo(profile[i])))/2
+ return q=>{
+  const c=cos(cam.rotation.z),s=sin(cam.rotation.z)
+  for(const p of profile){
+   const x=p.x-q.x,y=p.y-q.y
+   const d=hypot(x*c-y*s,Math.max(0,x*s+y*c))
+   minForkGap=Math.min(minForkGap,d-outer-halfChord)
+  }
+  assert.ok(minForkGap>.008,'凸轮擦到滚子叉板')
+ }
+}
 for(let step=0;step<4;step++){
  run('valves',[2400,1],step,360,({piston,gas},part,get)=>{
   const train=['进气','排气'].map((name,i)=>{
@@ -113,6 +153,7 @@ for(let step=0;step<4;step++){
    assert.equal(dots.length,9)
    return {i,cam,roller,valve,spring,profile,dots}
   })
+  const forks=train.map(t=>checkFollower(t,get(t.roller.name+'销')))
   return t=>{
    near(gas.scale.y+piston.position.y,.414)
    assert(gas.scale.y>0)
@@ -124,6 +165,7 @@ for(let step=0;step<4;step++){
     const error=Math.abs(edgeDistance(q,profile)-roller.geometry.parameters.radiusTop)
     maxCamError=Math.max(maxCamError,error)
     assert(error<.00022,'凸轮与滚子间隙 '+error)
+    forks[i](q)
     const wire=spring.geometry.boundingBox
     near(spring.position.y+wire.min.y*spring.scale.y,.7675)
     near(spring.position.y+wire.max.y*spring.scale.y,1.208-lift)
@@ -143,6 +185,8 @@ for(let step=0;step<4;step++){
   }
  })
 }
+
+console.log({minForkGap})
 
 // Inspect the visible cylinders independently of the motor's hidden head.
 const order=[1,3,4,2]

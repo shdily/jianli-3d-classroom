@@ -39,6 +39,53 @@ function area(mesh,F,full,fraction){
  return sum/full
 }
 
+function checkArcEnd(g,i,edge,planet,end){
+ const geo=edge.geometry,{path,radius,tubularSegments,radialSegments}=geo.parameters
+ const centre=path.getPoint(end),out=geo.tangents[end*tubularSegments].clone()
+ if(!end)out.negate()
+ // Each cut must still be sealed when its button is pulled away. Sum
+ // only triangles in the end plane, checking their winding independently.
+ const p=attr(edge),idx=geo.index.array
+ const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
+ const onCut=(v,j)=>Math.abs(v.fromBufferAttribute(p,j).sub(centre).dot(out))<1e-6
+ let surface=0
+ for(let j=0;j<idx.length;j+=3){
+  if(!onCut(a,idx[j])||!onCut(b,idx[j+1])||!onCut(c,idx[j+2]))continue
+  const area=b.sub(a).cross(c.sub(a)).dot(out)/2
+  assert.ok(area>0,'inward or degenerate arc end')
+  surface+=area
+ }
+ near(surface,radialSegments*radius**2*Math.sin(tau/radialSegments)/2,1e-7)
+
+ const limits=part(g,'时段起止标记').filter(o=>o.isInstancedMesh)
+ const post=limits.filter(o=>o.geometry.type==='CylinderGeometry')[i]
+ const button=limits.filter(o=>o.geometry.type!=='CylinderGeometry')[i]
+ const instance=o=>{
+  const m=new T.Matrix4()
+  o.getMatrixAt(end,m)
+  return m.premultiply(o.matrixWorld)
+ }
+ const position=centre.applyMatrix4(edge.matrixWorld)
+ const seats=instance(button),support=instance(post)
+ near(position.distanceTo(a.setFromMatrixPosition(seats)),0)
+ const shoe=bounds(geometry(planet,'LatheGeometry')),axis=shoe.getCenter(a)
+ near(Math.hypot(axis.x-position.x,axis.z-position.z),0)
+ const foot=position.y-radius,top=position.y+radius
+ let lower=0,upper=0
+ for(let j=0;j<attr(button).count;j++){
+  b.fromBufferAttribute(attr(button),j).applyMatrix4(seats)
+  assert.ok(b.y>=foot-1e-6&&b.y<=top+1e-6)
+  const r=Math.hypot(b.x-position.x,b.z-position.z)
+  if(Math.abs(b.y-foot)<1e-6)lower=Math.max(lower,r)
+  if(Math.abs(b.y-top)<1e-6)upper=Math.max(upper,r)
+ }
+ assert.ok(lower>=post.geometry.parameters.radiusTop&&upper>=(shoe.max.x-shoe.min.x)/2)
+ near(shoe.min.y-top,-.002)
+ b.set(0,post.geometry.parameters.height/2,0).applyMatrix4(support)
+ near(Math.hypot(b.x-position.x,b.z-position.z),0)
+ near(b.y-foot,.003)
+}
+
 function checkBase(g,e,n,A,B){
  const [base]=part(g,'轨道仪底盘'),[path]=part(g,'行星轨道')
  const [hub]=part(g,'焦点恒星'),star=geometry(hub,'SphereGeometry')
@@ -124,6 +171,7 @@ function check(k,e,n,split){
     assert.deepEqual(face.position.toArray(),waiting.position.toArray())
     assert.equal(face.userData.assembly,waiting.userData.assembly)
     const edge=g.children.find(o=>o.userData.assembly===face.userData.assembly&&o.geometry.type==='TubeGeometry')
+    if(t===0||t===1)checkArcEnd(g,i,edge,planet,t)
     assert.equal(p.getX(p.count-1),q.getX(1))
     assert.equal(p.getZ(p.count-1),q.getZ(1))
     assert.equal(p.getY(p.count-1),q.getY(1))

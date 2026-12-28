@@ -3,6 +3,7 @@ import {Raycaster,Vector3} from 'three'
 import {makeKit,dispose} from '../src/primitives.js'
 import {panpipes} from '../src/panpipes-model.js'
 import {pipeTone} from '../src/music.js'
+import {studyParts} from '../src/lesson-parts.js'
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' ≠ '+b)
 function hits(root,origin,dir){
@@ -12,6 +13,33 @@ function hits(root,origin,dir){
 const down=[0,-1,0],rear=[0,0,-1]
 const reference=pipeTone(1,1)
 let seats=0,frames=0,minGap=Infinity,minBolt=Infinity,maxMeshes=0,maxTris=0
+
+function checkCutContacts(k,cut,L){
+ const parts=studyParts(k,{id:'panpipes'})
+ const [wall,trim,stop]=['选中管的纵剖面','剖面管口与护箍','剖面封底塞'].map(name=>parts.find(p=>p.name===name))
+ // Cast separately against each detached group so the assembled wall
+ // cannot stand in for a missing back face on a ferrule or plug.
+ function contact(first,second,point,normal){
+  for(const part of [first,second]){
+   const dir=normal.clone().multiplyScalar(part===first?1:-1)
+   const origin=cut.localToWorld(point.clone().addScaledVector(dir,-.01))
+   const [hit]=new Raycaster(origin,dir,0,.015).intersectObjects(part.nodes,false)
+   assert.ok(hit,part.name+' 未封闭的接触面 '+point.toArray())
+   near(hit.distance,.01)
+  }
+ }
+ for(let j=0;j<32;j++){
+  const a=(j+.5)*Math.PI/32,radial=new Vector3(Math.cos(a),0,-Math.sin(a))
+  const at=(r,y)=>radial.clone().multiplyScalar(r).setY(y)
+  const axial=new Vector3(0,-1,0),apothem=Math.cos(Math.PI/64)
+  contact(wall,trim,at(.332,L-.056),axial)
+  contact(stop,wall,at(.332,-.06),axial)
+  contact(trim,stop,at(.093,-.095),axial)
+  contact(stop,trim,at(.093,-.112),axial)
+  contact(wall,stop,at(.292*apothem,-.03),radial)
+  for(const y of [L-.13,L-.2,.12,.042,.198])contact(trim,wall,at(.37*apothem,y),radial)
+ }
+}
 
 for(let i=1;i<=8;i++)for(let mode=1;mode<=3;mode++){
  const k=makeKit()
@@ -27,6 +55,7 @@ for(let i=1;i<=8;i++)for(let mode=1;mode<=3;mode++){
  const wave=cut.children.find(o=>o.userData.assembly?.name==='空气位移与驻波')
  const air=Array.from({length:21},(_,j)=>named('air-'+j))
  if(mode===1){
+  checkCutContacts(k,cut,L)
   // Probe both walls below the rolled lip. Neither the rim nor the shoe
   // may change the acoustic length, even at the edge of the open bore.
   for(const side of [-1,1]){

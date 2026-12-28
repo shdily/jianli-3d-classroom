@@ -328,7 +328,7 @@ export function xylophone(k,[bar,force],step){
  const axis=new T.Vector3(0,.54,1.75).normalize()
  // Close the spherical striking surface directly against the ferrule.
  // Include the exact bottom tangent among the sampled latitudes.
- const joint=.079,contact=-Math.asin(axis.y),end=Math.acos(joint/head)
+ const joint=.079,seatY=Math.sqrt(head*head-joint*joint),contact=-Math.asin(axis.y),end=Math.acos(joint/head)
  const cap=Array.from({length:23},(_,i)=>{
   const a=i<=10?T.MathUtils.lerp(-PI/2,contact,i/10):T.MathUtils.lerp(contact,end,(i-10)/12)
   return new T.Vector2(head*cos(a),head*sin(a))
@@ -336,14 +336,21 @@ export function xylophone(k,[bar,force],step){
  const hammerHead=k.mesh(new T.LatheGeometry(cap,32),mat('#14a59e',1,.13,.39),[0,-.54,-1.75],hammer)
  hammerHead.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis)
  hammerHead.name='wood-mallet'
- assembly(hammerHead,'圆槌头','看槌头敲在音条中间，随即弹开，让音条继续振动。同一根音条敲得更用力，振动幅度更大，声音更响，音高不变。')
+ // The two exposed ends also need to be closed when inspected apart.
+ // The shoulder bears on the flat rim, leaving clearance in the blind bore.
+ const socketProfile=[[joint,0],[.059,0],[.052,-.007],[.052,-.083],[.048,-.087],[0,-.087]]
+ const socket=k.mesh(new T.LatheGeometry(socketProfile.map(([r,y])=>new T.Vector2(r,seatY+y)),32),
+  hammerHead.material,hammerHead.position,hammer)
+ socket.quaternion.copy(hammerHead.quaternion)
+ socket.name='wood-mallet-socket'
+ assembly([hammerHead,socket],'圆槌头','看槌头敲在音条中间，随即弹开，让音条继续振动。同一根音条敲得更用力，振动幅度更大，声音更响，音高不变。')
  // Let the flared ferrule meet the sphere along a circle. Integrating
  // the seven raised grip rings into the section removes overlapping caps.
  const brass='#ffbd59',timber='#f6ca80',dark='#142d45',jade='#13727d'
  const stem=mat('#ffffff',1,.19,.37)
  stem.vertexColors=true
  const contour=[
-  [joint,Math.sqrt(head*head-joint*joint),dark],[.081,.17,dark],[.08,.182,brass],
+  [joint,seatY,dark],[.081,.17,dark],[.08,.182,brass],
   [.065,.203,brass],[.049,.216,brass],[.047,.235,dark],[.049,.242,brass],
   [.049,.257,brass],[.037,.263,brass],[.035,.269,timber],[.032,.68,timber],
   [.041,1.38,timber],[.052,1.389,brass],[.061,1.4,brass],[.061,1.44,brass],
@@ -358,6 +365,12 @@ export function xylophone(k,[bar,force],step){
  const handle=k.mesh(turned(contour),stem,hammerHead.position,hammer)
  handle.name='wood-handle'
  handle.quaternion.copy(hammerHead.quaternion)
+ const tenon=k.mesh(turned([
+  [0,seatY-.078,timber],[.043,seatY-.078,timber],[.048,seatY-.073,timber],
+  [.048,seatY-.008,timber],[.052,seatY-.004,brass],[.057,seatY,dark],[joint,seatY,dark]
+ ]),stem,hammerHead.position,hammer)
+ tenon.name='wood-handle-tenon'
+ tenon.quaternion.copy(hammerHead.quaternion)
  k.bind(hammer,0,bar)
  const g=active.geometry,p=g.attributes.position,rest=p.array.slice()
  const n=g.attributes.normal,restNormal=n.array.slice()

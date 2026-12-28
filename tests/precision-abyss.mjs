@@ -67,6 +67,43 @@ for(const node of [...pads,...pins,...lids,...leads]){
  bench.restore();bench.moves.clear()
  near(before.min.distanceTo(box(node).min),0)
 }
+
+// The two blind sockets must bottom on their shoulders, not on the tips.
+// Cast in duct coordinates so a displaced or eccentric rotor fails, too.
+const shafts=all('推进转轴'),motors=all('推进电机壳'),caps=all('桨毂整流帽')
+const props=all('螺旋桨与桨毂')
+for(const [i,shaft] of shafts.entries()){
+ const duct=shaft.parent,cap=caps[i],prop=props[i]
+ const [,hub,trim]=prop.children
+ for(const [mode,gap] of [['cut',0],['shell',.5],['flow',1]])for(const t of [0,2.9,5.8]){
+  pose(mode,gap,t)
+  for(let j=0;j<16;j++){
+   const a=(j+.23)*Math.PI/8,x=Math.cos(a),y=Math.sin(a)
+   const edge=(o,r,s)=>s*(.48-hits(duct,[r*x,r*y,.48*s],[0,0,-s],o)[0].distance)
+   const inner=(o,z)=>hits(duct,[0,0,z],[x,y,0],o)[0].distance
+   const outer=(o,z)=>.24-hits(duct,[.24*x,.24*y,z],[-x,-y,0],o)[0].distance
+   near(edge(hub,.032,-1)-edge(shaft,.032,1),.0015)
+   near(edge(hub,.083,-1),edge(shaft,.083,1))
+   near(edge(cap,.038,-1)-edge(hub,.038,1),.001)
+   near(edge(cap,.128,-1),edge(hub,.128,1))
+   near(inner(trim,.254),outer(hub,.254))
+   for(const fit of [inner(motors[i],.022)-outer(shaft,.022),
+    inner(hub,.109)-outer(shaft,.109),inner(hub,.26)-outer(cap,.26)]){
+    assert.ok(fit>.0015&&fit<.0025,'shaft or cap does not fit its bore')
+   }
+  }
+  const pick=bench.find(hits(duct,[.04,.013,.6],[0,0,-1],root))
+  assert.equal(pick?.node===cap,true)
+ }
+ // Removing the fairing on one side leaves the other side assembled.
+ const p=bench.list.find(item=>item.node===cap),other=caps[1-i]
+ const fixed=box(other).min,seat=box(cap).min
+ bench.choose(p);bench.moves.set(p,1);bench.apply()
+ assert.ok(box(cap).min.z>box(prop).max.z)
+ near(fixed.distanceTo(box(other).min),0)
+ bench.restore();bench.moves.clear()
+ near(seat.distanceTo(box(cap).min),0)
+}
 bench.clear()
 let clearance=Infinity,sole=Infinity,base=Infinity,bore=Infinity,shoulder=Infinity
 const times=Array.from({length:49},(_,j)=>j*2*Math.PI/(48*1.21))
