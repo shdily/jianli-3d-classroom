@@ -91,3 +91,41 @@
 @media(max-height:490px) and (orientation:landscape){
  .musical.expanded .stage{min-height:460px}
 }
+
+/* The collapsed cue shares the heading row with the existing lesson text.
+   Expanded observations have a full-width row beneath the live equation. */
+.stepHeading{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
+#whyStep{color:var(--blue);font-size:13px;line-height:1.4;gap:4px;padding:5px 8px;border-radius:7px;background:var(--soft)}
+#whyStep .icon{width:15px;height:15px}
+#whyStep[aria-expanded=true] .icon{transform:rotate(180deg)}
+.board:has(#stepReading:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) minmax(23%,34%);gap:12px 20px}
+.board:has(#stepReading:not([hidden])) .formula{max-width:none}
+#stepReading{grid-column:1/-1;display:grid;gap:12px 22px;grid-template-columns:1fr 1fr;font-size:14px;line-height:1.68;color:var(--sub);border-top:1px solid var(--line);padding-top:12px;overflow-wrap:anywhere}
+#stepReading b{font-weight:630;color:var(--ink)}
+#stepReading p{margin:3px 0 0}
+#stepReading .readingCue{grid-column:1/-1;margin:0;color:var(--ink)}
+#stepReading .readingCue b{color:var(--aqua);margin-right:12px}
+#stepReading details{margin-top:9px}
+#stepReading summary{cursor:pointer;color:var(--blue)}
+#switchReading{margin-top:10px;padding:8px 13px;color:var(--blue);font-weight:560}
+.readingPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+.readingPair div{display:grid;align-content:start;gap:3px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+.readingPair [aria-current=true]{background:var(--soft);color:var(--blue);border-color:var(--brass)}
+#app[data-level="小学"] #stepReading{grid-template-columns:1fr;font-size:16px;gap:14px}
+#app[data-level="小学"] :is(#switchReading,#whyStep){font-size:15px;min-height:38px;padding-inline:12px}
+#app[data-level="小学"] .talk p{font-size:16px}
+#app:is([data-level="高中"],[data-level="大学"]) #stepReading{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+#app[data-level="大学"] .readingPair span{font-family:var(--mono),var(--font)}
+@media(min-width:941px){
+ aside:has(#stepReading:not([hidden])){align-items:flex-start}
+ aside:has(#stepReading:not([hidden])) footer{padding-top:6px}
+}
+@media(max-width:1100px){
+ #app #stepReading,#app:is([data-level="高中"],[data-level="大学"]) #stepReading{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:610px){
+ .board:has(#stepReading:not([hidden])){grid-template-columns:minmax(0,1fr)}
+ .stepHeading{justify-content:space-between;gap:7px}
+ #switchReading{width:100%;min-height:40px}
+ #stepReading{font-size:14px}
+}

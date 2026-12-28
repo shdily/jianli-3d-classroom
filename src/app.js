@@ -36,6 +36,11 @@ const player=createPlayer(updateParams)
 let strikeFrame=0
 function interact(){if(!used){send('interact');used=true}}
 function aim(){if(!stage?.inspection)customView=true;interact()}
+const initial=location.hash.slice(1)
+const currentLesson=find(initial)||find(read('lastLesson',''))||find('turbofan')
+let pendingLanding=['history','classroom','paths','settings','catalog','suggest'].includes(initial)
+// Share the in-flight model request with loadScene while the GPU starts up.
+if(!pendingLanding)loadModel(currentLesson.id).catch(()=>{})
 try{stage=new Stage($('#viewport'),aim,updateParams,loadedModels)}catch(e){console.error(e);$('#fallback').hidden=false}
 const inspection=installInspection(stage,{
  interact,operation:showOperation,
@@ -45,7 +50,7 @@ const inspection=installInspection(stage,{
   if(s.playing&&!(s.preview&&reduced.matches))start(s.preview,false)
  }
 })
-let request=0,pendingLanding=false
+let request=0
 function loadScene(fit=true){
  if(!stage)return
  inspection.close()
@@ -192,6 +197,67 @@ function displayStep(){
  $('.caption').textContent=s.body
  renderTab()
 }
+// Load the extended explanations only when requested. Keep the original
+// parameter vector while the learner toggles between the two observations.
+const readingLevels={
+ 小学:['动手试一试','先看一看','为什么呢','换一换'],
+ 初中:['观察与原理','观察现象','原因','改变一个量'],
+ 高中:['原理与对照','观察重点','数量关系','控制变量'],
+ 大学:['模型与推导','观察对象','原理与推导','单变量检验']
+}
+let reading
+async function openReading(button,panel){
+ const state=reading
+ panel.hidden=false
+ button.setAttribute('aria-expanded','true')
+ panel.textContent='正在打开原理卡…'
+ let api
+ try{api=await import(/* webpackChunkName: "principle-guide" */ './principle-guide.js')}
+ catch{
+  if(panel.isConnected)panel.textContent='原理卡加载失败，请检查课堂文件是否完整。收起后可再试。'
+  return
+ }
+ if(!panel.isConnected||state!==reading)return
+ const level=app.dataset.level,[,focus,why,tryIt]=readingLevels[level]
+ const simple=level==='小学',advanced=course.grade>9
+ const same=vector=>vector?.every((n,i)=>n===values[i])
+ if(!same(state.a)&&!same(state.b))Object.assign(state,api.comparisonFor(course,values))
+ const {a,b,index}=state
+ const inB=same(b)
+ const {observe,explain,check}=api.principleGuide(course,a,step)
+ const param=course.params[index]
+ const print=v=>esc(v[index]+param.unit)
+ let pair=''
+ if(advanced){
+  const samples=[a,b].map(v=>course.build(v).steps)
+  // Some steps only state a fixed condition. Identify the step that
+  // actually shows a change, keeping the current lesson frame intact.
+  const n=[step,3,2,1,0].find(j=>samples[0][j].formula!==samples[1][j].formula)
+  // The organelle selector indexes the four structures. Rotating a
+  // molecule changes its projection, leaving the measured angle invariant.
+  const structure=course.id==='chloroplast'
+  const caption=structure?'按所选结构对照':course.id==='methane'?'视角改变，实际键角保持不变':
+   n==null?'观察模型的变化，公式保持不变':n!==step?'对照第 '+(n+1)+' 步的结果':''
+  const result=(v,i)=>samples[i][structure?v[index]-1:course.id==='methane'?3:n??step].formula
+  pair=(caption?'<small>'+caption+'</small>':'')+'<div class="readingPair">'+[a,b].map((v,i)=>
+   '<div'+(same(v)?' aria-current="true"':'')+'><b>'+(i?'B':'A')+' · '+esc(param.label)+' '+print(v)+'</b><span>'+esc(result(v,i))+'</span></div>').join('')+'</div>'
+ }
+ const limits=level==='大学'?'<details'+(state.showLimits?' open':'')+'><summary>模型假设与适用范围</summary><p>'+esc(course.limit)+'</p></details>':''
+ const reason='<div class="readingWhy"><b>'+why+'</b><p>'+esc(explain)+'</p>'+limits+'</div>'
+ const action='<div class="readingAction"><b>'+tryIt+'</b><p>'+esc(check)+'</p>'+pair+
+  '<button id="switchReading" class="bordered" data-sample="'+(inB?'B':'A')+'">'+icon(inB?'RotateCcw':'SlidersHorizontal')+
+  (inB?(simple?'换回原来':'恢复原值'):(simple?'试一试':'换成对照值'))+' · '+print(inB?a:b)+'</button></div>'
+ panel.innerHTML='<p class="readingCue"><b>'+focus+'</b>'+esc(observe)+'</p>'+(simple?action+reason:reason+action)
+ const details=$('details',panel)
+ if(details)details.ontoggle=()=>{state.showLimits=details.open}
+ const swap=$('#switchReading',panel)
+ swap.onclick=()=>{
+  if(state!==reading||!same(inB?b:a))return
+  stop();state.refocus=true
+  updateParams({[index]:(inB?a:b)[index]})
+ }
+ if(state.refocus){state.refocus=false;swap.focus({preventScroll:true})}
+}
 function renderTab(){
  $$('[data-tab]').forEach(el=>{const on=+el.dataset.tab===tab;el.classList.toggle('active',on);el.setAttribute('aria-pressed',on)})
  $('.back').disabled=step===0&&!tab
@@ -204,9 +270,23 @@ function renderTab(){
   return '<button class="step '+state+'" data-step="'+i+'" aria-current="'+(i===step?'step':'false')+'"><span class="num">'+(state==='done'?icon('Check'):num(i+1))+'</span><span>'+esc(s.title)+'</span></button>'
  }).join('')
  $('aside').classList.toggle('activity',tab===1||tab===2)
+ if(tab||reading?.course!==course||reading?.step!==step)reading=null
  if(tab===0){
   const s=lesson.steps[step]
-  board.innerHTML='<div class="talk"><strong><span>'+num(step+1)+'</span>'+esc(s.title)+'</strong><p>'+esc(s.body)+'</p></div><div class="formula">'+esc(s.formula)+'</div>'
+  board.innerHTML='<div class="talk"><div class="stepHeading"><strong><span>'+num(step+1)+'</span>'+esc(s.title)+'</strong>'+
+   '<button id="whyStep" aria-controls="stepReading" aria-expanded="false">'+readingLevels[app.dataset.level][0]+icon('ChevronDown')+'</button></div><p>'+esc(s.body)+'</p></div>'+
+   '<div class="formula">'+esc(s.formula)+'</div><div id="stepReading" hidden></div>'
+  const button=$('#whyStep',board),panel=$('#stepReading',board)
+  if(reading)openReading(button,panel)
+  button.onclick=()=>{
+   if(reading){
+    reading=null;panel.hidden=true;button.setAttribute('aria-expanded','false')
+   }else{
+    stop();interact()
+    reading={course,step}
+    openReading(button,panel)
+   }
+  }
  }else if(tab===3){
   const m=missions[course.id]
   const title=missionState==='ok'?'挑战成功':'调节滑块完成挑战'
@@ -330,7 +410,7 @@ function start(auto,report=true){
 }
 function advance(t){
  if(!playing||document.hidden||!inView){timer=0;return}
- if(t-previous>=30){
+ if(t-previous>=14){
   const delta=Math.min((t-previous)/1000,.25);previous=t
   const next=step+u+delta*speed/sheetSeconds
   seek(preview?next%4:next,!customView,preview)
@@ -435,11 +515,7 @@ const study=fieldGuide({
  openSource:()=>$('#source').click()
 })
 $('#guide').onclick=()=>{interact();study.open()}
-const initial=location.hash.slice(1)
-const currentLesson=find(initial)||find(localStorageSafe())||find('turbofan')
-function localStorageSafe(){return read('lastLesson','')}
 // Tool entry points defer the model, history and open event.
-pendingLanding=['history','classroom','paths','settings','catalog','suggest'].includes(initial)
 if(pendingLanding){
  course=currentLesson
  const prev=data[course.id]
