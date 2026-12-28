@@ -1,3 +1,4 @@
+import {experiments as calorimetry} from './calorimeter.js'
 import * as T from 'three'
 import {hardware,palette as c,tau} from './bench-parts.js'
 import {assemblies} from './instrument-assemblies.js'
@@ -151,4 +152,4 @@ const gas={
  }
 }
 
-export const experiments=[gas]
+export const experiments=[gas,...calorimetry]

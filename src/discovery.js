@@ -31,6 +31,7 @@ const names={
  '浮力 阿基米德原理 排水法':'buoyancy submarine displacement',
  '电路 电压 电阻 欧姆定律 U=IR I=U/R V=IR':'ohm series parallel circuit',
  '焦耳损耗 电流 电能输送 高压输电':'energy-line',
+ '温度 热平衡 比热容 量热器 热量守恒 冷热水混合':'heatcap thermal-calorimeter',
  '热力学 理想气体 pV=nRT 玻意耳定律 等温变化':'boyle gas-piston gaswork',
  '火电厂 蒸汽 汽轮机 热机 锅炉 朗肯循环':'energy-cycle',
  '水电站 水力发电 水轮机 水库 大坝':'energy-hydro',

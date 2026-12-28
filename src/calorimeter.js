@@ -1,0 +1,160 @@
+import * as T from 'three'
+import {hardware,palette as c,tau} from './bench-parts.js'
+import {assemblies} from './instrument-assemblies.js'
+
+const param=(label,min,max,step,value,unit)=>({label,min,max,step,value,unit})
+const view=(name,yaw,pitch,focus,height,note)=>({name,yaw,pitch,focus,height,note})
+const reading=(label,value,unit)=>({label,value,unit,digits:2})
+const specificHeat=4.2,coldStart=20
+
+// Masses in grams. The cold water and the cup start in thermal equilibrium.
+function balance([hot,cold,start,capacity]){
+ const a=hot*specificHeat,b=cold*specificHeat
+ const rise=a*(start-coldStart)/(a+b+capacity)
+ const end=coldStart+rise
+ return {end,lost:a*(start-end)/1000,gained:b*rise/1000,cup:capacity*rise/1000}
+}
+
+const calorimeter={
+ id:'thermal-calorimeter',name:'绝热量热器',field:'热力学',stage:'初中',
+ question:'等量的冷水和热水混合，平衡温度为什么会低于两者初温的平均值？',
+ params:[param('热水质量',50,200,25,100,'g'),param('冷水质量',50,200,25,100,'g'),param('热水初温',40,90,5,80,'℃'),param('量热器热容',0,200,20,100,'J/K')],
+ views:[
+  view('混合量热',.24,.19,[0,-.055,0],6.03,'冷水和量热器起初都是 20 ℃。把两份水各设为 100 g，比较量热器热容为 100 J/K 和 0 J/K 时的表针位置。'),
+  view('杯体剖面',-.23,.16,[-1.39,0,.06],3.95,'外壳和保温层减少与环境的热交换。铜色内杯直接接触水，升温时也要吸热。改变两份水的质量，检查液面与探头的位置。'),
+  view('平衡温度',0,0,[-.9,2.08,.17],1.64,'表盘每小格 1 ℃，读数对应充分混合后的共同温度。等量混合时，只有忽略量热器吸热，表针才恰好指向两份水初温的中点。'),
+  view('热量分配',0,0,[1.43,-.11,.86],3.42,'上条表示热水放出的全部热量，下条按比例分给冷水和量热器。点击最右侧旋钮增加热容，观察黄色部分怎样变化。')
+ ],
+ presets:[
+  {name:'等量混合',values:[100,100,80,100]},
+  {name:'忽略杯子吸热',values:[100,100,80,0]},
+  {name:'冷水加倍',values:[100,200,80,100]}
+ ],
+ measure(values){
+  const {end,lost,gained,cup}=balance(values)
+  return [reading('平衡温度',end,'℃'),reading('热水放热',lost,'kJ'),reading('冷水吸热',gained,'kJ'),reading('量热器吸热',cup,'kJ')]
+ },
+ formula:'cm热(T热 − T) = cm冷(T − 20) + C杯(T − 20)',
+ explain:'热水放出的热量，一部分使冷水升温，另一部分使量热器升温。T 是共同的平衡温度，C杯 表示量热器升高 1 ℃ 所需的热量。100 g 的 80 ℃ 热水与 100 g 的 20 ℃ 冷水混合，若忽略杯子吸热，T 为 50 ℃。热容为 100 J/K 的杯子会吸收约 2.68 kJ，T 降至约 46.81 ℃。',
+ limit:'冷水与量热器初温均为 20 ℃，水的比热容 c 取 4.2 J/(g·K)。假设对外绝热，无蒸发，忽略搅拌做功。杯、盖、探头等的有效热容合计为 C杯。只计算平衡态，搅拌动画不表示达到平衡所需的时间。三项热量均取正值或零，分别四舍五入。',
+ challenge:{question:'冷水加倍到 200 g，其他条件保持默认。量热器吸收的热量会增加吗？',answer:'会减少。更多冷水使平衡温度降至约 38.53 ℃。杯子只升高约 18.53 ℃，吸热约 1.85 kJ，低于原来的 2.68 kJ。'},
+ sources:[
+  ['波士顿大学 · 混合量热与量热器常数（第 3 页）','https://www.bu.edu/quantum/courses/ch131-summer-1-2018/lab/exp06-Calorimetry.pdf#page=3'],
+  ['OpenStax · 比热容与量热法','https://openstax.org/books/university-physics-volume-2/pages/1-4-heat-transfer-specific-heat-and-calorimetry']
+ ],
+ related:['heatcap','thermometer','melting'],
+ build(k,values){
+  const {group,mesh,cyl,ring,soft,mat,rod}=k
+  const {metal,satin,coated,carbon,gold,alloy,deck,bolt,face,font,knob,print,gauge,readout}=hardware(k)
+  const {end,lost,gained,cup}=balance(values),mass=values[0]+values[1]
+  const base=deck(6.32,3.07,-1.62,'02   /   THERMAL',c.teal)
+  const vessel=group([-1.39,0,0]),liner=group(undefined,vessel),lid=group(undefined,vessel)
+  const fluid=group(undefined,vessel),probe=group([.49,0,0],vessel),mixer=group([-.463,0,0],vessel)
+  const copper=mat('#dd884e',1,.58,.28),jacket=mat('#176c83',1,.46,.28)
+  const low=-1.3,high=1.16,waterBase=low+.001,level=waterBase+.0058*mass
+  // Extrusions use local (x,-z) as the horizontal plane. Leave a cutaway
+  // facing the observer, with solid edges on all three nested walls.
+  function slab(shape,bottom,top,m,parent){
+   const geo=new T.ExtrudeGeometry(shape,{depth:top-bottom,bevelEnabled:false,curveSegments:48})
+   const part=mesh(geo,m,[0,bottom,0],parent)
+   part.rotation.x=-Math.PI/2
+   return part
+  }
+  function wall(inside,outside,bottom,top,m,parent){
+   const a=-.43,b=Math.PI+.43
+   const shape=new T.Shape().absarc(0,0,outside,a,b,false)
+   shape.absarc(0,0,inside,b,a,true)
+   shape.closePath()
+   return slab(shape,bottom,top,m,parent)
+  }
+  for(const [r,h,y,m,parent] of [[1.127,.13,-1.555,carbon,vessel],[1.085,.129,-1.4255,coated,vessel],[.933,.061,-1.3305,copper,liner]]){
+   cyl(r,r,h,m,[0,y,0],parent)
+  }
+  wall(1.032,1.085,-1.361,high,jacket,vessel).name='cup-shell'
+  wall(.94,1.031,-1.361,high,coated,vessel)
+  wall(.877,.933,low,high,copper,liner).name='cup-liner'
+  for(const y of [-1.29,.997])wall(1.085,1.105,y,y+.069,metal,vessel)
+  const glass=mat('#b4edff',.11,.02,.1)
+  mesh(new T.CylinderGeometry(.895,.895,high-low,64,1,true,-1.135,2.27),glass,[0,(high+low)/2,0],liner)
+  // Uniform cross-section, total water mass indicated by the meniscus.
+  const water=mat('#16b2dc',.48,.04,.23)
+  cyl(.87,.87,level-waterBase,water,[0,(waterBase+level)/2,0],fluid).name='mixed-water'
+  ring(.857,.012,'#69edff',[0,level,0],fluid).name='meniscus'
+
+  // Separate through-bores for the rotating shaft and the stationary sensor.
+  for(const [r,y,top,m] of [[1.108,high,1.213,carbon],[1.13,1.213,1.304,metal],[1.064,1.304,1.349,jacket]]){
+   const shape=new T.Shape().absarc(0,0,r,0,tau,false)
+   for(const [x,hole] of [[mixer.position.x,.067],[probe.position.x,.077]])shape.holes.push(new T.Path().absarc(x,0,hole,0,tau,true))
+   slab(shape,y,top,m,lid).name='cup-lid'
+  }
+  for(const x of [mixer.position.x,probe.position.x])ring(.11,.035,gold,[x,1.384,0],lid)
+  for(let i=0;i<6;i++)bolt([.971*Math.sin(tau*i/6),1.355,.971*Math.cos(tau*i/6)],lid,.055)
+  cyl(.061,.061,2.573,metal,[0,.1835,0],probe).name='sensor'
+  cyl(.073,.073,.132,alloy,[0,-1.169,0],probe).name='sensor-tip'
+  const dial=gauge(.613,90,end,[0,2.08,.095],probe,'℃',90)
+  dial.name='temperature-dial'
+  cyl(.048,.048,2.7,satin,[0,.23,0],mixer).name='stir-shaft'
+  cyl(.078,.078,.212,gold,[0,-1.121,0],mixer)
+  for(const side of [-1,1]){
+   const blade=soft([.27,.181,.046],coated,[side*.208,-1.121,0],mixer,.017)
+   blade.rotation.x=side*.36
+   blade.name='stir-blade'
+  }
+  cyl(.105,.105,.123,carbon,[0,1.58,0],mixer)
+  ring(.267,.032,c.orange,[0,1.581,0],mixer).name='stir-wheel'
+  for(let i=0;i<3;i++){
+   const a=tau*i/3
+   rod([.093*Math.cos(a),1.58,.093*Math.sin(a)],[.261*Math.cos(a),1.58,.261*Math.sin(a)],.024,metal,mixer)
+  }
+  cyl(.049,.049,.191,carbon,[.267,1.697,0],mixer).name='stir-crank'
+  cyl(.05,.05,.043,c.orange,[.267,1.814,0],mixer).name='stir-grip'
+  k.tick(t=>{mixer.rotation.y=t*2.8})
+
+  const panel=group([1.43,0,0]),display=group([0,0,.877],panel)
+  soft([2.815,3.04,1.57],satin,[0,-.1,0],panel,.145)
+  soft([2.729,2.962,.095],coated,[0,-.1,.831],panel,.041)
+  for(const x of [-1.238,1.238])for(const y of [-1.453,1.252])bolt([x,y,.884],panel,.044,true)
+  print('平衡温度',.729,.216,[-.729,1.023,.883],c.navy,panel)
+  readout(end.toFixed(2),'℃',[.508,1.019,.994],1.179,.375,panel)
+  soft([2.446,1.336,.094],carbon,[0,.048,.047],display,.046)
+  face(2.355,1.25,(g,w,h)=>{
+   const hot='#ff935d',cold='#5fd7ff',brass='#ffd063'
+   g.fillStyle='#0d263c';g.fillRect(0,0,w,h)
+   const label=(s,x,y,col,right=false)=>{
+    g.fillStyle=col;g.font=font(w*.057);g.textBaseline='middle';g.textAlign=right?'right':'left'
+    g.fillText(s,x*w,y*h)
+   }
+   const amount=q=>q.toFixed(2)+' kJ'
+   label('热水放热',.052,.135,hot);label(amount(lost),.948,.135,hot,true)
+   const bar=(start,y,share,color)=>{
+    g.fillStyle=color;g.fillRect(w*(.052+start*.896),y*h,w*.896*share,.103*h)
+   }
+   bar(0,.25,1,hot)
+   bar(0,.413,gained/lost,cold);bar(gained/lost,.413,cup/lost,brass)
+   label('冷水吸热',.052,.663,cold);label(amount(gained),.948,.663,cold,true)
+   label('量热器吸热',.052,.87,brass);label(amount(cup),.948,.87,brass,true)
+  },[0,.048,.097],display).name='heat-balance'
+  const dials=group(undefined,panel)
+  for(const [i,p] of calorimeter.params.entries()){
+   const x=(i-1.5)*.61,value=values[i],angle=4.2*((value-p.min)/(p.max-p.min)-.5)
+   const control=knob([x,-.943,.908],.176,dials,angle,[c.orange,c.azure,c.red,c.brass][i])
+   k.bind(control,i,value===p.max?p.min:value+p.step)
+   print(['热水','冷水','初温','热容'][i],.43,.147,[x,-1.257,.883],c.navy,dials)
+   print(value+' '+p.unit,.519,.136,[x,-1.421,.883],c.slate,dials)
+  }
+  k.label('混合水 · '+mass+' g',[0,level,.734],c.azure,fluid)
+  k.label('热量分配',[0,1.389,.47],c.teal,panel)
+  assemblies(k,['量热记录仪','右侧记录仪显示平衡温度。把温度读数和左侧表针核对，留意表盘的分度值。'],
+   [base,'仪器底座','底座支撑量热器和记录仪，使内杯保持直立，液面保持水平。'],
+   [vessel,'外壳与保温层','剖口处的白色夹层减慢传热。计算时假设没有热量穿过外壳传给环境。'],
+   [liner,'内杯与观察窗','铜色内杯接触混合水。透明窗口用来观察水位和探头。量热器的热容越大，升高相同温度吸收的热量越多。'],
+   [fluid,'混合水','液面高度随两份水的总质量变化。充分混合后，水和量热器达到相同的温度。'],
+   [lid,'双孔保温盖','保温盖减少蒸发。两个独立的孔分别容纳温度探头和搅拌轴。'],
+   [probe,'温度探头与表盘','探头下端浸在水里，避开内壁、杯底和搅拌桨。表盘指示热平衡时的温度。'],
+   [mixer,'搅拌器','手轮带动桨叶，使水温趋于均匀。模型忽略搅拌器对水做的功。'],
+   [display,'热量分配屏','橙色条代表热水的全部放热。蓝色和黄色两段合起来等长，分别代表冷水与量热器吸收的热量。'],
+   [dials,'条件旋钮','从左到右依次调节热水质量、冷水质量、热水初温和量热器热容。每次点击增加一格，到达上限后回到起点。'])
+ }
+}
+
+export const experiments=[calorimeter]
