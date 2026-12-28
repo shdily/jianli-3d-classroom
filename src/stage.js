@@ -31,7 +31,7 @@ export class Stage {
   const light=new T.DirectionalLight(0xffffff,1.24);light.position.set(-3,6,5);scene.add(light)
   const rim=new T.DirectionalLight(0xfff5ec,1.12);rim.position.set(2,4,-4);scene.add(rim)
   const point=new T.PointLight(0xc1e6ff,6,8);point.position.set(-3,1.7,1);scene.add(point)
-  this.footprint=createFootprint(scene,renderer);this.lamps=[light,rim,point];this.applyTheme(document.documentElement.dataset.theme||'amber')
+  this.footprint=createFootprint(scene,renderer,()=>this.ask());this.lamps=[light,rim,point];this.applyTheme(document.documentElement.dataset.theme||'amber')
 
   this.pose=this.target=[0,.3,1];this.showLabels=true
   this.updateGizmo=makeGizmo(document.querySelector('.gizmo'),this);this.zoomLabel=document.querySelector('#scale');this.u=0;this.pointers=new Map();this.bind()
@@ -148,8 +148,11 @@ export class Stage {
   c.position.set(radius*Math.sin(angle)*Math.cos(el),radius*Math.sin(el),radius*Math.cos(angle)*Math.cos(el)).add(goal)
   c.lookAt(goal)
   const available=this.dock?Math.max(h*.47,h-this.dock-58):h-22
+  // Building the frame already restores the requested time. A paused
+  // orbit, resize or part preview only needs the existing transforms.
   if(!this.frame)this.frame=lessonFrame(k,radius,this.u)
-  else{k.ticks.forEach(fn=>fn(this.u));k.flush?.()}
+  else if(this.sampledTime!==this.u){k.ticks.forEach(fn=>fn(this.u));k.flush?.()}
+  this.sampledTime=this.u
   const sine=this.course.id==='sine'
   const height=Math.max(sine?4.51:4.92,(sine?9.14:8.5)*available/w,
    this.frame(yaw,pitch,w/available)*k.pose[2])*h/available/z

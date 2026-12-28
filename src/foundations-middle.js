@@ -84,6 +84,7 @@ function engraving(k,items,color,parent){
  return k.mesh(geo,k.basic(color),undefined,parent)
 }
 function equation(k,[n,x],step){
+ k.grounded=true
  if(step===1)k.frameTimes=[0,.395,.79]
  k.view(.164,.184,1.035)
  const brassM=satin(k,brass,.122,.61),copper=satin(k,orange,.089,.51),edge=satin(k,navy,.084,.49),blue=satin(k,teal)

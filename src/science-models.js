@@ -270,6 +270,7 @@ function moon(k,[i],step){
 }
 
 function speed(k,[v,seconds],step){
+ k.grounded=true
  const {box,soft,rod,cyl,group,mat,label,view,tick}=k
  const length=5.35,L=-length/2,s=.9,baseY=-.67,radius=.164,lane=.459
  view([.43,.08,-.17,.31][step],[.35,.93,.27,.28][step],1.08)
@@ -439,6 +440,7 @@ function optics(k,[angle],step,transmit=false){
 }
 
 function lever(k,[a,b],step){
+ k.grounded=true
  const {soft,cyl,rod,ball,label,view}=k
  view([.32,.13,-.13,0][step],[.24,.13,.17,.03][step],1.09)
  const stand=part(k.group(),'支架与底座','前后两侧的三角支架把支点固定在同一高度。')

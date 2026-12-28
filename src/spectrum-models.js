@@ -577,6 +577,7 @@ function turned(profile,n=48){
  return new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),n)
 }
 function spinmoment(k,[rf,w],step){
+ k.grounded=true
  k.view(.227,.641,1.049)
  const m=paint(k,navy,.068,.58),silver=paint(k,steel,.087,.691),brass=paint(k,gold,.146,.617)
  const deck=paint(k,blue,.087,.42),slotInk=k.mat(navy),radius=2.003
@@ -702,6 +703,7 @@ function spinmoment(k,[rf,w],step){
 }
 
 function rolling(k,[R,v],step){
+ k.grounded=true
  if(step===1||step===3)k.frameTimes=[0,1]
  k.view(.025,.047,1.018)
  const s=1.795,r=s*R,ground=-1.474,steelM=paint(k,steel,.104,.668),brass=paint(k,gold,.114,.596),dark=paint(k,navy),accent=paint(k,teal,.146)

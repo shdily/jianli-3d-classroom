@@ -109,6 +109,7 @@ function waterGauge(k,station,x,y,r,h,fill){
  return {base,level,liquid,graduations}
 }
 function heatcap(k,[mass,Q],step){
+ k.grounded=true
  const {capacity,rise,final}=heatBudget(mass,Q)
  const x=-.887,y=-1.148,h=2.431,r=.995
  const station=part(k,'水的热容')
@@ -207,6 +208,7 @@ function heatcap(k,[mass,Q],step){
  })
 }
 function melting(k,[m,Q],step){
+ k.grounded=true
  const {water,ice:frozen}=phaseBudget(m,Q)
  const cold=part(k,'冰的质量标记',[-1.526,-1.313,0]),warm=part(k,'水的质量标记',[1.526,-1.313,0])
  studyPart(cold,'剩冰计数架','从下往上数左架的冰块，每排最多三份。左架刚好清空时，最后一份冰已经熔化，水温仍约为 0 ℃。')

@@ -446,6 +446,7 @@ function elbow(k,[deg],s){
 
 // Molecule and mass representations use separate staging conventions.
 function mixture(k,[n],s){
+ k.grounded=true
  k.view([.29,.08,-.17,.04][s],[.28,.095,.23,.08][s],1.08)
  const board=part(k.group(),'分子计数板','上、下两排各有五格，每格的一对原子代表一个分子。调节氮分子数，板上的分子总数始终为十，分类要看物质有几种。')
  k.soft([6.63,3.11,.54],k.mat('#1c424a',1,.51,.21),[0,0,-.53],board,.174)
@@ -484,6 +485,7 @@ function mixture(k,[n],s){
  k.label('氧分子 '+(10-n)+' 个',[2.91,-1.36,-.06],coral)
 }
 function solute(k,[s,w],step){
+ k.grounded=true
  k.view([-.27,.12,.14,.04][step],[.21,.18,.08,.13][step],1)
  const x=-1.61,y=0,R=1.67
  const group=k.group([x,y,0])

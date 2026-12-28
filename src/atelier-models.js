@@ -39,6 +39,7 @@ function graduations(k,marks,parent){
  return k.mesh(geo,graphite,[0,0,0],parent)
 }
 function thermometer(k,[t],s){
+ k.grounded=true
  k.view(0,0,1.068)
  const y=-1.18,unit=.069,z=.103,bulbY=-1.526
  const neck=Math.asin(.083/.194),start=bulbY+.194*cos(neck)
@@ -807,6 +808,7 @@ function threadPair(k,shaft,bench,lead,top){
 }
 
 function screw(k,[p,n],s){
+ k.grounded=true
  k.view([.317,-.252,.085,.0][s],[.198,.313,.094,.011][s],1.014)
  const bottom=-1.457,unit=.109,lead=p*unit,h=3.034
  const shaft=studyPart(name(k.group([0,bottom,0]),'shaft'),'丝杆与螺纹','丝杆原地转动。沿着这条单线螺纹走一圈，沿轴向前进一个导程，正好等于一个螺距。')
@@ -935,6 +937,7 @@ function winding(k,drum,R,H,x,radius){
 }
 
 function winch(k,[r,w],s){
+ k.grounded=true
  k.view([-.733,-.62,-.83,-.553][s],[.149,.041,.117,.129][s],.95)
  const R=.309,L=R*r/10,H=.249,x0=.315,cord=.0275
  const support=[k.soft([5.128,.186,2.279],graphite,[0,-1.764,0])]

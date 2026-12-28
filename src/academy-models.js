@@ -369,6 +369,7 @@ function coasterAxles(k,wagon,A,railRadius){
 }
 
 function coaster(k,[H,h],step){
+ k.grounded=true
  const {speed,drop,checkX}=calc.coaster(H,h),s=.316,y0=-1.26
  const track=coasterTrack(H),point=(x,y,z=0)=>[x*s,y0+y*s,z]
  const path=(u,z=0)=>{const x=18*u-9;return point(x,H*x*x/81,z)}
@@ -872,6 +873,7 @@ function barSocket(radius){
 }
 
 function inertia(k,[r,m],step){
+ k.grounded=true
  const {I,energy}=calc.inertia(r,m),R=1.14*r
  const tip=Math.hypot(2.613+.047,.12)
  k.frameRings=[[tip,.106],[tip,-.106],[R+.269,.295],[R+.269,-.221]]

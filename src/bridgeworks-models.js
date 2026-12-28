@@ -534,6 +534,7 @@ function winding(k,x,d,n,material){
 }
 
 function transformer(k,[primary,secondary],step){
+ k.grounded=true
  const {voltage}=calc.transformer(primary,secondary)
  k.view([.385,-.246,.159,.025][step],[.307,.277,.241,.066][step],.993)
  k.root.position.y=.123
@@ -1025,6 +1026,7 @@ function polarizer(k,[input,angle],step){
 }
 
 function grating(k,[nm,m],step){
+ k.grounded=true
  const {angle,theta}=calc.grating(nm,m),center=[-.998,0,0]
  const col=nm<450?'#9664fe':nm<500?'#378aff':nm<550?'#00ecc4':nm<600?'#87ff51':'#ff9a1e'
  k.view([.304,-.211,.117,.022][step],[.218,.226,.15,.037][step],1.046)

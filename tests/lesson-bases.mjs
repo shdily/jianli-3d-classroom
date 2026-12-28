@@ -8,6 +8,7 @@ import {geometryCanvas} from '../scripts/parts.mjs'
 import {facePoint,lessonBack} from '../src/model-faces.js'
 
 const ids='mean lens magnets helix standing hydraulics bridge flux pendulum pixel stack bubble sinerule fence boyle projectile wave gaswork polarizer displacement regroup canopy magnitude parallax voxels arithmetic'.split(' ')
+ids.push(...'lever clock binary coaster inertia transformer grating thermometer screw winch equation heatcap melting spinmoment rolling xylophone place array speed scale mixture solute sine piston'.split(' '))
 const restore=geometryCanvas()
 // Test contact against transformed vertices, independently of the box
 // approximation used by the renderer. Include the feet of instanced bases.
@@ -25,7 +26,7 @@ function bottom(root){
  })
  return low
 }
-let frames=0
+let frames=0,sweeps=0
 try{
  for(const id of ids){
   const {params}=catalog.find(c=>c.id===id)
@@ -46,6 +47,26 @@ try{
    }finally{dispose(k.root)}
   }
  }
+ // A whole turning part or shaft can be lower than its initial pose.
+ // Keep the plane below its swept path, including mid-rotation.
+ for(const [id,params,steps] of [
+  ['station',[140,4],[0,2,3]],['crank',[50,180],[0,1,2,3]],
+  ['watch',[12,48],[0,3]],['doubletriangle',[7,4],[1]],['trapezoid',[2,8,5],[1]]
+ ])for(const step of steps){
+  const kit=makeKit()
+  try{
+   models[id](kit,params,step)
+   let plane
+   for(let i=0;i<=40;i++){
+    kit.ticks.forEach(fn=>fn(i/40));kit.flush?.();kit.root.updateMatrixWorld(true)
+    const y=supportHeight(kit)+.01
+    plane??=y
+    assert.equal(y,plane,id+' 运动范围影响阴影高度')
+    assert(bottom(kit.root)>y,id+' 第 '+(step+1)+' 步穿过地面 '+i)
+    sweeps++
+   }
+  }finally{dispose(kit.root)}
+ }
  const k=makeKit()
  try{
   models.station(k,[100,2],0)
@@ -61,4 +82,4 @@ try{
   }
  }finally{dispose(k.root)}
 }finally{restore()}
-console.log(ids.length,'个底座，',frames,'帧贴合与 61 个舱环位置通过')
+console.log(ids.length,'个底座，',frames,'帧贴合、',sweeps,'次运动净距与 61 个舱环位置通过')

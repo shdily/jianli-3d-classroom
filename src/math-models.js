@@ -346,6 +346,7 @@ function circle(k,[r,n],step){
 // The rack shows one compartment for each ten and a separate units track.
 // Empty slots remain visible even for zero units, so a carry can be replayed.
 function place(k,[n],step){
+ k.grounded=true
  const tens=floor(n/10),ones=n%10,pitch=.532,stride=.693
  const high=(tens+1)*stride,y0=high/2-stride/2
  k.view([.205,.046,.162,.063][step],[.253,.198,.125,.089][step],1.074)
@@ -408,6 +409,7 @@ function place(k,[n],step){
 }
 
 function array(k,[a,b],step){
+ k.grounded=true
  const d=min(.925,5.376/b,3.856/a),columns=step===3
  const width=b*d,height=a*d,pitch=[.921,1.051,1.09,1.239][step]
  k.view([.169,.058,.038,.014][step],pitch,.932)

@@ -246,6 +246,7 @@ function lacing(k,supports,gold,ocean){
 }
 
 export function xylophone(k,[bar,force],step){
+ k.grounded=true
  const {group,mat,box,soft,rod,cyl}=k
  const tone=barTone(bar,force),x=centre(bar)
  k.view([-.23,.13,.045,-.14][step],[.87,.53,1.14,.77][step],[.99,1.02,.99,1.01][step])

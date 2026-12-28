@@ -254,6 +254,7 @@ function indexCases(root){
  })
 }
 function binary(k,[n],step){
+ k.grounded=true
  k.view(step===1?.16:-.09,.25,1.04)
  const bits=bitsOf(n),blocks=casework(),finishes=[]
  const active=bitWeights.filter((_,i)=>bits[i])

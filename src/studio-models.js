@@ -174,6 +174,7 @@ function trim(k,parent,c,blocks){
 // Both angles are measured clockwise from twelve. Reading the hour hand must
 // account for the fraction of the hour already occupied by the selected minutes.
 function clock(k,[h,m],step){
+ k.grounded=true
  k.view(0,.022,1.023)
  const caseM=paint(k,teal,.081,.452),rim=paint(k,brass,.092,.521)
  const part=(o,name,note)=>{o.userData.assembly={name,note};return o}
@@ -729,6 +730,7 @@ function chance(k,[n],step){
 
 // Distances are measured on the horizontal map plane. The ruler has d+1 knots.
 function scale(k,[d,f],step){
+ k.grounded=true
  k.view(-.226,.502,.973)
  const u=.714,left=-u*d/2,right=u*d/2,height=1.188,z=-.242
  const dark=paint(k,navy),steel=paint(k,slate),roof=paint(k,teal),wall=paint(k,snow)

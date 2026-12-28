@@ -131,7 +131,7 @@ function station({engine,namedAll}){
  }
  assert(spine.length>0)
  const a=outer.rotation.z,b=inner.rotation.z
- return t=>{
+ return (t,u)=>{
   if(t>0)assert((outer.rotation.z-a)*(inner.rotation.z-b)<0,'counter-rotating habitats')
   for(const collar of collars){
    const z=span(collar,hub,v=>v.z),bore=span(collar,hub,radiusZ).min
@@ -139,7 +139,18 @@ function station({engine,namedAll}){
    if(t===0)assert(stack.length,'assembled collar lacks central support')
    assert(stack.every(c=>c.r<bore),'collar against pressure vessel')
   }
-  assert(span(ship,hub,v=>v.z).min>span(hub,hub,v=>v.z).max,'docking faces')
+  // The six feet land on alternating raised pads and exposed rim sectors.
+  // Measure every vertex behind the tallest pad against the face beneath it.
+  const front=span(hub,hub,v=>v.z).max,travel=1.208*u
+  const down=new T.Vector3(0,0,-1).transformDirection(hub.matrixWorld)
+  const gap=span(ship,hub,v=>{
+   if(v.z>front+travel+1e-6)return v.z-front
+   const origin=hub.localToWorld(new T.Vector3(v.x,v.y,front+.1))
+   const hit=new T.Raycaster(origin,down).intersectObject(hub)[0]
+   assert(hit,'unsupported docking face')
+   return v.z-hub.worldToLocal(hit.point).z
+  })
+  near(gap.min,travel)
  }
 }
 
@@ -210,8 +221,8 @@ try{
    pose(0,0)
    const start=state(),check=checks[id]({engine,entry,list,part,all,named,namedAll})
    for(let i=0;i<=32;i++){
-    const t=i/4
-    pose(t,1-Math.abs(1-i/16));check(t)
+    const t=i/4,u=1-Math.abs(1-i/16)
+    pose(t,u);check(t,u)
     if(i===16)assert.notDeepEqual(state(),start,id+' disassembly')
    }
    if(id==='piston')for(let i=0;i<32;i++){

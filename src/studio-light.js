@@ -28,7 +28,7 @@ export function supportHeight(k){
 // A soft footprint on a seamless surface. Render depth once per lesson/pose,
 // blur in separable passes, then composite below the apparatus. The shadow
 // is a visual cue, never a physical light ray in the optics lessons.
-export function createFootprint(scene,renderer){
+export function createFootprint(scene,renderer,redraw){
  const size=12,n=288
  const make=()=>new T.WebGLRenderTarget(n,n,{depthBuffer:true,minFilter:T.LinearFilter,magFilter:T.LinearFilter})
  const mask=make(),tmp=make()
@@ -83,18 +83,21 @@ export function createFootprint(scene,renderer){
   }`,transparent:true,depthWrite:false,side:T.DoubleSide
  }))
  pool.rotation.x=-Math.PI/2;pool.position.y=-2.23;pool.renderOrder=-13;scene.add(pool)
- let last=null,prev=0,pose=-1
+ let last=null,prev=0,pose=-1,pending
  return (k,t,u,pitch,theme)=>{
   const ground=supportHeight(k)
   shade.uniforms.floorY.value=ground
   plane.position.y=ground+.01;pool.position.y=ground-.01
   pool.visible=pitch>.035&&theme==='amber'
   plane.visible=pitch>.035
-  if(!plane.visible)return
-  if(k===last&&(!k.ticks.length||pose===u||t-prev<95)){
-
+  if(!plane.visible||k===last&&(!k.ticks.length||pose===u))return
+  if(k===last&&t-prev<95){
+   // If the user stops scrubbing in this interval the last pose still
+   // needs its shadow. Coalesce requests until the next permitted pass.
+   if(!pending&&redraw)pending=setTimeout(()=>{pending=null;redraw()},Math.ceil(95-(t-prev)))
    return
   }
+  if(pending){clearTimeout(pending);pending=null}
   last=k;prev=t;pose=u
   const restore=[]
   k.root.traverseVisible(o=>{
