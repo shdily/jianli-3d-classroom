@@ -129,3 +129,28 @@
  #switchReading{width:100%;min-height:40px}
  #stepReading{font-size:14px}
 }
+
+#inquiryTab{padding:6px 11px;border-radius:9px;color:var(--blue);font-size:14px;border:1px solid var(--line)}
+#inquiryTab[aria-pressed=true],.inquiryControls button[aria-pressed=true]{background:var(--soft);color:var(--blue);border-color:currentColor}
+.trialBoard footer{display:none}
+.inquiryMain{flex:1;min-width:0}
+.inquiryControls,.inquiryControls a,.inquiryGuide a{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--blue)}
+.inquiryControls{margin-top:12px;gap:10px}
+.inquiryControls button{padding:10px 13px;min-height:40px}
+.inquiryControls a{margin-left:auto}
+.inquiryControls svg,.inquiryGuide svg{height:16px;width:16px}
+.trialBoard .formula{white-space:normal;max-width:36%;overflow-wrap:anywhere}
+.trialBoard .formula small{display:block;margin-bottom:8px;color:var(--sub);font:500 13px/1.5 var(--font)}
+.inquiryGuide{max-width:80ch;margin:auto;line-height:1.85}
+.inquiryGuide .readingPair,.inquiryGuide h3,.inquiryGuide label{margin-top:16px}
+.inquiryGuide h3,.inquiryGuide label{display:block;font-size:17px;font-weight:650}
+.inquiryGuide h3+p{color:var(--sub);margin-top:4px}
+.inquiryGuide textarea{width:100%;margin:8px 0 12px;line-height:1.7;resize:vertical}
+.inquiryGuide a{overflow-wrap:anywhere}
+@media(max-width:740px){
+ .trialBoard .board{display:flex;flex-direction:column;align-items:stretch}
+ .trialBoard .formula{max-width:none}
+ .inquiryControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .inquiryControls button,.inquiryControls a{font-size:13px;padding:8px;text-align:center;justify-content:center;white-space:normal}
+ .inquiryControls a{margin:0}
+}

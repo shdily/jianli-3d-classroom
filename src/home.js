@@ -204,6 +204,14 @@ function render(){
   }
  }else if(page==='labs')laboratories()
  else if(page==='discover')openFinder()
+ else if(page==='experiments'&&key==='inquiry'){
+  const pending=document.createElement('div')
+  pending.textContent='正在打开模型探究…'
+  shelf.replaceChildren(pending)
+  import(/* webpackChunkName: "inquiry" */ './inquiry.js').then(({inquiryGallery})=>{
+   if(pending.isConnected&&!shelf.hidden)inquiryGallery(shelf,catalog,id)
+  }).catch(()=>{pending.textContent='探究目录未能加载，请检查课堂文件夹是否完整。'})
+ }
  else if(page==='experiments')mountGallery({shelf,key,cards,request:()=>feedback('request')})
  else browse(domain,domain&&domain.topics.find(t=>t.id===id),grade)
  if(!home&&!shelf.querySelector('.shelfNotice')){

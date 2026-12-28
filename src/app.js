@@ -37,6 +37,7 @@ let strikeFrame=0
 function interact(){if(!used){send('interact');used=true}}
 function aim(){if(!stage?.inspection)customView=true;interact()}
 const initial=location.hash.slice(1)
+const inquiryId=new URLSearchParams(location.search).get('activity')
 const currentLesson=find(initial)||find(read('lastLesson',''))||find('turbofan')
 let pendingLanding=['history','classroom','paths','settings','catalog','suggest'].includes(initial)
 // Share the in-flight model request with loadScene while the GPU starts up.
@@ -97,19 +98,28 @@ $('#theme').onclick=()=>{
  const next=ids[(ids.indexOf(document.documentElement.dataset.theme)+1)%ids.length]
  save('theme',next);applyTheme(next);toast(themes[next])
 }
-function go(id,params,at=0){
+let inquiry
+function go(id,params,at=0,task=null){
  const next=find(id);if(!next)return
  pendingLanding=false
  cancelAnimationFrame(raf)
  close();stop();snapshot=null;$('#snap').removeAttribute('aria-pressed');$('#snap span').textContent='拍快照'
  course=next;missionState='';used=finished=customView=false;answer=-1;tab=0;step=-1
+ inquiry=task
+ $('#inquiryTab').hidden=!task
+ if(task)tab=4
  app.dataset.level=stageOf(course.grade)
  player.load(course)
  app.classList.toggle('musical',!!player.hint)
  values=normalize(course,params||[])
  record=data[id]??={seen:[],notes:'',attempts:0,correct:false}
  record.last=Date.now()
- if(location.hash!=='#'+id)try{history.replaceState(null,'','#'+id)}catch{}
+ if(location.hash!=='#'+id||!task&&location.search.includes('activity='))try{
+  const destination=new URL(location.href)
+  if(!task)destination.searchParams.delete('activity')
+  destination.hash=id
+  history.replaceState(null,'',destination.href)
+ }catch{}
  $('#subject').textContent=(course.grade>12?'大学':gradeOf(course.grade))+'  ·  '+course.subject
  $('h1').textContent=course.title
  const lab=({piston:'piston',crank:'piston',valves:'piston',firing:'piston',drone:'drone',hover:'drone',attitude:'drone',yaw:'drone',watch:'watch',edrive:'edrive',station:'station',turbofan:'turbofan',submarine:'submarine'})[id]
@@ -137,7 +147,7 @@ function refresh(){
  lesson=course.build(values)
  player.refresh(values)
  sheetSeconds=Math.max(9,Math.ceil(Math.max(...lesson.steps.map(s=>s.body.length))/4.8))
- $('#question').textContent=lesson.question
+ $('#question').textContent=tab===4?inquiry.x.question:lesson.question
 
  $$('.param').forEach((el,i)=>{
   const input=$('input',el);const spec=course.params[i]
@@ -258,7 +268,29 @@ async function openReading(button,panel){
  }
  if(state.refocus){state.refocus=false;swap.focus({preventScroll:true})}
 }
+// A trial runs one complete observation. Stay on its last frame until
+// the learner repeats it or switches conditions. No chapter is completed.
+function trialMoment(task=inquiry){return reduced.matches?(task.x.course==='watch'?.999999:.68):0}
+function chooseTrial(vector,n,i){
+ stop();inspection.close();interact();cancelAnimationFrame(raf)
+ values=normalize(course,vector);missionState='';refresh()
+ const refit=step!==n
+ step=-1;seek(n+trialMoment(),refit)
+ if(!reduced.matches)start(true)
+ if(player.hint)player.play(values)
+ board.querySelector('[data-trial="'+i+'"]')?.focus({preventScroll:true})
+}
+$('#inquiryTab').onclick=()=>{
+ if(!inquiry)return
+ setTab(4)
+ if(step!==inquiry.x.step)chooseTrial(inquiry.x.a,inquiry.x.step,0)
+}
 function renderTab(){
+ if(inquiry){
+  $('#question').textContent=tab===4?inquiry.x.question:lesson.question
+  $('#inquiryTab').setAttribute('aria-pressed',tab===4)
+ }
+ $('aside').classList.toggle('trialBoard',tab===4)
  $$('[data-tab]').forEach(el=>{const on=+el.dataset.tab===tab;el.classList.toggle('active',on);el.setAttribute('aria-pressed',on)})
  $('.back').disabled=step===0&&!tab
  $('.back').innerHTML=icon('ChevronLeft')+(tab?'返回讲解':'上一步')
@@ -287,6 +319,8 @@ function renderTab(){
     openReading(button,panel)
    }
   }
+ }else if(tab===4&&inquiry){
+  inquiry.render(board,values,step,chooseTrial,show)
  }else if(tab===3){
   const m=missions[course.id]
   const title=missionState==='ok'?'挑战成功':'调节滑块完成挑战'
@@ -304,7 +338,7 @@ function renderTab(){
   $('#clip').onclick=()=>{note.value=(note.value+(note.value?'\n':'')+lesson.steps[step].formula).slice(0,2400);note.oninput()}
  }
 }
-function setTab(i){inspection.close();if(i)stop();missionState='';tab=i;board.scrollTop=0;renderTab()}
+function setTab(i){inspection.close();if(i||tab===4)stop();missionState='';tab=i;board.scrollTop=0;renderTab()}
 $('nav').onclick=e=>{const el=e.target.closest('[data-tab]');if(el)setTab(+el.dataset.tab)}
 $('#chapters').onclick=e=>{
  const b=e.target.closest('[data-step]')
@@ -413,12 +447,20 @@ function advance(t){
  if(t-previous>=14){
   const delta=Math.min((t-previous)/1000,.25);previous=t
   const next=step+u+delta*speed/sheetSeconds
-  seek(preview?next%4:next,!customView,preview)
+  if(tab===4&&step===inquiry.x.step){
+   u=Math.min(1,next-step);progress()
+   if(u===1)stop()
+  }else seek(preview?next%4:next,!customView,preview)
  }
  timer=playing?requestAnimationFrame(advance):0
 }
 play.onclick=()=>{
  if(playing)return stop()
+ if(tab===4){
+  if(step!==inquiry.x.step)seek(inquiry.x.step)
+  else if(u>=.99999){u=0;progress()}
+  start(false);return
+ }
  if(tab&&tab!==3)setTab(0)
  if(step+u>=4){seek(0);finished=false}
  start(false)
@@ -523,6 +565,20 @@ if(pendingLanding){
  step=prev?.step||0
  lesson=course.build(values)
  queueMicrotask(()=>$('#'+initial).click())
+}else if(inquiryId&&currentLesson.id===initial){
+ // The course pack is already in flight. Request only the chosen stage's
+ // activities, and never let a delayed response undo a course switch.
+ course=currentLesson
+ values=normalize(course,[])
+ lesson=course.build(values)
+ $('main').inert=true
+ import(/* webpackChunkName: "inquiry" */ './inquiry.js')
+  .then(api=>api.openInquiry(inquiryId,currentLesson)).catch(()=>null).then(task=>{
+   $('main').inert=false
+   if(course!==currentLesson||location.hash!=='#'+initial)return
+   if(task)go(currentLesson.id,task.x.a,task.x.step+trialMoment(task),task)
+   else{go(currentLesson.id);toast('未找到这项探究，已打开对应课程。')}
+  })
 }else{
  go(currentLesson.id)
  if(initial==='source')queueMicrotask(()=>$('#source').click())

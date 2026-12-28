@@ -525,3 +525,23 @@ body.portal{background:white;color:var(--ink)}
 }
 @media(max-width:370px){.finderResults.tilegrid:not(.rowsMode),#experimentList.tilegrid,.portal .benchSpot .tilegrid{grid-template-columns:1fr}.benchSpot .tileTitle p{display:block}}
 
+
+/* A separate directory keeps model inquiries distinct from instruments. */
+.inquiryLink{display:flex;align-items:center;gap:14px;border:1px solid #bcd9ec;background:#f2fafc;border-radius:14px;padding:16px 20px;color:#066d7b;font-size:15px}
+.inquiryLink span{flex:1;line-height:1.65}
+.inquiryLink strong{display:inline-block;margin-right:16px;font-size:17px}
+.inquiryLink:hover{border-color:#178295}
+.inquiryFilters{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.inquiryFilters a{padding:9px 16px;color:var(--sub);border-radius:8px}
+.inquiryFilters a[aria-current=page]{color:white;background:#1760d8}
+.inquiryFilters .search{min-width:0;max-width:100%;border:1px solid var(--line);background:white;border-radius:12px;display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--sub)}
+.inquiryFilters input{min-width:0;padding:12px 0;border:0;font:inherit;width:240px}
+.inquiryTotal{margin:23px 0 16px;color:var(--sub);font-size:14px}
+#inquiryMore{display:flex;margin:20px auto}
+@media(max-width:600px){
+ .inquiryFilters .search,.inquiryFilters input{width:100%}
+ .inquiryFilters .filters{width:100%;justify-content:space-between;gap:2px}
+ .inquiryFilters a{padding:9px 12px;font-size:14px}
+ .inquiryLink{gap:9px;padding:12px;font-size:13px}
+ .inquiryLink strong{display:block}
+}

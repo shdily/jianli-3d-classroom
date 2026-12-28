@@ -558,7 +558,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  const springBase=spring.geometry.attributes.position.array.slice()
  if(!preview){
   k.groundY=-3.29
-  k.view(step===0?.31:.08,step===0?.145:.055,step===0?.66:step===3?1.03:1.01)
+  k.view(step===0?.31:.08,step===0?.145:.055,step===0?.66:step===3?.71:1.01)
   const next1=a<16?a+2:10,next2=b<60?b+4:36
   k.bind?.(minute,0,next1);k.bind?.(intermediate,1,next2)
   k.bind?.(minuteHand,0,next1)
