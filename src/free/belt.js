@@ -129,7 +129,9 @@ function create(values){
  named(soft([5.98,.232,.096],navy,[0,0,0],rule,.025),'轴距尺')
  for(let i=-20;i<=20;i++){
   const major=i%3===0
-  box([major?.024:.013,major?.144:.075,.009],major?white:ice,[i*cm,major?0:-.034,.0525],rule)
+  // Share a baseline, leaving a separate upper lane for both pointers.
+  const h=major?.102:.056
+  box([major?.024:.013,h,.009],major?white:ice,[i*cm,-.09+h/2,.0525],rule)
  }
  for(const s of [-1,1])text('cm',.254,.151,[s*2.82,0,.054],rule)
  pack(rule)
@@ -156,14 +158,13 @@ function create(values){
   const x=(i?1:-1)*gap*cm/2,r=radius*cm,tone=i?teal:orange,accent=i?aqua:amber
   const prefix=i?'从轮':'主轮'
   const fixture=tag(group([x,0,0]),4)
-  const pointer=new T.Shape([new T.Vector2(-.074,.106),new T.Vector2(0,-.008),new T.Vector2(.074,.106)])
-  named(shape(pointer,.014,accent,[0,deck+.116,.674],fixture,0),prefix+'轴距指针')
+  const pointer=new T.Shape([new T.Vector2(-.069,.09),new T.Vector2(0,.026),new T.Vector2(.069,.09)])
+  named(shape(pointer,.014,accent,[0,deck+.116,.665],fixture,0),prefix+'轴距指针')
   soft([.682,2.85,.381],navy,[0,.205,-.475],fixture,.052)
   soft([.995,.166,.57],marine,[0,deck+.197,-.475],fixture,.032)
   for(const s of [-1,1])bolt([s*.419,deck+.286,-.475],fixture,.048,'y')
   cyl('z',.319,.118,steel,[0,axisY,-.2255],fixture)
   sleeve('z',.091,.24,.146,marine,[0,axisY,-.0935],fixture)
-  named(cyl('z',.09,.642,chrome,[0,axisY,.1545],fixture),'轮轴'+i)
   pack(fixture)
   const screen=tag(group([x,1.94,-.30]),i?1:2)
   soft([1.955,.506,.098],marine,[0,0,.049],screen,.045)
@@ -171,6 +172,10 @@ function create(values){
   box([.053,.26,.014],accent,[-.833,0,.136],screen)
   text(prefix+' '+rpmLabel(round(rate)),1.59,.268,[.06,0,.134],screen,i?'#7dffdf':'#ffbf79')
   const rotor=tag(named(group([x,axisY,axisZ]),prefix+'轮盘'),i)
+  // Only the bearing stays on the sliding pedestal. Keep the shaft's
+  // existing spacing control while turning it with the clamped wheel.
+  tag(named(cyl('z',.09,.642,chrome,[0,0,.1545-axisZ],rotor),'轮轴'+i),4)
+  named(sleeve('z',.09,.136,.052,steel,[0,0,-.192],rotor),prefix+'轴肩')
   // Inscribe the running surface in the innermost belt chord at every
   // phase. Spoke roots and tips follow the actual 96-sided hub and rim.
   const outer=(r-halfThick)*Math.cos(wrap/(2*arcSteps)),inner=outer-.109,hub=.19
@@ -199,6 +204,7 @@ function create(values){
   }
   sleeve('z',.092,.169,.039,navy,[0,0,.1855],rotor)
   ring('z',.148,.011,gold,[0,0,.216],rotor)
+  named(sleeve('z',.092,.128,.0305,steel,[0,0,.22025],rotor),prefix+'压套')
   cyl('z',.122,.054,chrome,[0,0,.2625],rotor,.116,6)
   cyl('z',.061,.007,dark,[0,0,.293],rotor,.061,6)
   pack(rotor)

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {lab} from '../src/free/belt.js'
+import {benches} from '../src/free-catalog.js'
 import {investigations} from '../src/free/belt-lessons.js'
 import {dispose} from '../src/primitives.js'
 
@@ -63,6 +64,38 @@ function checkControls(root){
   let hit=ray.intersectObjects(root.children,true)[0].object
   while(hit&&hit.userData.slot===undefined)hit=hit.parent
   assert.equal(hit?.userData.slot,i,slot.name)
+ }
+}
+
+function checkAssembly(root,prefix){
+ const get=name=>root.getObjectByName(name),rotor=get(prefix+'轮盘')
+ const ptr=get(prefix+'轴距指针'),face=get('轴距尺'),shaft=get('轮轴'+(prefix==='主轮'?0:1))
+ const scale=box(face),pointer=box(ptr),x=rotor.position.x
+ near(pointer.min.z,scale.max.z)
+ near((pointer.min.x+pointer.max.x)/2,x)
+ const [yaw,pitch]=benches.belt.pose
+ const eye=new T.Vector3().setFromSphericalCoords(16,Math.PI/2-pitch,yaw)
+ // Aim through the actual scale and pointer in front and default views.
+ const tick=new T.Vector3(x,face.parent.position.y,scale.max.z+.009)
+ const mark=pointer.getCenter(new T.Vector3()).setZ(pointer.max.z)
+ for(const target of [tick,mark])for(const origin of [eye,target.clone().setZ(16)]){
+  const ray=new T.Raycaster(origin,target.clone().sub(origin).normalize())
+  const hit=ray.intersectObject(root,true)[0]
+  near(hit.point.distanceTo(target),0)
+  if(target===mark)assert.equal(hit.object.name,ptr.name)
+  else assert(hit.object.parent===face.parent,'指针盖住主刻线')
+ }
+ // Test both hidden mating faces: the pressure sleeve must touch the
+ // hub cover and the back of the nut without cutting through either.
+ const collar=box(get(prefix+'压套')),shoulder=get(prefix+'轴肩')
+ near(shoulder.geometry.parameters.points[0].x,shaft.geometry.parameters.radiusTop)
+ near(box(shoulder).max.z,box(get(prefix+'轮毂')).min.z)
+ near(collar.max.z,box(shaft).max.z)
+ const origin=collar.getCenter(new T.Vector3()).add(new T.Vector3(0,.099,0))
+ for(const sign of [-1,1]){
+  const ray=new T.Raycaster(origin,new T.Vector3(0,0,sign))
+  const hit=ray.intersectObject(rotor,true)[0]
+  near(hit.point.z,sign>0?collar.max.z:collar.min.z)
  }
 }
 
@@ -140,6 +173,7 @@ function inspect(v){
  assert.equal(!!get('上带方向'),!!(rpm&&on))
  if(get('上带方向'))near(Math.cos(get('上带方向').rotation.z),sign)
  checkControls(root)
+ for(const prefix of ['主轮','从轮'])checkAssembly(root,prefix)
  if(on)checkStrip(root,m)
  for(const t of [0,.25,2,4,12,39.8,...(speed?[span/speed,length/speed]:[]),0]){
   update(t)
@@ -157,6 +191,10 @@ function inspect(v){
    const tip=spoke.localToWorld(new T.Vector3(0,r,0)).sub(rotor.position)
    near(tip.x,-Math.sin(rotor.rotation.z)*r)
    near(tip.y,Math.cos(rotor.rotation.z)*r)
+   const shaft=get('轮轴'+(rotor===main?0:1))
+   const edge=shaft.localToWorld(new T.Vector3(.09,0,0)).sub(rotor.position)
+   near(edge.x,.09*Math.cos(rotor.rotation.z))
+   near(edge.y,.09*Math.sin(rotor.rotation.z))
   }
   poses++
  }
