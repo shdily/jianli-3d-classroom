@@ -35,11 +35,17 @@ function planet(k,i,pos,r,smallGlobe){
  if(i===3){
   // The same graticule appears at two scales. Fit both strokes inside
   // the atmosphere rather than drawing full-size rods on the small globe.
-  const equator=new T.TorusGeometry(r*1.006,r*.004,6,r<.5?40:80)
+  // A straight chord between two inner vertices must clear the globe.
+  // At 56 segments the narrowest radius is 1.002 r cos(π/56) > r.
+  const segments=r<.5?56:80
+  const equator=new T.TorusGeometry(r*1.006,r*.004,6,segments)
   const circles=new Map([[r+.005,equator]])
-  const grid={...k,meridianGeometry:equator,ring:(radius,t,m,center,body)=>{
+  // Keep even the outer edge of a meridian under the atmosphere's
+  // flat triangle faces, including midway between latitude bands.
+  const ball=(radius,m,center,body)=>k.mesh(new T.SphereGeometry(radius,40,24),m,center,body)
+  const grid={...k,ball,meridianGeometry:equator,ring:(radius,t,m,center,body)=>{
    const ratio=r*1.006/Math.hypot(radius,center[1])
-   if(!circles.has(radius))circles.set(radius,new T.TorusGeometry(radius*ratio,r*.004,6,r<.5?40:80))
+   if(!circles.has(radius))circles.set(radius,new T.TorusGeometry(radius*ratio,r*.004,6,segments))
    const line=k.mesh(circles.get(radius),m,[0,center[1]*ratio,0],body)
    line.rotation.x=-PI/2
    return line
@@ -104,17 +110,18 @@ function solar(k,[i],step){
  part(sun,'太阳','八颗行星都绕太阳公转。这里把它们排成一列，便于比较顺序。')
  k.glow([0,0,0],'#ff6426',1.78,sun)
  k.label('太阳',[-3.35,-1.48,0],gold)
- const rail=j=>-2.58+.811*(j-1)
+ // At full pulse the ring reaches 1.056 times its outer radius.
+ const rail=j=>-2.58+.811*(j-1),rulerY=-1.636
  const scale=part(k.group(),'行星顺序尺','箭头从靠近太阳的一端指向较远的一端。格子等宽，不能从图中量出行星间距。')
- k.arrow([-2.95,-1.61,0],[3.57,-1.61,0],k.basic('#8ad9ff'),.016,scale)
+ k.arrow([-2.95,rulerY,0],[3.57,rulerY,0],k.basic('#8ad9ff'),.016,scale)
  const smallGlobe=new T.SphereGeometry(1,32,20),ticks=[]
- const selected=k.rod([rail(i),-1.66,0],[rail(i),-1.56,0],.014,k.basic(gold),scale)
+ const selected=k.rod([rail(i),rulerY-.05,0],[rail(i),rulerY+.05,0],.014,k.basic(gold),scale)
  for(let j=1;j<=8;j++){
   const x=rail(j)
   const o=planet(k,j,[x,-1.2,0],[0,.132,.17,.175,.146,.297,.19,.194,.19][j],smallGlobe)
   part(o,planets[j-1],'从太阳向外数，这是第 '+j+' 颗行星，属于'+planetType(j)+'。')
   k.bind?.(o,0,j)
-  if(i!==j)ticks.push([[x,-1.61,0]])
+  if(i!==j)ticks.push([[x,rulerY,0]])
   else{
    const marker=k.group([x,-1.2,0])
    marker.userData.helper=true

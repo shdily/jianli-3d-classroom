@@ -371,6 +371,9 @@ function solarWings(k,host,m,geos,screw){
  }
  B.put()
 }
+// Axial datums of the parked tender and the three concentric landings.
+// The three raised pads alternate with exposed sectors of the annular rim.
+const port={park:2.046,rim:1.973,pad:1.987,seal:1.9855,radius:.1575,flange:.032}
 function pressureStack(k,host,m,geos,relative,screw){
  const B=batch(host,m,geos)
  for(const [z,r,h,c] of [
@@ -380,7 +383,7 @@ function pressureStack(k,host,m,geos,relative,screw){
   [.791,.372,.044,'amber'],[.905,.353,.22,'tile'],[1.01,.35,.074,'lapis'],
   [1.265,.30,.48,'white'],[1.5,.318,.104,'carbon'],[1.562,.322,.027,'cyan'],[1.665,.307,.196,'tile'],
   [1.79,.284,.069,'titanium'],[1.836,.234,.08,'bronze'],[1.88,.256,.035,'amber'],[1.922,.231,.055,'carbon'],
-  [1.947,.19,.02,'visor'],[1.956,.129,.024,'cyan'],[1.973,.106,.025,'dark']
+  [1.947,.19,.02,'visor'],[1.956,.129,.024,'cyan'],[port.rim,.106,2*(port.seal-port.rim),'dark']
  ])B.cylinder(0,0,z,r,h,c)
  // Fixed journal lands are sized to the displayed bores. End shoulders
  // carry the journals on the narrower stack and remain inside the bores
@@ -396,10 +399,10 @@ function pressureStack(k,host,m,geos,relative,screw){
  journal(.332,.34,-1.537,-1.313)
  // Alignment shoes are staggered relative to the opposite docking face.
  // The model illustrates the interface, not an active capture sequence.
- sleeve(k,host,m.titanium,.138,.182,1.957,1.973)
+ sleeve(k,host,m.titanium,.138,.182,1.957,port.rim)
  for(let i=0;i<3;i++){
   const a=i*TAU/3
-  B.box(pos(a,.16,1.98),[.029,.082,.014],'amber',qAngles(0,0,a))
+  B.box(pos(a,port.radius,(port.rim+port.pad)/2),[.031,.082,port.pad-port.rim],'amber',qAngles(0,0,a))
   for(const s of [-1,1]){
    const t=a+s*.43
    B.box(pos(t,.16,1.978),[.021,.024,.01],'dark',qAngles(0,0,t))
@@ -492,8 +495,8 @@ function tender(k,host,m,geos){
  // The vehicle is parked on the non-rotating axial port.
  const nose=k.mesh(new T.CylinderGeometry(.149,.274,.3225,48),m.white,[0,0,.24925],host)
  nose.rotation.x=-PI/2
- sleeve(k,host,m.carbon,.097,.141,-.053,.032,32)
- for(const [start,end,r,c] of [[-.037,.032,.097,'visor'],[.032,.088,.16,'amber'],[.4105,.4895,.284,'visor'],
+ sleeve(k,host,m.carbon,.097,.141,port.seal-port.park,port.flange,32)
+ for(const [start,end,r,c] of [[-.037,port.flange,.097,'visor'],[port.flange,.088,.175,'amber'],[.4105,.4895,.284,'visor'],
   [.4895,.729,.303,'tile'],[.729,.8035,.272,'dark'],[.8035,.8945,.298,'gray'],[.8945,.95,.264,'lapis']]){
   B.cylinder(0,0,(start+end)/2,r,end-start,c)
  }
@@ -503,7 +506,10 @@ function tender(k,host,m,geos){
  const slope=Math.atan(.125/.3225),seat=.149+(.224-.088)*Math.tan(slope)
  for(let i=0;i<6;i++){
   const a=i*TAU/6
-  B.box(pos(a,.152,-.011),[.029,.053,.091],i%2?'amber':'titanium',qAngles(0,0,a))
+  // Each foot spans its own landing to the underside of the nose flange.
+  // Leave the inner edge outside the seal and support all four corners.
+  const tip=(i%2?port.rim:port.pad)-port.park
+  B.box(pos(a,port.radius,(port.flange+tip)/2),[.028,.053,port.flange-tip],i%2?'amber':'titanium',qAngles(0,0,a))
   B.box(pos(a,seat+.0085*cos(slope),.224-.0085*sin(slope)),[.017,.063,.165],'titanium',qAngles(0,0,a).multiply(qAngles(0,slope)))
   B.box(pos(a,.3185,.612),[.031,.109,.225],i%2?'white':'titanium',qAngles(0,0,a),true)
   B.box(pos(a,.29,.45),[.012,.019,.079],'gray',qAngles(0,0,a))
@@ -558,7 +564,7 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
   return piece(group,title,z<0?[0,0,-1]:[0,0,1],parts[title])
  }
  const hull=add('旋转居住环',.168),buffer=add('辅助舱环',-.687)
- const hub=add('中央轴舱',0),panels=add('太阳翼',-1.426),shuttle=add('接驳飞船',2.046)
+ const hub=add('中央轴舱',0),panels=add('太阳翼',-1.426),shuttle=add('接驳飞船',port.park)
  housingRing(k,hull,m,geos)
  housingRing(k,buffer,m,geos,true)
  const relative=.705+.295*radius/100
@@ -600,7 +606,7 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
   if(step===2){panels.visible=false;shuttle.visible=false;buffer.visible=false}
  }
  let spread=0,mode='cut'
- const shipZ=phase=>2.046+spread*1.208+(mode==='shell'?.39*(1+.941*phase):0)
+ const shipZ=phase=>port.park+spread*1.208+(mode==='shell'?.39*(1+.941*phase):0)
  // Reserve both ends of the docking path so the framing stays steady
  // even when the ship is near the station at the start of the orbit.
  const fitHeight=preview?(camera,distance)=>Math.max(wings(camera,distance),
@@ -611,7 +617,7 @@ export function orbitalCampus(k,[radius,rpm],step,preview=false){
   hull.position.z=.168+value*.411
   buffer.position.z=-.687-value*.404
   panels.position.z=-1.426-value*1.26
-  shuttle.position.z=2.046+value*1.208
+  shuttle.position.z=port.park+value*1.208
   base.scale.setScalar(1-.142*value)
  }
  function setMode(name){

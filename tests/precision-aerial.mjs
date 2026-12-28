@@ -89,9 +89,45 @@ function opticalAxis(t){
 }
 
 const legs=all('着陆支柱'),skis=all('着陆滑橇'),hull=first('机身下壳')
+function runnerFit(shoe,leg,z){
+ const pipe=shoe.children.find(o=>o.geometry.type==='TubeGeometry')
+ const {path,radialSegments:n,tubularSegments:m}=pipe.geometry.parameters
+ // Probe near the middle of each bore facet and at both clamp edges.
+ // Testing circumradii alone misses gaps between polygons of different pitch.
+ for(const dz of [-.078,0,.078])for(let j=0;j<24;j++){
+  const a=(j+.5)*Math.PI/12
+  const center=shoe.localToWorld(new V(0,0,z+dz))
+  const u=new V(Math.cos(a),Math.sin(a),0).transformDirection(shoe.matrixWorld)
+  const bore=new T.Raycaster(center,u,0,.055).intersectObject(leg,true)[0]
+  const skin=new T.Raycaster(center.clone().addScaledVector(u,.07),u.clone().negate(),0,.04).intersectObject(pipe)[0]
+  assert(bore&&skin)
+  near(bore.distance+skin.distance,.07)
+ }
+ const end=Number(z>0),origin=pipe.localToWorld(path.getPoint(end))
+ const axis=pipe.geometry.tangents[end*m].clone().transformDirection(pipe.matrixWorld)
+ if(!end)axis.negate()
+ // The rounded plug must cover the opening and share the full rim,
+ // even when the landing gear detaches from the fuselage.
+ for(const x of [-.036,-.017,.005,.017,.036]){
+  const start=origin.clone().addScaledVector(axis,.12).add(new V(x,0,0))
+  const hit=new T.Raycaster(start,axis.clone().negate(),0,.12).intersectObject(shoe,true)[0]
+  assert(hit&&hit.distance>.10&&hit.distance<.115,'滑橇端口没有封闭')
+ }
+ const p=new V(),q=new V()
+ for(let j=0;j<n;j++){
+  p.fromBufferAttribute(pipe.geometry.attributes.position,end*m*(n+1)+j).applyMatrix4(pipe.matrixWorld)
+  assert(shoe.children.some(o=>{
+   if(o===pipe)return false
+   const pos=o.geometry.attributes.position
+   for(let i=0;i<pos.count;i++)if(q.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld).distanceToSquared(p)<1e-12)return true
+   return false
+  }),'滑橇管端与封头轮廓不匹配')
+ }
+}
 function landingGear(spread){
  for(const [i,leg] of legs.entries()){
   const shoe=skis[Math.floor(i/2)],z=i%2?.704:-.704
+  runnerFit(shoe,leg,z)
   const seat=shoe.localToWorld(new V(0,0,z))
   near(box(leg).min.y,seat.y-.067)
   near(box(shoe).min.y,seat.y-.094)

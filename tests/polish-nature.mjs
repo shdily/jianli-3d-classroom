@@ -65,6 +65,54 @@ function inspect(id,args,step,check){
  }finally{dispose(k.root)}
 }
 
+function globeClearance(earth){
+ // The globe is inside its nominal sphere. The atmosphere contains
+ // a sphere whose radius is the least distance to a supporting face.
+ const triangle=new T.Triangle(),origin=vector(),temp=vector(),matrix=new T.Matrix4()
+ let inner=Infinity,outer=0,atmosphere=Infinity
+ for(const o of earth.children.filter(o=>o.isMesh)){
+  const {index,attributes:{position}}=o.geometry
+  for(let n=0;n<(o.isInstancedMesh?o.count:1);n++){
+   if(o.isInstancedMesh){o.getMatrixAt(n,matrix);matrix.premultiply(o.matrix)}
+   else matrix.copy(o.matrix)
+   for(let i=0;i<index.count;i+=3){
+    triangle.a.fromBufferAttribute(position,index.getX(i)).applyMatrix4(matrix)
+    triangle.b.fromBufferAttribute(position,index.getX(i+1)).applyMatrix4(matrix)
+    triangle.c.fromBufferAttribute(position,index.getX(i+2)).applyMatrix4(matrix)
+    if(o.geometry.type==='SphereGeometry'){
+     atmosphere=Math.min(atmosphere,triangle.getNormal(temp).dot(triangle.a))
+    }else{
+     inner=Math.min(inner,triangle.closestPointToPoint(origin,temp).length())
+     outer=Math.max(outer,triangle.a.length(),triangle.b.length(),triangle.c.length())
+    }
+   }
+  }
+ }
+ assert(Number.isFinite(atmosphere)&&outer>=inner)
+ assert(inner-earth.geometry.parameters.radius>.00005,'经纬线穿入地球表面')
+ assert(atmosphere-outer>.0001,'经纬线穿出大气层')
+}
+
+function planets(k,parts,selected){
+ const ruler=parts('行星顺序尺')[0]
+ const tick=ruler.children.find(o=>o.isMesh&&!o.isInstancedMesh)
+ const marker=k.root.children.find(o=>o.isGroup&&o.userData.helper)
+ const marks=[bbox(tick),...instances(ruler.children.find(o=>o.isInstancedMesh))]
+ assert.equal(marks.length,8)
+ for(const [planet,control] of k.controls){
+  assert(marks.some(b=>Math.abs(b.getCenter(vector()).x-planet.position.x)<1e-6))
+  if(control.value===selected)near(tick.position.x,planet.position.x)
+ }
+ for(const earth of [...parts('地球'),...parts('放大图 · 地球')])globeClearance(earth)
+ return ()=>{
+  const ring=bbox(marker)
+  near(ring.getCenter(vector()).x,tick.position.x)
+  const gap=ring.min.y-Math.max(...marks.map(b=>b.max.y))
+  assert(gap>.012,'选中环碰到行星顺序尺')
+  stats.minRulerClearance=Math.min(stats.minRulerClearance??Infinity,gap)
+ }
+}
+
 function shells(k,parts,z){
  const atom=k.root.children[0],keypad=parts('元素选择键')[0]
  const dots=atom.children.filter(o=>o.geometry?.parameters?.radius===.104)
@@ -209,6 +257,7 @@ function lensSeat(k,parts){
 const restore=geometryCanvas()
 try{
  for(let step=0;step<4;step++){
+  for(let i=1;i<=8;i++)inspect('planets',[i],step,planets)
   for(const u of [15,20,25,30])inspect('lens',[u],step,lensSeat)
   for(let z=1;z<=10;z++)inspect('shells',[z],step,shells)
   for(let d=1;d<=3;d++)for(const type of [1,2])inspect('salt',[d,type],step,salt)

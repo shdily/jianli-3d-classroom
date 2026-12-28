@@ -214,6 +214,28 @@ for(let n=0;n<=5;n++)test('stack',[n],n%4,(k,get)=>{
 // front-facing triangles. Check each stroke, including the two bars of 0.
 const restoreCanvas=geometryCanvas()
 try{
+ // Verify the lamp by itself. Its separate switch base must not mask
+ // a hole in the lower face when inspecting a lit or unlit component.
+ for(const n of [0,10,21,31])test('binary',[n],n%4,(k,get)=>{
+  const ray=new T.Raycaster(),mounts=[]
+  for(const w of [16,8,4,2,1]){
+   const lamp=get('bit-'+w)
+   const foot=lamp.children.find(o=>o.geometry?.type==='LatheGeometry')
+   const [body,panel,print]=lamp.children[0].children
+   const centre=lamp.getWorldPosition(V()),level=bounds(body).max.y
+   mounts.push([foot,body])
+   near(bounds(panel).max.z,bounds(print).min.z)
+   for(const r of [.01,.31,.43])for(let j=0;j<8;j++){
+    const a=(j+.27)*Math.PI/4
+    ray.set(V(centre.x+r*Math.cos(a),level-.1,centre.z+r*Math.sin(a)),V(0,1,0))
+    const face=ray.intersectObject(foot)[0]
+    assert(face)
+    near(face.point.y,level);near(face.face.normal.y,-1)
+   }
+   assert.equal(k.controls.get(lamp).value,n^w)
+  }
+  return ()=>{for(const [foot,body] of mounts)near(bounds(foot).min.y,bounds(body).max.y)}
+ })
  for(const a of [0,1])for(const b of [0,1])for(const gate of [1,2,3]){
   test('logic',[a,b,gate],2*a+b,(_,get)=>{
    const value=[a&b,a|b,a^b][gate-1]
@@ -238,3 +260,37 @@ try{
   })
  }
 }finally{restoreCanvas()}
+
+for(let n=0;n<=10;n++)test('bubble',[n],n%4,k=>{
+ const brace=k.root.children.find(o=>o.userData.assembly?.name==='相邻比较指针')
+ const pair=[...k.controls.keys()].sort((a,b)=>a.position.x-b.position.x)
+ if(n===10){
+  assert(!brace)
+  return ()=>assert.equal(pair.length,0)
+ }
+ const rail=brace.children[0],arrows=brace.children.filter(o=>o.isGroup)
+ const turns=brace.children.filter(o=>o.geometry?.type==='TorusGeometry')
+ assert.equal(pair.length,2);assert.equal(arrows.length,2);assert.equal(turns.length,2)
+ for(const [i,turn] of turns.entries()){
+  const shaft=arrows[i].children[0],curve=vertices(turn)
+  // Each elbow must share a complete ring of vertices with both tubes.
+  for(const straight of [rail,shaft]){
+   const tube=vertices(straight)
+   const seam=curve.filter(p=>tube.some(q=>p.distanceTo(q)<1e-6))
+   assert.equal(seam.length,straight.geometry.parameters.radialSegments+1)
+  }
+ }
+ return t=>{
+  near(brace.position.y,1.995+.047*Math.sin(4*Math.PI*t))
+  for(const [i,arrow] of arrows.entries()){
+   const [shaft,tip]=arrow.children
+   assert(!bounds(shaft).intersectsBox(bounds(rail)))
+   near(bounds(turns[i]).min.y,bounds(shaft).max.y)
+   meets(end(shaft,1),end(tip,-1))
+   const point=end(tip,1)
+   near(point.x,pair[i].position.x)
+   near(point.y,brace.position.y-.34)
+   assert(point.y-bounds(pair[i]).max.y>.09)
+  }
+ }
+})

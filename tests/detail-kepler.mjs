@@ -86,6 +86,24 @@ function checkArcEnd(g,i,edge,planet,end){
  near(b.y-foot,.003)
 }
 
+// A separated post must still be closed when viewed from the planet,
+// or from the dial in the case of the clock spindle.
+function checkCap(mesh,direction,radius){
+ const {geometry:g}=mesh,p=attr(mesh),n=g.parameters.segments
+ g.computeBoundingBox()
+ const y=direction>0?g.boundingBox.max.y:g.boundingBox.min.y
+ const a=new T.Vector3(),b=a.clone(),c=a.clone()
+ const onFace=(v,j)=>Math.abs(v.fromBufferAttribute(p,g.index.getX(j)).y-y)<1e-7
+ let sum=0
+ for(let j=0;j<g.index.count;j+=3){
+  if(!onFace(a,j)||!onFace(b,j+1)||!onFace(c,j+2))continue
+  const area=direction*b.sub(a).cross(c.sub(a)).y/2
+  assert.ok(area>0,'invalid cap winding')
+  sum+=area
+ }
+ near(sum,n*radius**2*Math.sin(tau/n)/2,1e-8)
+}
+
 function checkBase(g,e,n,A,B){
  const [base]=part(g,'轨道仪底盘'),[path]=part(g,'行星轨道')
  const [hub]=part(g,'焦点恒星'),star=geometry(hub,'SphereGeometry')
@@ -95,6 +113,7 @@ function checkBase(g,e,n,A,B){
  const clock=part(g,'同步计时盘')[0]
  const axis=part(g,'轨道参考轴').filter(o=>o.isMesh&&o.geometry.type==='CylinderGeometry')
  const starFloor=bounds(star).min.y
+ for(const planet of part(g,'行星位置标记'))checkCap(part(planet,'行星定位杆')[0],1,.016)
  gaps.star=Math.min(gaps.star,starFloor-deck)
  near(bounds(geometry(hub,'LatheGeometry')).min.y,deck)
  near(hub.position.x,e*A)
@@ -132,6 +151,7 @@ function checkBase(g,e,n,A,B){
  }
  if(clock){
   near(bounds(clock).min.y,deck)
+  checkCap(part(clock,'计时指针与轴').find(o=>o.geometry?.type==='LatheGeometry'),-1,.032)
   const hand=clock.children.find(o=>o.isGroup),scale=clock.children.find(o=>o.isLine)
   near(attr(scale).count,4*n)
   gaps.shaft=Math.min(gaps.shaft,bounds(hand).min.y-bounds(scale).max.y)
@@ -185,6 +205,16 @@ function check(k,e,n,split){
     near(covered+area(waiting,F,full,1-t),1,1.2e-5)
     fractions.push(covered)
     const body=geometry(planet.children.find(o=>o.isGroup),'SphereGeometry')
+    const velocity=part(g,'中点速度箭头')[i]
+    if(velocity){
+     // The arrow is a fixed tangent at an apsis. The planet must be
+     // able to pass under the entire cone, not just the shaft centre.
+     const box=bounds(velocity),planetTop=planet.getWorldPosition(new T.Vector3()).y+body.geometry.parameters.radius
+     assert.ok(box.min.y-planetTop>.01,'velocity arrow intersects the moving planet')
+     near((box.min.x+box.max.x)/2,g.position.x+(far?-A:A))
+     near(far?box.min.z:box.max.z,0)
+     near(box.max.z-box.min.z,1.194*(far?(1-e)/(1+e):1))
+    }
     const pole=new T.Vector3(0,1,0).transformDirection(body.matrixWorld)
     near(pole.x,-Math.sin(.31))
     near(pole.y,Math.cos(.31))

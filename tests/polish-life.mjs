@@ -165,5 +165,46 @@ for(let angle=0;angle<=120;angle+=5)exercise('elbow',[angle],k=>{
  const tip=new T.Vector3().setFromMatrixPosition(seats[1])
  assert(tip.applyMatrix4(olecranon.invert()).length()<.95,'detached insertion at '+angle)
 })
+for(let v=1;v<=6;v+=.5)exercise('boyle',[v],(k,t)=>{
+ const piston=k.root.getObjectByName('piston'),vessel=piston.parent
+ const guides=vessel.children.filter(o=>o.geometry?.parameters.radiusTop===.037)
+ const collars=vessel.children.find(o=>o.isInstancedMesh&&o.count===4)
+ const ruler=vessel.children.find(o=>o.isInstancedMesh&&o.count===13)
+ const rail=box(vessel.children.find(o=>o.geometry?.type==='BoxGeometry'&&!o.isInstancedMesh))
+ const extent=(o,m)=>new T.Box3().setFromBufferAttribute(o.geometry.attributes.position).applyMatrix4(m)
+ const ticks=instances(ruler).map(m=>extent(ruler,m))
+ near(ticks[2*v].getCenter(new T.Vector3()).y,box(piston.children[0]).min.y)
+ if(t!==.5)return
+ assert.equal(guides.length,2)
+ const base=k.root.getObjectByName('cylinder-base')
+ const glass=vessel.children.find(o=>o.geometry?.parameters?.openEnded)
+ const lip=vessel.children.find(o=>o.geometry?.type==='LatheGeometry')
+ const wall=glass.geometry.attributes.position,p=lip.geometry.attributes.position,top=box(glass).max.y
+ const edge=Array.from({length:p.count},(_,i)=>new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(lip.matrixWorld))
+  .filter(v=>Math.abs(v.y-top)<1e-6)
+ for(let i=0;i<wall.count;i++){
+  if(wall.getY(i)<=0)continue
+  const point=new T.Vector3().fromBufferAttribute(wall,i).applyMatrix4(glass.matrixWorld)
+  assert(edge.some(q=>q.distanceTo(point)<1e-6),'open glass rim')
+ }
+ for(const m of instances(collars)){
+  const seat=extent(collars,m),axis=new T.Vector3().setFromMatrixPosition(m)
+  const guide=guides.find(g=>Math.sign(g.position.x)===Math.sign(axis.x-vessel.position.x))
+  near(axis.x,position(guide).x);near(axis.z,position(guide).z)
+  if(axis.y<vessel.position.y+1){
+   near(seat.min.y,box(base).max.y);near(seat.max.y,box(guide).min.y)
+   assert(Math.abs(axis.x-vessel.position.x)+seat.getSize(new T.Vector3()).z/2<base.geometry.parameters.radiusTop)
+  }else{
+   near(seat.min.y,box(guide).max.y);near(seat.max.y,box(lip).min.y)
+  }
+  if(guide.position.x<0)near(seat.min.x,rail.max.x)
+ }
+ for(const [i,b] of ticks.entries()){
+  near(b.getCenter(new T.Vector3()).y,vessel.position.y+.477*i/2)
+  near(b.min.z,rail.max.z)
+  assert(b.max.x>rail.min.x&&b.min.x<rail.max.x)
+  assert(guides.every(g=>!box(g).intersectsBox(b)))
+ }
+})
 restore()
 console.log({scenes,frames,minRing,minMarker,costs})

@@ -262,7 +262,12 @@ function binary(k,[n],step){
  const back=rearCovers(k),digit=lensDigits(k,.556,.45)
  const lip=Math.sqrt(.556**2-.445**2)
  const globeShape=new T.SphereGeometry(.556,40,22,0,tau,0,Math.acos(-.445/.556))
- const collar=turned([[.435,-.245],[.48,-.221],[.56,-.206],[.56,-.174],[.53,-.1225],[.387,-.1225]])
+ // The lamp and the switch base come apart in inspection. Close the
+ // underside of the lamp itself, with a flat land up to the bevel.
+ const collar=turned([[0,-.245],[.413,-.245],[.435,-.245],[.48,-.221],[.56,-.206],[.56,-.174],[.53,-.1225],[.387,-.1225]])
+ // Only one of each pair of triangles reaches the axis with nonzero area.
+ const stride=(collar.parameters.points.length-1)*6
+ collar.setIndex(new T.BufferAttribute(collar.index.array.filter((_,i)=>i%stride>=3),1))
  const socket=turned([[.387,-.1225],[.387,.094],[.368,.12],[.368,.25],[lip,.275],[.13,.275]])
  const thread=new T.TorusGeometry(.435,.048,8,48)
  studyPart(plinth(k,0,-1.29,7.1,2.05),'五位计数台',
@@ -290,7 +295,7 @@ function binary(k,[n],step){
    return [width,height,.05,x+(j-(text.length-1)/2)*.75,y,0]
   })))
   weight.name='glyph-'+w
-  weight.position.set(-.118,-.7,.715)
+  weight.position.set(-.118,-.7,.703+.025*.39)
   weight.scale.setScalar(.39)
   studyPart(weight,'位权数字牌','从初始视角看，五块数字牌从左到右写着 16、8、4、2、1。'+sum)
   const track=k.soft([.177,.449,.04],shell,[.31,-.7,.722],seat,.019)
@@ -513,8 +518,17 @@ function bubble(k,[n],step){
   const brace=k.group([x,y,.05])
   studyPart(brace,'相邻比较指针','两个箭头分别指向 '+row[next]+' 和 '+row[next+1]+'。'+
    (row[next]>row[next+1]?'左塔更高，下一步交换两塔，比较和交换次数都加一。':'左塔较矮，下一步只增加比较次数，不交换两塔。'))
-  k.rod([0,0,0],[1.42,0,0],.026,gold,brace)
-  for(const dx of [0,1.42]) k.arrow([dx,0,0],[dx,-.34,0],gold,.029,brace)
+  // Match the cross-sections at both bends. Trim only the straight
+  // shanks so the arrowheads keep their height and position.
+  const bend=.088,r=.029,elbow=new T.TorusGeometry(bend,r,12,16,PI/2)
+  k.rod([bend,0,0],[1.42-bend,0,0],r,gold,brace)
+  for(const dx of [0,1.42]){
+   const shaft=k.arrow([dx,0,0],[dx,-.34,0],gold,r,brace).children[0]
+   shaft.scale.y=1-bend/shaft.geometry.parameters.height
+   shaft.position.y-=bend/2
+   const turn=k.mesh(elbow,gold,[dx?dx-bend:bend,-bend,0],brace)
+   if(!dx)turn.rotation.y=PI
+  }
   k.tick(t=>brace.position.y=y+.047*sin(t*tau*2))
   k.label(row[next]>row[next+1]?'下一次 · 交换':'下一次 · 不交换',[x+.7,y,0],gold)
  }else{

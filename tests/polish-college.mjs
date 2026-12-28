@@ -13,6 +13,7 @@ const mat=(node,i)=>{const m=new T.Matrix4();node.getMatrixAt(i,m);return m}
 const Y=new T.Vector3(0,1,0)
 let models=0,frames=0,markerGap=Infinity,arrowGap=Infinity,wireGap=Infinity
 const cases={
+ wave:[[2,1],[2,4],[3,2],[4,1],[4,4]],
  ellipse:[[5,1],[5,4],[7,1],[7,4]],
  derivative:[[-1,.7],[0,.1],[1,.7]],
  disks:[[2,30],[3,10],[4,4],[4,30]],
@@ -63,6 +64,39 @@ function checkPen(pen,step,t){
 }
 function verify(id,k,parts,[a,b],s,t){
  const get=name=>parts[name][0]
+ if(id==='wave'){
+  const [guide,shoe,cap,bead]=parts['定点振动标记']
+  const [ball]=bead.children,rope=box(get('振动的绳')),center=position(bead)
+  near((center.x/6.15+.5)*13.5,6.6)
+  near(center.y,1.05*Math.sin(tau*(6.6/a-2*t)))
+  near(box(guide).min.y,box(shoe).max.y)
+  near(box(guide).max.y,box(cap).min.y)
+  const bounds=box(ball)
+  assert.ok(bounds.min.y>box(shoe).max.y&&bounds.max.y<box(cap).min.y)
+  near(bounds.min.z-rope.max.z,.009)
+  // Through-bore and post must be coaxial throughout the full stroke.
+  for(const d of [Y,Y.clone().negate()]){
+   assert.equal(new T.Raycaster(center,d).intersectObject(ball,false).length,0)
+  }
+  for(const dx of [-1,1]){
+   const probe=new T.Raycaster(center,new T.Vector3(dx,0,0))
+   const hole=probe.intersectObject(ball,false)[0].distance
+   const post=probe.intersectObject(guide,false)[0].distance
+   near(hole-post,.003)
+  }
+  if(s){
+   const peaks=get('相邻波峰间距')
+   const dots=peaks.children.filter(o=>o.isGroup)
+   assert.equal(dots.length,2)
+   near(position(dots[1]).x-position(dots[0]).x,6.15*a/13.5)
+   for(const [j,dot] of dots.entries()){
+    const mark=box(dot.children[0])
+    near(rope.min.z-mark.max.z,.009)
+    near(mark.max.y,box(peaks.children[j*2+1]).min.y)
+    near((position(dot).x/6.15+.5)*13.5,a*(.25+2*t+j))
+   }
+  }
+ }
  if(id==='ellipse')checkPen(get('描点笔'),s,t)
  if(id==='derivative'){
   const p=get('基准点 P'),q=get('邻近点 Q')

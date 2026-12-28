@@ -478,9 +478,19 @@ function lever(k,[a,b],step){
  rod([-3.17,.52,0],[3.17,.52,0],.015,gold,beam)
  cyl(.11,.11,1.08,gold,[0,.36,0],axle).rotation.x=PI/2
  const marks=[],bolts=[],rim=new T.TorusGeometry(.199,.015,8,48),cyan=k.basic('#15d7ff')
+ // Cut the datum stripe around the projecting bush on both faces. Its
+ // inner edges follow the bore with .002 nominal radial clearance.
+ const relief=.126,lo=.24,hi=.262
+ const stripe=new T.ExtrudeGeometry([-1,1].map(sign=>{
+  const edge=arc(12,t=>{
+   const y=lo+(hi-lo)*t
+   return new T.Vector2(sign*sqrt(relief**2-(y-.36)**2),y)
+  })
+  return new T.Shape([...edge,new T.Vector2(sign*3.13,hi),new T.Vector2(sign*3.13,lo)])
+ }),{depth:.006,bevelEnabled:false})
  for(const side of [-1,1]){
   const z=side*.213
-  k.box([6.26,.022,.006],cyan,[0,.251,z],beam)
+  k.mesh(stripe,cyan,[0,0,z-.003],beam)
   cyl(.2,.2,.044,shade,[0,.36,side*.562],axle).rotation.x=PI/2
   k.mesh(rim,cyan,[0,.36,side*.58],axle)
   rod([0,.36,side*.584],[0,.36,side*.602],.128,slate,axle)
@@ -680,18 +690,21 @@ function circuit(k,params,step,type){
  if(parallel)anchors.push([-X,.06,0],[X,.06,0])
  batch(k,ferrule,metal,sockets,contacts)
  const rings=[],branchRings=[],faces=[],gasket=mat(shade)
+ const recess=new T.TorusGeometry(.106,.015,7,32),faceDepth=.02,lugDepth=.02
+ // Seat both features on the machined face. An odd-sided torus section
+ // reaches slightly less than the nominal tube radius along the post.
+ recess.computeBoundingBox()
  for(const [x,y] of anchors){
   rod([x,y,-.186],[x,y,.153],.169,metal,contacts)
   for(const side of [-1,1]){
-   const face=side>0?.153:.186
-   faces.push([[x,y,side*(face+.01)],1,[side*PI/2,0,0]])
+   const face=side>0?.153:.186,seat=face+faceDepth
+   faces.push([[x,y,side*(face+faceDepth/2)],1,[side*PI/2,0,0]])
    const pair=y===.06?branchRings:rings
-   pair.push([[x,y,side*(face+.03)]])
-   lugs.push([[x,y,side*(face+.031)],[.131,.025,.018],[0,0,x<0?.62:-.62]])
+   pair.push([[x,y,side*(seat+recess.boundingBox.max.z)]])
+   lugs.push([[x,y,side*(seat+lugDepth/2)],[.131,.025,lugDepth],[0,0,x<0?.62:-.62]])
   }
  }
- const recess=new T.TorusGeometry(.106,.015,7,32)
- batch(k,new T.CylinderGeometry(.133,.133,.02,12),gasket,faces,contacts)
+ batch(k,new T.CylinderGeometry(.133,.133,faceDepth,12),gasket,faces,contacts)
  batch(k,recess,basic(pale),rings,contacts)
  if(parallel)batch(k,recess,basic(yellow),branchRings,contacts)
  batch(k,new T.BoxGeometry(),metal,lugs,contacts)

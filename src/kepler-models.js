@@ -241,8 +241,8 @@ function instrument(k,q,step,x,which,shared){
  const path=k.mesh(shared.rail??=rail(A,B,track,orbitR),shared.brass??=k.basic('#d4b878'),O,g)
  studyPart(path,'行星轨道','半长轴固定。合拢后点轨道改变离心率，观察椭圆的短轴和焦点位置怎样变化。')
  k.bind(path,0,nextE(q.e))
- const hub=star(k,starR,[C,.061,0],g,shared)
- const base=split?.071:.099,seat=split?.042:.062,foot=deck-.061,alloy=shared.alloy??=enamel(k,metal,.08,.66)
+ const centreY=.061,hub=star(k,starR,[C,centreY,0],g,shared)
+ const base=split?.071:.099,seat=split?.042:.062,foot=deck-centreY,alloy=shared.alloy??=enamel(k,metal,.08,.66)
  const stand=shared.stand??=lathe([[0,foot+.003],[base-.012,foot+.003],[base,foot],[base,foot+.009],[base-.008,foot+.017],
   [seat,foot+.024],[seat,-starR+.001],[seat+.006,-starR+.01],[0,-starR+.01]],32)
  studyPart(k.mesh(stand,alloy,O,hub),'焦点定位座','恒星下方的支座标出引力中心，它与椭圆中心相距 ae。半长轴 a 固定时，增大离心率 e，支座就沿长轴向近点移动。')
@@ -274,9 +274,10 @@ function instrument(k,q,step,x,which,shared){
   const fan=fans(k,g,q,far,F,A,B,col)
   const region=[edge,fan.waiting,fan.swept]
   const dot=traveller(k,planetR,far,g,shared)
-  const foot=level+arcR-.061
+  const foot=level+arcR-centreY
+  // Close the seat under the globe as well as the shoe on the arc.
   const stem=shared.stem??=lathe([[0,foot-.002],[.014,foot-.002],[.014,foot+.005],[.009,foot+.009],
-   [.009,-planetR],[.016,-planetR+.004]],16)
+   [.009,-planetR],[.016,-planetR+.004],[0,-planetR+.004]],16)
   studyPart(k.mesh(stem,enamel(k,col,.14,.61),O,dot),'行星定位杆','从侧面看，细杆把行星中心的位置投到着色弧线上。沿盘面量焦点到杆脚的距离，就能比较远近，杆高不计入星间距离。')
   studyPart(dot,'行星位置标记','两种颜色记录同一颗行星在两个不同时段的位置。比较标记经过相邻刻线的路程，可判断快慢。')
   k.bind(dot,1,nextN(q.n))
@@ -302,10 +303,13 @@ function instrument(k,q,step,x,which,shared){
        '行星在近点附近走得较快，弧较长，但星体连线较短。加深的颜色表示已经扫过的部分。'
   studyPart(region,tag+'扫过区域',note)
   if(step===3){
-   const state=q.window(far,.5),centre=point(state,.183)
+   // Preserve the apsidal projection and velocity scale. The globe passes
+   // under both the shaft and the wider cone as the selected interval runs.
+   const shaft=.029,arrowY=centreY+planetR+2.6*shaft+.012
+   const state=q.window(far,.5),centre=point(state,arrowY)
    const front=q.window(false,.5)
    const speedScale=1.194/hypot(front.vx,front.vy)
-   const velocity=k.arrow(centre,[centre[0],centre[1],centre[2]-speedScale*state.vy],enamel(k,col),.029,g)
+   const velocity=k.arrow(centre,[centre[0],centre[1],centre[2]-speedScale*state.vy],enamel(k,col),shaft,g)
    studyPart(velocity,'中点速度箭头','两支箭头表示各时段正中时刻的速度，都垂直于星体连线。此时距离与速率的乘积相等。')
    k.label(q.e===0?'速率相同':far?'远点 · 基准速率':'近点 · 约 '+round(q.speedRatio)+' 倍',centre,col,g)
   }else{
@@ -325,7 +329,7 @@ function instrument(k,q,step,x,which,shared){
    ruling(k,seq(2*q.n-1,(t,j)=>[at(j/(2*q.n),j%2?.206:.176),at(j/(2*q.n),.228)]),cream,.91,clock)
    const hand=k.group(O,clock)
    k.rod([0,.055,0],[0,.055,-.209],.015,col,hand)
-   const boss=shared.boss??=lathe([[.032,.017],[.032,.035],[.026,.04],[.026,.07],[.019,.078],[0,.078]],24)
+   const boss=shared.boss??=lathe([[0,.017],[.032,.017],[.032,.035],[.026,.04],[.026,.07],[.019,.078],[0,.078]],24)
    const spindle=k.mesh(boss,k.basic(col),O,clock)
    const tip=k.ball(.012,cap,[0,.078,0],clock)
    studyPart([hand,spindle,tip],'计时指针与轴','两根指针分别绕盘心的短轴匀速转动。指针转过相同角度表示经过相同时间。此时两段弧长可以不同，扫过的面积却相等。')
@@ -334,7 +338,7 @@ function instrument(k,q,step,x,which,shared){
   }
   function setPhase(t){
    const state=q.window(far,t)
-   dot.position.set(s*state.x,.061,-s*state.y)
+   dot.position.set(s*state.x,centreY,-s*state.y)
    radius(F,point(state))
    fan.update(state.E)
   }

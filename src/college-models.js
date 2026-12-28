@@ -565,10 +565,20 @@ function wave(k,[lambda,f],step){
  origin(graduations);k.root.add(graduations)
  const px=6.6
  const marker=part('定点振动标记','小球在 x = 6.6 m 处沿竖线上下振动。它每完成一次振动，波形就向前传一个波长。')
- const guide=k.basic('#cc6110',.91),postZ=.089,peakZ=-.103
- marker(k.rod([X(px),-1.55,postZ],[X(px),1.35,postZ],.01,guide),
+ // Leave a clear layer on either side of the moving rope. The markers
+ // still use the same x coordinates and the same instantaneous heights.
+ const guide=k.basic('#cc6110',.91),postZ=.157,peakZ=-.118
+ marker(k.rod([X(px),-1.465,postZ],[X(px),1.329,postZ],.01,guide),
   k.cyl(.035,.071,.09,deep,[X(px),-1.51,postZ]),k.cyl(.032,.026,.042,guide,[X(px),1.35,postZ]))
- const bead=choose(k,spark(k,O,'#ff7113',.112),1,cycle(f,1,4,.5))
+ // The vertical guide passes through a chamfered bore in the bead.
+ const bead=choose(k,k.group(),1,cycle(f,1,4,.5))
+ const radius=.112,half=Math.acos(.022/radius),land=radius*sin(half)-.004
+ const profile=sample(22,t=>new T.Vector2(radius*cos((2*t-1)*half),radius*sin((2*t-1)*half)))
+ const bottom=new T.Vector2(.013,-land)
+ profile.unshift(bottom)
+ profile.push(new T.Vector2(.013,land),bottom)
+ k.mesh(new T.LatheGeometry(profile,32),k.basic('#ff7113'),O,bead)
+ k.glow(O,'#ff7113',8*radius,bead)
  marker(bead)
  k.label('质点 x = '+px+' m',O,amber,bead)
  const peaks=choose(k,k.group(),0,cycle(lambda,2,4,.5)),gap=X(lambda)-X(0)
@@ -576,7 +586,7 @@ function wave(k,[lambda,f],step){
  if(step){
   for(const i of [0,1]){
    spark(k,[i*gap,A,peakZ],'#008c77',.073,peaks)
-   k.rod([i*gap,A,peakZ],[i*gap,A+.32,peakZ],.014,'#047e76',peaks)
+   k.rod([i*gap,A+.073,peakZ],[i*gap,A+.32,peakZ],.014,'#047e76',peaks)
   }
   k.rod([0,A+.27,peakZ],[gap,A+.27,peakZ],.019,'#047e76',peaks)
   k.label(step===2?'T ≈ '+round(period)+' s':'λ = '+lambda+' m',[gap/2,A+.27,peakZ],ice,peaks)

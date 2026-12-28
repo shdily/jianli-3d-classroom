@@ -955,24 +955,33 @@ function boyle(k,[v],s){
  const vessel=k.group([X,base,0])
  part(vessel,'气缸与体积刻度','透明缸体的横截面积恒定，活塞下表面到缸底的距离与气体体积成正比。')
  const metal=k.mat('#35555c',1,.67,.22),brass=k.mat('#e89730',1,.62,.22)
- const plate=k.cyl(1.159,1.227,.157,metal,[0,-.0785,0],vessel)
+ const plate=k.cyl(1.185,1.227,.157,metal,[0,-.0785,0],vessel)
  plate.name='cylinder-base'
  part(plate,'缸底','活塞的下表面和固定缸底之间是本课研究的气体。')
- k.ring(1.17,.018,brass,[0,-.025,0],vessel).userData.assembly=plate.userData.assembly
+ k.ring(1.189,.018,brass,[0,-.025,0],vessel).userData.assembly=plate.userData.assembly
  const foot=k.mesh(new T.TorusGeometry(1.069,.046,8,48),metal,[0,-.162,0],vessel)
  foot.rotation.x=-PI/2;foot.userData.assembly=plate.userData.assembly
  const wall=shell('#17a3bb',.18,.94)
  wall.side=T.DoubleSide
- k.mesh(new T.CylinderGeometry(R,R,3.045,64,1,true),wall,[0,1.5225,0],vessel)
- // Keep the rim and guide rods clear of the entire piston sweep, including
- // V = 6 L where the top face of the piston comes close to the rim.
- k.ring(R+.054,.054,metal,[0,3.045,0],vessel)
+ const height=3.045,guideX=R+.054,seatY=height-.054,sleeveH=.088,sleeveR=.049,flat=.042
+ k.mesh(new T.CylinderGeometry(R,R,height,128,1,true),wall,[0,height/2,0],vessel)
+ // Match the glass rim vertex for vertex. The rounded crown has a flat
+ // underside for both guide sleeves, outside the full 6 L piston sweep.
+ const lip=[new T.Vector2(R+.005,-.054),new T.Vector2(R+.103,-.054),new T.Vector2(R+.108,-.049),
+  ...arc(8,t=>new T.Vector2(guideX+.054*cos(PI*t),.054*sin(PI*t)))]
+ lip.push(lip[0])
+ k.mesh(new T.LatheGeometry(lip,128),metal,[0,height,0],vessel)
+ // Mill an outboard flat on each sleeve so the scale rail has two seats.
+ const sleeve=new T.CylinderGeometry(.92,1,1,24),vertices=sleeve.attributes.position
+ for(let i=0;i<vertices.count;i++)vertices.setX(i,Math.max(-flat/sleeveR,vertices.getX(i)))
+ sleeve.computeVertexNormals()
  const collars=[]
  for(const sign of [-1,1]){
-  k.rod([sign*(R+.04),0,0],[sign*(R+.04),3.0,0],.037,metal,vessel)
-  for(const y of [.035,2.966])collars.push([[sign*(R+.065),y,0],[.06,.088,.06]])
+  const x=sign*guideX
+  k.rod([x,sleeveH,0],[x,seatY-sleeveH,0],.037,metal,vessel)
+  for(const y of [sleeveH/2,seatY-sleeveH/2])collars.push([[x,y,0],[sleeveR,sleeveH,sleeveR],[0,sign>0?PI:0,0]])
  }
- batch(k,new T.CylinderGeometry(.92,1,1,16),brass,collars,vessel)
+ batch(k,sleeve,brass,collars,vessel)
  const setVolume=q=>({0:clamp(Math.round(q*2)*.5,1,6)})
  const piston=k.group([0,H,0],vessel)
  piston.name='piston'
@@ -989,8 +998,12 @@ function boyle(k,[v],s){
  k.cyl(.125,.149,.04,metal,[0,.56,0],piston)
  k.dragXY?.(piston,(_,y)=>setVolume((y-base-.074)/.477))
  k.dragXY?.(grip,(_,y)=>setVolume((y-base-.457)/.477))
- const ruler=arc(12,t=>[[-R-.12,.477*6*t,.054],[Math.round(12*t)%2?.124:.221,.022,.094]])
- k.box([.048,2.9,.052],brass,[-R-.124,1.442,.015],vessel)
+ const railX=-guideX-flat-.024,railH=seatY-.022
+ k.box([.048,railH,.052],brass,[railX,railH/2,0],vessel)
+ const ruler=arc(12,t=>{
+  const length=Math.round(12*t)%2?.124:.221
+  return [[railX-.008-length/2,.477*6*t,.026+.047],[length,.022,.094]]
+ })
  batch(k,new T.BoxGeometry(),metal,ruler,vessel)
  // A fixed set of illustrative rays reflects inside the cylinder. Pattern speed
  // stays independent of V. These are successive equilibrium states, not a

@@ -182,7 +182,7 @@ function pod(c){
 }
 
 function station(c){
- const {k,mount,box,orb,rod,axle,band,cable,white,graphite,saffron,blueSteel,teal,lens,accent,night,silver,rubber,glass,outer,profile}=c
+ const {k,mount,box,orb,rod,axle,band,mesh,white,graphite,saffron,blueSteel,teal,lens,accent,night,silver,rubber,glass,outer,profile}=c
  const g=mount(6,[0,-.317,.691],[0,-.378,.335])
  const base=part(k.group([0,0,0],g),'相机吊座',up,'位于机腹下方，连接机身和观测载荷。')
  axle(base,[0,-.00025,0],.279,.0845,night,40,Y)
@@ -248,20 +248,30 @@ function station(c){
  orb(optic,[-.067,.077,.081],[.043,.019,.009],accent,18).rotation.z=.477
  orb(optic,[.054,-.048,.087],[.016,.014,.007],white,16)
  const skis=mount(7,[0,-.232,-.098],[0,-.386,-.069])
+ // The straight run must match every facet of the saddle bore. Both
+ // runners share the same local path and the same rounded end profile.
+ const segments=24,radius=.048
+ const path=new T.CatmullRomCurve3([[0,.147,-1.147],[0,.026,-1.027],[0,0,-.946],[0,0,-.862],
+  [0,0,0],[0,0,.862],[0,0,.946],[0,.042,1.056],[0,.169,1.214]].map(v))
+ const runner=new T.TubeGeometry(path,44,radius,segments)
+ const plug=new T.SphereGeometry(radius,segments,6,0,turn,0,PI/2).scale(1,.375,1)
  const saddleShape=new T.Shape()
  saddleShape.moveTo(-.071,-.067).lineTo(.071,-.067).lineTo(.071,.047)
   .lineTo(.054,.09).lineTo(-.054,.09).lineTo(-.071,.047).closePath()
- saddleShape.holes.push(new T.Path().absarc(0,0,.048,0,turn,true))
- const saddle=new T.ExtrudeGeometry(saddleShape,{depth:.192,curveSegments:12,bevelEnabled:false})
+ saddleShape.holes.push(new T.Path().absarc(0,0,radius,0,turn,true))
+ const saddle=new T.ExtrudeGeometry(saddleShape,{depth:.192,curveSegments:segments/2,bevelEnabled:false})
  saddle.translate(0,0,-.096)
  for(const s of [-1,1]){
   const shoe=part(k.group([s*.811,-1.036,0],skis),'着陆滑橇',[s,-1,0],'滑橇底部接触地面，抬起的端部便于辨认前后。')
   if(c.lesson==='drone')studyPart(shoe,'着陆滑橇','从侧面看，两根长滑橇的底面低于相机。落在平面上时，滑橇先接触地面，地面的支持力经斜支柱传到机身。')
   if(c.lesson==='hover')studyPart(shoe,'着陆滑橇','看机腹下的两根长滑橇。本课假设整机离地，滑橇不受地面支持力，所以计算竖直合力时只需考虑重力和空气对旋翼的力。')
   if(c.lesson==='attitude')studyPart(shoe,'着陆滑橇','从机头方向比较两根滑橇的前端。横滚角为零时两端等高，为正时靠近横轴正端的滑橇升得更高，为负时则相反。')
-  // Keep both pierced saddles on the straight portion of the runner.
-  cable(shoe,[[0,.147,-1.147],[0,.026,-1.027],[0,0,-.946],[0,0,-.862],
-   [0,0,0],[0,0,.862],[0,0,.946],[0,.042,1.056],[0,.169,1.214]],.048,graphite,44)
+  mesh(shoe,runner,graphite,[0,0,0])
+  for(const end of [0,1]){
+   const tangent=runner.tangents[end*runner.parameters.tubularSegments].clone()
+   if(!end)tangent.negate()
+   mesh(shoe,plug,rubber,path.getPoint(end).toArray()).quaternion.setFromUnitVectors(Y,tangent)
+  }
   for(const z of [-.704,.704]){
    const leg=part(k.group([0,0,0],skis),'着陆支柱',[s,-1,0],'斜支柱连接机腹与滑橇，机体落地时传递支承力。')
    const a=v([s*socketX,-.048,z*.716]),b=v([s*.811,-.967,z])

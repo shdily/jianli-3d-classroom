@@ -104,6 +104,45 @@ function tender(ship,find){
  }
 }
 
+// Cast from each mating surface in its own frame. The six feet alternate
+// between raised pads and the exposed rim. Their tips and the central seal
+// must all lift off by the same amount, including during reassembly.
+function docking(hub,ship,travel){
+ const collar=ship.children.find(o=>o.geometry?.type==='LatheGeometry')
+ const flange=ship.getObjectByName('cylinder.amber')
+ const radius=Math.max(...vertices(collar).map(p=>Math.hypot(p.x,p.y)))
+ function landing(tip){
+  const p=hub.worldToLocal(ship.localToWorld(tip.clone()))
+  const contact=ray(hub,V(p.x,p.y,2.1),V(0,0,-1)).intersectObject(hub)[0]
+  near(p.z-hub.worldToLocal(contact.point).z,travel)
+  return contact.object
+ }
+ for(const color of ['titanium','amber']){
+  const feet=ship.getObjectByName('box.'+color)
+  let count=0
+  for(let j=0;j<feet.count;j++){
+   const m=matrix(feet,j)
+   if(V().setFromMatrixPosition(m).z>=0)continue
+   count++
+   for(const x of [-.5,0,.5])for(const y of [-.5,0,.5]){
+    const tip=V(x,y,-.5).applyMatrix4(m),root=V(x,y,.5).applyMatrix4(m)
+    assert(Math.hypot(tip.x,tip.y)>radius+.002,'对接脚穿入密封套')
+    const face=landing(tip)
+    if(color==='titanium')assert.equal(face.name,'box.amber')
+    else assert.equal(face.geometry.type,'LatheGeometry')
+    const shoulder=ray(ship,tip,V(0,0,1)).intersectObject(flange)[0]
+    near(root.distanceTo(ship.worldToLocal(shoulder.point)),0)
+   }
+  }
+  assert.equal(count,3)
+ }
+ for(let i=0;i<12;i++){
+  const a=i*Math.PI/6+.037 // avoid the seam of the revolved face
+  const hit=ray(ship,V(.101*Math.cos(a),.101*Math.sin(a),-.25),V(0,0,1)).intersectObject(collar)[0]
+  assert.equal(landing(ship.worldToLocal(hit.point)).name,'cylinder.dark')
+ }
+}
+
 // Inspect the assembled seats from the screw axes, even after the wing
 // has translated and the surrounding model has changed scale.
 function solarMounts(wing){
@@ -160,6 +199,11 @@ try{
    const surface=vertices(frame).filter(p=>Math.abs(p.x)<=.32751&&Math.abs(p.y)<=.46601)
    for(const p of vertices(skin,skin.matrix))assert(surface.some(v=>v.distanceTo(p)<1e-6),'detached photovoltaic sheet')
   }
+  engine.setMode('shell')
+  for(const a of [-Math.PI/2,0,Math.PI/2]){
+   engine.advanceAt(a/.66);k.root.updateMatrixWorld(true)
+   docking(hub,ship,.39*(1+.941*Math.sin(a)))
+  }
  }finally{dispose(k.root)}
  for(const [r,n] of [[60,1],[100,2],[140,4]]){
   const kit=makeKit(),station=orbitalCampus(kit,[r,n],3)
@@ -178,6 +222,7 @@ try{
     const t=j*station.actual.period/24,u=1-Math.abs(j/24-1)
     pose(u,t)
     if(j%12===0)solarMounts(station.components[3])
+    if(j%12===0)docking(hub,ship,1.208*u)
     near(outer.rotation.z,.048+t*n*Math.PI/30);near(inner.rotation.z,.29-.116*t)
     assert(outer.position.z+front<back,'spinning rim against antenna')
     near(ship.position.z,2.046+1.208*u)

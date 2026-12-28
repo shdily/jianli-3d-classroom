@@ -160,4 +160,69 @@ for(const id of ids)for(const which of ['min','value','max'])for(let step=0;step
  sample(id,catalog.find(c=>c.id===id).params[0][which],step)
 }
 assert.ok(gap.scale>.02&&gap.ripple>.035&&gap.wall>.12&&gap.end>.04&&gap.sleeve>.019)
+
+function checkDatum(beam){
+ const [bar,bush]=beam.children.filter(o=>o.geometry?.type==='ExtrudeGeometry')
+ const stripes=beam.children.filter(o=>!o.isInstancedMesh&&o.material?.isMeshBasicMaterial)
+ assert.equal(stripes.length,2)
+ const ray=new T.Raycaster(),axis=bush.position,r=box(bush).max.x
+ for(const stripe of stripes){
+  const b=box(stripe),z=b.getCenter(new V()).z
+  near(z>0?b.min.z:-b.max.z,box(bar).max.z)
+  for(let j=0;j<22;j++){
+   const y=b.min.y+(j+.5)*(b.max.y-b.min.y)/22
+   ray.set(new V(0,y,Math.sign(z)),new V(0,0,-Math.sign(z)))
+   assert.equal(ray.intersectObject(stripe).length,0,'横杆刻线遮住了轴孔')
+   for(const s of [-1,1]){
+    ray.set(new V(0,y,z),new V(s,0,0))
+    const x=ray.intersectObject(stripe)[0].distance
+    const gap=Math.hypot(x,y-axis.y)-r
+    assert.ok(gap>.00195&&gap<.00201,'横杆刻线与轴套间隙 '+gap)
+   }
+  }
+ }
+}
+
+function checkPostFaces(contacts,count){
+ const surfaces=type=>contacts.children.filter(o=>o.isInstancedMesh&&o.geometry.type===type)
+  .flatMap(o=>Array.from({length:o.count},(_,i)=>{
+   const matrix=new T.Matrix4()
+   o.getMatrixAt(i,matrix)
+   return new T.Box3().setFromPoints(points(o,matrix.premultiply(o.matrixWorld)))
+  }))
+ const pads=surfaces('CylinderGeometry')
+ assert.equal(pads.length,count)
+ for(const type of ['BoxGeometry','TorusGeometry']){
+  const seats=surfaces(type)
+  assert.equal(seats.length,count)
+  for(const pad of pads){
+   const p=pad.getCenter(new V())
+   const matches=seats.filter(b=>{
+    const q=b.getCenter(new V())
+    return p.z*q.z>0&&Math.hypot(p.x-q.x,p.y-q.y)<1e-6
+   })
+   assert.equal(matches.length,1)
+   const [seat]=matches
+   near(p.z>0?seat.min.z:seat.max.z,p.z>0?pad.max.z:pad.min.z)
+  }
+ }
+}
+
+for(const id of ['lever','ohm','series','parallel'])for(const key of ['min','value','max']){
+ const values=catalog.find(c=>c.id===id).params.map(p=>p[key])
+ for(let step=0;step<4;step++){
+  const k=makeKit()
+  try{
+   k.glow=(p,c,s,g)=>k.group(p,g)
+   scienceModels[id](k,values,step)
+   const group=name=>k.root.children.find(o=>o.userData.assembly?.name===name)
+   for(const t of [0,.5,1,0]){
+    k.ticks.forEach(f=>f(t))
+    k.root.updateMatrixWorld(true)
+    if(id==='lever')checkDatum(group('带刻度横杆'))
+    else checkPostFaces(group('接线柱'),id==='parallel'?12:8)
+   }
+  }finally{dispose(k.root)}
+ }
+}
 console.log({ids,scenes,frames,gap})

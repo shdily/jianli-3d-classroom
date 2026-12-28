@@ -307,7 +307,15 @@ function clock(k,[h,m],step){
  const track=k.ball(.048,k.basic(step===2?blue:orange),O,guide)
  track.scale.z=.25
  k.tick(t=>track.position.fromArray(polar(start+arcLength*ease(t),r,step===2?.105:.166)))
- if(step===3)part(badge(k,timeText(h,m),[2.447,-1.21,-.078],1.456,.662,teal),'数字读数','冒号左边是小时，右边是分钟。')
+ if(step===3){
+  const readout=part(badge(k,timeText(h,m),[2.447,-1.21,-.078],1.456,.662,teal),'数字读数','冒号左边是小时，右边是分钟。')
+  // Seat the arm on the exposed back of the case, clear of the removable
+  // cover. Two equal spacers carry the display forward to its reading plane.
+  name(k.soft([1.59,.168,.094],navy,[-.382,0,-.407],readout,.021),'readout-arm')
+  name(disk(k,.031,.032,rim,[-1.122,0,-.47],readout,24),'readout-fastener')
+  const spacer=name(disk(k,.055,.313,rim,[-.305,0,-.2035],readout,32),'readout-spacer')
+  repeatAt(spacer,[[.305,0,-.2035]])
+ }
  k.label(step<2?'分针 · '+m+' 分':'时针 · '+h+' 时',polar(step<2?minuteAngle:hourAngle,step<2?1.279:.784,.293),step<2?orange:blue)
  k.label(step===3?timeText(h,m):step===2?'一大格是一小时':'一大格是五分钟',[0,1.741,.04],teal)
 }

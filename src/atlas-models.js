@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {batchRigidParts} from './batches.js'
 import {studyPart as part} from './study-part.js'
 import {round} from './courses.js'
@@ -855,10 +855,28 @@ function bridge(k,[x,w],s){
   else{
    const pin=named(k.group([p,-.5915,0]),'hinge-bearing')
    part(pin,'左端铰支座','铰支座允许桥端转动。以这里为力矩参考点，左支反力的力臂为零。')
-   const saddle=new T.Shape([[-.263,-.169],[.263,-.169],[.094,-.079],[-.094,-.079]].map(v=>new T.Vector2(...v)))
+   // Two cheeks rise from the saddle. The inverted middle lug seats
+   // against the end beam and turns on the same pin, unlike the roller.
+   const saddle=new T.Shape([[-.263,-.169],[.263,-.169],[.196,-.133],[-.196,-.133]].map(v=>new T.Vector2(...v)))
    k.mesh(plate(saddle,1.223),amber,undefined,pin)
-   disk(k,.079,d+.15,amber,[0,0,0],pin)
-   for(const side of [-1,1])disk(k,.045,.021,ink,[0,0,side*(d+.171)/2],pin)
+   const pivot=-.027,r=.079,end=(d+.15)/2
+   const lug=new T.Shape()
+   lug.moveTo(-.134,-.106);lug.lineTo(.134,-.106)
+   lug.absarc(0,0,.097,0,PI,false);lug.closePath()
+   bore(lug,0,0,r)
+   const ear=mergeVertices(plate(lug,.399,32).deleteAttribute('uv'))
+   const leaves=new T.InstancedMesh(ear,k.mat('#ffffff'),3)
+   for(const i of [-1,0,1]){
+    leaves.setMatrixAt(i+1,new T.Matrix4().makeRotationZ(i?0:PI).setPosition(0,pivot,i*.412))
+    leaves.setColorAt(i+1,new T.Color(i?amber:steel))
+   }
+   pin.add(leaves)
+   // Match all 64 flats of the bore. Shoulders keep the pin captive
+   // with .0035 of axial play beyond each outer cheek.
+   const axle=turned([[.036,-end],[.087,-end],[.094,.008-end],[.094,-.615],[r,-.615],
+    [r,.615],[.094,.615],[.094,end-.008],[.087,end],[.036,end],[.036,-end]],64).deleteAttribute('uv')
+   k.mesh(axle,amber,[0,pivot,0],pin)
+   for(const side of [-1,1])disk(k,.045,.021,ink,[0,pivot,side*(end+.0105)],pin)
   }
   const reaction=sign===1?R:L,base=[p,-1.61,.99]
   const arrow=named(k.arrow(base,[p,-1.014+reaction*.034,.99],led(k,sea,.33),.077),'reaction-'+(sign===1?'right':'left'))

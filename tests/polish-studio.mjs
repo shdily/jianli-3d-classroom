@@ -157,4 +157,46 @@ for(const v of [...levels,[3,7,5],[3,8,5],[1,9,1]])for(const step of [2,3])run('
   if(sum%3===0)near(pos(marks[sum/3]).y,pos(parts[1]).y)
  }
 })
+totals.clock=0
+for(const v of [[1,0],[12,55],[12,0],[3,15]])for(const step of [0,1,2,3])run('clock',v,step,(k,get,all)=>{
+ const part=name=>k.root.children.find(o=>o.userData.assembly?.name===name)
+ const readout=part('数字读数'),arm=get('readout-arm'),bolt=get('readout-fastener'),spacers=all('readout-spacer')
+ if(step!==3){
+  assert(!readout&&!arm&&!bolt&&!spacers.length)
+  return ()=>{}
+ }
+ assert(readout&&arm&&bolt)
+ assert.equal(spacers.length,2)
+ assert.equal(spacers[0].geometry,spacers[1].geometry)
+ const shell=part('钟壳与支脚').children[0],cover=part('后盖与调时钮').children[0],plate=readout.children[0]
+ const reach=box(arm)
+ assert(Math.hypot(reach.min.x,reach.max.y)>cover.geometry.parameters.radiusTop)
+ near(reach.max.z,box(shell).min.z)
+ near(box(bolt).max.z,reach.min.z)
+ assert(pos(spacers[0]).x<pos(plate).x&&pos(spacers[1]).x>pos(plate).x)
+ // Sample each footprint on the actual flat faces, including the narrow
+ // annular ledge where the bolt seats outside the removable cover.
+ for(const post of [bolt,...spacers]){
+  assert.equal(post.parent,readout)
+  const p=pos(post),r=post.geometry.parameters.radiusTop
+  for(let i=0;i<12;i++){
+   const a=i*Math.PI/6,origin=new Vector3(p.x+r*Math.cos(a),p.y+r*Math.sin(a),p.z)
+   const surface=(o,sign)=>new Raycaster(origin,new Vector3(0,0,sign)).intersectObject(o)[0].point.z
+   if(post===bolt){
+    near(surface(arm,1),box(bolt).max.z)
+    near(surface(shell,1),reach.max.z)
+   }else{
+    near(surface(arm,-1),box(post).min.z)
+    near(surface(plate,1),box(post).max.z)
+   }
+  }
+ }
+ return ()=>{
+  near(box(arm).max.z,box(shell).min.z)
+  for(const post of spacers){
+   near(box(post).min.z,box(arm).max.z)
+   near(box(post).max.z,box(plate).min.z)
+  }
+ }
+})
 console.log('studio geometry passed',{totals,frames})

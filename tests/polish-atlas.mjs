@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {makeKit,dispose} from '../src/primitives.js'
 import {atlasModels} from '../src/atlas-models.js'
+import {lessonSheet} from '../src/lesson-parts.js'
 
 const near=(a,b,e=1e-6)=>assert(Math.abs(a-b)<e,a+' ≠ '+b)
 const box=o=>new T.Box3().setFromObject(o,true)
@@ -168,3 +169,57 @@ for(const ratio of [2,3,4,5])for(const force of [10,30]){
  })
 }
 console.log('hydraulics · 两侧管口',frames-firstPortFrame,'帧含复位')
+
+// The fixed end of the bridge needs an actual hinge. Probe each eye
+// halfway along every pin facet, where unequal tessellation would show.
+const hingeStart=frames
+let probes=0,worstGap=0
+for(const x of [2,10])for(const load of [12,36])for(const step of [0,1,2,3]){
+ check('bridge',[x,load],step,(t,get,k)=>{
+  if(t!==0&&t!==.5&&t!==1)return
+  const hinge=get('hinge-bearing'),lug=hinge.children.find(o=>o.isInstancedMesh)
+  const pin=hinge.children.find(o=>o.geometry?.type==='LatheGeometry')
+  const seat=hinge.children.find(o=>o.geometry?.type==='ExtrudeGeometry')
+  assert.equal(lug?.count,3)
+  const center=world(pin),ray=new T.Raycaster(),direction=new T.Vector3()
+  near(center.x,-3);near(center.z,0)
+  const faces=[]
+  for(let i=0;i<3;i++){
+   const matrix=new T.Matrix4()
+   lug.getMatrixAt(i,matrix)
+   const b=new T.Box3().setFromBufferAttribute(lug.geometry.attributes.position).applyMatrix4(matrix.premultiply(lug.matrixWorld))
+   faces.push(b)
+   if(i===1)near(b.max.y,box(get('bearing-beam--1')).min.y)
+   else near(b.min.y,box(seat).max.y)
+   const origin=b.getCenter(new T.Vector3())
+   origin.y=center.y
+   for(let j=0;j<64;j++){
+    const a=(j+.5)*Math.PI/32
+    direction.set(Math.cos(a),Math.sin(a),0)
+    ray.set(origin,direction)
+    const hole=ray.intersectObject(lug)[0]
+    assert.equal(hole?.instanceId,i)
+    ray.set(origin.clone().addScaledVector(direction,.12),direction.clone().negate())
+    const shaft=ray.intersectObject(pin)[0]
+    const gap=hole.point.distanceTo(shaft.point)
+    near(gap,0);worstGap=Math.max(worstGap,gap);probes++
+   }
+  }
+  for(const i of [0,1])near(faces[i+1].min.z-faces[i].max.z,.013)
+  for(const sign of [-1,1]){
+   const point=center.clone().add(new T.Vector3(.087,0,sign*.613))
+   ray.set(point,direction.set(0,0,sign))
+   const stop=ray.intersectObject(pin)[0]
+   ray.set(point,direction.negate())
+   near(stop.distance+ray.intersectObject(lug)[0].distance,.0035)
+  }
+  const sheet=lessonSheet(k,{id:'bridge'})
+  try{
+   const group=sheet.list.find(p=>p.name==='左端铰支座')
+   assert.equal(group.body.children.length,hinge.children.length)
+   const copy=group.body.children.find(o=>o.isInstancedMesh)
+   assert.deepEqual(copy.instanceMatrix.array,lug.instanceMatrix.array)
+  }finally{sheet.dispose()}
+ })
+}
+console.log('bridge · 左端铰接',{frames:frames-hingeStart,probes,worstGap})
