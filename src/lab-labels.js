@@ -31,9 +31,19 @@ const casing={
 // Anchor each hand away from the shared pivot in its rotating local frame.
 const watchLabels={
  shell:[['表链','表链链节',[0,0,.11],3],['分针','分针',[0,1.11,.026]],['时针','时针',[0,.76,.026]],['秒针','秒针',[0,1.38,.012]],['表冠','表冠与柄轴',[0,0,.16]]],
- rear:[['表扣','折叠表扣',[0,0,-.187]],['后盖','后盖',[1.37,0,-.111]],['表链','表链链节',[0,0,.124],11],['表冠','表冠与柄轴',[.195,0,.042]]],
  cut:[['发条盒','发条盒轮'],['摆轮','摆轮'],['跨轮','跨轮'],['走时轮','走时传动轮'],['擒纵轮','擒纵轮']],
  flow:[['分轮','分轮与管轴'],['跨轮','跨轮'],['时轮','时轮与套管'],['跨轮齿轴','跨轮齿轴']]
+}
+// Surface samples from the backs of the assemblies. Keep them local to the
+// picked part, so animation and the spread slider move the label with it.
+const rearLabels={
+ watch:[['表扣','折叠表扣',[0,0,-.187]],['后盖','后盖',[1.37,0,-.111]],['表链','表链链节',[0,0,.124],11],['表冠','表冠与柄轴',[.195,0,.042]]],
+ piston:[['进气歧管','进气歧管',[.29,1.04,-1.785]],['缸体','缸体剖视件',[.141,-.654,-.889]],['油底壳','油底壳',[.289,-1.901,-.662]],['飞轮','飞轮盘与齿圈',[.149,-.461,.436]]],
+ edrive:[['电机主壳','电机主壳',[-1.349,-.499,-1.219]],['端盖','电机端盖',[-2.889,-.312,-.418]],['半轴','半轴轴杆',[2.758,.013,-.105],2],['减速器','减速器后箱体',[.348,-1.055,1.04]]],
+ submarine:[['耐压舱','耐压舱球壳',[.321,-.183,-1.002]],['推进导管','推进导管外筒',[.434,-.376,.529],2],['侧舱','侧舱包覆板',[.36,.036,.377]],['底部护板','底部设备护板',[-.015,-.035,-.023]]],
+ turbofan:[['尾喷管','尾喷管',[2.933,-.267,-.792]],['核心机机匣','核心机机匣',[1.421,-.246,-.894]],['外涵道','外涵道',[-.227,-.609,-1.441]],['进气唇口','进气唇口',[-2.033,-.621,-1.625]]],
+ station:[['太阳翼','太阳电池板',[.197,-.054,-.022],13],['辅助舱环','辅助舱环',[.141,-.518,-.223]],['居住环','旋转居住环',[.52,-1.133,-.134]]],
+ drone:[['机身下壳','机身下壳',[.152,-.088,-1.108]],['防护环','旋翼防护外环',[.177,.148,-1.034],4],['机臂','机臂',[-1.24,-.033,-.882],3],['滑橇','着陆滑橇',[.013,-.054,-.041],2]]
 }
 function cylinderLabels(t,c,n){
  const {drive,head,power,h}=c
@@ -99,15 +109,16 @@ export function callouts(view,table,choose){
  function build(t,n,w,side){
   const cfg=view.config
   entries=[]
-  if(cfg.id==='piston'){
+  if(side==='rear'||cfg.id==='watch'){
+   const labels=side==='rear'?rearLabels[cfg.id]:watchLabels[side]
+   for(const [label,name,point,order=1] of labels){
+    const part=table.list.find(p=>p.name===name&&p.order===order)
+    if(part&&visibleLineage(part.node))entries.push({part,label,node:part.node,offset:new T.Vector3(...(point||[0,0,0])),side:label==='表链'?-1:0})
+   }
+  }else if(cfg.id==='piston'){
    for(const row of cylinderLabels(t,view.engine,n)){
     const part=table.list.find(p=>p.name===row.pattern)
     if(part&&row.node&&visibleLineage(row.node))entries.push({...row,part,offset:new T.Vector3(...row.point)})
-   }
-  }else if(cfg.id==='watch'){
-   for(const [label,name,point,order=1] of watchLabels[side]){
-    const part=table.list.find(p=>p.name===name&&p.order===order)
-    if(part&&visibleLineage(part.node))entries.push({part,label,node:part.node,offset:new T.Vector3(...(point||[0,0,0])),side:label==='表链'?-1:0})
    }
   }else{
    const exterior=cfg.id==='turbofan'&&view.mode==='shell'
@@ -152,9 +163,10 @@ export function callouts(view,table,choose){
   if(table.selected&&!table.isolated)selection(w,h)
   else point.hidden=true
   if(box.hidden)return
-  // The intact case hides the hands from behind. Rebuild only when the
-  // camera crosses the dial plane, even over multiple turns.
-  const side=view.config.id==='watch'&&view.mode==='shell'&&Math.cos(view.yaw)<0?'rear':view.mode
+  // Keep focused tours and transmission views on their own parts.
+  const id=view.config.id
+  const exterior=id==='watch'?view.mode==='shell':view.mode!=='flow'
+  const side=!t&&exterior&&rearLabels[id]&&Math.cos(view.yaw)<0?'rear':view.mode
   const next=[t,n,side,w,h].join(':')
   if(state!==next){
    state=next;build(t,n,w,side)

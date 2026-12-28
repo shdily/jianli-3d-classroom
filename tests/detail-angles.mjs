@@ -60,36 +60,50 @@ try{
  const q=s=>page.locator(s)
  const labels=()=>q('#callouts button:visible').allTextContents()
  const paint=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
- for(const width of [1310,390]){
+ const checks=[
+  ['watch','表扣','折叠表扣'],['piston','进气歧管','进气歧管'],['edrive','电机主壳','电机主壳'],
+  ['drone','机身下壳','机身下壳'],['station','太阳翼','太阳电池板'],
+  ['submarine','耐压舱','耐压舱球壳'],['turbofan','尾喷管','尾喷管']
+ ]
+ for(const width of [1310,390])for(const [id,label,name] of checks){
   await page.setViewportSize({width,height:864})
-  await page.goto(new URL('../dist/lab.html#watch',import.meta.url).href)
-  await q('#labVisual[data-ready="watch"] canvas').first().waitFor()
+  await page.goto(new URL('../dist/lab.html#'+id,import.meta.url).href)
+  const canvas=q('#labVisual[data-ready="'+id+'"] canvas').first()
+  await canvas.waitFor()
   await paint()
   const turn=async sign=>{
-   const rect=await q('#labVisual canvas').first().boundingBox()
    for(let i=0;i<2;i++){
-    const x=rect.x+rect.width/2-98*sign,y=rect.y+rect.height/2
+    const [x,y]=await canvas.evaluate((node,sign)=>{
+     const r=node.getBoundingClientRect(),x=r.x+r.width/2-98*sign
+     for(const f of [.5,.38,.62,.27,.7]){
+      const y=r.y+r.height*f
+      if(document.elementFromPoint(x,y)===node)return [x,y]
+     }
+     throw Error('画布被遮挡')
+    },sign)
     await page.mouse.move(x,y);await page.mouse.down()
     await page.mouse.move(x+196*sign,y-35*sign,{steps:3})
     await page.mouse.up()
+    await paint()
    }
-   await paint()
   }
-  assert((await labels()).includes('分针'))
+  const initial=await labels()
+  assert(initial.length>=2,id)
   await turn(1)
   const back=await labels()
-  assert(back.includes('表扣')&&back.includes('后盖')&&!back.some(s=>s.endsWith('针')),width+' '+back)
-  if(process.env.REVIEW_STUDIO)await q('#labVisual').screenshot({path:'.cache/back-'+width+'.png'})
+  assert(back.includes(label)&&back.length>=3,id+' '+width+' '+back)
+  if(id==='watch')assert(back.includes('后盖')&&!back.some(s=>s.endsWith('针')))
+  if(process.env.REVIEW_STUDIO)await q('#labVisual').screenshot({path:'.cache/back-'+id+'-'+width+'.png'})
   await turn(-1)
-  const front=await labels()
-  assert(front.includes('分针')&&!front.includes('表扣'),width+' '+front)
+  assert.deepEqual(await labels(),initial,id+' 转回正面')
   await turn(1)
-  await q('#callouts').getByText('表扣',{exact:true}).click({timeout:3000})
-  assert.equal(await q('#readPart h1').textContent(),'折叠表扣')
+  await q('#callouts').getByText(label,{exact:true}).click({timeout:5000})
+  assert.equal(await q('#readPart h1').evaluate(h=>h.firstChild.textContent),name)
   await q('#cancelPart').click()
   await paint()
-  assert((await labels()).includes('分针'))
+  assert.deepEqual(await labels(),initial,id+' 返回整机')
+  console.log(id,width,'正反面标签与选件通过')
  }
  assert.deepEqual(errors,[])
 }finally{await browser.close()}
-console.log('空间站',frames,'个视角，太阳翼最大归一化坐标',edge,'腕表正反面标签、选件、转回通过')
+console.log('空间站',frames,'个视角，太阳翼最大归一化坐标',edge)
