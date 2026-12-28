@@ -39,6 +39,19 @@
 .freeMeters strong{font-size:clamp(16px,1.4vw,23px);font-variant-numeric:tabular-nums;line-height:1.35;margin-top:4px}
 .freeData p{font-size:15px;background:var(--tint);border-radius:11px;padding:14px 17px;line-height:1.75}
 .freeData b{margin-right:14px;color:var(--accent)}
+.freeReference{margin-top:11px;color:var(--sub);font-size:14px}
+.freeReference .freeLine{justify-content:flex-start;flex-wrap:wrap;gap:6px 14px}
+.freeReference button{border:1px solid var(--surface);padding:8px 11px;border-radius:9px;font-weight:600}
+.freeReference button[aria-pressed=true],.freeReference button:hover:not(:disabled){background:var(--tint)}
+#freeHint{flex:1 1 220px;line-height:1.55}
+#freeResults table{width:100%;table-layout:fixed;border-collapse:collapse;margin:12px 0;font-variant-numeric:tabular-nums;line-height:1.5}
+#freeResults th,#freeResults td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line)}
+#freeResults thead th{color:var(--ink);background:#f4f7fb}
+#freeResults th:first-child{width:28%}
+#freeResults td{color:var(--ink)}
+#freeResults td.changed{font-weight:600;color:var(--accent);background:var(--tint)}
+#freeRestore:not(:disabled){color:var(--accent)}
+.freeEntry .freeLine{flex-wrap:wrap;gap:8px}
 .freeTools{border:1px solid var(--line);border-radius:17px;padding:20px;background:#fff;box-shadow:0 6px 20px #133a6609}
 .freeStudio h2{font-size:18px;gap:8px}
 .freeStudio h2 .icon,.freeAfter a,.freeLine button:not(:disabled){color:var(--accent)}
@@ -130,6 +143,8 @@
 .freeKeys button[aria-pressed=true]{background:var(--accent);color:#fff}
 #freeMute{flex:0 0 42px}
 @media(max-width:450px){
+ #freeResults th,#freeResults td{padding:7px 5px}
+ .freeReference{font-size:13px}
  .freeKeys,.freeKeys>div{gap:4px;font-size:13px}
  .freeBenches{gap:12px}
  .freeKeys button{min-height:38px}

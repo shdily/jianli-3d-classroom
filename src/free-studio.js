@@ -48,6 +48,11 @@ function mount(shelf,key,lab,investigations,audio){
      ${audio?'<div class="freeKeys"><div>'+slots.slice(0,5).map((s,i)=>'<button data-pipe="'+(i+1)+'">'+(i+1)+' 号</button>').join('')+'</div>'+btn('freeMute','Volume2','关闭管乐器声音')+'</div>':''}
      <div id="freeCompare" hidden></div>
      <div class="freeData" aria-live="polite"></div>
+     <div class="freeReference">
+      <div class="freeLine"><button id="freePin" aria-controls="freeResults" aria-pressed="false">${icon('Layers3')}固定这组读数</button>
+       <span id="freeHint" role="status"></span></div>
+      <div id="freeResults" hidden></div>
+     </div>
      <details id="freeReason" hidden><summary>核对结果与原理</summary><div></div></details>
     </div>
     <section class="freeTools"><div class="freeLine"><h2>${icon('SlidersHorizontal')}${compact?'动手搭一搭':'器材与条件'}</h2><button id="freeUndo" disabled>${icon('RotateCcw')}撤销</button></div>
@@ -68,7 +73,7 @@ function mount(shelf,key,lab,investigations,audio){
  view.config={width:9.3,height:5.7,pose,airborne:true}
  view.reset()
  let model,elapsed=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,raf=0,last=0
- let active=true,stopped=false
+ let active=true,stopped=false,reference=null
  const undo=[],selectors=all('[data-slot]')
  let ctx,release,muted=false,sequence=0
  function silence(){sequence++;release?.();release=null}
@@ -104,9 +109,10 @@ function mount(shelf,key,lab,investigations,audio){
   if(!stopped&&model){model.update(elapsed);view.draw()}
  }
  function tick(now){
-  if(last)elapsed+=Math.min(.09,(now-last)/1000)
+  if(last)elapsed=Math.min(duration(),elapsed+Math.min(.09,(now-last)/1000))
   last=now;draw()
   if(elapsed<duration())raf=requestAnimationFrame(tick)
+  else playback()
  }
  const duration=()=>model?.duration??Infinity
  function schedule(){
@@ -114,8 +120,13 @@ function mount(shelf,key,lab,investigations,audio){
   if(playing&&active&&!document.hidden&&!stopped&&elapsed<duration())raf=requestAnimationFrame(tick)
  }
  function playback(){
-  q('#freePlay').innerHTML=playing?icon('Pause')+'暂停':icon('Play')+'播放'
-  q('#freePlay').setAttribute('aria-pressed',String(playing))
+  // Keep the user's autoplay preference when a single run reaches its end.
+  const idle=duration()===0,ended=elapsed>=duration(),running=playing&&!ended
+  const play=q('#freePlay'),replay=q('#freeReplay')
+  play.disabled=idle
+  play.innerHTML=idle?'静止':ended?icon('RotateCcw')+'重播':running?icon('Pause')+'暂停':icon('Play')+'播放'
+  play.setAttribute('aria-pressed',String(running))
+  replay.hidden=ended
   schedule()
  }
  function zoom(n){view.scale=Math.min(4,Math.max(.55,view.scale*n));draw()}
@@ -140,8 +151,12 @@ function mount(shelf,key,lab,investigations,audio){
  q('#freeReset').onclick=()=>{view.reset();draw()}
  q('#freeFront').onclick=()=>{view.yaw=0;view.pitch=0;draw()}
  q('#freeTop').onclick=()=>{view.yaw=0;view.pitch=1.56;draw()}
- q('#freePlay').onclick=()=>{playing=!playing;playback()}
- q('#freeReplay').onclick=()=>{playing=true;elapsed=0;playback();draw()}
+ const restart=()=>{playing=true;elapsed=0;playback();draw()}
+ q('#freePlay').onclick=()=>{
+  if(elapsed>=duration())return restart()
+  playing=!playing;playback()
+ }
+ q('#freeReplay').onclick=restart
  function apply(next,remember=true){
   if(remember&&same(values,next)){markTrial();playPipe();return}
   const changed=!!model
@@ -164,18 +179,53 @@ function mount(shelf,key,lab,investigations,audio){
   }
   save(storage+'.setup',values)
   elapsed=!playing&&Number.isFinite(duration())?duration():0;last=0
-  schedule()
+  playback()
   selectors.forEach((s,i)=>{s.value=String(values[i])})
   all('[data-example]').forEach(b=>b.setAttribute('aria-pressed',String(same(presets[b.dataset.example].values,values))))
   q('#freeActive').textContent=presets.find(x=>same(x.values,values))?.name||(same(values,empty)?'空台':'自由搭配')
   q('#freeUndo').disabled=!undo.length
   q('#freeClear').disabled=same(values,empty)
   markTrial()
-  const {headline,detail,readings}=lab.solve(values)
+  const result=lab.solve(values)
+  const {headline,detail,readings}=result
   q('.freeData').innerHTML='<div class="freeMeters">'+readings.map(([label,value])=>
     '<div><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>').join('')+'</div>'+
     '<p><b>'+esc(headline)+'</b>'+esc(detail)+'</p>'
+  compare(result)
   draw()
+ }
+ function pin(v){
+  reference=v?.slice()||null
+  const b=q('#freePin')
+  b.setAttribute('aria-pressed',String(!!reference))
+  b.innerHTML=reference?icon('X')+'结束对比':icon('Layers3')+'固定这组读数'
+  compare(lab.solve(values))
+ }
+ q('#freePin').onclick=()=>pin(reference?null:values)
+ function compare(now){
+  const output=q('#freeResults'),hint=q('#freeHint')
+  output.hidden=!reference
+  output.replaceChildren()
+  if(!reference){
+   hint.textContent=compact?'留住这一次，再换一样器材。':'固定后改动一个条件，对照两次读数。'
+   return
+  }
+  const changes=slots.flatMap(({name,options},i)=>values[i]===reference[i]?[]:[[name,options[reference[i]],options[values[i]]]])
+  hint.textContent=!changes.length?'已固定。试着改动一个条件。':changes.length===1
+   ?'只改了「'+changes[0][0]+'」，其余条件相同。'
+   :compact?'换了 '+changes.length+' 处。一次只换一处，更容易找到原因。':'已改动 '+changes.length+' 个条件，无法单独判断某一项的作用。'
+  const before=lab.solve(reference)
+  // When an instrument changes modes a meter may show a different quantity.
+  const a=new Map(before.readings),b=new Map(now.readings)
+  const row=([key,left,right])=>'<tr><th scope="row">'+esc(key)+'</th><td>'+esc(left??'—')+
+   '</td><td'+(left===right?'':' class="changed"')+'>'+esc(right??'—')+'</td></tr>'
+  output.innerHTML='<table aria-label="固定读数与当前读数"><thead><tr><th scope="col">对照项</th>'+
+   '<th scope="col">固定</th><th scope="col">当前</th></tr></thead><tbody>'+
+   changes.map(row).join('')+[...new Set([...a.keys(),...b.keys()])].map(n=>row([n,a.get(n),b.get(n)])).join('')+
+   row(['现象',before.headline,now.headline])+'</tbody></table>'+
+   '<button id="freeRestore">还原固定搭配</button>'
+  q('#freeRestore').disabled=!changes.length
+  q('#freeRestore').onclick=()=>apply(reference)
  }
  function markTrial(){
   if(!current)return
@@ -195,7 +245,7 @@ function mount(shelf,key,lab,investigations,audio){
   for(const control of all('[data-setup]'))control.onclick=()=>{
    const next=current[control.dataset.setup]
    apply(next)
-   if(playing){elapsed=0;last=0;draw();schedule()}
+   if(playing)restart()
   }
   q('#freeReason div').innerHTML=[[compact?'看到了什么':'结果与证据',expected],[compact?'为什么':'原理与推导',explain],['适用条件',limit]]
    .map(([heading,text])=>'<h3>'+heading+'</h3><p>'+esc(text)+'</p>').join('')+
@@ -220,9 +270,14 @@ function mount(shelf,key,lab,investigations,audio){
    return `<details class="freeEntry"><summary>${esc(result.headline)} <small>${esc(date)}</small></summary>
     ${topic?'<strong>'+esc(topic)+'</strong>':''}<p>${esc(setup.join('，'))}</p><p>${result.readings.map(([n,v])=>esc(n+' '+v)).join(' · ')}</p>
     <textarea data-note="${i}" rows="2" aria-label="记录 ${i+1} 的实验笔记" placeholder="我的预测、观察和解释…">${esc(note)}</textarea>
-    <div class="freeLine"><button data-recall="${i}">恢复这组搭配</button><button data-remove="${i}">删除记录</button></div></details>`
+    <div class="freeLine"><button data-recall="${i}">恢复这组搭配</button><button data-pin="${i}">与当前对比</button><button data-remove="${i}">删除记录</button></div></details>`
   }).join(''):'<p>搭好后点“记录这次实验”，再换一种搭法试试。记录保存在这台设备上。</p>'
   all('[data-note]').forEach(el=>el.oninput=()=>{records[el.dataset.note].note=el.value;save(storage,records)})
+  all('[data-pin]').forEach(b=>b.onclick=()=>{
+   pin(records[b.dataset.pin].values)
+   q('#freePin').focus({preventScroll:true})
+   q('.freeReference').scrollIntoView({block:'center'})
+  })
   all('[data-recall]').forEach(b=>b.onclick=()=>{const rec=records[b.dataset.recall];setTask(investigations.find(x=>x.id===rec.task));apply(rec.values);q('.freeStage').scrollIntoView({block:'center'})})
   all('[data-remove]').forEach(b=>b.onclick=()=>{
    if(!confirm('删除这次搭配、读数与笔记？'))return
@@ -239,7 +294,8 @@ function mount(shelf,key,lab,investigations,audio){
   q('.freeEntry').open=true
   toast('已记录这次搭配和读数，可在下方补充笔记。')
  }
- q('#freeExport').onclick=()=>download(title+'-对比记录.json',{title,rule,limit,source,records:records.map(unpack)})
+ q('#freeExport').onclick=()=>download(title+'-对比记录.json',{title,rule,limit,source,records:records.map(unpack),
+  comparison:reference?{reference:unpack({values:reference}),current:unpack({values})}:undefined})
  const resize=new ResizeObserver(()=>{
   if(stopped)return
   view.resize(canvas.clientWidth,canvas.clientHeight,devicePixelRatio);draw()
@@ -247,7 +303,7 @@ function mount(shelf,key,lab,investigations,audio){
  const visibility=new IntersectionObserver(([entry])=>{active=entry.isIntersecting;schedule()})
  resize.observe(canvas);visibility.observe(canvas)
  document.addEventListener('visibilitychange',schedule)
- renderTask();apply(values,false);playback();list()
+ renderTask();apply(values,false);list()
  q('.freeStudio').dataset.ready=key
  return ()=>{
   stopped=true;cancelAnimationFrame(raf)

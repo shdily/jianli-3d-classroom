@@ -44,18 +44,31 @@ try{
    assert.deepEqual(result,{overflow:0,labels:[],lost:false},JSON.stringify({key,width,result}))
    if(process.env.REVIEW_STUDIO&&[1360,320].includes(width))await page.screenshot({path:'.cache/free-'+key+'-'+width+'.png',fullPage:true})
   }
-  await q('#freePlay').click()
+  if(['p','hoist'].includes(key)){
+   await q('#freePlay:text-is("重播")').waitFor({timeout:22000})
+   assert.equal(await q('#freePlay').getAttribute('aria-pressed'),'false')
+   assert(await q('#freeReplay').isHidden())
+   await q('#freePlay').click()
+   assert.equal(await q('#freePlay').getAttribute('aria-pressed'),'true')
+  }
+  // The viewport checks may have outlasted a short, finite animation.
+  if(await q('#freePlay').getAttribute('aria-pressed')==='true')await q('#freePlay').click()
   assert.equal(await q('#freePlay').getAttribute('aria-pressed'),'false')
   const canvas=q('.freeStage canvas')
   const before=await canvas.screenshot()
   await q('#freeTop').click()
   assert(!before.equals(await canvas.screenshot()),key+' 俯视图未更新')
   await q('#freeReset').click()
-  await q('#freeReplay').click()
+  if(await q('#freeReplay').isVisible())await q('#freeReplay').click()
+  else await q('#freePlay').click()
   assert.equal(await q('#freePlay').getAttribute('aria-pressed'),'true')
   await q('#freeClear').click()
   const empty=lab.empty||lab.slots.map(()=>0)
   await assertState(empty)
+  if(['p','float','hoist','shadow'].includes(key)){
+   assert(await q('#freePlay').isDisabled())
+   assert.equal(await q('#freePlay').textContent(),'静止')
+  }
   await q('#freeUndo').click()
   await assertState(lab.presets[0].values)
   for(const b of await q('[data-example]').all()){
