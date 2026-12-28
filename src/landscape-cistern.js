@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {unit} from './workshop-units.js'
 import {terrain,trees,parameter as p,preset as test,reading as read,camera as lens,pal as C,PI,Y,tau,scaleBar} from './landscape-kit.js'
 
 export function budget([depth,area,yieldPct,capacity]){
@@ -16,6 +17,7 @@ function build(k,values){
  }
  for(let i=0;i<11;i++)trees(w,floor,-5.1+i*1.04,.121,-2.56,.682+.246*Math.abs(Math.sin(i*2)))
  const length=area*.04,cx=-.74-length*.5,roof=group([cx,.112,-.312])
+ unit(roof,'集雨屋顶','雨滴竖直落下，覆盖面积按屋顶的水平投影计算。屋面坡度帮助排水。')
  // Horizontal projected area grows with room count. Rain is vertical.
  const shed=group([0,0,0],roof)
  shed.name='catchment building'
@@ -29,10 +31,16 @@ function build(k,values){
    box([x,y+.02,1.524],[.244,.503,.044],j===2?C.lemon:'#8edcf9',shed)
    box([x,y+.034,1.55],[.261,.033,.026],C.snow,shed)
    box([x,y+.036,1.551],[.028,.523,.031],C.snow,shed)
+   box([x,y,-1.489],[.294,.531,.036],C.navy,shed)
+   box([x,y,-1.513],[.24,.476,.023],C.sky,shed)
+   box([x,y+.098,-1.536],[.265,.031,.023],C.snow,shed)
   }
  }
  for(const sign of [-1,1]){
-  for(let i=0;i<4;i++)box([sign*(length/2-.117),1.346,-.91+.587*i],[.043,.543,.469],C.blue,shed)
+  for(const y of [.54,1.346])for(let i=0;i<4;i++){
+   box([sign*(length/2-.117),y,-.91+.587*i],[.043,.543,.469],C.blue,shed)
+   box([sign*(length/2-.087),y,-.91+.587*i],[.017,.457,.39],C.sky,shed)
+  }
  }
  for(const y of [.057,.964,1.89])box([0,y,0],[length-.164,.08,3.008],C.blue,shed)
  // One broad pitched plane, modeled as standing-seam metal roofing.
@@ -52,12 +60,19 @@ function build(k,values){
   box([x-.091,.091,0],[.018,.05,3.32/Math.cos(rake)],'#78cae5',top)
  }
  const edge=group([0,1.961,1.72],shed)
+ const gutter=o=>unit(o,'集水槽与进水管','把檐口径流汇入水箱。收集比例已经扣除屋面湿润、飞溅等损失。')
+ gutter(edge)
  soft([0,0,0],[length+.093,.174,.201],C.navy,edge)
  box([0,.08,0],[length,.032,.124],depth?C.aqua:C.steel,edge)
  const count=depth?Math.floor(5+depth*.6):0
- route([[-.76-length,2.148,1.406],[-.295,2.148,1.406],[-.175,2.148,-.3],[1.287,2.148,-.3],[1.287,2.037,-.3]],.077,C.blue,floor,C.aqua,Math.ceil(a.delivered/850),.274,.082)
- for(const z of [-.336,1.4])drum([-.18,1.156,z],.041,1.993,C.steel,floor)
+ const feed=gutter(group())
+ route([[-.76-length,2.148,1.406],[-.295,2.148,1.406],[-.175,2.148,-.3],[1.287,2.148,-.3],[1.287,2.037,-.3]],.077,C.blue,feed,C.aqua,Math.ceil(a.delivered/850),.274,.082)
+ for(const [x,z] of [[-.18,-.336],[-.295,1.4]]){
+  drum([x,1.091,z],.041,1.958,C.steel,feed)
+  drum([x,.141,z],.104,.059,C.navy,feed)
+ }
  const rain=group([0,0,0],roof);rain.name='rain streaks'
+ unit(rain,'云与雨滴','雨量表示一次降雨积成的水层厚度。模型用雨滴标出路径，读数按整场降雨结算。')
  if(depth){
   const cloud=group([0,3.98,0],rain)
   for(let i=0;i<19;i++){
@@ -67,11 +82,12 @@ function build(k,values){
   k.bind(rain,0,0)
   pulseDots('falling rain',count*4,.024,'#2e95dc',rain,(o,i,t)=>{
    const x=length*.478*Math.sin(i*571.31),z=1.548*Math.sin(i*7.391)
-   const y=2.426-z*Math.tan(rake),u=(t*1.046+i*.62119)%1
+   const y=2.503-z*Math.tan(rake),u=(t*1.046+i*.62119)%1
    o.position.set(x,y+(3.774-y)*(1-u),z);o.scale.y=.065
   })
  }
  const tank=group([1.287,.121,-.3])
+ unit(tank,'储水箱与标尺','满格对应当前容量。实际存水量取到达量与容量中较小的一个，空余容量不能增加来水。')
  tank.name='water cistern';k.bind(tank,3,a.capacity===3000?6000:3000)
  drum([0,.128,0],1.015,.226,C.steel,tank,Y,64)
  const ratio=a.collected/a.capacity
@@ -95,8 +111,10 @@ function build(k,values){
  marker.name='tank fill marker'
  display('tank output',[1.658,.356,1.249],1.498,.374,a.collected+' L',C.aqua,floor,.17,'可存 '+a.capacity+' L')
  // The second path only carries the excess beyond the storage capacity.
- route([[2.143,1.83,-.3],[2.84,1.83,-.3],[2.84,.845,-.3],[3.609,.845,-.3],[3.609,.616,-.3]],.081,C.steel,floor,C.lemon,a.overflow?Math.ceil(a.overflow/500):0,.354)
+ const drain=unit(group(),'溢流管','水箱盛满后才有溢流，溢流量等于到达量减去已存的水量。')
+ route([[2.143,1.83,-.3],[2.84,1.83,-.3],[2.84,.845,-.3],[3.609,.845,-.3],[3.609,.616,-.3]],.081,C.steel,drain,C.lemon,a.overflow?Math.ceil(a.overflow/500):0,.354)
  const wet=group([4.149,.122,-.351])
+ unit(wet,'雨水花园','承接溢流管排出的水。把总降水量分成途中损失、实际存水和溢流三份，可核对水量收支。')
  soft([0,.069,0],[2.249,.155,2.256],C.rock,wet)
  soft([0,.143,0],[2.015,.111,2.04],a.overflow?'#19bfce':'#ad9562',wet)
  for(let j=0;j<16;j++){
@@ -132,7 +150,7 @@ export const cistern={
  presets:[test('一场雨',30,100,80,2000),test('换大水箱',30,100,80,4000),test('更大容量',30,100,80,6000),test('没有降雨',0,100,80,2000)],
  measure(v){const a=budget(v);return [read('实际存水',a.collected,'L',0),read('到达水箱',a.delivered,'L',0),read('溢入花园',a.overflow,'L',0),read('途中损失',a.missed,'L',0)]},
  explain:'1 平方米的平地上，1 毫米厚的一层水正好是 1 升。100 平方米的屋顶遇到 30 毫米降雨，共接到 3000 升。若有八成能进水箱，就有 2400 升到达。容量 2000 升时会溢出 400 升。换成 4000 升的水箱，能留下全部 2400 升，再换更大的也不会多出水来。',
- formula:'屋顶总降水量（升）= 雨量（毫米）× 水平投影面积（平方米）。到达量 = 总量 × 收集比例。存水量取到达量和容量中较小的一个。',
+ formula:'屋顶总降水量（升）= 雨量（毫米）× 水平投影面积（平方米）。到达量 = 总量 × 收集比例。总量 = 途中损失 + 实际存水 + 溢流量。',
  limit:'一次降雨前水箱为空，中途不取水。降雨均匀且竖直，给定收集比例概括湿润、飞溅等损失。读数对应雨后，水滴仅提示路径。水箱按各自满量程绘制，外形大小不表示容量。无雨时比例条留空。',
  challenge:{question:'保持 100 平方米、八成收集率和 2000 升容量。雨量达到多少毫米时刚好装满？',answer:'每毫米能收集 80 升，2000 ÷ 80 = 25 毫米。此时刚好装满，没有溢出。'},
  sources:[['维多利亚州农业厅 · 屋顶降水量和收集比例','https://agriculture.vic.gov.au/farm-management/water/farm-water-solutions/resources-for-managing-water-use-on-farms/Securing-water-for-rainfed-dairy-farm.pdf#page=18'],['弗吉尼亚雨水收集手册 · 水箱容量与溢流','https://www.beaufortcountysc.gov/stormwater/documents/documents/Education-and-Outreach/RWH_Manual2009.pdf#page=39']],

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {wheel as sine} from './wheel.js'
+import {measure,trace} from './lesson-trace.js'
 
 const {PI,sin,cos,sqrt,atan2,abs,min,max,hypot,floor,round}=Math,tau=2*PI
 const O=[0,0,0]
@@ -82,6 +83,7 @@ function solid(k,[r,h],step,cone=false){
  const top=k.group([0,half,0]),base=k.group([0,-half,0])
  top.name='top-plane';base.name='base-plane'
  const lid=cone?base:top
+ lid.userData.assembly={name:cone?'圆锥底面':'带半径标记的上底面',note:'橙色线段从圆心通向圆周，长度为 r。圆的面积是 πr²。'}
  k.cyl(R,R,.016,k.mat(honey,step===1?.81:.612,.14,.26),O,lid)
  k.ring(R,.029,brass,O,lid)
  k.rod(O,[-R,0,0],.029,brass,lid)
@@ -129,6 +131,7 @@ function solid(k,[r,h],step,cone=false){
   for(let i=0;i<h;i++){
    const part=k.group()
    part.name='centimetre-layer'
+   part.userData.assembly={name:'第 '+(i+1)+' 个圆柱薄层',note:'厚度是 1 cm，底面半径和原圆柱相同。合拢时各层紧贴，观察间隙不计入体积。'}
    const disk=k.mesh(sliceGeo,layers[i%2],O,part)
    disk.userData.lengthPerUnit=s
    k.ring(R,.011,seam,[0,-s/2,0],part)
@@ -146,6 +149,8 @@ function solid(k,[r,h],step,cone=false){
   else k.label((step===2?'合拢高 ':'h = ')+h+' cm',[x,0,0],teal)
   if(step===2)k.label(h+' 层 · 每层 1 cm',[0,s*.46,R],orange,parts.at(-1))
   const spread=min(.735,.208*(h-1))
+  if(step===0||h===1)measure(k,[[x,-half,.087],[x,half,.087]])
+  if(step===1||step===0)trace(k,t=>[-R*cos(tau*t),.101,R*sin(tau*t)],{parent:top})
   k.tick(t=>{
    const gap=spread*(step===2?.382+.618*sin(PI*t):step===3?.382*(1-ease(t)):0)
    for(let i=0;i<h;i++)parts[i].position.y=s*(i+.5-h/2)+gap*(i/(h-1||1)-.5)
@@ -181,6 +186,7 @@ function fraction(k,[n,count],step){
  for(let i=0;i<n;i++){
   const g=k.group(),theta=PI-(2*i+1)*d
   g.name='fraction-piece'
+  g.userData.assembly={name:'第 '+(i+1)+' 份',note:'圆心角占一周的 1/'+n+'，每份面积相等。'+(i<count?'这片计入分子。':'这片在未选部分。')}
   g.rotation.y=theta
   k.mesh(geo,i<count?selected:other,O,g)
   sliceEdge(k,R,n,d,h/2+.006,g)
@@ -188,7 +194,8 @@ function fraction(k,[n,count],step){
   k.bind(g,1,i+1);slices.push({g,theta,i})
  }
  // Fixed index at the top separates the first and last sectors.
- k.mesh(new T.ConeGeometry(.101,.211,3),orange,[0,-.135,-2.006]).rotation.x=PI/2
+ k.mesh(new T.ConeGeometry(.101,.149,3),orange,[0,-.112,-2.077]).rotation.x=PI/2
+ if(!step)trace(k,t=>[R*sin(tau*t),.284,-R*cos(tau*t)])
  k.label('取 '+count+' 份',[0,.18,1.103],orange,slices[count-1].g)
  k.label('共 '+n+' 份',[0,-.151,2.148],jade)
  k.tick(t=>{
@@ -208,6 +215,7 @@ function circle(k,[r,n],step){
  for(let row=0;row<2;row++)for(let j=0;j<m;j++){
   const g=k.group(),phi=PI*((j+.5)/m-.5),side=row?-1:1
   g.name='rearranged-sector'
+  g.userData.assembly={name:(row?'橙色':'青色')+'半圆的扇片',note:'这一排有 '+m+' 片，弧长相加是 '+r+'π cm。重新排列仍保留每一条半径。'}
   k.mesh(geo,materials[row],O,g)
   sliceEdge(k,R,n,d,h/2+.006,g)
   k.bind(g,1,next(n,8,64,8));parts.push({g,phi,j,side})
@@ -220,14 +228,23 @@ function circle(k,[r,n],step){
  const mid=parts[m+floor(m/2)].g
  k.label(step===0?n+' 等份':'每排 '+m+' 份',[0,.118,R*.921],jade,mid)
  if(step>=2)k.label('一排弧长 '+r+'π cm',[0,.138,R],orange,parts[floor(m/2)].g)
+ if(!step)trace(k,t=>[R*sin(tau*t),.267,R*cos(tau*t)])
+ if(step>=2)trace(k,t=>{
+  const j=min(m-1,floor(t*m)),a=(2*(t*m-j)-1)*d
+  return [(2*j-m+.5)*s+R*sin(a),.269,R*cos(a)-half]
+ })
  k.tick(t=>{
-  // Each semicircle unrolls into a row before the rows interleave.
+  // Consecutive sectors share one rim endpoint as their angles fan out.
+  // A linear horizontal shift would drive one wedge through its neighbour.
   const u=step===0?0:step===1?ease(t/.725):1
   const v=step===0?0:step===1?ease((t-.725)/.275):1
+  const turn=d*(1-u),radius=turn>1e-8?R*sin(d*u)/sin(turn):0
   for(const {g,j,side,phi} of parts){
-   const x=(2*j-m+1)*R*sin(d*u)-side*s*u/2
-   g.position.set(x,0,side*(.091*u*(1-v)-half*v))
-   g.rotation.y=(side===1?0:PI)+side*phi*(1-u)
+   const a=phi*(1-u)
+   const x=radius?radius*sin(a):(2*j-m+1)*s*u
+   const z=radius*(cos(a)-cos((m-1)*turn))
+   g.position.set(x-side*s*u/2,0,side*(z+.091*u*(1-v)-half*v))
+   g.rotation.y=(side===1?0:PI)+side*a
   }
  })
 }
@@ -247,6 +264,7 @@ function place(k,[n],step){
  const addTen=next(tens,1,4)*10+ones
  for(let i=0;i<=tens;i++){
   const last=i===tens,count=last?ones:10,g=k.group([0,y0-stride*i,0])
+  g.userData.assembly={name:last?'个位槽':'第 '+(i+1)+' 排十位积木',note:last?'整排数完后，最后一排还剩 '+ones+' 块。':'满排的 10 块合起来表示一个十。'}
   const tint=last?orange:jade
   k.bind(g,0,last?next(n,10,49):addTen)
   k.soft([5.622,.617,.072],rack,[.191,0,-.236],g,.03)
@@ -270,7 +288,10 @@ function place(k,[n],step){
  k.tick(t=>{
   const progress=t*blocks.length
   for(let i=0;i<blocks.length;i++){
-   const z=step===0?max(0,1-abs(i-progress)):step===1&&i<10*tens?max(0,1-abs(floor(i/10)-t*tens)):0
+   const z=step===0?max(0,1-abs(i-progress)):
+    step===1?(i<10*tens?max(0,1-abs(floor(i/10)-t*tens)):0):
+    step===2?max(0,1-abs(floor(i/10)-t*(tens+1))):
+    max(0,1-abs((i<10*tens?0:1)-t*2))
    blocks[i].position.z=.057+z*.177
   }
  })
@@ -337,6 +358,7 @@ function box(k,[a,b,c],step){
  for(let j=0;j<c;j++){
   const group=new T.InstancedMesh(geo,basic,a*b)
   group.name='voxel-layer';group.userData.pitch=d;group.frustumCulled=false
+  group.userData.assembly={name:'第 '+(j+1)+' 层单位方块',note:'一层有 '+b+' 排，每排 '+a+' 个，共 '+a*b+' 个 1 cm³ 的小正方体。'}
   k.root.add(group)
   k.bind(group,2,next(c,1,7))
   let id=0
@@ -363,6 +385,13 @@ function box(k,[a,b,c],step){
  }
  if(step===0)k.label('1 cm³',[-X+.5*d,.5*d,Z-.5*d],orange,layers.at(-1))
  const spread=c===1?0:min(.433,d*.243*(c-1))
+ if(step===0){
+  const y=Y+.089
+  measure(k,[[-X,y,Z],[-X+d,y,Z],[-X+d,y,Z-d],[-X,y,Z-d],[-X,y,Z]])
+ }else if(step!==2||c===1){
+  const railPoint=(p,i)=>plus(p,i===2?[.081,0,.084]:[0,.06,.086])
+  for(const [i,[p,q]] of edges.entries())if(i<2||step!==1)measure(k,[railPoint(p,i),railPoint(q,i)],{radius:.056})
+ }
  k.tick(t=>{
   const total=step===2?spread*(.37+.63*sin(t*PI)):0
   for(let j=0;j<c;j++)layers[j].position.y=-Y+d*(j+.5)+total*(j/(c-1||1)-.5)
@@ -379,15 +408,18 @@ function net(k,[a,degrees],step){
  k.view([.086,.375,.457,.51][step],[.849,.703,.576,.653][step],zoom)
  const makeFace=(parent,p,color,base=false)=>{
   const tile=k.group(p,parent)
-  const face=k.soft([s-.015,.038,s-.015],enamel(k,color,.084,.173),O,tile,.017)
+  // With a half-gap of .03 each hinge has room for its .028 barrel, even
+  // at 90 degrees where adjacent leaves meet along the same axis.
+  const face=k.soft([s-.06,.034,s-.06],enamel(k,color,.084,.173),O,tile,.015)
   face.name='cube-face';faces.push(face)
+  tile.userData.assembly={name:base?'中心底面':'第 '+(faces.length-1)+' 片翻折面',note:'面板沿共用棱翻折，边长和面积保持不变。轴边留有示意间隙。'}
   k.bind(tile,base?0:1,base?next(a,1,8):next(degrees,0,90,5))
   const grid=[]
   for(const d of [-1,1]){
    const y=d*.021
    for(let j=1;j<a;j++){
     const u=s*(j/a-.5)
-    grid.push([[-r+.012,y,u],[r-.012,y,u]],[[u,y,-r+.012],[u,y,r-.012]])
+    grid.push([[-r+.039,y,u],[r-.039,y,u]],[[u,y,-r+.039],[u,y,r-.039]])
    }
    for(const side of [-1,1]){
     const x=(r-.039)*side
@@ -419,6 +451,11 @@ function net(k,[a,degrees],step){
  k.label('棱长 '+a+' cm',[r,0,r],jade,bottom)
  const angle=k.label('0°',[0,0,0],red,cap)
  if(step===2)k.label('一个面 '+a*a+' cm²',O,orange,bottom)
+ if(step!==1||!degrees){
+  const q=r-.105
+  // The two sides share the same outline, including when the cube is shut.
+  for(const y of [-.073,.073])measure(k,[[-q,y,-q],[q,y,-q],[q,y,q],[-q,y,q],[-q,y,-q]],{parent:step===0?bottom:cap,radius:.044})
+ }
  k.tick(t=>{
   const deg=degrees*(step===0?0:step===1?ease(t):1),phi=deg*PI/180
   angle.text=step===0?'第六面':step===3?'总面积 '+6*a*a+' cm²':'折角 '+round(deg*10)/10+'°'
@@ -468,6 +505,7 @@ function angle(k,[a],step){
  const sectorGeo=new T.CircleGeometry(1.711,96,0,v)
  const sector=k.mesh(sectorGeo,k.basic(jade,.391),[0,0,.004],base)
  sector.name='angle-sector'
+ sector.userData.assembly={name:'两条射线的夹角',note:'沿弧从 0° 朝活动边读数。射线画得长或短不改变角的大小。'}
  const p=sectorGeo.attributes.position,mark=k.group(O,base)
  const marker=button(k,[1.709,0,.035],honey,.058,mark)
  const value=k.label(a+'°',[1.53,0,0],orange,mark)
@@ -481,6 +519,8 @@ function angle(k,[a],step){
  k.tick(t=>{
   const f=step===1?ease(t):1,phi=f*v
   ray.rotation.z=phi;mark.rotation.z=phi/2
+  const sweep=step===1?0:phi*(t-.5)
+  marker.position.set(1.709*cos(sweep),1.709*sin(sweep),.15)
   value.text=round(a*f*10)/10+'°'
   for(let i=1;i<p.count;i++){
    const q=phi*(i-1)/(p.count-2)
@@ -511,6 +551,7 @@ function pythagoras(k,[a,b],step){
  const tops=polygons.map((pts,i)=>{
   const plate=make(pts,colours[i],.133)
   plate.name='outward-square';plate.userData.area=[a*a,b*b,a*a+b*b][i]
+  plate.userData.assembly={name:['直角边 a 上的正方形','直角边 b 上的正方形','斜边上的正方形'][i],note:'面积为 '+plate.userData.area+' cm²。斜边正方形可分成两块，与两直角边上的正方形分别等积。'}
   if(i!==2)k.bind(plate,i,next(i?b:a,1,8))
   const lines=[],on=(u,v,z=.139)=>plus(lerp(lerp(pts[0],pts[1],u),lerp(pts[3],pts[2],u),v),[0,0,z])
   if(i<2)for(let j=1;j<(i?b:a);j++){
@@ -533,6 +574,11 @@ function pythagoras(k,[a,b],step){
  }
  const d=min(a,b)*.226,h=.195
  k.rod(p(d,0,h),p(d,d,h),.014,ink);k.rod(p(0,d,h),p(d,d,h),.014,ink)
+ const follow=pts=>measure(k,pts.map(([x,y])=>[x,y,.304]))
+ if(step===0)follow([P,A,B,P])
+ else if(step===1)for(const face of polygons.slice(0,2))follow([...face,face[0]])
+ else if(step===2)follow([P,lerp(A,B,f),lerp(D,C,f)])
+ else follow([A,B])
  k.tick(t=>{
   for(let j=0;j<3;j++){
    const w=step?step===1?(j<2?1:0):j===2?1:0:0

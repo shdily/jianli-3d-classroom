@@ -37,6 +37,15 @@ export function workshop(k){
   if(axis==='x')a.rotation.z=-Math.PI/2
   return a
  }
+ // A closed annular section leaves a real bore for a translating shaft.
+ function sleeve(axis,inner,r,length,m,p,g,end=r){
+  const edge=length/2
+  const section=[[inner,-edge],[r,-edge],[end,edge],[inner,edge],[inner,-edge]]
+  const o=mesh(new T.LatheGeometry(section.map(([x,y])=>new T.Vector2(x,y)),96),m,p,g)
+  if(axis==='z')o.rotation.x=Math.PI/2
+  if(axis==='x')o.rotation.z=-Math.PI/2
+  return o
+ }
  function ring(axis,r,size,m,p,g,n=64){
   const o=mesh(new T.TorusGeometry(r,size,8,n),m,p,g)
   if(axis==='x')o.rotation.y=Math.PI/2
@@ -125,5 +134,5 @@ export function workshop(k){
   return parent
  }
  return {group,mesh,box,soft,ball,mat,basic,steel,chrome,black,rubber,ink,white,silver,gold,brass,
-  marine,mint,red,blue,lens,cyl,ring,fluted,bolt,shape,face,text,line,spark,pack}
+  marine,mint,red,blue,lens,cyl,sleeve,ring,fluted,bolt,shape,face,text,line,spark,pack}
 }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {unit} from './workshop-units.js'
 import {workshop,deck,barrier,trees,town,scaleBar,pal as C,tau,PI,Y,Z,X} from './energy-kit.js'
 
 export function buildLine(k,a){
@@ -6,6 +7,7 @@ export function buildLine(k,a){
  const {group,soft,box,drum,rod,taper,torus,ball,rim,shell,vane,route,pipe,pulse,actions,bind}=w
  const main=group(),section=group()
  main.name='transmission corridor';section.name='conductor detail'
+ const cable=(o,h)=>unit(o,h>0?'去线':'回线',h>0?'正向导线把约定电流从送端引向受端。它和回线串联，电流大小相同。':'回线让电流返回送端。计算焦耳热时，往返总电阻已经包括这根线。')
  const fraction=a.current/1200,dissipated=a.loss/17.28
  const amber='#ffab2e',dark='#12345d',hot='#f45118',cold='#284dce'
  const n=Math.max(4,Math.round(42*fraction))
@@ -42,7 +44,7 @@ export function buildLine(k,a){
  // carry two independent chains, one for each polarity of the DC circuit.
  const az=1.119,susp=.533
  const towers=[[-2.568,.465,3.731],[0,.181,4.205],[2.568,.465,3.731]]
- function tower(x,base,top,index){
+ function tower(x,base,top,index,main){
   soft([x,base-.119,0],[1.32,.272,1.722],C.steel,main)
   soft([x,base+.042,0],[1.283,.131,1.666],C.silver,main)
   const levels=[0,.197,.39,.553,.716,.867,1],halves=[.505,.388,.288,.22,.16,.145,.158]
@@ -90,7 +92,8 @@ export function buildLine(k,a){
   drum([x,top+.574,0],.055,.124,C.navy,main,Y,8)
   ball([x,top+.662,0],.065,index===1?amber:C.red,main,'light')
  }
- towers.forEach(([x,b,h],i)=>tower(x,b,h,i))
+ const supports=unit(group([0,0,0],main),'铁塔与绝缘子','塔身承重，绝缘子串把两根带电导线悬在金属横担下。留出间距，电流才能沿规定回路流动。')
+ towers.forEach(([x,b,h],i)=>tower(x,b,h,i,supports))
  // The two paths run in opposite directions. Number of tracers represents I;
  // a separate moving thermal overlay represents I²R, not wire temperature.
  const terminals=[[-3.938,2.119],...towers.map(([x,,top])=>[x,top-susp]),[3.938,2.119]]
@@ -112,18 +115,19 @@ export function buildLine(k,a){
   wisps.push(cloud)
  }
  for(const h of [-1,1]){
+  const conductor=cable(group([0,0,0],main),h)
   const v=[]
   for(let s=0;s<4;s++){
    for(let i=0;i<25;i++)v.push(linePoint(s,i/25,h))
    for(const u of [.27,.55,.76]){
     const p=linePoint(s,u,h);p.y+=.051
-    heat(p,main,.472)
+    heat(p,conductor,.472)
    }
   }
   v.push(linePoint(3,1,h))
   const path=new T.CatmullRomCurve3(h<0?v.reverse():v)
-  pipe(path,.042,h>0?hot:cold,main,155,12)
-  pulse(path,.06,h>0?C.lemon:C.aqua,n,.136,main)
+  pipe(path,.042,h>0?hot:cold,conductor,155,12)
+  pulse(path,.06,h>0?C.lemon:C.aqua,n,.136,conductor)
  }
  actions.push(t=>{
   wisps.forEach((g,i)=>{
@@ -133,24 +137,28 @@ export function buildLine(k,a){
  })
  // AC/DC equipment: cutaway generator and two abstract converter buildings.
  const alternator=group([-5.441,1.547,0],main)
+ unit(alternator,'送端发电机','输入轴带动转子，产生交流电。改变输电电压时保持送端功率不变，才能单独观察电流的影响。')
  soft([0,-.756,0],[1.761,.292,2.215],dark,alternator)
  for(const f of [-1,1]){
-  rim([0,0,.794*f],.679,.119,C.steel,alternator,Z,18,.035)
-  soft([0,-.482,f*.767],[1.108,.46,.22],C.steel,alternator)
+  rim([0,0,.794*f],.679,.119,C.steel,alternator,Z,18,.035,.323)
+  soft([0,-.487,f*.767],[1.108,.304,.22],C.steel,alternator)
  }
  shell([0,0,0],.648,1.536,.103,C.blue,alternator,Z,4.21,PI*1.38)
  const axle=group([0,0,0],alternator,[PI/2,0,0]),rotor=group([0,0,0],axle)
+ rotor.name='alternator rotor'
  drum([0,0,0],.302,1.712,C.navy,rotor)
  drum([0,0,0],.094,2.24,C.silver,rotor,Y,22,'metal')
  for(let j=0;j<16;j++){
   const z=tau*j/16
   box([.323*Math.sin(z),0,.323*Math.cos(z)],[.107,1.452,.078],j%2?C.copper:C.orange,rotor,[0,z,0])
-  vane([.122*Math.cos(z),.965,-.122*Math.sin(z)],.406,.179,.064,C.sky,rotor,z)
+  vane([.122*Math.cos(z),.965,-.122*Math.sin(z)],.374,.128,.054,C.sky,rotor,z)
  }
  torus([0,0,.948],.557,.043,C.silver,alternator,Z)
- drum([0,0,1.068],.117,.111,amber,alternator,Z,18)
+ drum([0,1.068,0],.117,.111,amber,rotor,Y,18)
  actions.push(t=>{rotor.rotation.y=1.74*t})
+ const converters=unit(group([0,0,0],main),'两端换流站','送端把交流变为直流，受端再将直流变为交流。两站之间的线路是本实验计算损耗的边界。')
  for(const f of [-1,1]){
+  const main=converters
   const x=f*3.938
   soft([x,.748,0],[1.11,.254,3.113],dark,main)
   soft([x,1.155,0],[.96,.718,2.962],C.silver,main)
@@ -179,30 +187,34 @@ export function buildLine(k,a){
   barrier(w,main,[x+.56*f,.646,1.664],[x-.568*f,.646,1.664],.254)
  }
  const city=group([5.52,.641,0],main)
+ unit(city,'受端山城','扣除两根导线合计的发热功率，剩余功率到达受端。比较灯光时以受端功率读数为准。')
  city.scale.setScalar(.71);town(w,city)
  // Wire macro: a separate view of a simplified seven-strand conductor.
  // Only the outer strands wind. A small exposed core shows how they nest.
  const zoom=group([0,1.571,0],section)
- drum([0,0,0],.244,5.119,C.steel,zoom,X,40,'metal')
+ const core=unit(group([0,0,0],zoom),'中心股','直线内芯是剖开导线后可见的一股。绞合结构帮助多根导线组合成一条可弯曲的缆线。')
+ const strands=unit(group([0,0,0],zoom),'六根外股','六股沿轴线螺旋缠绕，在端部散开。各股的合成电阻已包含在给定的往返总电阻里。')
+ const loss=unit(group([0,0,0],zoom),'电流与发热指示','亮环表示电流，橙色短线表示发热强弱。电流减半而电阻固定时，发热功率变为四分之一。')
+ drum([0,0,0],.244,5.119,C.steel,core,X,40,'metal')
  for(let j=0;j<6;j++){
   const pts=[]
   for(let i=0;i<=92;i++){
    const u=i/92,b=tau*(j/6+.693*u),f=Math.max(0,(u-.73)/.27)
-   const r=.488+.454*f*f
+   const r=.475+.454*f*f
    pts.push(new T.Vector3(-2.56+u*4.716,r*Math.sin(b),r*Math.cos(b)))
   }
-  const wrap=pipe(new T.CatmullRomCurve3(pts),.233,j%2?C.silver:'#93b4d8',zoom,92,14,'metal')
+  const wrap=pipe(new T.CatmullRomCurve3(pts),.212,j%2?C.silver:'#93b4d8',strands,92,14,'metal')
   const end=pts.at(-1)
-  ball(end,.232,C.silver,zoom,'metal')
-  if(j%2)pulse(wrap,.239,C.aqua,2+Math.round(fraction*7),.207,zoom,j*.031)
+  ball(end,.211,C.silver,strands,'metal')
+  if(j%2)pulse(wrap,.218,C.aqua,2+Math.round(fraction*7),.207,strands,j*.031)
  }
  for(const x of [-2.54,-2.33]){
-  torus([x,0,0],.731,.067,C.steel,zoom,X,'metal')
-  torus([x+.065,0,0],.738,.019,C.amber,zoom,X)
+  torus([x,0,0],.749,.051,C.steel,zoom,X,'metal')
+  torus([x+.065,0,0],.74,.019,C.amber,zoom,X)
  }
  const logicPath=new T.LineCurve3(new T.Vector3(-2.489,0,0),new T.Vector3(1.006,0,0))
- pulse(logicPath,.762,C.aqua,1+Math.round(fraction*8),.182,zoom)
- for(let i=0;i<16;i++)heat([-2.13+i*.214,.756,.127],zoom,1.42)
+ pulse(logicPath,.762,C.aqua,1+Math.round(fraction*8),.182,loss)
+ for(let i=0;i<16;i++)heat([-2.13+i*.214,.756,.127],loss,1.42)
  for(const x of [-1.978,.576]){
   soft([x,-1.075,0],[.377,.693,.432],C.steel,zoom)
   soft([x,-1.421,0],[.721,.108,1.297],C.silver,zoom)

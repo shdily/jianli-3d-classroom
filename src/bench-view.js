@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {Museum,visibleLineage,bindOrbit} from './museum.js'
 import {makeKit,dispose} from './primitives.js'
+import {layoutLabels} from './label-layout.js'
+import {AssemblySheet} from './bench-assembly.js'
 
 const clamp=T.MathUtils.clamp
 // The exact same camera and materials are used for the live bench and card renders.
@@ -21,6 +23,8 @@ export class BenchView extends Museum {
   let model
   try{model=exp.build(next,[...values])||{}}
   catch(e){dispose(next.root);throw e}
+  const saved=retain&&this.sheet?{name:this.sheet.selected?.name,time:this.sheet.time,yaw:this.yaw,pitch:this.pitch,scale:this.scale}:null
+  this.assemble()
   if(this.k){this.model?.dispose?.();this.scene.remove(this.k.root);dispose(this.k.root)}
   this.experiment=exp
   this.k=next;this.model=model
@@ -31,17 +35,49 @@ export class BenchView extends Museum {
     el.style.setProperty('--tag',l.color)
     return el
    })
-   this.overlay.replaceChildren(...this.nodes)
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+   this.leaders=next.labels.map(l=>{
+    const g=document.createElementNS(svg.namespaceURI,'g')
+    const line=document.createElementNS(svg.namespaceURI,'line')
+    const dot=document.createElementNS(svg.namespaceURI,'circle')
+    dot.setAttribute('r','3');dot.setAttribute('fill',l.color)
+    g.append(line,dot);svg.append(g)
+    return {g,line,dot}
+   })
+   this.overlay.replaceChildren(svg,...this.nodes)
   }
   if(!retain)this.look(view,true)
   else model.setView?.(view)
   this.sample(this.frameTime)
+  if(saved){
+   this.separate()
+   const i=this.sheet.list.findIndex(p=>p.name===saved.name)
+   this.sheet.index=i;this.sheet.time=saved.time
+   this.yaw=saved.yaw;this.pitch=saved.pitch;this.scale=i<0?1:saved.scale
+  }
  }
  look(n,instant=false){
+  this.assemble()
   const v=this.experiment.views[n]
   this.model.setView?.(n)
   this.frame=n
   this.moveTo(v,instant)
+ }
+ separate(){
+  if(this.sheet)return
+  // Finish an in-flight camera move so reassembly returns to the requested shot.
+  this.progress(1)
+  this.k.flush?.()
+  this.beforeSplit={yaw:this.yaw,pitch:this.pitch,scale:this.scale}
+  this.sheet=new AssemblySheet(this.k.root)
+  this.scene.add(this.sheet.layer);this.k.root.visible=false
+  this.scale=1
+ }
+ assemble(){
+  if(!this.sheet)return
+  this.sheet.dispose();this.sheet=null
+  this.k.root.visible=true
+  Object.assign(this,this.beforeSplit)
  }
  moveTo({yaw,pitch,focus,height},instant=false){
   if(instant||!this.height){
@@ -64,6 +100,7 @@ export class BenchView extends Museum {
   if(t>=1)this.motion=null
  }
  sample(time){
+  if(this.sheet)return
   this.frameTime=time
   for(const tick of this.k.ticks)tick(time)
   this.model.update?.(time)
@@ -78,6 +115,12 @@ export class BenchView extends Museum {
  }
  draw(){
   if(!this.k||!this.dimensions)return
+  if(this.sheet){
+   if(this.overlay)this.overlay.hidden=true
+   this.sheet.arrange(this.dimensions,this.yaw,this.pitch,this.scale)
+   this.renderer.render(this.scene,this.sheet.camera)
+   return
+  }
   this.aim()
   this.k.flush?.()
   this.renderer.render(this.scene,this.camera)
@@ -86,20 +129,31 @@ export class BenchView extends Museum {
  placeLabels(){
   this.overlay.hidden=!this.tags
   if(!this.tags)return
-  const [w,h]=this.dimensions,pt=new T.Vector3(),occupied=[],nodes=this.nodes
-  const top=w<580?22:28,bottom=h-(w<580?23:34)
-  this.k.labels.forEach((label,i)=>{
-   const el=nodes[i],o=label.anchor
-   if(!el)return
+  const [w,h]=this.dimensions,pt=new T.Vector3(),points=[]
+  this.k.labels.forEach((p,i)=>{
+   const el=this.nodes[i],o=p.anchor,leader=this.leaders[i]
    const {x,y,z}=o.getWorldPosition(pt).project(this.camera)
-   if(z>1||z< -1||Math.abs(x)>.99||Math.abs(y)>.98||!visibleLineage(o)||!label.text){el.hidden=true;return}
-   if(el.textContent!==label.text)el.textContent=label.text
-   const half=Math.min(105,16+[...String(label.text)].reduce((a,c)=>a+(c.charCodeAt(0)>255?6:3.8),0))
-   const cx=clamp(Math.round((1+x)*.5*w),half+5,w-half-5),cy=Math.round((1-y)*.5*h)
-   const sy=[cy-26,cy+24,cy-52,cy+50].find(v=>v>=top&&v<=bottom&&!occupied.some(([tx,ty,r])=>Math.abs(ty-v)<29&&Math.abs(cx-tx)<r+half+5))
-   el.hidden=sy===undefined
-   if(!el.hidden){el.style.transform='translate('+cx+'px,'+sy+'px) translate(-50%,-50%)';occupied.push([cx,sy,half])}
+   if(z>1||z< -1||Math.abs(x)>.99||Math.abs(y)>.98||!visibleLineage(o)||!p.text){
+    el.hidden=true;leader.g.style.display='none';return
+   }
+   if(el.textContent!==String(p.text)){el.textContent=p.text;p.w=0}
+   el.hidden=false
+   p.x=(1+x)*.5*w;p.y=(1-y)*.5*h
+   p.el=el;p.leader=leader
+   points.push(p)
   })
+  for(const p of points)if(!p.w||p.measuredAt!==w){
+   p.w=p.el.offsetWidth;p.h=p.el.offsetHeight;p.measuredAt=w
+  }
+  layoutLabels(points,w,h,{gap:w<580?8:11})
+  for(const {x,y,el,leader:{line,dot,g},box} of points){
+   el.hidden=!box;g.style.display=box?'':'none'
+   if(!box)continue
+   el.style.transform='translate('+box.left+'px,'+box.top+'px)'
+   line.setAttribute('x1',x);line.setAttribute('y1',y)
+   line.setAttribute('x2',box.endX);line.setAttribute('y2',box.endY)
+   dot.setAttribute('cx',x);dot.setAttribute('cy',y)
+  }
  }
  target(x,y){
   for(const hit of this.hit(x,y)){
@@ -109,11 +163,19 @@ export class BenchView extends Museum {
    }
   }
  }
- interact({redraw,change,select,recenter}){
+ interact({redraw,change,select,recenter,inspect}){
   const canvas=this.canvas
   const begin=()=>{this.motion=null;change()}
-  const zoom=v=>{begin();this.scale=clamp(this.scale*v,.42,4.6);redraw()}
+  const zoom=v=>{
+   if(this.sheet&&!this.sheet.selected)return
+   begin();this.scale=clamp(this.scale*v,.42,4.6);redraw()
+  }
   bindOrbit(canvas,this,{draw:redraw,zoom,change:begin,pick:(x,y)=>{
+   if(this.sheet){
+    const index=this.sheet.pick(x,y)
+    if(index>=0)inspect(index)
+    return
+   }
    const target=this.target(x,y)
    if(target)select(target)
   }})
@@ -129,6 +191,7 @@ export class BenchView extends Museum {
   return zoom
  }
  dispose(){
+  this.assemble()
   this.model?.dispose?.()
   super.dispose()
  }

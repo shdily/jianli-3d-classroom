@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {workshop,tau,view,val,param,choices,preset,named,joinRod} from './instrument-parts.js'
+import {assemblies} from './instrument-assemblies.js'
 
 const sweep=[.2,.5,1],gain=[1,2]
 function signals([frequency,amplitude,x,y]){
@@ -84,12 +85,25 @@ export const scope={
   }
   soft([2.793,.232,.266],rubber,[0,2.071,-.186],shell,.094)
   for(let l=0;l<28;l++)box([.015,.202,.284],black,[-.99+l*.073,2.071,-.186],shell)
+  // Rear service plate and cooling grilles sit just outside the cabinet.
+  soft([5.916,3.275,.069],dark,[0,0,-2.159],shell,.044)
+  for(const x0 of [-2.766,0,2.766])for(const y0 of [-1.461,1.461]){
+   const fastener=bolt([x0,y0,-2.195],shell,.056)
+   fastener.rotation.y=Math.PI
+  }
+  for(const x0 of [-1.82,0,1.82])for(let n=0;n<13;n++){
+   box([1.353,.062,.022],rubber,[x0,.993-n*.138,-2.202],shell)
+   box([1.353,.021,.031],casing,[x0,1.024-n*.138,-2.205],shell)
+  }
+  text('TIME BASE    /    VERTICAL    /    TRIGGER',3.496,.173,[0,-1.063,-2.201],shell,'#c9e2fc',0,Math.PI)
   // Signal controls and the two independent display scales.
   const knobs=[['FREQ',f+' kHz',4,f*2-1,red],['AMPL',A+' V',5,(A-1)*2,red],
    ['TIME',timeScale+' ms/div',3,i,marine],['VOLTS',V+' V/div',2,j,marine]]
+  const dials=[]
   for(let l=0;l<4;l++){
    const [title,reading,count,value,m]=knobs[l],cx=l%2?2.492:1.528,cy=l<2?1.066:-.141
    const o=named(group([cx,cy,1.443],shell),'scope-knob-'+l)
+   dials.push(o)
    const angle=idx=>-2.143+4.286*idx/(count-1)
    cyl('z',.344,.054,steel,[0,0,0],o)
    cyl('z',.305,.06,dark,[0,0,.035],o)
@@ -107,14 +121,15 @@ export const scope={
    k.bind(o,l,l<2?(value===count-1?scope.params[l].min:values[l]+.5):(value+1)%count)
    pack(o)
   }
-  soft([1.928,.678,.098],dark,[2.008,-1.205,1.461],shell)
+  const sockets=named(group(undefined,shell),'scope-inputs')
+  soft([1.928,.678,.098],dark,[2.008,-1.205,1.461],sockets)
   for(const a of [1.435,2.489]){
-   for(const [r,h,q,m] of [[.199,.034,0,black],[.167,.137,.077,chrome],[.116,.032,.153,white],[.042,.036,.179,gold]])cyl('z',r,h,m,[a,-1.218,1.534+q],shell)
-   ring('z',.154,.018,steel,[a,-1.218,1.703],shell)
+   for(const [r,h,q,m] of [[.199,.034,0,black],[.167,.137,.077,chrome],[.116,.032,.153,white],[.042,.036,.179,gold]])cyl('z',r,h,m,[a,-1.218,1.534+q],sockets)
+   ring('z',.154,.018,steel,[a,-1.218,1.703],sockets)
   }
-  text('INPUT',.387,.094,[1.435,-1.479,1.536],shell)
-  text('SYNC',.368,.094,[2.489,-1.479,1.536],shell)
-  cyl('z',.074,.035,wire,[1.952,-1.217,1.523],shell)
+  text('INPUT',.387,.094,[1.435,-1.479,1.536],sockets)
+  text('SYNC',.368,.094,[2.489,-1.479,1.536],sockets)
+  cyl('z',.074,.035,wire,[1.952,-1.217,1.523],sockets)
   // Cutaway. Electron path enters vertical then horizontal deflection stages.
   const body=mat('#2c9dbe',.104,.21,.19)
   // Circular neck transitions into a rounded rectangular glass envelope.
@@ -139,23 +154,34 @@ export const scope={
   for(const i of [0,2,4])ring('z',profile[i][1],.019,steel,[0,0,profile[i][0]],CRT)
   cyl('z',.274,.173,dark,[0,0,-2.087],CRT)
   for(let l=0;l<9;l++)cyl('z',.018,.183,steel,[.19*Math.cos(l*tau/9),.19*Math.sin(l*tau/9),-2.232],CRT)
-  for(const depth of [-1.948,-1.807,-1.675,-1.506])ring('z',.134,.033,gold,[0,0,depth],CRT)
+  const gun=named(group(undefined,CRT),'scope-gun')
+  for(const depth of [-1.948,-1.807,-1.675,-1.506])ring('z',.134,.033,gold,[0,0,depth],gun)
+  const plates=named(group(undefined,CRT),'scope-plates')
   for(const sign of [-1,1]){
-   box([.462,.048,.498],gold,[0,sign*.158,-1.136],CRT)
-   box([.045,.938,.338],mint,[sign*.187,0,-.464],CRT)
+   box([.462,.048,.498],gold,[0,sign*.158,-1.136],plates)
+   box([.045,.938,.338],mint,[sign*.187,0,-.464],plates)
   }
   const beam=Array.from({length:3},(_,i)=>named(cyl('y',.012,1,basic('#fd9e35'),[0,0,0],CRT),'beam-link-'+i))
   const labels=[
    k.label('一周期',[X(0)+u/2,1.166,.147],'#815314',screen),k.label('峰峰值',[1.543,0,.148],'#114174',screen),
    k.label('输入信号',[1.978,1.382,1.653],'#994416',shell),k.label('显示档位',[1.978,-.461,1.653],'#0d6370',shell),
    k.label('电子枪',[0,.112,-1.845],'#8d4f18',CRT),k.label('偏转板',[.214,.478,-.42],'#0c686d',CRT)]
-  pack(shell);pack(CRT);pack(screen);pack()
+  pack(sockets);pack(shell);pack(gun);pack(plates);pack(CRT);pack(screen);pack()
+  assemblies(k,['仪器外壳','提手与支脚固定机身，后部和两侧的散热格栅为电子部件通风。切到显像管剖视可查看电子束的路径。'],
+   [screen,'荧光屏与格线','沿横轴找相邻两次同向过零的位置，沿纵轴量波峰到波谷。乘以对应档位便得到周期和峰峰值。'],
+   [dials.slice(0,2),'信号旋钮','上排分别改变频率和峰值。把频率加倍，周期减半，峰峰值保持不变。'],
+   [dials.slice(2),'扫描与增益旋钮','下排改变一格代表的时间或电压。切换档位后重新数格，算出的输入信号应保持不变。'],
+   [sockets,'输入与同步端子','输入端接测量信号。同步触发让每次扫描都从相同相位开始，重复波形便能稳定重合。'],
+   [CRT,'显像管与电子束','电子束从后部向荧光屏运动。亮点横向扫过屏幕时，竖直位置随信号电压变化。'],
+   [gun,'电子枪','电子枪发射并聚焦电子，形成细束。细束通过两组偏转板后，在荧光屏上形成光点。'],
+   [plates,'正交偏转板','上下两板调节竖直偏转，左右两板控制水平扫描。改变时基可比较每次扫过一格所需的时间。'])
   return {
    setView(a){shell.visible=a!==3;CRT.visible=a===3;labels[0].anchor.visible=labels[1].anchor.visible=a!==3},
    update(t){
     const u=10*((t*.234)%1),sx=X(u),sy=Y(u)
     dot.position.set(sx,sy,.151);halo.position.set(sx,sy,.149)
-    const path=[[0,0,-1.991],[0,0,-1.136],[0,sy*.672/2.708,-.464],[sx,sy,1.572]]
+    const rearFace=z+.057-.091/2
+    const path=[[0,0,-1.991],[0,0,-1.136],[0,sy*.672/(rearFace+1.136),-.464],[sx,sy,rearFace]]
     for(let j=0;j<3;j++)joinRod(beam[j],path[j],path[j+1])
    }
   }

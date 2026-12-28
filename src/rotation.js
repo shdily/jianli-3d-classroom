@@ -10,6 +10,11 @@ export function nextModel(ids,previous,lastSeen,random=Math.random){
    ;[remaining[i],remaining[j]]=[remaining[j],remaining[i]]
   }
  }
+ // The first visit opens on the watch. Retain the shuffled order of the
+ // other exhibits and of every subsequent round.
+ if(!previous&&!lastSeen&&remaining.includes('watch')){
+  remaining.unshift(...remaining.splice(remaining.indexOf('watch'),1))
+ }
  const avoid=lastSeen||previous?.id
  if(remaining.length>1&&remaining[0]===avoid){
   const pos=1+Math.floor(random()*(remaining.length-1))

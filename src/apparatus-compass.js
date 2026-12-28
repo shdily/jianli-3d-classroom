@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {apparatus,named,range,view,val,param,preset,choices,tau,rad} from './apparatus-parts.js'
+import {assemblies} from './instrument-assemblies.js'
 
 const turns=[4,8,12],R=.15,mu=4*Math.PI*1e-7
 function measure([amps,idx,north]){
@@ -26,7 +27,7 @@ export const compass={
  build(k,v){
   const [I,idx,north]=v,[degrees,field]=measure(v).map(e=>e.value)
   const {group,mat,basic,box,soft,ball,cyl,ring,chrome,steel,gold,cream,brass,ink,graphite,marine,aqua,deep,red,blue,
-   bolt,deck,stand,arc,fluted,text,lcd,button,pack}=apparatus(k)
+   bolt,deck,stand,arc,fluted,text,lcd,button,rearPanel,pack}=apparatus(k)
   const X=-.859,Y=.244,R=1.461,N=turns[idx],angle=degrees*rad
   const orange=basic('#ff8c37'),sky=basic('#2595ef'),green=basic('#00b678'),copper=mat('#ec7732',1,.68,.245)
   deck(5.977,2.884,-1.413,'05   /   MAGNETISM',aqua)
@@ -70,7 +71,8 @@ export const compass={
   needle.rotation.y=-angle
   for(const sign of [-1,1]){
    const tip=cyl('x',.088,.743,sign>0?red:steel,[sign*.372,0,0],needle,0,4)
-   tip.rotation.z=-sign*Math.PI/2;tip.scale.z=1.312
+   // Flatten the needle vertically so its tail clears the dial at all angles.
+   tip.rotation.z=-sign*Math.PI/2;tip.scale.x=.39;tip.scale.z=1.312
   }
   cyl('y',.084,.081,graphite,[0,.01,0],needle)
   cyl('y',.044,.047,gold,[0,.067,0],needle)
@@ -92,6 +94,7 @@ export const compass={
   vector('field-net',[0,.028,0],[nx,.028,ez],green)
   const panel=named(group([1.742,-.316,.099]),'tangent-control')
   soft([1.661,1.938,.835],deep,[0,0,0],panel,.113)
+  rearPanel(panel,[0,0,-.42],1.244,1.319,'DC  /  A')
   soft([1.544,1.828,.113],cream,[0,0,.395],panel,.054)
   for(const i of [-1,1])for(const j of [-1,1])bolt([.692*i,.823*j,.456],panel,.033)
   for(const side of [-1,1])soft([.292,.177,.498],graphite,[.493*side,-1.018,.006],panel)
@@ -101,23 +104,33 @@ export const compass={
   button('−',[-.451,-.592,.513],0,Math.max(-1,+(I-.1).toFixed(1)),.329,deep,panel)
   button('⇄',[0,-.592,.513],0,-I,.391,red,panel)
   button('+',[.451,-.592,.513],0,Math.min(1,+(I+.1).toFixed(1)),.329,deep,panel)
+  const leads=named(group(),'tangent-leads')
   for(const s of [-1,1]){
    const m=s<0?red:graphite,x=1.742+s*.452
-   cyl('y',.067,.207,m,[x,.69,-.061])
-   fluted('y',.119,.104,m,[x,.775,-.061],undefined,22)
-   arc([[x,.817,-.061],[x,.972,-.289],[1.441,.837,-.746],[1.058,-.962,-.856],[.127,-1.236,-.63],[X+s*.238,-1.201,.119*s]],.029,m)
+   cyl('y',.067,.207,m,[x,.69,-.061],leads)
+   fluted('y',.119,.104,m,[x,.775,-.061],leads,22)
+   const terminal=X+.437+.136*s
+   arc([[x,.817,-.061],[x,.972,-.289],[1.441+.319*s,.837,-.746-.136*s],[1.058+.173*s,-.962,-.856-.154*s],[.127+.13*s,-1.194,-.739-.119*s],[terminal,-.961,-.313],[terminal,-1.032,-.209]],.029,m,leads)
+   cyl('y',.052,.092,m,[terminal,-1.055,-.209],leads)
   }
   k.label('有效绕组',[0,R,.03],'#8e471c',rim)
   k.label('磁针北端',[.659,.028,0],'#a13e1e',needle)
   k.label('改变电流',[0,-.62,.537],'#1a508f',panel)
   k.label('磁北分量',[nx,.013,0],'#11549b',vec)
   if(Math.abs(field)>1e-8)k.label('线圈分量',[nx,.013,ez],'#a85416',vec)
-  pack(pivot);pack(needle);pack(vec);pack(rim);pack(panel);pack()
+  pack(pivot);pack(needle);pack(vec);pack(rim);pack(panel);pack(leads);pack()
+  assemblies(k,['支座与立柱','支架让罗盘保持水平，使磁针转轴位于竖直圆线圈的中心。'],
+   [rim,'圆线圈与绕组','黄色光点标出约定电流方向。沿导线方向弯曲右手四指，拇指指向线圈中心磁场的方向。'],
+   [pivot,'罗盘刻度盘','零电流时把磁北作为零点。俯视时磁北向上，每小格为 2°，偏东读正值，偏西读负值。'],
+   [needle,'磁针','红色北端沿合水平磁场。仅改变电流方向，偏角的正负号会反转，绝对值保持不变。'],
+   [vec,'磁场合成图','地磁水平分量和线圈中心场互相垂直。橙箭头长度除以蓝箭头长度，得到偏角正切的绝对值。'],
+   [panel,'电流控制器','固定匝数后，电流加倍，中心磁场随之加倍。比较前后两次偏角的正切，检验线性关系。'],
+   [leads,'引线与接线柱','两根引线接入绕组。交换接线会改变电流方向，理想模型忽略引线自身的磁场。'])
   return {setView(i){rim.visible=i===0||i===3;vec.visible=i===2},update(t){
    sparks.forEach((p,j)=>{
     p.visible=Math.abs(I)>1e-8
     const a=t*.95*Math.sign(I)+j*tau/6
-    p.position.set(R*Math.cos(a),R*Math.sin(a),.062+(N-1)*.012)
+    p.position.set(R*Math.cos(a),R*Math.sin(a),.263)
    })
   }}
  }

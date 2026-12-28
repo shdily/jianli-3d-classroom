@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {apparatus,named,joinRod,view,val,param,preset,tau,g} from './apparatus-parts.js'
+import {assemblies} from './instrument-assemblies.js'
 function measure([left,right,t]){
  const a=g*(right-left)/(right+left),T=(g+a)*left*.001
  return [val('右端加速度',a,'m/s²',3),val('绳张力',T,'N',3),val('右端末位移',a*t*t*50,'cm',2),val('右端末速度',a*t,'m/s',3)]
@@ -24,7 +25,7 @@ export const atwood={
  build(k,v){
   const [left,right,T]=v,a=measure(v)[0].value
   const {group,mesh,box,soft,mat,steel,gold,chrome,navy,ink,deep,cream,red,aqua,graphite,bolt,white,marine,opal,
-   cyl,ring,fluted,text,deck,stand,collar,arc,lcd,button,pack}=apparatus(k)
+   cyl,ring,fluted,text,deck,stand,collar,arc,lcd,button,rearPanel,pack}=apparatus(k)
   const R=.681,Y=1.224,H=-.341,U=3.264,target=H-.5*a*T*T*U
   const orange=mat('#ff8345',1,.31,.27)
   deck(4.053,1.864,-1.818,'02   /   ACCELERATION',orange)
@@ -36,7 +37,7 @@ export const atwood={
   cyl('z',.129,.671,graphite,[0,Y,-.061])
   cyl('z',.192,.132,deep,[0,Y,-.212])
   const wheel=named(group([0,Y,0]),'atwood-wheel')
-  for(const [r,t,m] of [[.643,.03,gold],[.579,.043,deep],[.175,.031,gold]])ring('z',r,t,m,[0,0,0],wheel,84)
+  for(const [r,t,m] of [[R-.012-.03,.03,gold],[.579,.043,deep],[.175,.031,gold]])ring('z',r,t,m,[0,0,0],wheel,84)
   for(let j=0;j<8;j++){
    const q=group([0,0,0],wheel);q.rotation.z=tau*j/8
    soft([.079,.441,.079],marine,[0,.361,0],q,.024)
@@ -48,7 +49,7 @@ export const atwood={
   fluted('z',.089,.075,graphite,[0,0,.214],wheel,22)
   bolt([0,0,.255],wheel,.056)
   const stud=named(k.ball(.048,red,[0,.633,.048],wheel),'atwood-marker')
-  arc(Array.from({length:65},(_,i)=>[-R*Math.cos(i*Math.PI/64),Y+R*Math.sin(i*Math.PI/64),0]),.012,ink)
+  const wrapped=named(arc(Array.from({length:65},(_,i)=>[-R*Math.cos(i*Math.PI/64),Y+R*Math.sin(i*Math.PI/64),0]),.012,ink),'atwood-wrap')
   const lines=[],loads=[]
   for(const [i,m] of [left,right].entries()){
    const side=i===0?-1:1,color=side===1?orange:aqua
@@ -78,11 +79,12 @@ export const atwood={
   text('cm',.181,.096,[0,.909,.059],ruler,'#143b56')
   soft([.181,1.31,.119],steel,[1.34,-1.121,-.202])
   const goal=named(box([.122,.021,.017],orange,[1.458,target,.012]),'atwood-end')
-  box([.122,.021,.017],aqua,[1.155,H,.012])
+  const origin=named(box([.122,.021,.017],aqua,[1.155,H,.012]),'atwood-start')
   // Numeric time is read from two stepped decimal digits.
   const read=group([-1.406,-.322,0])
   stand(-1.404,-.265,-1.82,1.851,.069)
   soft([.861,1.018,.261],deep,[0,0,0],read)
+  rearPanel(read,[0,0,-.136],.69,.781,'TIMER  /  s')
   text('TIME  /  s',.68,.128,[0,.344,.147],read)
   soft([.765,.337,.071],ink,[0,.045,.14],read)
   text('0.',.182,.224,[-.223,.045,.176],read,'#78f6e9')
@@ -101,6 +103,13 @@ export const atwood={
   k.label('轻质滑轮',[0,Y+.608,.014],'#174663')
   k.label('末位移标记',[1.501,target,.035],'#ae5722')
   pack(wheel);pack(ruler);pack(read);pack()
+  assemblies(k,['底座与支架','立柱固定轮轴和刻度尺。先检查绳两端能否自由升降，再从相同的起点释放。'],
+   [wheel,'轻质滑轮','轮缘的红点用来追踪转动。绳不打滑时，红点扫过的角度乘以轮半径就是绳端的位移大小。'],
+   [[wrapped,...lines],'不可伸长的轻绳','上半圈弧长固定。一边变长多少，另一边就缩短多少，所以两端速度大小相同。'],
+   [loads[0],'左侧钩码','这里把左端向上定为正。绳张力减去左侧重力等于左侧质量乘以加速度。'],
+   [loads[1],'右侧钩码与指针','这里把右端向下定为正。右侧重力减去绳张力是右端合力，橙色指针随钩码一起移动。'],
+   [[ruler,origin,goal],'位移刻度尺','蓝线是零点，橙线给出选定时长的末位置。若左侧较重，右端向上，读到负位移。'],
+   [read,'计时器','从静止释放时计时。在质量不变的条件下把观察时长加倍，末速度翻倍，末位移变成四倍。'])
   let stop=false
   return {setView(i){stop=i===1},update(t){
    const time=stop?T:Math.min(T,(t%(8*T+1.22))/8)

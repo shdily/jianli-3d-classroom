@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {systemPoint} from './foundations.js'
+import {measure} from './lesson-trace.js'
 
 const {PI,sin,cos,tan,atan2,hypot,min,max,round}=Math
 const tau=PI*2,degree=PI/180,O=[0,0,0]
@@ -111,6 +112,7 @@ function equation(k,[n,x],step){
  for(const sign of [-1,1]){
   const left=sign<0,center=[sign*1.784,0,0]
   const tray=name(k.group(center,beam),'pan',{sign})
+  tray.userData.assembly={name:left?'左盘及盒子':'右盘及单位砝码',note:left?'每盒表示同样的未知量 x。':'每个小砝码代表一个单位。两边同时减去相同的数量，等量关系保持不变。'}
   trays.push(tray)
   axisDisc(k,O,.104,.324,brassM,tray)
   axisDisc(k,[0,0,.172],.07,.036,blue,tray)
@@ -153,6 +155,7 @@ function equation(k,[n,x],step){
    removed.push(extras)
   }
   const label=left?trial?'2 × '+x+' + 3':step===1?'2x':'x':String(step===1?n-3:step===2?half:n)
+  if(step===2||trial&&delta===0)measure(k,[[0,0,.356],[sign*1.784,0,.356]],{parent:beam,color:left?lime:brass})
   k.label(label,[sign*.42,-1.142,.4],left?teal:gold,tray)
  }
  k.label(trial?delta===0?'平衡':delta>0?'左盘较重':'右盘较重':step===1?'同减 3':'各取一半',[0,1.777,.01],navy)

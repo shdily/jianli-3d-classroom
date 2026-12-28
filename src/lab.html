@@ -45,6 +45,17 @@
       <label for="crank">曲轴转角</label><input type="range" min="0" max="720" step="1" id="crank" value="0"><output id="degree" for="crank">0°</output>
       <div class="states" aria-label="分缸冲程"></div>
     </div>
+    <div id="watchMotion" role="group" aria-label="腕表拨时" hidden>
+     <label for="watchDial">拨时</label>
+     <div class="watchDigits">
+      <select id="watchHour" aria-label="时" title="设置小时"></select><span>:</span>
+      <select id="watchMinute" aria-label="分" title="设置分钟"></select><span>:</span>
+      <select id="watchSecond" aria-label="秒" title="设置秒钟"></select>
+     </div>
+     <input id="watchDial" type="range" min="0" max="43199" step="1" aria-label="拨时，十二小时制" title="拖动拨时，方向键每次调一秒">
+     <button id="watchPlusMinute" aria-label="前进一分钟">+1 分</button>
+     <button id="watchPlusHour" aria-label="前进一小时">+1 时</button>
+    </div>
     <div class="labControls">
      <button id="demo" aria-label="播放运动" title="播放运动"><i data-icon="Play"></i></button>
      <button id="speed" title="演示速度">1×</button>

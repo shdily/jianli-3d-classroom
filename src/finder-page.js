@@ -1,19 +1,21 @@
 import {$,$$,esc,icon,read,save} from './ui.js'
 import {stages,purpose,searchIndex,createIndex} from './discovery.js'
 import {preferredLevel,chooseLevel} from './levels.js'
+import {diagram} from './bench-diagrams.js'
 
 const topics=__FINDER__
+const practice=__PRACTICE__
 const options=entries=>entries.map(([key,title])=>`<option value="${esc(key)}">${esc(title)}</option>`).join('')
 function card(row){
  const tag=row.kind==='lab'?'Layers3':row.kind==='lesson'?'BookOpen':'FlaskConical'
  return `<a data-found="${row.id}" class="lessonTile foundCard" href="${row.url}">
-  <div class="tileArt"><img loading="lazy" decoding="async" alt="" src="./art/${row.img}.webp"><span>${icon(tag)}${purpose[row.kind]}</span></div>
+  <div class="tileArt"><img loading="lazy" decoding="async" alt="" src="${row.bench?diagram(row.bench):'./art/'+row.img+'.webp'}"><span>${icon(tag)}${purpose[row.kind]}</span></div>
   <div class="tileTitle"><span>${row.gradeLabel} · ${esc(row.area)} · ${esc(row.section)}</span><strong>${esc(row.title)}</strong>
    <p>${esc(row.question)}</p><div class="foundTerms">${row.terms.slice(0,3).map(t=>'<small>'+esc(t)+'</small>').join('')}</div>
   </div>${icon('ArrowUpRight')}</a>`
 }
 export function mountFinder({shelf,domains,cards,items,request,focus}){
- const data=createIndex(domains,cards,items,topics)
+ const data=createIndex(domains,cards,items,topics,practice)
  const fragment=location.hash.slice(1).split('?')[1]||''
  const params=new URLSearchParams(fragment)
  const safe=(value,list)=>list.includes(value)?value:''
@@ -23,7 +25,7 @@ export function mountFinder({shelf,domains,cards,items,request,focus}){
   grade:params.get('grade')||'',topic:params.get('topic')||'',order:params.get('order')==='asc'?'asc':'desc'}
  let list=read('listMode',false)===true
  shelf.innerHTML=`<div class="bread"><a href="#home">${icon('ChevronLeft')}返回首页</a><div class="aiNotice shelfNotice"><span>AI 生成，可能不准确</span><button id="finderFix">提交纠错</button></div></div>
- <div class="searchBand"><div><h1>知识目录</h1><p>${data.filter(r=>r.kind==='lesson').length} 节原理课 · ${cards.length} 项定量实验 · ${items.length} 个拆件台</p></div>
+ <div class="searchBand"><div><h1>知识目录</h1><p>${data.filter(r=>r.kind==='lesson').length} 节原理课 · ${practice.inquiry.length} 项模型探究 · ${cards.length} 项定量实验 · ${data.filter(r=>r.kind==='studio').length} 项自由实验 · ${items.length} 个拆件台</p></div>
  <div class="finderInput">${icon('Search')}<input type="search" autocomplete="off" maxlength="90" id="query" aria-label="搜索知识目录" placeholder="搜课名、术语、公式或器材"><button id="emptyQuery" aria-label="清空搜索">${icon('X')}</button></div></div>
  <div class="wordList"><span>可以试试</span>${['光合作用','U=IR','八年级 物理','酸碱度','太阳系','显微镜','发动机'].map(t=>'<button>'+t+'</button>').join('')}</div>
  <div class="finderPanel">
@@ -76,13 +78,19 @@ export function mountFinder({shelf,domains,cards,items,request,focus}){
   Object.assign(state,{grade:'',topic:'',stage:'',kind:'',domain:''})
   limit=initialLimit;render()
  }
- function render(){
+ let lastFilter=''
+ function renderFacets(){
   facet('#types','kind',Object.entries(purpose))
   facet('#gradeFacet','stage',stages.map(x=>[x,x]))
   facet('#discipline','domain',domains.map(d=>[d.id,d.name]))
   const allowed=searchIndex(data,{kind:state.kind,stage:state.stage,domain:state.domain})
   selectOptions('#gradeSelect','grade','全部年级',allowed.map(r=>[r.gradeLabel,r.gradeLabel]))
   selectOptions('#topicSelect','topic','全部专题',allowed.filter(r=>!state.grade||state.grade===r.gradeLabel).map(r=>[r.topic,r.section]))
+ }
+ function render(){
+  // Typing a search or requesting another page does not change the available filters.
+  const filter=JSON.stringify([state.stage,state.kind,state.domain,state.grade,state.topic])
+  if(filter!==lastFilter){renderFacets();lastFilter=filter}
   const matches=searchIndex(data,state)
   $('.finderStatus h2').textContent='找到 '+matches.length+' 项'
   $('.finderResults').classList.toggle('rowsMode',list)

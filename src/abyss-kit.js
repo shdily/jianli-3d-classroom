@@ -36,12 +36,16 @@ function weld(group){
   for(const o of items){
    o.updateMatrix()
    const source=o.geometry
-   source.applyMatrix4(o.matrix)
    const {position,normal}=source.attributes,idx=source.index
-   positions.set(position.array,3*n);normals.set(normal.array,3*n)
+   // Kits share identical solids. Bake only the new vertex range, or every
+   // subsequent motor coil / gripper pad inherits the previous transform.
+   const start=3*n,end=start+3*position.count
+   positions.set(position.array,start);normals.set(normal.array,start)
+   new T.BufferAttribute(positions.subarray(start,end),3).applyMatrix4(o.matrix)
+   new T.BufferAttribute(normals.subarray(start,end),3).applyNormalMatrix(new T.Matrix3().getNormalMatrix(o.matrix))
    const span=idx?.count??position.count
    for(let i=0;i<span;i++)index[p++]=n+(idx?idx.getX(i):i)
-   n+=position.count;group.remove(o);source.dispose()
+   n+=position.count;group.remove(o)
   }
   const merged=new T.BufferGeometry()
   merged.setAttribute('position',new T.BufferAttribute(positions,3))

@@ -9,7 +9,7 @@ Object.assign(sources,{
  ellipse:os('College Algebra §8.1 椭圆','college-algebra/pages/8-1-the-ellipse'),
  projectile:os('大学物理 I §4.3 抛体运动','university-physics-volume-1/pages/4-3-projectile-motion'),
  derivative:os('微积分 I 第 3 章 导数定义','calculus-volume-1/pages/3-key-concepts'),
- disks:os('微积分 I §6.2 切片法','calculus-volume-1/pages/6-key-concepts'),
+ disks:os('微积分 I §6.2 切片法求体积','calculus-volume-1/pages/6-2-determining-volumes-by-slicing'),
  cross:os('微积分 III §2.4 向量叉积','calculus-volume-3/pages/2-4-the-cross-product'),
  wave:os('大学物理 I §16.1 行波','university-physics-volume-1/pages/16-1-traveling-waves'),
  field:os('大学物理 II 第 5 章 电场','university-physics-volume-2/pages/5-key-equations'),

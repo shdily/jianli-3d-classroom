@@ -2,7 +2,7 @@ import {add,p,sources,round,equal} from './courses.js'
 const os=(label,url)=>['OpenStax · '+label,'https://openstax.org/books/'+url]
 Object.assign(sources,{
  planets:['NASA Science · 八大行星','https://science.nasa.gov/solar-system/planets/'],
- magnets:os('磁极的相互作用 §22.1','college-physics-2e/pages/22-section-summary'),
+ magnets:os('大学物理（第 2 版）§22.1 磁铁与磁极的相互作用','college-physics-2e/pages/22-1-magnets'),
  flower:os('花的结构与功能 §32.1','biology-2e/pages/32-1-reproductive-development-and-structure'),
  pollination:os('传粉与受精 §32.2','biology-2e/pages/32-2-pollination-and-fertilization'),
  heart:['美国国立心肺血液研究所 · 血液流经心脏的路径','https://www.nhlbi.nih.gov/health/heart/blood-flow'],

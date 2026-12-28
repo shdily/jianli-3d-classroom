@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {unit} from './workshop-units.js'
 import {terrain,trees,parameter as p,preset as test,reading as read,camera as lens,pal as C,PI,Y,Z} from './landscape-kit.js'
 
 export function shadows([stickShadow,poleShadow]){
@@ -9,6 +10,7 @@ function build(k,vs){
  const w=terrain(k,11.12,6.565),s=.551
  const {group,box,rod,soft,drum,ball,torus,display,tag,floor}=w
  const yard=group([0,.146,0],floor)
+ unit(yard,'水平测量场','两杆都要竖直，影子落在同一水平面，才能得到两个有相同锐角的直角三角形。')
  soft([0,-.083,0],[10.851,.138,6.283],'#7ac596',yard)
  for(const z of [-1.275,1.191]){
   soft([-.303,-.018,z],[8.264,.024,1.484],z<0?'#de7357':'#da7653',yard)
@@ -23,6 +25,10 @@ function build(k,vs){
  }
  for(let j=0;j<3;j++)box([0,.598*j+.122,1.486],[1.159,.072,.115],C.blue,school)
  box([0,.337,1.475],[.501,.648,.091],C.teal,school)
+ for(const side of [-1,1])for(const y of [.401,.972,1.503]){
+  box([side*.255,y,-1.467],[.366,.343,.037],C.navy,school)
+  box([side*.255,y,-1.499],[.298,.279,.03],C.sky,school)
+ }
  soft([0,1.919,0],[1.246,.104,3.107],C.blue,school)
  drum([0,1.491,1.5],.301,.112,C.steel,school,Z)
  drum([0,1.491,1.57],.266,.039,C.snow,school,Z)
@@ -39,12 +45,15 @@ function build(k,vs){
  for(const [index,x,z,H,L,hue] of [[0,.408,1.192,1,small,C.indigo],[1,-2.911,-.977,height,big,C.blue]]){
   const h=H*s,len=L*s
   const stick=group([x,0,z],matrix);stick.name=index?'flagpole':'reference'
+  unit(stick,index?'旗杆与垂线':'一米标杆',index?'量取杆底到旗杆影尖的水平距离。用相同的高度影长比反推杆高。':'十段等长色带总计一米。每米影长对应的高度等于一米除以这根杆的影长。')
   objects.push(stick)
   k.bind(stick,index,index?(big===9?5:big+1):(small===2?1:small+.25))
   drum([0,h/2,0],index?.047:.027,h,index?C.silver:C.indigo,stick,Y,22,'metal')
-  box([len*.5,.003,0],[len,.012,index?.164:.105],C.ink,stick)
-  drum([len,.017,0],index?.115:.07,.027,C.orange,stick)
+  const rays=unit(group([0,0,0],stick),'平行光与影尖','两道金线的倾角相同。它们分别经过杆顶，再与地面相交，形成两个影尖。')
+  box([len*.5,.003,0],[len,.012,index?.164:.105],C.ink,rays)
+  drum([len,.017,0],index?.115:.07,.027,C.orange,rays)
   const line=group([0,0,.259],stick)
+  unit(line,index?'旗杆量尺':'标杆量尺','从杆底对应的零点读到橙色影尖。每大格一米，每小格四分之一米。')
   line.name=index?'pole rule':'stick rule'
   const end=group([len,0,0],line);end.name='shadow tip'
   box([len/2,.011,0],[len,.043,.19],C.lemon,line)
@@ -81,15 +90,15 @@ function build(k,vs){
   }
   const origin=[0,h,0],tip=[len,0,0]
   const extended=[-.66,h+.66*H/L,0]
-  rod(extended,tip,.018,C.amber,stick)
-  ball(origin,.046,C.orange,stick,'light')
+  rod(extended,tip,.018,C.amber,rays)
+  ball(origin,.046,C.orange,rays,'light')
   const path=new T.LineCurve3(new T.Vector3(...extended),new T.Vector3(...tip))
-  w.pulse(path,.037,C.lemon,index?7:3,1.52/path.getLength(),stick)
+  w.pulse(path,.037,C.lemon,index?7:3,1.52/path.getLength(),rays)
   // Both diagrams share an identical linear scale in X and Y.
   const right=group([0,0,0],stick)
   box([.098,.181,0],[.17,.016,.022],C.snow,right)
   box([.181,.106,0],[.016,.176,.022],C.snow,right)
-  for(const j of [0,1])torus([len,0,0],.16+.041*j,.005,C.lemon,stick,Y,'light',36)
+  for(const j of [0,1])torus([len,.018,0],.16+.041*j,.005,C.lemon,rays,Y,'light',36)
   tag(index?'旗杆顶端':'1 m 标杆',[0,h,0],hue,index?[0,1,3]:[0,1,2],stick)
   tag(index?'旗杆影尖':'标杆影尖',[len,.037,0],C.orange,index?[1,3]:[1,2],stick)
  }
@@ -112,7 +121,7 @@ export const shadow={
  ],
  presets:[test('第一次测量',1,6),test('同杆换时间',1.5,9),test('同光换旗杆',1.5,6)],
  measure(v){const r=shadows(v);return [read('旗杆高度',r.height,'m',2),read('高度与影长之比',r.factor,'',3),read('两影长度比',v[1]/v[0],'',2)]},
- explain:'同一时刻，在同一块水平场地上，两根直立的杆和各自的影子组成形状相同的三角形。旗杆的影长是标杆影长的几倍，高度就是标杆高度的几倍。第一组和第二组中影子变长了，两影长度之比仍是 6。',
+ explain:'同一时刻，太阳光线近似平行。每根杆与水平地面形成一个直角，两条光线与地面的夹角又相等，所以两组三角形相似。旗杆的影长是标杆影长的几倍，高度就是标杆高度的几倍。比较前两组测量，影子从 1 米和 6 米变成 1.5 米和 9 米，两次得到的旗杆高度都是 6 米。',
  formula:'旗杆高度 = 1 m × 旗杆影长 ÷ 标杆影长',
  limit:'近似平行的太阳光，同一时刻测量，杆竖直、地面水平。杆顶的点用于定位，忽略旗面、绳索和其他物体的影子。每组读数代表一次独立测量。只改一个影长时，推算出的旗杆可能不同。杆、影子与量尺同尺度，其他布景仅作示意。',
  challenge:{question:'一米标杆影长 1.25 米，旗杆的影长为 8 米。能直接说旗杆有 8 米高吗？',answer:'不能。旗杆高度是 1 米的 8 ÷ 1.25 = 6.4 倍，即 6.4 米。只有一米标杆的影子也长一米时，杆高才等于影长。'},

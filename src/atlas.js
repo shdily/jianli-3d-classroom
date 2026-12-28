@@ -6,7 +6,7 @@ Object.assign(sources,{
  atlasGrid:['NOAA · 经纬线与地理坐标','https://oceanservice.noaa.gov/education/tutorial_nautical_charts/nautical_charts02_information_2b.html'],
  atlasSeason:['NASA · 从太空看二分二至','https://science.nasa.gov/resource/seeing-equinoxes-and-solstices-from-space/'],
  atlasTime:['美国海军天文台 · 标准时与 UTC 时差','https://aa.usno.navy.mil/faq/us_tzones'],
- atlasShadow:['NASA PUMAS · 立杆测影与三角关系','https://pumas.nasa.gov/sites/default/files/examples/04_01_13_1.pdf'],
+ atlasShadow:['科罗拉多大学博尔德分校 · 立杆测影与太阳高度角的正切','https://casa.colorado.edu/~hornstei/teaching/1010Manual_F11-web.pdf#page=110'],
  atlasRain:['中国气象局 · GB/T 28592—2012 第 2.1 节，降水量','https://www.cma.gov.cn/zfxxgk/gknr/flfgbz/bz/202209/P020220921551942529160.pdf#page=4'],
  atlasWave:['美国地质调查局 · 地球内部的体波','https://earthquake.usgs.gov/earthquakes/events/1906calif/18april/earthwaves.php'],
  atlasPlates:['美国地质调查局 · 理解板块运动','https://pubs.usgs.gov/gip/dynamic/understanding.html'],

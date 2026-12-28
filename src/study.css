@@ -14,3 +14,143 @@
 @media(max-width:530px){#catalog{font-size:0;gap:0}#brand{margin-right:2px}}
 @media(max-width:379px){#brandName{display:none}#paths{font-size:11px}#paths svg{display:none}}
 
+
+/* The lesson and the exploded view share a canvas. Leave a fixed rectangle
+   clear of captions and controls when arranging the separate assemblies. */
+#disassemble{padding:0 11px;white-space:nowrap;gap:6px;font-weight:600}
+:root[data-theme=ivory] #disassemble{background:#eef4ff;color:#1759cc}
+:root[data-theme=ivory] #disassemble[aria-pressed=true]{background:#215ae7;color:white}
+.inspecting :is(.dock,.gizmo,#snap,#tags),.inspecting:not(.singlePiece) .zooming{display:none}
+#partShelf{position:absolute;inset:88px 26px 108px;pointer-events:none;z-index:1}
+#partShelf button{position:absolute;transform:translate(-50%,-50%);display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;pointer-events:auto;font-size:13px;line-height:24px;padding:0 12px;color:var(--blue);border:1px solid var(--line);background:var(--overlay);border-radius:7px}
+#partShelf button:hover{background:var(--soft);color:var(--blue)}
+#partBar{position:absolute;bottom:20px;left:25px;right:25px;display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid var(--edge);border-radius:12px;background:var(--overlay);color:var(--read);z-index:2;padding:12px 18px}
+.partText{display:grid;font-size:13px;color:var(--sub);gap:3px;line-height:1.5;overflow:auto;max-height:59px}
+#partTitle{color:var(--ink);font-size:15px}
+.partNav{display:flex;align-items:center;gap:8px;flex:none}
+.partNav button{min-width:35px;height:35px;background:var(--soft);border-radius:8px;font-size:13px;color:var(--blue)}
+.partNav #allPieces{padding:0 11px;gap:5px}
+#partPage{font:13px var(--mono)}
+:root[data-theme=ivory] .stage .partNav button:hover{background:#dbe7fe;color:#0d4fca}
+@media(max-width:740px){
+ #disassemble{padding:0 6px;gap:3px;font-size:12px}
+ #partShelf{inset:59px 9px 127px}
+ #partBar{left:9px;right:9px;bottom:9px;gap:5px;display:grid;justify-content:stretch;padding:8px 12px}
+ .partNav{justify-content:center}
+ .partNav button{height:30px}
+ #partShelf button,.partText{font-size:12px}
+ #partTitle{font-size:13px}
+ .partText{max-height:56px}
+ .stageInfo{flex:1;max-width:none}
+ #operation{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .inspecting #operation{display:none}
+ .status{width:fit-content}
+}
+@media(max-width:420px){.viewtools{gap:0}.viewtools button{min-width:27px}.stageInfo .status{padding:0 6px;gap:4px}#operation{font-size:10px}#disassemble svg{display:none}.toptools{gap:4px}}
+
+/* Instrument controls share the transport dock. Use a separate key row on
+   narrow displays so the complete pitch readout stays visible while playing. */
+#toneStrip{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;align-items:center;border-bottom:1px solid var(--edge);padding:9px 0;color:var(--read)}
+#toneKeys{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:4px;min-width:0}
+#toneStrip button{font:600 13px/1 var(--font);height:34px;border:1px solid var(--edge);border-radius:7px;white-space:nowrap;color:var(--read);touch-action:manipulation}
+#toneKeys button{font:600 13px/1 var(--mono);background:var(--soft);box-shadow:inset 0 -2px 0 var(--edge)}
+#toneStrip button:hover{color:var(--blue);border-color:var(--blue)}
+#toneStrip #listen,#toneKeys button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#1e232b;box-shadow:none}
+:root[data-theme=ivory] #toneStrip :is(#listen,button[aria-pressed=true][data-tone]){color:white}
+#toneStrip #listen{padding:0 11px;gap:5px}
+#listen .icon{width:14px;fill:currentColor}
+#pitch{font:600 13px/1.4 var(--mono),var(--font);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--aqua);text-align:center}
+#muteInstrument{width:34px}
+#toneStrip #muteInstrument[aria-pressed=true]{color:var(--blue);background:var(--soft)}
+.musical .gizmo{bottom:205px}
+.musical:not(.expanded) .stage{min-height:460px}
+@media(max-width:1120px) and (min-width:941px),(max-width:740px){
+ #toneStrip{grid-template-columns:auto minmax(0,1fr) auto;gap:6px;padding:7px 0}
+ #toneKeys{grid-column:1/-1;grid-row:2}
+ .musical .gizmo{bottom:226px}
+}
+@media(max-width:740px){
+ .musical:not(.expanded) .stage{min-height:515px}
+ .musical .zooming,.musical .gizmo{display:none}
+ #toneStrip #listen{font-size:12px;padding:0 8px;gap:3px}
+ #pitch{font-size:12px}
+ #toneKeys{gap:3px}
+ #toneKeys button{font-size:12px}
+}
+@media(max-width:530px){
+ #toneKeys:has([data-tone="0"]){grid-auto-flow:row;grid-template-columns:repeat(7,minmax(0,1fr))}
+ #toneKeys:has([data-tone="0"]) [data-tone="0"]{grid-row:span 2;height:100%}
+ .musical:not(.expanded):has([data-tone="0"]) .stage{min-height:550px}
+}
+@media(max-width:380px){
+ #toneStrip{gap:5px}
+ #pitch{font-size:11px}
+ #listen .icon{display:none}
+ #toneStrip #listen{padding:0 6px}
+}
+@media(max-height:490px) and (orientation:landscape){
+ .musical.expanded .stage{min-height:460px}
+}
+
+/* The collapsed cue shares the heading row with the existing lesson text.
+   Expanded observations have a full-width row beneath the live equation. */
+.stepHeading{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
+#whyStep{color:var(--blue);font-size:13px;line-height:1.4;gap:4px;padding:5px 8px;border-radius:7px;background:var(--soft)}
+#whyStep .icon{width:15px;height:15px}
+#whyStep[aria-expanded=true] .icon{transform:rotate(180deg)}
+.board:has(#stepReading:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) minmax(23%,34%);gap:12px 20px}
+.board:has(#stepReading:not([hidden])) .formula{max-width:none}
+#stepReading{grid-column:1/-1;display:grid;gap:12px 22px;grid-template-columns:1fr 1fr;font-size:14px;line-height:1.68;color:var(--sub);border-top:1px solid var(--line);padding-top:12px;overflow-wrap:anywhere}
+#stepReading b{font-weight:630;color:var(--ink)}
+#stepReading p{margin:3px 0 0}
+#stepReading .readingCue{grid-column:1/-1;margin:0;color:var(--ink)}
+#stepReading .readingCue b{color:var(--aqua);margin-right:12px}
+#stepReading details{margin-top:9px}
+#stepReading summary{cursor:pointer;color:var(--blue)}
+#switchReading{margin-top:10px;padding:8px 13px;color:var(--blue);font-weight:560}
+.readingPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+.readingPair div{display:grid;align-content:start;gap:3px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+.readingPair [aria-current=true]{background:var(--soft);color:var(--blue);border-color:var(--brass)}
+#app[data-level="小学"] #stepReading{grid-template-columns:1fr;font-size:16px;gap:14px}
+#app[data-level="小学"] :is(#switchReading,#whyStep){font-size:15px;min-height:38px;padding-inline:12px}
+#app[data-level="小学"] .talk p{font-size:16px}
+#app:is([data-level="高中"],[data-level="大学"]) #stepReading{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+#app[data-level="大学"] .readingPair span{font-family:var(--mono),var(--font)}
+@media(min-width:941px){
+ aside:has(#stepReading:not([hidden])){align-items:flex-start}
+ aside:has(#stepReading:not([hidden])) footer{padding-top:6px}
+}
+@media(max-width:1100px){
+ #app #stepReading,#app:is([data-level="高中"],[data-level="大学"]) #stepReading{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:610px){
+ .board:has(#stepReading:not([hidden])){grid-template-columns:minmax(0,1fr)}
+ .stepHeading{justify-content:space-between;gap:7px}
+ #switchReading{width:100%;min-height:40px}
+ #stepReading{font-size:14px}
+}
+
+#inquiryTab{padding:6px 11px;border-radius:9px;color:var(--blue);font-size:14px;border:1px solid var(--line)}
+#inquiryTab[aria-pressed=true],.inquiryControls button[aria-pressed=true]{background:var(--soft);color:var(--blue);border-color:currentColor}
+.trialBoard footer{display:none}
+.inquiryMain{flex:1;min-width:0}
+.inquiryControls,.inquiryControls a,.inquiryGuide a{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--blue)}
+.inquiryControls{margin-top:12px;gap:10px}
+.inquiryControls button{padding:10px 13px;min-height:40px}
+.inquiryControls a{margin-left:auto}
+.inquiryControls svg,.inquiryGuide svg{height:16px;width:16px}
+.trialBoard .formula{white-space:normal;max-width:36%;overflow-wrap:anywhere}
+.trialBoard .formula small{display:block;margin-bottom:8px;color:var(--sub);font:500 13px/1.5 var(--font)}
+.inquiryGuide{max-width:80ch;margin:auto;line-height:1.85}
+.inquiryGuide .readingPair,.inquiryGuide h3,.inquiryGuide label{margin-top:16px}
+.inquiryGuide h3,.inquiryGuide label{display:block;font-size:17px;font-weight:650}
+.inquiryGuide h3+p{color:var(--sub);margin-top:4px}
+.inquiryGuide textarea{width:100%;margin:8px 0 12px;line-height:1.7;resize:vertical}
+.inquiryGuide a{overflow-wrap:anywhere}
+@media(max-width:740px){
+ .trialBoard .board{display:flex;flex-direction:column;align-items:stretch}
+ .trialBoard .formula{max-width:none}
+ .inquiryControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .inquiryControls button,.inquiryControls a{font-size:13px;padding:8px;text-align:center;justify-content:center;white-space:normal}
+ .inquiryControls a{margin:0}
+}

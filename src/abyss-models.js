@@ -8,7 +8,7 @@ export const parts={
  '驾驶与观测席':'座椅、操纵装置和显示器都在舱内。剖面便于观察设备布局，实际潜水时舱体保持封闭。',
  '设备外罩':'分段罩板保护内部设备并整理外形。罩内部分空间可与海水相通，外罩和载人的耐压舱功能不同。',
  '浮力模块':'高浮力材料在水下排开海水，同时自身质量较小，为整艇提供正浮力贡献。',
- '双推进器':'两侧螺旋桨对水做功，将水加速推向后方，水给艇体向前的反作用力。水流示意只标出主要方向。',
+ '双推进器':'两侧螺旋桨把水加速推向后方，水给艇体向前的反作用力。转到艇尾，对比两组镜像桨叶的旋向，再看固定支臂如何避开桨叶的旋转平面。',
  '机械臂':'关节把末端夹爪送到不同位置。对置的指爪可以开合，完成近距离的科考作业。',
  '观测相机':'透明保护窗后是成像光学系统。相机记录近距离环境，照明设备补充深水中的可见光。',
  '声学仪器':'声学换能器利用水中传播的声波探测周边环境。回波到达的时间与传播距离有关。',
@@ -33,6 +33,22 @@ function capsule(ctx){
  const walls=part(k.group([0,0,0],hull),'耐压舱球壳',rear,'球壳的两面界定舱壁。橙色轮廓是剖视边界，不能把剖口当成实艇可打开的舱门。')
  shell(walls,body,rt,angle,PI)
  shell(walls,blue,rt-.105,angle,PI)
+ // The inspection bands follow the outside of the aft spherical cap.
+ for(const r of [.469,.754]){
+  const z=-Math.sqrt(rt*rt-r*r)
+  band(walls,[0,0,z],r,.018,steel,72)
+  band(walls,[0,0,z+.033],r+.03,.009,blue,72)
+ }
+ for(let j=0;j<8;j++){
+  const a=j*turn/8
+  cable(walls,arc(16,u=>{
+   const theta=.475+.296*u
+   return circle(a,rt*sin(theta),-rt*cos(theta))
+  }),.014,j%2?silver:slate,18)
+ }
+ axle(walls,[0,0,-1.057],.253,.064,slate,48)
+ band(walls,[0,0,-1.089],.206,.018,orange,48)
+ axle(walls,[0,0,-1.09],.145,.027,blue,12)
  band(hull,[0,0,-.128],rt-.001,.049,steel,96)
  band(hull,[0,0,-.023],rt+.004,.022,night,96)
  // The cut is a visual section of one pressure sphere, never a bolted seam.
@@ -119,7 +135,8 @@ function propeller(hand){
  for(let blade=0;blade<count;blade++){
   const base=vertices.length/3
   for(let j=0;j<=steps;j++){
-   const t=j/steps,r=.126+.431*t
+   // Allow for the polygonal liner and retain a visible tip clearance.
+   const t=j/steps,r=.126+.422*t
    const angle=blade*turn/count+hand*(.115*t+.168*t*t)
    const chord=.069+.151*sin(t*2.15+.189)
    const twist=.937-.596*t
@@ -133,7 +150,19 @@ function propeller(hand){
     }
    }
   }
+  // Pair corresponding points on the two curved skins at root and tip.
+  // A triangle fan from one edge would cut through the cambered profile.
+  for(const end of [0,steps]){
+   const first=base+end*sides
+   const cap=(a,b,c)=>index.push(first+a,first+(end?c:b),first+(end?b:c))
+   for(let l=0;l<sides/2;l++){
+    if(l+1<sides/2)cap(l,l+1,sides-l-1)
+    if(l>0)cap(l,sides-l-1,sides-l)
+   }
+  }
  }
+ // Keep outward normals on the mirror-image rotor as well.
+ if(hand>0)index.reverse()
  const geometry=new T.BufferGeometry()
  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.setIndex(index)
  geometry.computeVertexNormals()
@@ -288,6 +317,14 @@ function framework(ctx){
  }
  // A lower power module and exposed cooling ribs between the skids.
  box(frame,[0,-1.142,.069],[1.708,.312,1.388],blue,.052)
+ const shield=part(k.group([0,-1.299,.068],frame),'底部设备护板',down,'位于两条滑橇之间。翻到侧面看，滑橇下缘比护板更低，落底时可以先接触地面。')
+ box(shield,[0,0,0],[1.59,.066,1.308],slate,.032)
+ for(const s of [-1,1]){
+  box(shield,[s*.386,-.033,0],[.682,.057,1.164],night,.025)
+  for(let j=0;j<9;j++)box(shield,[s*.386,-.067,-.471+j*.117],[.584,.043,.039],steel,.013)
+  box(shield,[s*.76,-.048,0],[.051,.049,1.155],orange,.019)
+ }
+ for(let j=-2;j<=2;j++)axle(shield,[0,-.047,j*.238],.032,.038,silver,6,Y)
  box(frame,[0,-1.143,.787],[1.536,.24,.086],rubber,.018)
  for(let i=-7;i<=7;i++)box(frame,[.097*i,-1.142,.841],[.037,.196,.083],steel,.005)
 }
@@ -333,7 +370,7 @@ function instruments(ctx){
 
 function manipulator(ctx,side){
  const {k,mount,box,orb,rod,band,axle,cable,plate,steel,night,rubber,slate,orange,yellow,silver,blue,brass}=ctx
- const g=mount('机械臂',[side*1.182,-.486,.768],[.345*side,-.243,.238])
+ const g=mount('机械臂',[side*1.182,-.486,.768],[.345*side,-.218,.238])
  const points=[[0,0,0],[.587*side,-.556,.339],[1.049*side,-.327,.512],[1.288*side,-.449,.591]]
  const pivot=(p,n)=>{
   const r=[.211,.177,.132][n],hub=k.group(p,g),holes=pattern(r*.814,6)
@@ -377,7 +414,9 @@ function manipulator(ctx,side){
   band(finger,[0,0,.117],.059,.011,silver,22)
   fingers.push([finger,q])
  }
- return t=>fingers.forEach(([o,q])=>o.rotation.z=q*(.237+.149*sin(t*1.21+side)))
+ // The offset of the hinge and the bevels both contribute to the closed
+ // gap. Stop short of the wrist centre plane, even at maximum closure.
+ return t=>fingers.forEach(([o,q])=>o.rotation.z=q*(.294+.118*sin(t*1.21+side)))
 }
 
 export function buildSubmarine(k,[depth=3000,spread=0]=[],step=0,preview=false){

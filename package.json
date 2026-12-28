@@ -8,8 +8,9 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "node scripts/check.mjs",
+    "art:motion": "node scripts/hero-previews.mjs",
     "art": "node scripts/illustrations.mjs && node scripts/covers.mjs --all-steps && node scripts/bench-art.mjs --all-views",
-    "audit:write": "node scripts/check.mjs --write && node scripts/parts.mjs --write",
+    "audit:write": "node scripts/check.mjs --write && node scripts/parts.mjs --write && node scripts/coverage.mjs --write",
     "test": "node scripts/test-all.mjs",
     "test:all": "node scripts/test-all.mjs --full",
     "pack:local": "node scripts/pack.mjs"

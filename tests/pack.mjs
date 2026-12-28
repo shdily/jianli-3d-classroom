@@ -65,7 +65,7 @@ try{
  }
  // Take only public, flat project folders into the throw-away fixture. No
  // dependency directory, repository metadata or adjacent project is copied.
- for(const folder of ['src','src/covers','src/evidence','src/guides','tests','scripts','docs','examples','art','dist','dist/assets','dist/art']){
+ for(const folder of ['src','src/covers','src/evidence','src/guides','src/activities','src/free','tests','scripts','docs','examples','art','dist','dist/assets','dist/art']){
   const src=path.join(root,folder)
   if(!fs.existsSync(src))continue
   assert.ok(fs.lstatSync(src).isDirectory())
@@ -86,7 +86,20 @@ try{
  write('docs/核对记录.json','[]')
  const outside=path.join(temp,'outside.txt')
  fs.writeFileSync(outside,'outside')
- fs.symlinkSync(outside,get('src/fake.js'))
+ // Windows without Developer Mode can create directory junctions but
+ // rejects file symlinks. Still test a real reparse point on that host.
+ let fileSymlinks=true
+ try{fs.symlinkSync(outside,get('src/fake.js'))}
+ catch(e){
+  if(process.platform!=='win32'||e.code!=='EPERM')throw e
+  fileSymlinks=false
+  const external=path.join(temp,'unlisted')
+  fs.mkdirSync(external)
+  fs.writeFileSync(path.join(external,'sample.js'),'outside')
+  fs.symlinkSync(external,get('src/fake.js'),'junction')
+  assert(fs.lstatSync(get('src/fake.js')).isSymbolicLink())
+  console.log('Windows 无文件符号链接权限，改测目录联接及文件硬链接。')
+ }
  fs.linkSync(outside,get('docs/extra.md'))
  execute(['--out',out])
  const zip=i=>path.join(out,names[i]+'.zip')
@@ -103,7 +116,7 @@ try{
   assert.equal(source.has(item),false,item)
   assert.equal(runtime.has(item.replace(/^dist\//,'')),false,item)
  }
- for(const key of ['src/drive-models.js','src/guides/drive.js','src/evidence/drive.js','scripts/pack.mjs',
+ for(const key of ['src/free/primary.js','src/free/pipes-lessons.js','src/hero-start.js','src/activities.js','src/activities/primary.js','src/activities/middle.js','src/activities/high.js','src/activities/college.js','src/studio-reflections.js','src/studio-reflections-data.js','src/drive-models.js','src/guides/drive.js','src/evidence/drive.js','scripts/pack.mjs',
   'docs/核对记录.csv','docs/核对记录.json','docs/本地打包.md','tests/pack.mjs','examples/样例.json','LICENSE','.gitignore']){
   assert.ok(source.has(key),key)
  }
@@ -112,6 +125,7 @@ try{
  const art=[...runtime.keys()].filter(k=>k.startsWith('art/'))
  assert.equal(art.filter(k=>k.includes('subject-')).length,12)
  assert.equal(art.filter(k=>k.endsWith('-alt.webp')).length,6)
+ assert.ok(art.includes('art/motion-watch.webp'))
  assert.ok(art.includes('art/show-edrive.webp')&&art.includes('art/show-drone.webp'))
  for(const key of art)assert.deepEqual(runtime.get(key),source.get(key))
  for(const {id} of JSON.parse(runtime.get('experiments.json').toString()))assert.ok(runtime.has('art/exp-'+id+'.webp'),id)
@@ -135,7 +149,8 @@ try{
  const opened='dist/art/edrive.webp'
  fs.unlinkSync(get(opened))
  execute(['--out',out],false)
- fs.symlinkSync(get('art/edrive.webp'),get(opened))
+ if(fileSymlinks)fs.symlinkSync(get('art/edrive.webp'),get(opened))
+ else fs.linkSync(get('art/edrive.webp'),get(opened))
  execute(['--out',out],false)
  fs.unlinkSync(get(opened))
  fs.copyFileSync(get('art/edrive.webp'),get(opened))

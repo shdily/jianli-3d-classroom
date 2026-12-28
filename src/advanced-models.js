@@ -2,6 +2,7 @@ import * as T from 'three'
 import {round,equal} from './courses.js'
 import {advancedCalc as calc} from './advanced.js'
 import {studyGeometry} from './college-models.js'
+import {measure,trace} from './lesson-trace.js'
 
 const {ruling,enamel,lens,lights,ruler,slate,spark,sheet}=studyGeometry
 const {PI,sin,cos,max,min,abs}=Math,full=2*PI
@@ -75,6 +76,8 @@ function incline(k,[degrees,m],step){
  for(const z of [-.63,.63])k.rod([-L/2,0,z],[L/2,0,z],.018,k.basic(cyan),ramp)
  ruling(k,sample(40,t=>[[L*(t-.5),0,-.58],[L*(t-.5),0,.58]]),blue,.7,ramp)
  const block=k.soft([.78,.58,.82],enamel(k,'#fa821b',.19),O,slide,.084)
+ block.userData.assembly={name:'斜面滑块',note:'支持力与斜面垂直。没有摩擦时，沿斜面的加速度是 g sin θ，与质量无关。'}
+ base.userData.assembly={name:'光滑斜面',note:'上表面限定滑块的运动方向，倾角增大时重力沿坡分量增大。'}
  k.bind?.(block,1,cycle(m,1,4))
  k.soft([.8,.11,.841],k.mat('#122854',1,.64,.25),O,slide)
  for(const d of [-1,1])k.rod([-.32,d*.15,.413],[.32,d*.15,.413],.009,k.basic(oLabel),slide)
@@ -99,6 +102,10 @@ function incline(k,[degrees,m],step){
   k.label(step===1?'沿斜面 '+val(along)+' N':'加速度 '+val(acc)+' m/s²',alongEnd,oLabel,slide)
  }
  k.label(degrees+'°',arc[18],oLabel)
+ if(step<3){
+  const arrows=[[normalEnd,down],[perpendicularEnd,alongEnd],[normalEnd,perpendicularEnd]][step]
+  for(const [x,y] of arrows)measure(k,[[0,0,.74],[x,y,.74]],{parent:slide,radius:.061})
+ }
  k.tick(t=>{if(step===3)slide.position.x=1.12*(2*t*t-1)})
 }
 
@@ -340,6 +347,7 @@ function crystal(k,[n],step){
   if(step!==2)for(const x of signs)for(const y of signs)for(const z of signs){
    if(!step&&i>0&&x===-1)continue
    const p=mul([x,y,z],half),dot=k.group(p,g)
+   dot.userData.assembly={name:'顶点原子',note:'顶点由八个晶胞共享，同一晶胞只计一个原子的八分之一。'}
    if(!step)k.mesh(atom,amber,O,dot)
    else{
     dot.scale.set(x,-y,-z)
@@ -352,6 +360,7 @@ function crystal(k,[n],step){
    if(!step&&!axis&&d===-1&&i>0)continue
    const v=[0,0,0];v[axis]=d
    const dot=k.group(mul(v,half),g)
+   dot.userData.assembly={name:'面心原子',note:'每个面心由两个相邻晶胞共享，一个晶胞计半个原子。'}
    if(!step)k.mesh(atom,teal,O,dot)
    else{
     dot.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(...v).negate())
@@ -363,6 +372,12 @@ function crystal(k,[n],step){
   if(step===2&&i===0)k.label('面心贡献 '+3*n+' 个',[-half,0,0],cLabel,g)
   if(step===3&&i===n-1)k.label('合计 '+4*n+' 个原子',[0,-half,half],white,g)
   lit.push({g,shift,transparent})
+ }
+ // Count sites on the front face without moving an atom off its lattice site.
+ const q=half,z=half+r+.096
+ for(const {g} of lit){
+  if(step!==2)measure(k,[[-q,-q,z],[q,-q,z],[q,q,z],[-q,q,z],[-q,-q,z]],{parent:g,color:orange})
+  if(step!==1)trace(k,t=>[1.31*r*cos(full*t),1.31*r*sin(full*t),z],{parent:g,color:cyan})
  }
  k.tick(t=>{
   const fraction=step?sin(PI*t)**2:0

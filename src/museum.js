@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
+import {studioEnvironment} from './studio-reflections.js'
 import {makeKit,dispose,texture} from './primitives.js'
 
 export const modes=['cut','flow','shell']
@@ -18,9 +18,8 @@ export class Museum {
   const r=this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'})
   r.setClearColor(0xffffff,0);r.toneMapping=T.NeutralToneMapping;r.toneMappingExposure=1.014
   const scene=this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(30,2,.04,98)
-  const pm=new T.PMREMGenerator(r),room=new RoomEnvironment()
-  const env=this.env=pm.fromScene(room,.025);scene.environment=env.texture;scene.environmentIntensity=.65
-  room.dispose();pm.dispose()
+  this.env=scene.environment=studioEnvironment()
+  scene.environmentIntensity=.65
   scene.add(new T.HemisphereLight(0xf9fcff,0x90aaca,.67))
   for(const [x,y,z,c,i] of [[-4,7,5,0xfffaf3,1.41],[1,3,-4,0xc6dcff,2.19],[4,-2.5,3,0xd3eaff,.91]]){
    const l=new T.DirectionalLight(c,i);l.position.set(x,y,z);scene.add(l)
@@ -42,7 +41,7 @@ export class Museum {
   if(this.k){this.scene.remove(this.k.root);dispose(this.k.root)}
   this.k=k;this.engine=engine;this.config=config;this.mode=mode
   this.scene.add(k.root)
-  this.plane.position.y=config.id==='piston'?-2.1:config.id==='turbofan'?-1.84:-1.777
+  this.plane.position.y=config.id==='piston'?-2.1:config.id==='turbofan'?-1.84:config.id==='watch'?-3.29:-1.777
   this.reset();this.setMode(mode,true)
   this.update(config.start,0)
  }
@@ -71,9 +70,16 @@ export class Museum {
   const {yaw,pitch,config,camera:c,focus,distance}=this
   const [w,h]=this.dimensions
   const height=Math.max(config.height,config.width*h/w)*(this.lab?1.068:1)/this.scale
-  c.fov=2*Math.atan(height/(2*distance))*180/Math.PI
-  if(this.lab)c.clearViewOffset()
-  else c.setViewOffset(w,h,-w*.012,h*.04,w,h)
+  if(c.isOrthographicCamera){
+   // A measurement shown on the back panel must line up with a scale
+   // printed on the nearer front lip at every zoom level.
+   c.top=height/2;c.bottom=-c.top
+   c.right=c.top*w/h;c.left=-c.right
+  }else{
+   c.fov=2*Math.atan(height/(2*distance))*180/Math.PI
+   if(this.lab)c.clearViewOffset()
+   else c.setViewOffset(w,h,-w*.012,config.id==='watch'?-h*.024:h*.04,w,h)
+  }
   c.updateProjectionMatrix()
   c.position.set(distance*Math.sin(yaw)*Math.cos(pitch),distance*Math.sin(pitch),distance*Math.cos(yaw)*Math.cos(pitch)).add(focus)
   c.lookAt(focus);c.updateMatrixWorld()
@@ -96,12 +102,24 @@ export class Museum {
   this.ray.setFromCamera({x:x*2-1,y:1-y*2},this.camera)
   return this.ray.intersectObjects(this.k.root.children,true).filter(i=>visibleLineage(i.object)&&!i.object.isSprite)
  }
+ // Store the surface point in the moving part's local coordinates. Each
+ // instance has a second transform, including during disassembly.
+ projectHit({object,instanceId,point}){
+  const local=object.worldToLocal(point.clone()),matrix=new T.Matrix4(),p=new T.Vector3()
+  const instanced=object.isInstancedMesh&&instanceId>=0
+  if(instanced){object.getMatrixAt(instanceId,matrix);local.applyMatrix4(matrix.invert())}
+  return ()=>{
+   p.copy(local)
+   if(instanced){object.getMatrixAt(instanceId,matrix);p.applyMatrix4(matrix)}
+   return p.applyMatrix4(object.matrixWorld).project(this.camera)
+  }
+ }
  pick(x,y){
   for(const hit of this.hit(x,y)){
    const o=hit.object
    const name=inherited(o,'concept'),part=inherited(o,'part')
    const text=inherited(o,'assemblyNote')||this.config.parts[name]||this.config.parts[part]
-   if(text)return [part||name,text]
+   if(text)return [part||name,text,this.projectHit(hit)]
   }
  }
  dispose(){
@@ -110,7 +128,7 @@ export class Museum {
   this.env.dispose();this.renderer.dispose()
  }
 }
-export function bindOrbit(canvas,view,{draw,pick,zoom,change}){
+export function bindOrbit(canvas,view,{draw,pick,zoom,change,wheelZoom=true}){
  const points=new Map()
  let held
  canvas.addEventListener('pointerdown',e=>{
@@ -143,5 +161,5 @@ export function bindOrbit(canvas,view,{draw,pick,zoom,change}){
   points.delete(e.pointerId);held=null
  }
  for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,up)
- if(zoom)canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-.00165*e.deltaY))},{passive:false})
+ if(zoom&&wheelZoom)canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-.00165*e.deltaY))},{passive:false})
 }

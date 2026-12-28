@@ -9,6 +9,8 @@ import {makeComparison} from './trials.js'
 import {detailFor,evidenceHTML} from './evidence.js'
 import {launchFeedback} from './feedback.js'
 import {Stage} from './stage.js'
+import {installInspection} from './lesson-inspection.js'
+import {createPlayer} from './instrument-sound.js'
 import {$,$$,icon,drawIcons,esc,read,save,num,download,toast} from './ui.js'
 drawIcons()
 const app=$('#app'),dialog=$('dialog'),body=$('.popbody'),board=$('.board'),play=$('#play')
@@ -27,12 +29,33 @@ const send=action=>window.dispatchEvent(new CustomEvent('jianli',{detail:{action
 let course,values,lesson,record,step=0,u=0,tab=0,playing=false,speed=1,view=0,snapshot
 let missionState='',answer=-1,stage,timer=0,previous,used=false,finished=false,speech=false,voice
 let sheetSeconds=10,raf=0,comparison
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+let preview=false,inView=true,customView=false
 const tts=window.speechSynthesis
+const player=createPlayer(updateParams)
+let strikeFrame=0
 function interact(){if(!used){send('interact');used=true}}
-try{stage=new Stage($('#viewport'),interact,updateParams,loadedModels)}catch(e){console.error(e);$('#fallback').hidden=false}
-let request=0,pendingLanding=false
+function aim(){if(!stage?.inspection)customView=true;interact()}
+const initial=location.hash.slice(1)
+const inquiryId=new URLSearchParams(location.search).get('activity')
+const currentLesson=find(initial)||find(read('lastLesson',''))||find('turbofan')
+let pendingLanding=['history','classroom','paths','settings','catalog','suggest'].includes(initial)
+// Share the in-flight model request with loadScene while the GPU starts up.
+if(!pendingLanding)loadModel(currentLesson.id).catch(()=>{})
+try{stage=new Stage($('#viewport'),aim,updateParams,loadedModels)}catch(e){console.error(e);$('#fallback').hidden=false}
+const inspection=installInspection(stage,{
+ interact,operation:showOperation,
+ pause:()=>{const saved={playing,preview,view,customView};stop();view=0;return saved},
+ resume:s=>{
+  view=s.view;customView=s.customView
+  if(s.playing&&!(s.preview&&reduced.matches))start(s.preview,false)
+ }
+})
+let request=0
 function loadScene(fit=true){
  if(!stage)return
+ inspection.close()
+ $('#disassemble').disabled=true
  const seq=++request
  const c=course
  const mount=()=>{
@@ -41,6 +64,8 @@ function loadScene(fit=true){
   stage.setTime(u)
   $('#viewport').removeAttribute('aria-busy')
   $('#viewport').dataset.ready=c.id
+  $('#disassemble').disabled=false
+  schedule()
  }
  delete $('#viewport').dataset.ready
  if(loadedModels[c.id]){mount();return}
@@ -52,7 +77,8 @@ function loadScene(fit=true){
   showOperation()
  }).catch(err=>{
   if(request!==seq)return
-  console.error(err);$('#stageLoading').hidden=true
+  stop();console.error(err);$('#stageLoading').hidden=true
+  $('#viewport').removeAttribute('aria-busy')
   $('#fallback').hidden=false;$('#fallback').textContent='此课模型未能加载，请保留整个课堂文件夹，刷新后重试。讲解和练习仍可使用。'
  })
 }
@@ -72,16 +98,28 @@ $('#theme').onclick=()=>{
  const next=ids[(ids.indexOf(document.documentElement.dataset.theme)+1)%ids.length]
  save('theme',next);applyTheme(next);toast(themes[next])
 }
-function go(id,params,at=0){
+let inquiry
+function go(id,params,at=0,task=null){
  const next=find(id);if(!next)return
  pendingLanding=false
  cancelAnimationFrame(raf)
  close();stop();snapshot=null;$('#snap').removeAttribute('aria-pressed');$('#snap span').textContent='拍快照'
- course=next;missionState='';used=finished=false;answer=-1;tab=0;step=-1
+ course=next;missionState='';used=finished=customView=false;answer=-1;tab=0;step=-1
+ inquiry=task
+ $('#inquiryTab').hidden=!task
+ if(task)tab=4
+ app.dataset.level=stageOf(course.grade)
+ player.load(course)
+ app.classList.toggle('musical',!!player.hint)
  values=normalize(course,params||[])
  record=data[id]??={seen:[],notes:'',attempts:0,correct:false}
  record.last=Date.now()
- if(location.hash!=='#'+id)try{history.replaceState(null,'','#'+id)}catch{}
+ if(location.hash!=='#'+id||!task&&location.search.includes('activity='))try{
+  const destination=new URL(location.href)
+  if(!task)destination.searchParams.delete('activity')
+  destination.hash=id
+  history.replaceState(null,'',destination.href)
+ }catch{}
  $('#subject').textContent=(course.grade>12?'大学':gradeOf(course.grade))+'  ·  '+course.subject
  $('h1').textContent=course.title
  const lab=({piston:'piston',crank:'piston',valves:'piston',firing:'piston',drone:'drone',hover:'drone',attitude:'drone',yaw:'drone',watch:'watch',edrive:'edrive',station:'station',turbofan:'turbofan',submarine:'submarine'})[id]
@@ -102,12 +140,14 @@ function go(id,params,at=0){
  refresh()
  seek(at)
  save('lastLesson',course.id);send('open')
+ if(stage&&!reduced.matches)start(true)
  if(window.innerWidth<=940)window.scrollTo({top:0,behavior:'instant'})
 }
 function refresh(){
  lesson=course.build(values)
+ player.refresh(values)
  sheetSeconds=Math.max(9,Math.ceil(Math.max(...lesson.steps.map(s=>s.body.length))/4.8))
- $('#question').textContent=lesson.question
+ $('#question').textContent=tab===4?inquiry.x.question:lesson.question
 
  $$('.param').forEach((el,i)=>{
   const input=$('input',el);const spec=course.params[i]
@@ -123,13 +163,32 @@ $('.params').oninput=e=>{
  updateParams({[e.target.dataset.idx]:+e.target.value})
 }
 function updateParams(changes){
+ inspection.close()
  if(Number.isFinite(changes?.seek)){interact();stop();seek(changes.seek,false);return}
  const newValues=Object.assign([...values],changes)
- if(newValues.every((v,i)=>v===values[i]))return
+ const same=newValues.every((v,i)=>v===values[i])
+ if(same&&!player.hint)return
  interact();missionState=''
  if(course.id==='line'&&!newValues[0])newValues[0]=values[0]>0?-1:1
- values=normalize(course,newValues);refresh()
+ if(!same){values=normalize(course,newValues);refresh()}
  if(playing&&speech)stop()
+ if(player.hint){
+  player.play(values)
+  cancelAnimationFrame(strikeFrame)
+  if(!reduced.matches){
+   u=0;progress()
+   if(!playing){
+    const start=performance.now()
+    const strike=t=>{
+     u=Math.min(.25,(t-start)/3200)
+     progress()
+     if(u<.25)strikeFrame=requestAnimationFrame(strike)
+    }
+    strikeFrame=requestAnimationFrame(strike)
+   }
+  }
+  if(same)return
+ }
  cancelAnimationFrame(raf)
  raf=requestAnimationFrame(()=>{loadScene(false);displayStep();progress()})
 }
@@ -137,7 +196,7 @@ function setRange(input){input.style.setProperty('--fill',100*(input.value-input
 function showOperation(){
  const modes=stage?.k&&stage.course===course?[...stage.k.controls.values()]:[]
  const op=course.id==='sine'?'拖动座舱或曲线圆点':modes.some(m=>m.project)?'可拖动标记调整':'可点选模型调整'
- $('#operation').textContent=modes.length?op:'拖动旋转 · 滚轮缩放'
+ $('#operation').textContent=player.hint||(modes.length?op:'拖动旋转 · 滚轮缩放')
 }
 function displayStep(){
  const s=lesson.steps[step]
@@ -148,7 +207,90 @@ function displayStep(){
  $('.caption').textContent=s.body
  renderTab()
 }
+// Load the extended explanations only when requested. Keep the original
+// parameter vector while the learner toggles between the two observations.
+const readingLevels={
+ 小学:['动手试一试','先看一看','为什么呢','换一换'],
+ 初中:['观察与原理','观察现象','原因','改变一个量'],
+ 高中:['原理与对照','观察重点','数量关系','控制变量'],
+ 大学:['模型与推导','观察对象','原理与推导','单变量检验']
+}
+let reading
+async function openReading(button,panel){
+ const state=reading
+ panel.hidden=false
+ button.setAttribute('aria-expanded','true')
+ panel.textContent='正在打开原理卡…'
+ let api
+ try{api=await import(/* webpackChunkName: "principle-guide" */ './principle-guide.js')}
+ catch{
+  if(panel.isConnected)panel.textContent='原理卡加载失败，请检查课堂文件是否完整。收起后可再试。'
+  return
+ }
+ if(!panel.isConnected||state!==reading)return
+ const level=app.dataset.level,[,focus,why,tryIt]=readingLevels[level]
+ const simple=level==='小学',advanced=course.grade>9
+ const same=vector=>vector?.every((n,i)=>n===values[i])
+ if(!same(state.a)&&!same(state.b))Object.assign(state,api.comparisonFor(course,values))
+ const {a,b,index}=state
+ const inB=same(b)
+ const {observe,explain,check}=api.principleGuide(course,a,step)
+ const param=course.params[index]
+ const print=v=>esc(v[index]+param.unit)
+ let pair=''
+ if(advanced){
+  const samples=[a,b].map(v=>course.build(v).steps)
+  // Some steps only state a fixed condition. Identify the step that
+  // actually shows a change, keeping the current lesson frame intact.
+  const n=[step,3,2,1,0].find(j=>samples[0][j].formula!==samples[1][j].formula)
+  // The organelle selector indexes the four structures. Rotating a
+  // molecule changes its projection, leaving the measured angle invariant.
+  const structure=course.id==='chloroplast'
+  const caption=structure?'按所选结构对照':course.id==='methane'?'视角改变，实际键角保持不变':
+   n==null?'观察模型的变化，公式保持不变':n!==step?'对照第 '+(n+1)+' 步的结果':''
+  const result=(v,i)=>samples[i][structure?v[index]-1:course.id==='methane'?3:n??step].formula
+  pair=(caption?'<small>'+caption+'</small>':'')+'<div class="readingPair">'+[a,b].map((v,i)=>
+   '<div'+(same(v)?' aria-current="true"':'')+'><b>'+(i?'B':'A')+' · '+esc(param.label)+' '+print(v)+'</b><span>'+esc(result(v,i))+'</span></div>').join('')+'</div>'
+ }
+ const limits=level==='大学'?'<details'+(state.showLimits?' open':'')+'><summary>模型假设与适用范围</summary><p>'+esc(course.limit)+'</p></details>':''
+ const reason='<div class="readingWhy"><b>'+why+'</b><p>'+esc(explain)+'</p>'+limits+'</div>'
+ const action='<div class="readingAction"><b>'+tryIt+'</b><p>'+esc(check)+'</p>'+pair+
+  '<button id="switchReading" class="bordered" data-sample="'+(inB?'B':'A')+'">'+icon(inB?'RotateCcw':'SlidersHorizontal')+
+  (inB?(simple?'换回原来':'恢复原值'):(simple?'试一试':'换成对照值'))+' · '+print(inB?a:b)+'</button></div>'
+ panel.innerHTML='<p class="readingCue"><b>'+focus+'</b>'+esc(observe)+'</p>'+(simple?action+reason:reason+action)
+ const details=$('details',panel)
+ if(details)details.ontoggle=()=>{state.showLimits=details.open}
+ const swap=$('#switchReading',panel)
+ swap.onclick=()=>{
+  if(state!==reading||!same(inB?b:a))return
+  stop();state.refocus=true
+  updateParams({[index]:(inB?a:b)[index]})
+ }
+ if(state.refocus){state.refocus=false;swap.focus({preventScroll:true})}
+}
+// A trial runs one complete observation. Stay on its last frame until
+// the learner repeats it or switches conditions. No chapter is completed.
+function trialMoment(task=inquiry){return reduced.matches?(task.x.course==='watch'?.999999:.68):0}
+function chooseTrial(vector,n,i){
+ stop();inspection.close();interact();cancelAnimationFrame(raf)
+ values=normalize(course,vector);missionState='';refresh()
+ const refit=step!==n
+ step=-1;seek(n+trialMoment(),refit)
+ if(!reduced.matches)start(true)
+ if(player.hint)player.play(values)
+ board.querySelector('[data-trial="'+i+'"]')?.focus({preventScroll:true})
+}
+$('#inquiryTab').onclick=()=>{
+ if(!inquiry)return
+ setTab(4)
+ if(step!==inquiry.x.step)chooseTrial(inquiry.x.a,inquiry.x.step,0)
+}
 function renderTab(){
+ if(inquiry){
+  $('#question').textContent=tab===4?inquiry.x.question:lesson.question
+  $('#inquiryTab').setAttribute('aria-pressed',tab===4)
+ }
+ $('aside').classList.toggle('trialBoard',tab===4)
  $$('[data-tab]').forEach(el=>{const on=+el.dataset.tab===tab;el.classList.toggle('active',on);el.setAttribute('aria-pressed',on)})
  $('.back').disabled=step===0&&!tab
  $('.back').innerHTML=icon('ChevronLeft')+(tab?'返回讲解':'上一步')
@@ -160,9 +302,25 @@ function renderTab(){
   return '<button class="step '+state+'" data-step="'+i+'" aria-current="'+(i===step?'step':'false')+'"><span class="num">'+(state==='done'?icon('Check'):num(i+1))+'</span><span>'+esc(s.title)+'</span></button>'
  }).join('')
  $('aside').classList.toggle('activity',tab===1||tab===2)
+ if(tab||reading?.course!==course||reading?.step!==step)reading=null
  if(tab===0){
   const s=lesson.steps[step]
-  board.innerHTML='<div class="talk"><strong><span>'+num(step+1)+'</span>'+esc(s.title)+'</strong><p>'+esc(s.body)+'</p></div><div class="formula">'+esc(s.formula)+'</div>'
+  board.innerHTML='<div class="talk"><div class="stepHeading"><strong><span>'+num(step+1)+'</span>'+esc(s.title)+'</strong>'+
+   '<button id="whyStep" aria-controls="stepReading" aria-expanded="false">'+readingLevels[app.dataset.level][0]+icon('ChevronDown')+'</button></div><p>'+esc(s.body)+'</p></div>'+
+   '<div class="formula">'+esc(s.formula)+'</div><div id="stepReading" hidden></div>'
+  const button=$('#whyStep',board),panel=$('#stepReading',board)
+  if(reading)openReading(button,panel)
+  button.onclick=()=>{
+   if(reading){
+    reading=null;panel.hidden=true;button.setAttribute('aria-expanded','false')
+   }else{
+    stop();interact()
+    reading={course,step}
+    openReading(button,panel)
+   }
+  }
+ }else if(tab===4&&inquiry){
+  inquiry.render(board,values,step,chooseTrial,show)
  }else if(tab===3){
   const m=missions[course.id]
   const title=missionState==='ok'?'挑战成功':'调节滑块完成挑战'
@@ -180,7 +338,7 @@ function renderTab(){
   $('#clip').onclick=()=>{note.value=(note.value+(note.value?'\n':'')+lesson.steps[step].formula).slice(0,2400);note.oninput()}
  }
 }
-function setTab(i){if(i)stop();missionState='';tab=i;board.scrollTop=0;renderTab()}
+function setTab(i){inspection.close();if(i||tab===4)stop();missionState='';tab=i;board.scrollTop=0;renderTab()}
 $('nav').onclick=e=>{const el=e.target.closest('[data-tab]');if(el)setTab(+el.dataset.tab)}
 $('#chapters').onclick=e=>{
  const b=e.target.closest('[data-step]')
@@ -229,16 +387,20 @@ function progress(){
  if($('#time').textContent!==stamp)$('#time').textContent=stamp
  stage?.setTime(u)
 }
-function seek(time,fit=true){
+function seek(time,fit=true,automatic=false){
+ inspection.close()
  time=Math.min(4,Math.max(time,0))
  const i=Math.min(3,Math.floor(time));u=time-i
  if(i!==step){
-  step=i;view=0
-  if(!record.seen.includes(i))record.seen.push(i)
-  record.step=i;save('history',data)
+  step=i
+  if(fit){view=0;customView=false}
+  if(!automatic){
+   if(!record.seen.includes(i))record.seen.push(i)
+   record.step=i;save('history',data)
+  }
   loadScene(fit)
   displayStep()
-  if(playing&&speech)speak()
+  if(playing&&speech&&!automatic)speak()
  }
  progress()
  if(time===4){
@@ -254,22 +416,54 @@ function speak(){
  tts.speak(msg)
 }
 function stop(){
- cancelAnimationFrame(timer)
+ cancelAnimationFrame(strikeFrame);player.silence()
+ cancelAnimationFrame(timer);timer=0
  if(speech)tts?.cancel()
- if(playing){play.innerHTML=icon('Play');playing=false}
+ playing=preview=false
+ playbackIcon()
+}
+function playbackIcon(){
+ play.innerHTML=icon(playing?'Pause':'Play')
+ play.title=playing?(preview?'暂停自动演示':'暂停讲解'):'播放讲解'
+ play.setAttribute('aria-label',play.title)
+ play.dataset.state=preview?'preview':playing?'play':'paused'
+}
+// A silent loop shows the motion on entry. Only an explicit playback,
+// chapter selection or seek may advance the learner's saved progress.
+function schedule(){
+ if(!playing||timer||document.hidden||!inView||$('#stageLoading').hidden===false)return
+ previous=performance.now()
+ timer=requestAnimationFrame(advance)
+}
+function start(auto,report=true){
+ cancelAnimationFrame(strikeFrame)
+ playing=true;preview=auto
+ playbackIcon()
+ if(!auto){if(report)send('play');speak()}
+ schedule()
 }
 function advance(t){
- if(!playing)return
- const delta=Math.min((t-previous)/1000,.25);previous=t
- seek(step+u+delta*speed/sheetSeconds)
- if(playing)timer=requestAnimationFrame(advance)
+ if(!playing||document.hidden||!inView){timer=0;return}
+ if(t-previous>=14){
+  const delta=Math.min((t-previous)/1000,.25);previous=t
+  const next=step+u+delta*speed/sheetSeconds
+  if(tab===4&&step===inquiry.x.step){
+   u=Math.min(1,next-step);progress()
+   if(u===1)stop()
+  }else seek(preview?next%4:next,!customView,preview)
+ }
+ timer=playing?requestAnimationFrame(advance):0
 }
 play.onclick=()=>{
  if(playing)return stop()
+ if(tab===4){
+  if(step!==inquiry.x.step)seek(inquiry.x.step)
+  else if(u>=.99999){u=0;progress()}
+  start(false);return
+ }
  if(tab&&tab!==3)setTab(0)
  if(step+u>=4){seek(0);finished=false}
- playing=true;send('play');play.innerHTML=icon('Pause');previous=performance.now()
- speak();timer=requestAnimationFrame(advance)
+ start(false)
 }
 $('#timeline').oninput=e=>{stop();interact();seek(+e.target.value/1000)}
 $('#rate').onclick=()=>{const speeds=[1,1.25,1.5,2,.75];speed=speeds[(speeds.indexOf(speed)+1)%speeds.length];$('#rate').textContent=speed+'×';if(playing)speak()}
@@ -278,28 +472,39 @@ $('#voice').onclick=()=>{
  if(!voice){$('.caption').hidden=false;$('#cc').setAttribute('aria-pressed',true);toast('本机没有可用的离线中文语音，已开启字幕。');return}
  speech=!speech;$('#voice').setAttribute('aria-pressed',speech)
  $('#voice').innerHTML=icon(speech?'Volume2':'VolumeX')
- if(!speech)tts.cancel();else if(playing)speak();else toast('已开启本机中文朗读，点击播放开始。')
+ if(!speech)tts.cancel();else if(playing){preview=false;playbackIcon();speak()}else toast('已开启本机中文朗读，点击播放开始。')
 }
 tts?.getVoices()
 $('#cc').onclick=()=>{const cc=$('.caption');cc.hidden=!cc.hidden;$('#cc').setAttribute('aria-pressed',!cc.hidden)}
 $('#cam').onclick=()=>{
  if(!stage?.k)return
- view=(view+1)%4;const poses=[stage.k.pose,[0,.012,1],[0,1.54,1],[1.52,.19,1]]
- stage.change(poses[view]);interact();toast(['初始视角','正视图','俯视图','侧视图'][view])
+ const poses=[stage.k.pose,[0,0,1],[0,Math.PI/2-.001,1],[Math.PI/2,0,1],[Math.PI,0,1],[-Math.PI/2,0,1],[0,-Math.PI/2+.001,1]]
+ view=(view+1)%poses.length
+ stage.change(poses[view]);aim();toast(['初始视角','正视图','俯视图','右视图','后视图','左视图','仰视图'][view])
 }
-$('#reset').onclick=()=>{stage?.reset();view=0}
-$('#in').onclick=()=>stage?.zoom(1.16)
-$('#out').onclick=()=>stage?.zoom(1/1.16)
+$('#reset').onclick=()=>{stage?.reset();view=0;customView=false}
+$('#in').onclick=()=>{stage?.zoom(1.16);aim()}
+$('#out').onclick=()=>{stage?.zoom(1/1.16);aim()}
 $('#scale').onclick=()=>stage?.zoom(0)
-$('#viewport').ondblclick=()=>stage?.reset()
+$('#viewport').ondblclick=()=>$('#reset').click()
 $('#tags').onclick=()=>{if(stage){stage.showLabels=!stage.showLabels;$('#tags').setAttribute('aria-pressed',stage.showLabels);stage.ask()}}
 $('#full').onclick=()=>{
  const full=app.classList.toggle('expanded');$('#full').innerHTML=icon(full?'Minimize':'Maximize')
  if(full)window.scrollTo(0,0)
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+function visibility(){
+ if(!document.hidden&&inView)return schedule()
+ cancelAnimationFrame(strikeFrame);player.silence()
+ cancelAnimationFrame(timer);timer=0
+ if(speech&&playing&&!preview)stop()
+}
+document.addEventListener('visibilitychange',visibility)
+new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;visibility()}).observe($('#viewport'))
+reduced.addEventListener('change',()=>{if(reduced.matches&&preview)stop()})
 window.addEventListener('keydown',e=>{
- if(dialog.open||/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName))return
+ if(dialog.open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return
+ if(e.key==='Escape'&&inspection.key(e))return
+ if(e.target.tagName==='BUTTON'||inspection.key(e))return
  if(e.key==='Escape'){if(app.classList.contains('expanded'))$('#full').click()}
  if(e.code==='Space'){e.preventDefault();play.click()}
  if(e.key==='ArrowRight'&&step<3){stop();seek(step+1)}
@@ -317,7 +522,7 @@ function close(){
  })
 }
 function show(title,html,wide=false){
- stop();close()
+ inspection.close();stop();close()
  $('#toast').hidden=true;dialog.append($('#toast'))
  $('h2').textContent=title;body.innerHTML=html;dialog.classList.toggle('wide',wide);dialog.showModal();body.scrollTop=0
  if(/^(原理图鉴|知识档案|实验对比)/.test(title)){
@@ -352,11 +557,7 @@ const study=fieldGuide({
  openSource:()=>$('#source').click()
 })
 $('#guide').onclick=()=>{interact();study.open()}
-const initial=location.hash.slice(1)
-const currentLesson=find(initial)||find(localStorageSafe())||find('turbofan')
-function localStorageSafe(){return read('lastLesson','')}
 // Tool entry points defer the model, history and open event.
-pendingLanding=['history','classroom','paths','settings','catalog','suggest'].includes(initial)
 if(pendingLanding){
  course=currentLesson
  const prev=data[course.id]
@@ -364,6 +565,20 @@ if(pendingLanding){
  step=prev?.step||0
  lesson=course.build(values)
  queueMicrotask(()=>$('#'+initial).click())
+}else if(inquiryId&&currentLesson.id===initial){
+ // The course pack is already in flight. Request only the chosen stage's
+ // activities, and never let a delayed response undo a course switch.
+ course=currentLesson
+ values=normalize(course,[])
+ lesson=course.build(values)
+ $('main').inert=true
+ import(/* webpackChunkName: "inquiry" */ './inquiry.js')
+  .then(api=>api.openInquiry(inquiryId,currentLesson)).catch(()=>null).then(task=>{
+   $('main').inert=false
+   if(course!==currentLesson||location.hash!=='#'+initial)return
+   if(task)go(currentLesson.id,task.x.a,task.x.step+trialMoment(task),task)
+   else{go(currentLesson.id);toast('未找到这项探究，已打开对应课程。')}
+  })
 }else{
  go(currentLesson.id)
  if(initial==='source')queueMicrotask(()=>$('#source').click())
@@ -477,7 +692,7 @@ function capture(width=990){
  ctx.fillStyle=g;ctx.fillRect(0,0,output.width,output.height)
  stage.draw(performance.now())
  ctx.drawImage(canvas,0,0,canvas.width,canvas.height*crop,0,0,output.width,output.height)
- return {img:output.toDataURL('image/webp',.92),values:[...values],step,u,pose:[...stage.pose],formula:lesson.steps[step].formula}
+ return {img:output.toDataURL('image/webp',.92),values:[...values],step,u,pose:[...stage.pose],pan:[...stage.pan],formula:lesson.steps[step].formula}
 }
 $('#snap').onclick=()=>{
  if(!stage?.k||stage.course!==course)return toast('三维模型尚未准备好。')
@@ -493,6 +708,6 @@ $('#snap').onclick=()=>{
  <div class="bar"><button id="restore" class="bordered">恢复上次快照</button><button id="replace" class="primary">用当前状态替换快照</button></div>`,true)
  $('#replace').onclick=()=>{snapshot=now;close();toast('快照已更新。')}
  $('#restore').onclick=()=>{
-  close();missionState='';values=[...a.values];refresh();step=-1;seek(a.step+a.u);stage.change(a.pose,true)
+  close();missionState='';values=[...a.values];refresh();step=-1;seek(a.step+a.u);stage.pan=a.pan;stage.change(a.pose,true)
  }
 }

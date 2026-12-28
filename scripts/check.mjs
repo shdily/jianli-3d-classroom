@@ -18,6 +18,7 @@ const assets=new Set()
 for(const d of domains)for(const s of ['','-alt'])assets.add('subject-'+d.id+s)
 for(const m of availableExhibits(catalog)){
  assets.add('show-'+m.id)
+ assets.add('motion-'+m.id)
  assert(evidence[m.id],m.id+' 未列技术依据')
  for(const id of m.courses||[m.id])assert(catalog.some(c=>c.id===id),id)
 }
@@ -46,6 +47,7 @@ for(const key of assets){
  assert(fs.existsSync(file)&&fs.statSync(file).size>600,'缺少预览图 '+file)
  const bytes=fs.readFileSync(file)
  assert.equal(bytes.toString('ascii',8,12),'WEBP',file)
+ if(key.startsWith('motion-'))assert(bytes.includes('ANMF'),file+' 缺少动画帧')
 }
 const count=records.reduce((n,r)=>n+r.inspection.states,0)
 const summary={version,lessons:records.length,levels:totals,states:count,steps:count*4,

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {unit} from './workshop-units.js'
 import {workshop,deck,scaleBar,barrier,pal as C,tau,PI,X,Y,Z,elbow} from './energy-kit.js'
 
 // The steam path, condensate return and cooling loop are independent curves.
@@ -10,6 +11,21 @@ export function buildCycle(k,a,closed){
  const rotate=group([0,2.58,-.64],main,[0,0,-PI/2]),spin=group([0,0,0],rotate)
  const condenser=group([.02,.9,1.52]),endPlate=group([.02,.9,1.52],covers)
  const cooler=group([4.24,0,1.28])
+ const heater=o=>unit(o,'锅炉与受热盘管','给水在螺旋盘管中吸热。工质流量乘入口与出口的比焓差，得到锅炉供热率。')
+ heater(boiler);heater(boilerLid)
+ const turbine=o=>unit(o,'汽轮机静叶与机壳','固定叶片改变蒸汽流向，动叶接受蒸汽作用而带动转轴。各级叶片向排汽端逐渐加长。')
+ turbine(rotate);turbine(covers)
+ const casing=turbine(group())
+ const gen=o=>unit(o,'发电机定子与绕组','定子环绕同轴转子。这里的净功率扣除了给水泵耗功，尚未扣除发电损耗。')
+ const stator=gen(group()),statorCover=gen(group([0,0,0],covers))
+ unit(main,'机座与轴承','轴承固定轴心，支承平台承托设备。台前的双色条把供热率分为净功和排热两部分。')
+ unit(spin,'动叶与同轴转子','汽轮机动叶、传动轴和发电机转子共用一根轴。调高等熵效率，同样的进汽量可输出更多轴功。')
+ const steamPath=unit(group(),'蒸汽与排汽管路','高温蒸汽从锅炉流向汽轮机，膨胀做功后的排汽进入凝汽器壳侧。')
+ const cond=o=>unit(o,'凝汽器与换热管','蒸汽在管外放热凝结，冷却水在管内吸热。两种流体隔着管壁换热。')
+ cond(condenser);cond(endPlate)
+ const cooling=o=>unit(o,'独立冷却回路','冷却水经风冷器散热，送回凝汽器。排热率不变时，冷却水流量越大，温升越低。')
+ cooling(cooler)
+ const coolingPath=cooling(group())
  spin.name='compound shaft';covers.name='thermal covers'
  condenser.name='condenser';cooler.name='cooling water';boiler.name='boiler'
  const steam='#f74619',water='#1476db',chill='#00a5a9'
@@ -72,9 +88,9 @@ export function buildCycle(k,a,closed){
  for(const x of [-.118,0,.118])box([x,2.39,1.124],[.05,.278,.01],C.amber,boilerLid,[0,0,-.23],'light')
  // Header across the top, down into the small-radius high-pressure stages.
  route([[-4,4.055,.717],[-4,4.71,.717],[-2.14,4.71,.717],[-2.14,4.71,-.64],
-  [-1.446,4.71,-.64],[-1.446,3.015,-.64]],.132,steam,main,C.lemon,10,inletFlow,.235)
- for(const x of [-3.46,-2.69])rim([x,4.71,.717],.19,.083,C.steel,main,X,8,.021)
- for(const y of [3.23,4.022])rim([-1.446,y,-.64],.203,.09,C.steel,main,Y,8,.022)
+  [-1.446,4.71,-.64],[-1.446,3.176,-.64]],.132,steam,steamPath,C.lemon,10,inletFlow,.235)
+ for(const x of [-3.46,-2.69])rim([x,4.71,.717],.19,.083,C.steel,steamPath,X,8,.021)
+ for(const y of [3.36,4.022])rim([-1.446,y,-.64],.203,.09,C.steel,steamPath,Y,8,.022)
  // Service platform, diagonal ties, mounts and handrails behind the shaft.
  soft([1.193,.107,-.71],[7.86,.176,2.41],C.steel,main)
  for(const x of [-2.18,-1.18,.29,1.59,2.2,3.65,4.5]){
@@ -96,8 +112,8 @@ export function buildCycle(k,a,closed){
  for(let i=0;i<36;i++)box([-2.572+i*.211,1.645,-1.645],[.031,.014,.389],C.steel,main)
  for(const x of [-2.059,1.705,4.647]){
   soft([x,1.976,-.64],[.324,.68,.695],C.steel,main)
-  rim([x,2.58,-.64],.326,.323,C.navy,main,X,10,.031)
-  for(const f of [-1,1])drum([x+f*.185,2.58,-.64],.204,.081,C.amber,main,X,24)
+  rim([x,2.58,-.64],.326,.323,C.navy,main,X,10,.031,.148)
+  for(const f of [-1,1])shell([x+f*.203,2.58,-.64],.204,.081,.061,C.amber,main,X,0,tau)
  }
  drum([0,1.24,0],.127,7.05,C.silver,spin,Y,36,'metal')
  for(let j=0;j<7;j++){
@@ -115,14 +131,14 @@ export function buildCycle(k,a,closed){
   }
  }
  for(let j=0;j<3;j++){
-  const x=-1.138+.996*j,r=.615+.172*j
-  shell([x,2.58,-.64],r,.992,.078,C.blue,main,X,.54,PI,'#284679')
-  shell([x,2.58,-.64],r,.992,.078,'#2178e0',covers,X,PI+.54,PI)
+  const x=-1.138+.996*j,r=.615+.142*j
+  shell([x,2.58,-.64],r,.992,.059,C.blue,casing,X,.54,PI,'#284679')
+  shell([x,2.58,-.64],r,.992,.059,'#2178e0',covers,X,PI+.54,PI)
   for(const u of [-.461,.453]){
-   torus([x+u,2.58,-.64],r,.047,C.silver,main,X,'metal')
+   torus([x+u,2.58,-.64],r,.038,C.silver,casing,X,'metal')
    for(let i=0;i<16;i++){
     const b=tau*i/16
-    drum([x+u,2.58+Math.sin(b)*r,-.64+Math.cos(b)*r],.039,.114,C.steel,main,X,6,'metal')
+    drum([x+u,2.58+Math.sin(b)*r,-.64+Math.cos(b)*r],.039,.114,C.steel,casing,X,6,'metal')
    }
   }
  }
@@ -135,7 +151,7 @@ export function buildCycle(k,a,closed){
  for(const x of [2.171,4.351])rim([0,x,0],.483,.111,C.silver,spin,Y,14,.037)
  for(let i=0;i<20;i++){
   const b=tau*i/20
-  const winding=(b>PI*1.2||b<.6)?covers:main
+  const winding=(b>PI*1.2||b<.6)?statorCover:stator
   // Native Y maps to X and native X maps to -Y after the shaft rotation.
   const y=2.58-.588*Math.sin(b),z=-.64+.588*Math.cos(b)
   box([3.26,y,z],[1.988,.136,.18],C.ink,winding,[b,0,0])
@@ -143,14 +159,14 @@ export function buildCycle(k,a,closed){
     [4.35,y+f*.044*Math.cos(b),z+f*.044*Math.sin(b)],.031,C.copper,winding,9,'metal')
   for(const x of [2.173,4.344])ball([x,y,z],[.102,.075,.079],C.orange,winding)
  }
- for(const x of [2.207,4.313])torus([x,2.58,-.64],.59,.057,C.orange,main,X,'metal')
- shell([3.273,2.58,-.64],.774,2.008,.068,C.teal,main,X,.64,PI)
- shell([3.273,2.58,-.64],.774,2.008,.068,C.teal,covers,X,PI+.64,PI)
+ for(const x of [2.207,4.313])torus([x,2.58,-.64],.59,.057,C.orange,stator,X,'metal')
+ shell([3.273,2.58,-.64],.774,2.008,.068,C.teal,stator,X,.64,PI)
+ shell([3.273,2.58,-.64],.774,2.008,.068,C.teal,statorCover,X,PI+.64,PI)
  for(let i=0;i<10;i++){
   const b=PI*.25+i*.153
-  rod([2.325,2.58-.78*Math.sin(b),-.64+.78*Math.cos(b)],[4.226,2.58-.78*Math.sin(b),-.64+.78*Math.cos(b)],.028,C.sky,main)
+  rod([2.325,2.58-.78*Math.sin(b),-.64+.78*Math.cos(b)],[4.226,2.58-.78*Math.sin(b),-.64+.78*Math.cos(b)],.028,C.sky,stator)
  }
- for(const x of [2.299,4.249])torus([x,2.58,-.64],.779,.059,C.silver,main,X,'metal')
+ for(const x of [2.299,4.249])torus([x,2.58,-.64],.779,.059,C.silver,stator,X,'metal')
  actions.push(t=>{spin.rotation.y=-1.64*t})
  // Two-sided handles remain clickable with the jacket open and closed.
  for(const xx of [-1,1]){
@@ -159,9 +175,9 @@ export function buildCycle(k,a,closed){
   for(const off of [-.098,.098])box([x+off,1.817,.538],[.097,.04,.011],C.snow,main,[0,0,xx*.57],'light')
  }
  // Exhaust steam enters the shell side, outside the cooling tubes.
- route([[1.117,2.319,-.433],[1.117,2.184,.659],[1.117,1.903,1.52],[1.117,1.289,1.52]],
-  .217,'#e0834b',main,'#ffe4b8',5,inletFlow*1.47,.244)
- for(const y of [1.535,1.716])rim([1.117,y,1.52],.284,.075,C.steel,main,Y,10,.026)
+ route([[1.117,2.319,.224],[1.117,2.184,.659],[1.117,1.903,1.52],[1.117,1.448,1.52]],
+  .217,'#e0834b',steamPath,'#ffe4b8',5,inletFlow*1.47,.244)
+ for(const y of [1.535,1.716])rim([1.117,y,1.52],.284,.075,C.steel,steamPath,Y,10,.026)
  shell([0,0,0],.582,3.264,.045,C.teal,condenser,X,.88,PI*1.36,C.navy)
  shell([0,0,0],.582,3.264,.045,C.sky,endPlate,X,.88+PI*1.36,PI*.64)
  // Two sealed water boxes separated from the steam space by tube sheets.
@@ -182,12 +198,15 @@ export function buildCycle(k,a,closed){
  }
  for(let i=0;i<11;i++){
   const x=-1.39+i*.277
-  const drop=group([x,0,.354],condenser)
+  const drop=group([x,0,.394],condenser)
   ball([0,0,0],[.026,.043,.026],C.sky,drop,'light')
-  actions.push(t=>{drop.position.y=.299-.666*((.25*i+(.45+a.mass*.033)*t)%1)})
+  actions.push(t=>{drop.position.y=.263-.526*((.25*i+(.45+a.mass*.033)*t)%1)})
  }
  // A single condensate pump before the feed-water return.
- const pump=group([-2.59,.737,1.52]),wheel=group([0,0,.185],pump,[PI/2,0,0])
+ const pump=group([-2.59,.737,1.52]),wheel=group([0,0,.264],pump,[PI/2,0,0])
+ const feed=o=>unit(o,'给水泵与回水管','水泵消耗部分轴功，把低压凝结水送回锅炉。蓝色回水管与外侧的冷却回路互不连通。')
+ feed(pump)
+ const feedwater=feed(group())
  soft([0,-.535,0],[.718,.314,.72],C.steel,pump)
  drum([0,0,0],.416,.334,C.blue,pump,Z)
  torus([0,0,.189],.392,.046,C.silver,pump,Z,'metal')
@@ -197,17 +216,17 @@ export function buildCycle(k,a,closed){
   vane([.055*Math.cos(b),0,-.055*Math.sin(b)],.264,.149,.073,C.sky,wheel,b)
  }
  actions.push(t=>{wheel.rotation.y=2.08*t})
- route([[-.61,.472,1.484],[-.61,.266,1.484],[-2.59,.266,1.484],[-2.59,.561,1.484]],.084,water,main,C.aqua,6,inletFlow,.132)
- route([[-2.79,.79,1.52],[-3.324,.79,1.52],[-4,.79,1.52],[-4,.755,.717]],.087,water,main,C.aqua,4,inletFlow*1.29)
+ route([[-.61,.472,1.484],[-.61,.266,1.484],[-2.59,.266,1.484],[-2.59,.561,1.484]],.084,water,feedwater,C.aqua,6,inletFlow,.132)
+ route([[-2.79,.79,1.52],[-3.324,.79,1.52],[-4,.79,1.52],[-4,.755,.717]],.087,water,feedwater,C.aqua,4,inletFlow*1.29)
  // External dry cooler. The coil runs from the left water box back to the
  // cooler and returns to the right water box, never to the boiler.
  const warm=new T.Color(chill).lerp(new T.Color('#f39c3a'),Math.min(1,a.rise/28)).getHex()
  route([[-1.96,.9,1.52],[-2.094,.9,1.52],[-2.094,.9,2.462],[-2.094,.35,2.462],
-  [4.77,.35,2.462],[4.77,.35,1.91]],.091,warm,main,C.aqua,15,coolFlow*.52)
- route([[3.41,.849,1.28],[2.834,.849,1.28],[2.834,.9,1.52],[1.995,.9,1.52]],.106,chill,main,C.aqua,5,coolFlow*1.57)
+  [4.77,.35,2.462],[4.77,.35,1.91]],.091,warm,coolingPath,C.aqua,15,coolFlow*.52)
+ route([[3.41,.849,1.28],[2.834,.849,1.28],[2.834,.9,1.52],[1.995,.9,1.52]],.106,chill,coolingPath,C.aqua,5,coolFlow*1.57)
  for(const x of [-1.33,0,1.38,2.832,4.137]){
-  box([x,.164,2.46],[.094,.324,.223],C.steel,main)
-  torus([x,.35,2.461],.108,.024,C.navy,main,X)
+  box([x,.164,2.46],[.094,.324,.223],C.steel,coolingPath)
+  torus([x,.35,2.461],.108,.024,C.navy,coolingPath,X)
  }
  soft([0,.143,0],[2.289,.217,1.897],C.steel,cooler)
  soft([0,.758,0],[2.05,1.073,1.689],C.teal,cooler)
@@ -217,17 +236,18 @@ export function buildCycle(k,a,closed){
   box([x,.768,-.866],[.028,.844,.057],C.sky,cooler)
  }
  soft([0,1.349,0],[2.157,.151,1.755],C.snow,cooler)
- const fan=group([0,1.49,0],cooler)
+ const fan=group([0,1.573,0],cooler)
  drum([0,1.433,0],.769,.055,C.navy,cooler,Y,48)
  drum([0,0,0],.157,.135,C.amber,fan)
  for(let i=0;i<10;i++){
   const b=i*tau/10
   vane([.09*Math.cos(b),0,-.09*Math.sin(b)],.608,.416,.116,C.aqua,fan,b)
  }
- for(let i=1;i<=5;i++)torus([0,1.606,0],.15*i,i===5?.043:.011,C.steel,cooler)
+ for(let i=1;i<=5;i++)torus([0,1.735,0],.15*i,i===5?.043:.011,C.steel,cooler)
  for(let i=0;i<4;i++){
   const x=.756*Math.cos(i*PI/4),z=.756*Math.sin(i*PI/4)
-  rod([x,1.621,z],[-x,1.621,-z],.012,C.steel,cooler)
+  rod([x,1.75,z],[-x,1.75,-z],.012,C.steel,cooler)
+  for(const sign of [-1,1])rod([sign*x,1.43,sign*z],[sign*x,1.733,sign*z],.019,C.steel,cooler)
  }
  actions.push(t=>{fan.rotation.y=1.98*t})
  // Meters face the operator side and are functional shortcut targets.

@@ -1,17 +1,38 @@
 import * as T from 'three'
+import {handLabel,layoutLabels,obstacles} from './label-layout.js'
 import {bounds} from './parts.js'
 import {visibleLineage} from './museum.js'
 import {$,esc} from './ui.js'
-// Labels follow a point on the moving part. A leader track is reserved on
-// either side of the viewport. Nothing here is baked into the rendering.
+// Keep the text near its moving part, in the same CSS coordinate frame as the SVG.
 const accents=['#fc6d2f','#118f9e','#3676e7','#a368da','#cc4b6d','#2582a5']
 const groups={
  edrive:['高压接线座','定子绕组','从动大齿轮','驱动半轴','永磁转子'],
- watch:['表壳与表链','发条盒','摆轮与游丝','分针与分轮','上链表冠'],
  drone:['防护环','旋翼与桨毂','着陆架','科考相机','机臂与机身'],
  submarine:['顶部舱口','观察窗','机械臂','双推进器','观测相机'],
  station:['接驳飞船','旋转居住环','太阳翼','中央轴舱'],
  turbofan:['风扇','轴流压气机','环形燃烧室','双转子涡轮','尾喷管']
+}
+// Local surface points on representative parts. The centre of a wheel
+// or a pair of solar arrays can lie in empty space or on another assembly.
+const targets={
+ 高压接线座:['接线座上盖',1,[-1.451,1.773,-.376]],定子绕组:['定子绕组',1,[-1.635,.966,.139]],
+ 从动大齿轮:['从动大齿轮',1,[1.049,-1.009,.533]],驱动半轴:['半轴轴杆',2,[2.469,-.006,.106]],
+ 防护环:['旋翼防护外环',1,[-.826,.219,-.542]],旋翼与桨毂:['桨毂端盖',2,[0,.05,0]],
+ 科考相机:['镜头光学件',1,[-.03,.043,.09]],机臂与机身:['整流上盖',1,[-.117,.52,.301]],
+ 观测相机:['相机镜窗',2,[-.025,.009,.078]],双推进器:['桨毂整流帽',1,[0,0,.97]],观察窗:['主观察窗透明件',1,[0,0,.176]],
+ 旋转居住环:['旋转居住环',1,[0,1.757,.232]],太阳翼:['太阳电池板',2,[0,0,.015]],中央轴舱:['中央轴舱',1,[-.258,.038,-.605]],
+ 环形燃烧室:['环形燃烧室',1,[.352,.331,.366]],尾喷管:['尾喷管',1,[2.647,.793,-.334]]
+}
+const casing={
+ 进气唇口:['进气唇口',1,[-2.827,.471,1.622]],风扇:null,外涵道:['外涵道',1,[-.442,-.962,1.267]],
+ 核心机机匣:['核心机机匣',1,[1.961,.329,.896]],尾喷管:['尾喷管',1,[2.995,-.029,.821]]
+}
+// A dial occludes the movement even though both are in the scene graph.
+// Anchor each hand away from the shared pivot in its rotating local frame.
+const watchLabels={
+ shell:[['表链','表链链节',[0,0,.11],3],['分针','分针',[0,1.11,.026]],['时针','时针',[0,.76,.026]],['秒针','秒针',[0,1.38,.012]],['表冠','表冠与柄轴',[0,0,.16]]],
+ cut:[['发条盒','发条盒轮'],['摆轮','摆轮'],['跨轮','跨轮'],['走时轮','走时传动轮'],['擒纵轮','擒纵轮']],
+ flow:[['分轮','分轮与管轴'],['跨轮','跨轮'],['时轮','时轮与套管'],['跨轮齿轴','跨轮齿轴']]
 }
 function cylinderLabels(t,c,n){
  const {drive,head,power,h}=c
@@ -48,8 +69,25 @@ function cylinderLabels(t,c,n){
  return rows
 }
 export function callouts(view,table,choose){
- const box=$('#callouts'),show=$('#labelToggle')
- let state='',entries=[]
+ const box=$('#callouts'),show=$('#labelToggle'),point=$('#atPoint'),stem=point.querySelector('i')
+ let state='',entries=[],blocked=[],selected=null,project
+ function selection(w,h){
+  const p=project?project():table.center.clone().project(view.camera)
+  point.hidden=Math.abs(p.x)>=1||Math.abs(p.y)>=1||Math.abs(p.z)>=1
+  if(point.hidden)return
+  if(!selected||selected.part!==table.selected||selected.width!==w||selected.height!==h){
+   selected={part:table.selected,width:w,height:h,w:point.offsetWidth,h:point.offsetHeight,
+    pin:[0,-1],blocked:obstacles($('#labVisual'),'.benchTop,.lens,.benchHint')}
+  }
+  const x=selected.x=(1+p.x)*w/2,y=selected.y=(1-p.y)*h/2
+  layoutLabels([selected],w,h,{blocked:selected.blocked,gap:13})
+  const r=selected.box
+  if(!r){point.hidden=true;return}
+  point.style.left=r.left+'px';point.style.top=r.top+'px'
+  stem.style.left=x-r.left-1+'px';stem.style.top=y-r.top-2+'px'
+  stem.style.width=Math.hypot(r.endX-x,r.endY-y)+'px'
+  stem.style.transform='rotate('+Math.atan2(r.endY-y,r.endX-x)+'rad)'
+ }
  const position=e=>{
   if(!e.node||!visibleLineage(e.node))return
   const v=e.offset.clone().applyMatrix4(e.node.matrixWorld).project(view.camera)
@@ -63,8 +101,20 @@ export function callouts(view,table,choose){
     const part=table.list.find(p=>p.name===row.pattern)
     if(part&&row.node&&visibleLineage(row.node))entries.push({...row,part,offset:new T.Vector3(...row.point)})
    }
+  }else if(cfg.id==='watch'){
+   for(const [label,name,point,order=1] of watchLabels[view.mode]){
+    const part=table.list.find(p=>p.name===name&&p.order===order)
+    if(part&&visibleLineage(part.node))entries.push({part,label,node:part.node,offset:new T.Vector3(...(point||[0,0,0])),side:label==='表链'?-1:0})
+   }
   }else{
-   for(const label of groups[cfg.id]||[]){
+   const exterior=cfg.id==='turbofan'&&view.mode==='shell'
+   for(const label of exterior?Object.keys(casing):groups[cfg.id]||[]){
+    const target=(exterior?casing:targets)[label]
+    const part=target&&table.list.find(p=>p.name===target[0]&&p.order===target[1]&&visibleLineage(p.node))
+    if(part){
+     entries.push({part,label,node:part.node,offset:new T.Vector3(...target[2])})
+     continue
+    }
     const candidates=table.list.filter(p=>p.group===label&&p.kind==='piece'&&visibleLineage(p.node))
     if(!candidates.length)continue
     const p=candidates.find(p=>p.name===label)||candidates[0],node=p.node
@@ -74,6 +124,7 @@ export function callouts(view,table,choose){
   }
   if(w<532){
    if(cfg.id==='piston'&&!t&&entries.length>4)entries=[entries[3],entries[4],entries[5]]
+   else if(cfg.id==='watch'&&view.mode==='shell')entries=entries.slice(1,4)
    else entries=entries.slice(0,3)
   }
   box.innerHTML='<svg aria-hidden="true">'+entries.map((_,i)=>'<path class="leader"/><circle r="4" fill="'+accents[i]+'"/>').join('')+'</svg>'+
@@ -81,41 +132,53 @@ export function callouts(view,table,choose){
   const labels=box.querySelectorAll('button'),lines=box.querySelectorAll('path'),anchors=box.querySelectorAll('circle')
   for(const [i,e] of entries.entries()){
    e.button=labels[i];e.line=lines[i];e.anchor=anchors[i]
-   e.button.onclick=()=>choose(e.part)
+   e.button.onclick=()=>choose(e.part,{
+    object:e.part.node,instanceId:e.part.index,point:e.offset.clone().applyMatrix4(e.node.matrixWorld)
+   })
+   e.w=e.button.offsetWidth;e.h=e.button.offsetHeight
+   if(e.side)e.pin=[e.side,0]
   }
  }
- return {update(t,n){
+ function track(hit){
+  selected=null
+  project=hit&&view.projectHit(hit)
+ }
+ return {track,update(t,n){
   const [w,h]=view.dimensions
   box.hidden=table.isolated||!!table.selected||show.getAttribute('aria-pressed')!=='true'||h<228
+  if(table.selected&&!table.isolated)selection(w,h)
+  else point.hidden=true
   if(box.hidden)return
   const next=[t,n,view.mode,w,h].join(':')
-  if(state!==next){state=next;build(t,n,w)}
-  const slot=[[],[]]
+  if(state!==next){
+   state=next;build(t,n,w)
+   blocked=obstacles(box,'.benchTop,.lens,.benchHint')
+  }
+  const points=[],clear=[]
   for(const e of entries){
    const p=position(e),off=!p||Math.abs(p.x)>.988||Math.abs(p.y)>.96
-   e.button.hidden=off;e.line.style.display=e.anchor.style.display=off?'none':''
-   if(off)continue
-   e.x=Math.round((p.x+1)*w/2);e.y=Math.round((1-p.y)*h/2)
-   const side=e.side||((p.x<0)?-1:1)
-   slot[side<0?0:1].push(e)
-  }
-  for(const [index,rows] of slot.entries()){
-   if(!rows.length)continue
-   const gap=w<532?34:43,top=Math.min(95,h*.245)
-   const end=h-(index&&w>660?Math.min(195,h*.36):62)
-   const step=Math.min(gap,Math.max((end-top)/(rows.length-1||1),27))
-   rows.sort((a,b)=>a.y-b.y)
-   let prev=top-step
-   for(const [i,e] of rows.entries()){
-    const y=Math.min(end-step*(rows.length-1-i),Math.max(prev+step,e.y))
-    prev=y
-    const side=w<532?10:20
-    const x=index?w-side-e.button.offsetWidth:side
-    e.button.style.left=x+'px';e.button.style.top=y+'px'
-    const tx=index?x:x+e.button.offsetWidth,middle=tx+(e.x-tx)*.38
-    e.line.setAttribute('d','M'+tx+' '+y+' H'+middle+' L'+e.x+' '+e.y)
-    e.anchor.setAttribute('cx',e.x);e.anchor.setAttribute('cy',e.y)
+   if(off){
+    e.button.hidden=true
+    e.line.style.display=e.anchor.style.display='none'
+    continue
    }
+   e.x=(p.x+1)*w/2;e.y=(1-p.y)*h/2
+   if(view.config.id==='watch'&&view.mode==='shell'&&e.label.endsWith('针')){
+    const hub=new T.Vector3().setFromMatrixPosition(e.node.matrixWorld).project(view.camera)
+    const x=(hub.x+1)*w/2,y=(1-hub.y)*h/2
+    handLabel(e,x,y,e.offset.y,w,clear)
+   }
+   points.push(e)
+  }
+  layoutLabels(points,w,h,{blocked,clear,gap:w<532?13:23})
+  for(const e of points){
+   const r=e.box
+   e.button.hidden=!r
+   e.line.style.display=e.anchor.style.display=r?'':'none'
+   if(!r)continue
+   e.button.style.left=r.left+'px';e.button.style.top=r.top+e.h/2+'px'
+   e.line.setAttribute('d','M'+e.x+' '+e.y+' L'+r.endX+' '+r.endY)
+   e.anchor.setAttribute('cx',e.x);e.anchor.setAttribute('cy',e.y)
   }
  }}
 }

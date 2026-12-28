@@ -1,0 +1,40 @@
+// Miniature instrument diagrams for search results. These are independent
+// of the 3D renderer so opening the catalogue never creates a WebGL context.
+const circle=(x,y,r)=>'M'+(x-r)+' '+y+'a'+r+' '+r+' 0 1 0 '+2*r+' 0a'+r+' '+r+' 0 1 0 '+(-2*r)+' 0'
+const wheel=(x,y)=>circle(x,y,19)+circle(x,y,4)
+const car=(x,y)=>'M'+x+' '+y+'h52v23h-52z'+circle(x+12,y+29,6)+circle(x+40,y+29,6)
+const spring='l4 -8 6 16 6 -16 6 16 6 -16 4 8'
+const sketches={
+ p:['M37 123L202 67M87 137h66M103 137l17 -42 17 42','M49 113l-8 -23 22 -8 8 23zM158 76l-8 -23 22 -8 8 23z'+circle(120,95,4)],
+ m:['M105 126H46V61h46M148 61h46v65h-59M74 61v32h18m56 0h18V61','M112 111v30m15 -23v16M92 61h10l9 -8 18 16 9 -8h10M92 93h10l9 -8 18 16 9 -8h10'],
+ h:['M31 135H209M85 130V55M175 130V55M85 55l-6 10m6 -10 6 10M85 130l-6 -10m6 10 6 -10','M39 68H85L175 117M39 117H85L175 68M39 92H195'],
+ u:['M24 59v74h192V59'+car(43,98)+car(145,98),'M95 110h9'+spring+'h9M24 110h19m154 0h19M47 76h39m-9 -7 9 7 -9 7M193 76h-39m9 -7 -9 7 9 7'],
+ pipes:[Array.from({length:6},(_,i)=>'M'+(49+i*25)+' 53v'+(82-9*i)+'h15v-'+(82-9*i)+'Z').join(''),'M40 66h160M40 77h160'],
+ float:['M42 57v78h156V57M92 54h56v64H92zM92 69h56','M45 91q11 -7 22 0t22 0m62 0q11 -7 22 0t22 0M120 129V81m-7 8 7 -8 7 8'],
+ collision:['M22 128H218'+car(41,93)+car(147,93),'M48 72h44m-9 -7 9 7 -9 7M192 72h-44m9 -7 -9 7 9 7M120 91l-8 13 15 -3 -8 14'],
+ polar:[Array.from({length:3},(_,i)=>'M'+(64+i*56)+' 54a13 39 0 1 0 0 78a13 39 0 1 0 0 -78').join(''),'M26 93H214M64 72v42m49 -5 14 -32M168 109l16 -32'],
+ shadow:['M40 94v38m-12 0h24M100 86v46M166 54l33 -10v86l-33 10z'+circle(40,94,8),'M50 92l132 -32M50 96l132 23M100 81v23M182 60a8 30 0 1 0 .1 0'],
+ hoist:['M51 45h138M151 45v23'+wheel(151,68)+wheel(113,105)+'M113 106v19m-15 0h30v16H98z','M94 46v59a19 19 0 0 0 38 0V68a19 19 0 0 1 38 0v49m-7 -8 7 8 7 -8'],
+ fringe:['M32 94h55M88 53v21m0 11v18m0 11v20M191 52v82','M88 79L191 66M88 79L191 118M88 108L191 118M88 108L191 66M201 56v6m0 10v6m0 10v9m0 10v6m0 10v6'],
+ transient:['M32 50h176v87H32zM48 63v59h143M118 63v6m0 10v6m0 10v6m0 10v6','M48 118C70 76 97 68 134 68h55'+circle(87,80,4)],
+ rgb:[circle(120,73,28)+circle(98,109,28)+circle(142,109,28),'M57 62l13 11M183 62l-13 11M46 102h11m126 0h11'],
+ belt:[circle(73,91,30)+circle(73,91,6)+circle(170,91,16)+circle(170,91,5),'M78 56.4l95 13.8a21 21 0 0 1 0 41.6L78 125.6a35 35 0 1 1 0 -69.2zM109 75l18 3 -6 -7'],
+ elastic:['M61 46h118M92 46v10m0 38v9m-13 0h26v18H79zM148 46v10m0 56v9m-13 0h26v18h-26z','M92 56l-9 4 18 6 -18 6 18 6 -18 6 18 6 -9 4M148 56l-9 5 18 9 -18 9 18 9 -18 9 18 9 -9 6'],
+ pour:['M45 54v81h86V54l20 7M52 70h14m-14 16h9m-9 16h14m-14 16h9M150 95v40h48V95M97 44v48','M48 81h80M84 92h26v26H84zM151 113h45M160 70q16 18 0 18t0 -18z'],
+ swing:['M38 48h164M66 48v65M157 48v81M48 113q20 6 38 0M136 129q22 6 42 0','M66 48l25 59M157 48l-33 73'+circle(91,107,9)+circle(124,121,10)],
+ launch:['M35 68h42v66H35M28 135h186M94 135v-6m21 6v-6m21 6v-6m21 6v-6m21 6v-6','M76 62q58 0 116 66M80 62v60'+circle(64,62,6)+circle(80,84,4)+circle(147,87,4)+circle(192,128,5)],
+ string:['M38 68v50m164-50v50M29 118h18m146 0h18M38 93h164M93 81v24m54-24v24','M38 93q27 -60 55 0t54 0t55 0M38 93q27 60 55 0t54 0t55 0'+circle(120,123,4)],
+ sampling:['M36 49v87M36 92h168M36 92q21 -70 42 0t42 0t42 0t42 0',[[50,61],[78,92],[106,123],[134,61],[162,92],[190,123]].map(([x,y])=>'M'+x+' 92V'+y+circle(x,y,4)).join('')]
+}
+const images=new Map()
+export function diagram(bench){
+ if(!images.has(bench)){
+  const [ink,accent]=sketches[bench]
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 156">'+
+   '<rect width="240" height="156" fill="#ebf5fc"/>'+
+   '<g stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round" fill="none">'+
+   '<path stroke="#17488d" d="'+ink+'"/><path stroke="#00877d" d="'+accent+'"/></g></svg>'
+  images.set(bench,'data:image/svg+xml,'+encodeURIComponent(svg))
+ }
+ return images.get(bench)
+}

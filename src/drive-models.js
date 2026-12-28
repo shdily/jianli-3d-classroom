@@ -6,7 +6,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export const parts={
  高压接线座:'橙色线束把逆变器输出的多相交流电引到电机的接线座。这里省略了电池和逆变器内部。',
- 电机壳体:'外壳固定并保护定子，支撑轴承。剖开的扇区用于展示内部结构。',
+ 电机壳体:'定子把反作用转矩传给机壳和底部支座。环形散热筋增加表面积，端盖支承轴承外圈。沿轴向拉开外壳，观察转子外缘与定子齿之间的气隙。',
  定子铁芯:'薄钢片叠压成固定的环形铁芯。片间绝缘有助于减少交变磁场引起的涡流损耗。',
  定子绕组:'铜线绕在铁芯齿部。通入相位错开的交流电，可以建立旋转磁场。',
  永磁转子:'红色与青色标出朝外磁极交替的磁体。永磁体与定子旋转磁场相互作用，产生转矩。稳定同步运行时，转子与旋转磁场同速。',
@@ -228,8 +228,10 @@ function stator(k,m,casing,teeth,coils,cap){
    sector(owner,x,x+.112,1.119,1.337,m.aluminium,a,len)
    sector(owner,x+.073,x+.095,1.31,1.347,m.blue,a,len)
   }
-  sector(owner,-2.588,-2.53,.315,1.235,m.steel,a,len)
-  sector(owner,.154,.209,.313,1.22,m.steel,a,len)
+  // The stator sleeve withdraws along the shaft in the exploded view.
+  // Both end lips must clear the rotor bands as well as the bearing races.
+  sector(owner,-2.588,-2.53,.688,1.235,m.steel,a,len)
+  sector(owner,.154,.209,.688,1.22,m.steel,a,len)
  }
  sector(teeth,-2.31,-.123,1.059,1.174,m.steel)
  row(teeth,sleeve(1.054,1.172,-.012,.012,begin,arc,.003,52),m.silver,Array.from({length:43},(_,i)=>[-2.281+i*.05,0,0]))
@@ -254,7 +256,7 @@ function rotor(k,m,arm,shaft,bearings,endcap){
  const {ring,band}=fittings(k,m)
  ring(shaft,m.steel,-3.116,1.264,.177)
  for(const x of [-2.992,-2.583,-.133,.207,1.128])ring(shaft,m.bright,x-.062,x+.062,.201)
- ring(arm,m.graphite,-2.303,-.109,.574,.166)
+ ring(arm,m.graphite,-2.303,-.109,.574,.178)
  const stack=Array.from({length:39},(_,i)=>[-2.234+.0538*i,0,0])
  row(arm,sleeve(.563,.588,-.014,.014,0,tau,.005,48),m.steel,stack)
  for(const j of [0,1]){
@@ -286,10 +288,14 @@ function rotor(k,m,arm,shaft,bearings,endcap){
  ring(endcap,m.deep,-2.823,-2.632,1.187,.514)
  ring(endcap,m.aluminium,-2.876,-2.834,.584,.423)
  ring(endcap,m.graphite,-2.954,-2.825,.447,.259)
- ring(endcap,m.deep,-3.12,-2.956,.337)
+ ring(endcap,m.deep,-3.12,-2.956,.337,.205)
  row(endcap,rounded(.131,.733,.096,.031),m.aluminium,radial(12,.864,-2.816,PI/12))
  joint(endcap,m,endHoles,.05,.301,-1,'端盖','穿过端盖法兰，旋入机壳端部的螺纹连接处，靠预紧力夹持端盖。')
- ring(endcap,m.blue,-3.154,-3.102,.328,.168)
+ ring(endcap,m.blue,-3.154,-3.102,.328,.205)
+ for(const r of [.756,1.052])band(endcap,m.steel2,-2.841,r,.046,.028)
+ row(endcap,rounded(.042,.172,.047,.011),m.bright,radial(12,.951,-2.878,PI/12))
+ band(endcap,m.gold,-2.891,.522,.037,.027)
+ row(endcap,rounded(.045,.078,.052,.01),m.silver,radial(24,.39,-2.961))
  return rollers
 }
 
@@ -323,10 +329,10 @@ function spur(k,parent,m,teeth,R,depth,bore,body){
 function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio){
  const {ring,band,bolts}=fittings(k,m)
  const A=D/(1+ratio),B=D-A
- spur(k,small,m,18,A,.444,.169,m.input)
+ spur(k,small,m,18,A,.444,.204,m.input)
  spur(k,large,m,18*ratio,B,.406,.747*B,m.aluminium)
- ring(small,m.graphite,.601,1.119,.222,.15)
- band(small,m.bronze,1.12,.221,.047,.046)
+ ring(small,m.graphite,.601,1.119,.222,.204)
+ band(small,m.bronze,1.12,.221,.047,.017)
  // Angular witness marks turn with their wheel, one mark per revolution.
  const witness=(p,x,r,w,c)=>k.mesh(rounded(.012,w,.051,.006),c,[x,r,0],p)
  witness(small,1.075,A*.879,.118*A,m.graphite)
@@ -343,7 +349,7 @@ function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio){
  joint(large,m,seats,.041,.349,1,'从动轮连接','穿过连接法兰和轮辐盘，与差速器壳背部法兰的螺纹连接，保持两者共同转动。')
  for(const x of [.625,1.085])ring(differential,m.steel2,x-.081,x+.078,.484,.191)
  ring(differential,m.blue,1.093,1.489,.461,.194)
- ring(differential,m.steel2,1.455,1.585,.374,.165)
+ ring(differential,m.steel2,1.455,1.585,.374,.194)
  row(differential,rounded(.437,.074,.088,.023),m.bright,radial(8,.437,1.278,PI/8))
  band(differential,m.gold,1.473,.468,.055,.035)
  bolts(differential,1.585,.296,8,1,.13,.043,'差速器壳盖','轴向紧固件使壳盖和壳体贴合。图中未展开内侧差速齿轮。',.201)
@@ -422,10 +428,12 @@ function enclosure(k,m,back,cover){
   })
   row(p,rounded(.128,radius*.495,.085,.018),m.aluminium,ribs)
   if(large){
-   ring(p,m.aluminium,1.316,1.564,.552,.487)
+   // The shoulder must clear the rotating cap bolts. Its opening also
+   // passes over the wider rubber gaiter when the cover is pulled off.
+   ring(p,m.aluminium,1.316,1.645,.552,.487)
    band(p,m.blue,1.493,.56,.067)
-   ring(p,m.aluminium,1.547,1.666,.551,.209)
-   ring(p,m.graphite,1.611,1.683,.343,.185)
+   ring(p,m.aluminium,1.645,1.691,.551,.253)
+   ring(p,m.graphite,1.691,1.729,.343,.253)
   }else{
    ring(p,m.aluminium,1.356,1.486,.313,.207)
    mark(ring(p,m.deep,1.426,1.529,.301),'输入轴盖帽',front,'封闭输入轴一侧的外部开口，省略密封及固定细节。')
@@ -448,6 +456,7 @@ function supports(k,m,parent){
   k.soft([.149,.384,.148],m.aluminium,[.004,0,0],base,.021)
   k.soft([.087,.49,.438],m.blue,[.107,0,0],base,.031)
   k.soft([.046,.453,.391],m.wire,[.16,0,0],base,.015)
+  for(let i=-2;i<=2;i++)k.soft([.016,.059,.348],i===0?m.bright:m.steel,[.188,i*.079,0],base,.007)
   k.soft([.159,.426,.521],m.aluminium,[-.212,0,0],anchor,.032)
   joint(anchor,m,seats,.048,.196,1,'支座连接','从支座通孔穿入壳体侧的安装凸台，夹持支座。与车身的连接另行省略。')
  }
@@ -481,27 +490,30 @@ export function buildDrive(k,values=[3000,3],step=0,preview=false){
  const m=paints(),explode=[]
  const part=(concept,location,shift=[0,0,0],key='')=>{
   const p=k.group(location)
-  const outward=new T.Vector3(...shift).normalize().toArray()
+  const outward=shift.some(Boolean)?new T.Vector3(...shift).normalize().toArray():[1,0,0]
   mark(p,({'motor-shell':'电机主壳','motor-cover':'机壳剖切区','rear-cover':'电机端盖','gear-case':'减速器后箱体','gear-cover':'减速器前盖'})[key]||concept,outward,parts[concept])
   p.userData.concept=concept;p.name=key||concept
   explode.push({p,location,shift})
   return p
  }
  const origin=[0,0,0]
- const caseOuter=part('电机壳体',C,[-.34,.254,-.48],'motor-shell')
- const cap=part('电机壳体',C,[.03,.533,.36],'motor-cover')
- const lid=part('电机壳体',C,[-1.092,0,0],'rear-cover')
- const terminals=part('高压接线座',origin,[-.204,.292,-.098])
- const iron=part('定子铁芯',C,[-.301,.111,-.312])
- const windings=part('定子绕组',C,[-.286,.092,-.211])
- const arm=part('永磁转子',C,[.228,.002,.118],'rotor')
- const shaft=part('转子轴',C,[.336,0,.118],'shaft')
- const bearings=part('支承轴承',C,[.07,0,.056])
- const pinion=part('输入小齿轮',C,[.625,.373,0],'pinion')
- const driven=part('从动大齿轮',O,[.697,-.175,.306],'driven')
- const differential=part('差速器壳',O,[1.131,-.175,.306],'differential')
- const axles=part('驱动半轴',O,[1.29,-.175,.306],'half-shafts')
- const caseBack=part('减速器外壳',origin,[.277,.105,-.442],'gear-case')
+ // Preserve concentricity throughout the cutaway. The coil pack must not
+ // move radially through the rotor, nor the rolling elements through a race.
+ const sleeveTravel=[-.68,0,0],gearTravel=[.73,0,0],fixed=[0,0,0]
+ const caseOuter=part('电机壳体',C,sleeveTravel,'motor-shell')
+ const cap=part('电机壳体',C,sleeveTravel,'motor-cover')
+ const lid=part('电机壳体',C,[-1.28,0,0],'rear-cover')
+ const terminals=part('高压接线座',origin,[-.68,.43,0])
+ const iron=part('定子铁芯',C,sleeveTravel)
+ const windings=part('定子绕组',C,sleeveTravel)
+ const arm=part('永磁转子',C,fixed,'rotor')
+ const shaft=part('转子轴',C,fixed,'shaft')
+ const bearings=part('支承轴承',C,fixed)
+ const pinion=part('输入小齿轮',C,gearTravel,'pinion')
+ const driven=part('从动大齿轮',O,gearTravel,'driven')
+ const differential=part('差速器壳',O,gearTravel,'differential')
+ const axles=part('驱动半轴',O,fixed,'half-shafts')
+ const caseBack=part('减速器外壳',origin,fixed,'gear-case')
  const cover=part('减速器外壳',origin,[1.727,0,0],'gear-cover')
  stator(k,m,caseOuter,iron,windings,cap)
  const rollers=rotor(k,m,arm,shaft,bearings,lid)
@@ -558,6 +570,8 @@ export function buildDrive(k,values=[3000,3],step=0,preview=false){
   for(const {p,location,shift} of explode){
    p.position.set(location[0]+shift[0]*u,location[1]+shift[1]*u,location[2]+shift[2]*u)
   }
+  axles.children[0].position.x=-.36*u
+  axles.children[1].position.x=1.17*u
  }
  function advanceAt(seconds){
   // All speeds share one 1:100 slow-motion factor. Phase φ places a

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {workshop,tau,view,val,param,choices,preset,named} from './instrument-parts.js'
+import {assemblies} from './instrument-assemblies.js'
 
 function weigh([mass,large,small]){
  const right=10*large+5*small
@@ -10,7 +11,7 @@ export const balance={
  question:'往右盘添多少砝码，指针才会回到中央？',
  params:[param('左盘物体',10,100,5,65,'g'),param('10 克砝码',0,10,1,5,'枚'),choices('5 克砝码',['收起','放入'])],
  views:[
-  view('称量全景',.19,.13,[0,-.04,.11],4.9,'左右吊点到支点等距。点击底座前的备用砝码，或点右盘的砝码取下一枚。'),
+  view('称量全景',.19,.13,[0,-.04,.11],4.9,'两枚亮点从支点向吊点同步移动，比较两臂长度。点底座上的备用砝码加码，点右盘的砝码减码，观察指针偏向。'),
   view('指针归零',0,0,[0,-.027,.42],1.173,'等摆动减弱再观察。向右偏表示左盘重，向左偏表示右盘重，正中刻线表示平衡。'),
   view('配砝码',.44,.52,[1.958,-.78,.19],2.56,'金色圆柱每枚 10 克，小银片每枚 5 克。改变大小砝码的搭配，观察指针如何响应。'),
   view('支点与吊架',-.37,.32,[-.938,1.053,0],2.34,'横梁绕中央支点转动，挂架悬在梁端的独立关节上。注意秤盘面始终保持水平。')
@@ -63,7 +64,7 @@ export const balance={
   text('右重',.217,.111,[-.344,H-1.432,.318],undefined,'#16415b')
   text('左重',.217,.111,[.344,H-1.432,.318],undefined,'#16415b')
   k.rod([0,-.261,.189],[0,-.261,columnZ],.043,brass)
-  const beam=named(group([0,H,0]),'balance-beam')
+  const beam=named(group([0,H,0]),'balance-beam'),guides=[]
   for(const side of [-1,1]){
    const s=new T.Shape()
    s.moveTo(0,-.227);s.quadraticCurveTo(.957,-.171,arm,-.051);s.lineTo(arm,.082)
@@ -82,6 +83,8 @@ export const balance={
    bolt([side*arm,0,.203],beam,.048)
    k.rod([side*1.871,.094,.017],[side*2.259,.094,.017],.027,steel,beam)
    fluted('x',.102,.109,brass,[side*2.143,.094,.017],beam,21,gold)
+   // These markers compare the equal arms without disturbing either pan.
+   guides.push(named(k.ball(.039,basic('#42deef'),[0,0,.475],beam),'arm-guide-'+side))
   }
   cyl('z',.207,.518,navy,[0,0,.031],beam)
   cyl('z',.153,.123,gold,[0,0,.329],beam)
@@ -142,8 +145,10 @@ export const balance={
   }
   // Tappable spare-weight buttons are outside the two load-bearing pans.
   soft([1.475,.117,.497],navy,[0,-1.45,.565],undefined,.056)
+  const spares=[]
   for(const i of [0,1]){
    const button=named(group([i?.323:-.323,-1.347,.568]),'spare-'+i)
+   spares.push(button)
    cyl('y',.158,.098,i?chrome:gold,[0,0,0],button)
    ring('y',.163,.017,black,[0,-.04,0],button)
    text(i?'5 g':'10 g',.215,.133,[0,.053,0],button,'#0a2d43',-Math.PI/2)
@@ -155,12 +160,21 @@ export const balance={
   k.label('支点',[0,H,.448],'#16475c')
   k.label('备用砝码',[.02,-1.322,.608],'#19445c')
   pack(beam);pack()
+  const weights=pans[1].children.filter(o=>o.name.startsWith('weight-')||o.name==='fine-weight')
+  assemblies(k,['支架与分度盘','支架固定中央支点。先确认空载时指针在中线，再比较带载时的偏转方向。'],
+   [beam,'横梁与指针','两端吊点与支点等距。左盘下沉时，横梁下方的红色指针向右偏。等摆动减弱后再判断轻重。'],
+   [pans[0],'左盘与吊架','左盘承载待测物。吊架能在横梁端部转动，所以横梁倾斜时盘面仍保持水平。'],
+   [pans[0].getObjectByName('balance-specimen'),'待测物体','保持左盘物体不变，给右盘加减砝码。两边平衡时，读右盘所有砝码的总质量。'],
+   [pans[1],'右盘与吊架','右盘放已知质量的砝码。两侧力臂相同，砝码越重，越能使右端下沉。'],
+   [[...spares,...weights],'标准砝码','金色大砝码每枚 10 g，银色小砝码每枚 5 g。先用大砝码试配，再用小砝码处理最后的差额。'])
   // Equivalent restoring load M·h/L = 500 g keeps the pointer in range.
   const equilibrium=Math.atan(delta/500)
   return {update(t){
    const tilt=equilibrium+Math.sign(delta)*Math.min(.028,.51*Math.abs(equilibrium))*Math.exp(-1.085*t)*Math.sin(5.3*t)
    beam.rotation.z=tilt
    for(const pan of pans)pan.rotation.z=-tilt
+   const progress=.5-.5*Math.cos(t*1.8)
+   guides.forEach((dot,i)=>dot.position.x=(i?1:-1)*(.18+(arm-.18)*progress))
   }}
  }
 }

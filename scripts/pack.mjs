@@ -21,6 +21,8 @@ const publicDirs=[
  ['src',/^[a-z0-9][a-z0-9-]*\.(?:js|css|html)$/i],
  ['src/covers',/^[a-z0-9][a-z0-9-]*\.js$/i],
  ['src/evidence',/^[a-z0-9][a-z0-9-]*\.js$/i],
+ ['src/activities',/^[a-z0-9][a-z0-9-]*\.js$/i],
+ ['src/free',/^[a-z0-9][a-z0-9-]*\.js$/i],
  ['src/guides',/^[a-z0-9][a-z0-9-]*\.js$/i],
  ['scripts',/^[a-z0-9][a-z0-9-]*\.mjs$/i],
  ['tests',/^[a-z0-9][a-z0-9-]*\.mjs$/i],
@@ -127,6 +129,7 @@ function runtimeFiles(source){
  for(const [,id] of exhibits){
   if(!ids.has(id))fail('展品未在课程目录登记 '+id)
   pictures.add('show-'+id)
+  pictures.add('motion-'+id)
  }
  for(const slug of ['math','physics','chemistry','biology','engineering','earth']){
   pictures.add('subject-'+slug)

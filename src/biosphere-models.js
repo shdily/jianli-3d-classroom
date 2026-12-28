@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {measure} from './lesson-trace.js'
 import {scienceFx} from './science-models.js'
 import {round} from './courses.js'
 import {butterflyStages,beanParts,leafParts,masses,molecules,relativeMass,greenParts,geometries,pentanes,membraneParts,torsionState,bccRadius,ligandAngles} from './biosphere.js'
@@ -267,6 +268,7 @@ function molarmass(k,[i],s){
  const elem=(e,p,r)=>{
   const o=k.ball(r,luminous(k,colors[e],.12,.21),p,g)
   o.name='atom-'+e
+  o.userData.assembly={name:({O:'氧',C:'碳',H:'氢',N:'氮'})[e]+'原子',note:'在 '+formula+' 中共有 '+counts[e]+' 个，计算相对分子质量时，每个按 '+masses[e]+' 计入。'}
   return o
  }
  elem(central,[0,0,0],.442)
@@ -287,12 +289,15 @@ function molarmass(k,[i],s){
   for(let r=0;r<q;r++){
    const bar=k.soft([unit*masses[e]-sep,.464,.661],luminous(k,colors[e],.15),[base+unit*masses[e]*(r+.5),y,0],k.root,.025)
    bar.name='bar-'+e
+   bar.userData.assembly={name:e+' 的质量条',note:'每段长度对应一个 '+e+' 原子的相对原子质量，合计 '+q+' × '+masses[e]+' = '+q*masses[e]+'。'}
   }
   k.label(e+'　'+q+' × '+masses[e]+' = '+q*masses[e],[base+unit*masses[e]*q*.5,y+.073,.341],colors[e])
+  if(s<2)measure(k,[[base,y,.449],[base+unit*masses[e]*q,y,.449]],{color:ivory})
  }
  k.label(formula,[0,.463,.125],mint,g)
  k.label('Mᵣ = '+relativeMass(i),[1.387,-.761,0],gold)
  const trace=k.rod([.121,-.731,0],[.121+relativeMass(i)*.073,-.731,0],.042,luminous(k,gold))
+ if(s>=2)measure(k,[[.121,-.731,.121],[.121+relativeMass(i)*.073,-.731,.121]])
  k.tick(t=>trace.material.emissiveIntensity=.183+.192*sin(t*PI)**2)
  panel(k,[1,2,3,4],i,-1.599)
 }

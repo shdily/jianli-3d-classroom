@@ -61,6 +61,24 @@ export function apparatus(k){
   k.bind(b,index,value);pack(b)
   return b
  }
+ // A separate rear panel keeps the fixings and vents readable when the
+ // instrument or a single assembly is turned over for inspection.
+ function rearPanel(parent,point,w,h,code){
+  const back=group(point,parent)
+  back.rotation.y=Math.PI
+  soft([w,h,.032],graphite,[0,0,0],back,.015)
+  const margin=Math.min(w,h)*.087
+  for(const sx of [-1,1])for(const sy of [-1,1]){
+   bolt([sx*(w/2-margin),sy*(h/2-margin),.017],back,Math.min(.039,margin*.54))
+  }
+  for(let i=0;i<6;i++){
+   const y=(.301-i*.079)*h
+   box([w*.635,h*.029,.006],black,[0,y,.019],back)
+   box([w*.64,h*.007,.015],steel,[0,y+h*.017,.022],back)
+  }
+  text(code,w*.726,h*.116,[0,-.307*h,.018],back)
+  return back
+ }
  function arc(points,r,m,parent){
   const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))
   return mesh(new T.TubeGeometry(path,Math.max(32,points.length*2),r,8,false),m,[0,0,0],parent)
@@ -91,5 +109,5 @@ export function apparatus(k){
   pack(d)
   return d
  }
- return {...kit,deep,navy,graphite,cream,opal,ice,aqua,ink,air,deck,stand,collar,lcd,button,arc,helix,dial}
+ return {...kit,deep,navy,graphite,cream,opal,ice,aqua,ink,air,deck,stand,collar,lcd,button,rearPanel,arc,helix,dial}
 }

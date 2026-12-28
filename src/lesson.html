@@ -34,7 +34,7 @@
  </header>
  <main>
   <div class="question">
-   <div class="title"><h1></h1><span id="subject"></span><a id="lessonLab" hidden><i data-icon="Layers3"></i>拆件台<i data-icon="ArrowUpRight"></i></a><button id="assignment" hidden></button></div>
+   <div class="title"><h1></h1><span id="subject"></span><a id="lessonLab" hidden><i data-icon="Layers3"></i>拆件台<i data-icon="ArrowUpRight"></i></a><button id="assignment" hidden></button><button id="inquiryTab" hidden>模型探究</button></div>
    <nav aria-label="课堂活动">
     <button data-tab="0"><i data-icon="ListOrdered"></i>分步讲解</button>
     <button id="guide"><i data-icon="BookOpenText"></i>原理图鉴</button>
@@ -49,6 +49,7 @@
    <div class="toptools">
     <div class="stageInfo"><div class="status"><span class="dot"></span><span id="live"></span></div><div id="operation"></div></div>
     <div class="viewtools">
+     <button id="disassemble" title="拆分当前模型" aria-pressed="false" disabled><i data-icon="Layers3"></i><span>拆分</span></button>
      <button id="snap" title="拍快照或对比实验"><i data-icon="Camera"></i><span>拍快照</span></button>
      <button id="tags" aria-pressed="true" title="显示或隐藏标注" aria-label="显示或隐藏标注"><i data-icon="Tags"></i></button>
      <button id="theme" title="切换展台底色" aria-label="切换展台底色"><i data-icon="Palette"></i></button>
@@ -56,11 +57,27 @@
      <button id="reset" title="复位视角" aria-label="复位视角"><i data-icon="RotateCcw"></i></button>
     </div>
    </div>
+   <div id="partShelf" hidden role="group" aria-label="分件陈列"></div>
+   <div id="partBar" hidden>
+    <div class="partText" aria-live="polite"><strong id="partTitle"></strong><span id="partNote"></span></div>
+    <div class="partNav">
+     <button id="allPieces" hidden><i data-icon="Layers3"></i>全部</button>
+     <button id="prevPiece" aria-label="上一个"><i data-icon="ChevronLeft"></i></button>
+     <output id="partPage"></output>
+     <button id="nextPiece" aria-label="下一个"><i data-icon="ChevronRight"></i></button>
+    </div>
+   </div>
    <div class="gizmo" role="group" aria-label="点选方向切换视角"></div>
    <div class="aim" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
    <div class="zooming"><button id="in" aria-label="放大" title="放大"><i data-icon="Plus"></i></button><button id="scale" title="恢复默认倍率">100%</button><button id="out" aria-label="缩小" title="缩小"><i data-icon="Minus"></i></button></div>
    <div class="dock">
     <div class="caption" hidden></div>
+    <div id="toneStrip" hidden>
+     <button id="listen" title="试听当前合成音"></button>
+     <div id="toneKeys" role="group" aria-label="演奏乐器"></div>
+     <output id="pitch" aria-label="合成音频率"></output>
+     <button id="muteInstrument" aria-pressed="false"></button>
+    </div>
     <div class="params"></div>
     <div class="transport">
      <button id="play" class="round primary" title="播放或暂停讲解" aria-label="播放或暂停讲解"><i data-icon="Play"></i></button>

@@ -103,7 +103,8 @@ function split(k,[n],step){
  }
  k.tick(t=>stars.forEach((o,j)=>{
   const active=step===0||step===3||(step===1?o.userData.dir<0:o.userData.dir>0)
-  const wave=active?Math.exp(-((t*11-j-1)**2)*1.187):0
+  const slot=step===2?j-n:j,total=step===1?n:step===2?10-n:10
+  const wave=active?Math.exp(-((t*(total+1)-slot-1)**2)*1.187):0
   o.position.z=.063+wave*.229
   o.rotation.y=.413*wave*sin(tau*t*2)
   o.rotation.z=.15*wave
@@ -115,40 +116,77 @@ function split(k,[n],step){
 function clock(k,[h,m],step){
  k.view(0,.022,1.023)
  const caseM=paint(k,teal,.081,.452),rim=paint(k,brass,.092,.521)
- disk(k,1.836,.412,caseM,[0,0,-.232],undefined,124)
- disk(k,1.751,.078,navy,[0,0,-.018],undefined,124)
- disk(k,1.651,.055,k.basic('#fff9e8'),[0,0,.021],undefined,124)
- for(const [r,d,mat] of [[1.797,.046,mint],[1.696,.048,rim],[1.618,.014,teal],[1.035,.008,'#cbded9']])loop(k,r,d,mat,[0,0,.055],undefined,128)
+ const part=(o,name,note)=>{o.userData.assembly={name,note};return o}
+ const body=part(k.group(),'钟壳与支脚','钟壳保护里面的机件，两只支脚让钟面稳稳地朝向我们。')
+ const dial=part(k.group(),'钟面与数字','先找上方的 12，顺时针读数。相邻两个数字之间有五小格。')
+ const marks=part(k.group(),'分钟刻度','一圈有 60 小格。每隔五小格就有一根更长的刻线。')
+ const bells=part(k.group(),'双铃与铃锤','钟顶的两只金属铃受到小锤敲击时会振动发声。从侧面观察铃罩内侧的空腔。')
+ const back=part(k.group(),'后盖与调时钮','从背面看，带凸棱的旋钮用来拨动指针，后盖保护里面的传动零件。')
+ disk(k,1.836,.412,caseM,[0,0,-.232],body,124)
+ disk(k,1.751,.046,navy,[0,0,-.003],body,124)
+ disk(k,1.651,.029,k.basic('#fff9e8'),[0,0,.0345],dial,124)
+ for(const [r,d,mat,z] of [[1.797,.037,mint,.01],[1.696,.045,rim,.064],[1.618,.014,teal,.062],[1.035,.008,'#cbded9',.0565]])loop(k,r,d,mat,[0,0,z],body,128)
+ disk(k,1.661,.058,navy,[0,0,-.467],back,112)
+ disk(k,1.514,.036,caseM,[0,0,-.514],back,112)
+ loop(k,1.566,.027,rim,[0,0,-.522],back,112)
+ for(let i=0;i<6;i++){
+  const screw=cap(k,polar((i+.5)*tau/6,1.392,-.553),.082,navy,back)
+  screw.rotation.x=PI
+  k.box([.065,.012,.006],brass,[0,0,.053],screw)
+ }
+ for(const x of [-.472,.472]){
+  disk(k,.299,.064,navy,[x,.243,-.564],back)
+  disk(k,.218,.137,rim,[x,.243,-.6645],back)
+  k.soft([.405,.095,.064],navy,[x,.243,-.765],back,.031)
+ }
+ for(let i=-3;i<=3;i++)k.soft([.079,.486-.019*i*i,.025],navy,[i*.177,-.628,-.544],back,.012)
+ // Revolve both faces of each bell. The two small openings at the top
+ // seat the mounting posts, while the rolled lip joins the inner wall.
+ const dome=new T.LatheGeometry([
+  [.058,.34],[.175,.323],[.304,.273],[.419,.178],[.478,.067],[.494,-.044],
+  [.466,-.044],[.448,.064],[.392,.159],[.291,.249],[.17,.295],[.058,.31],[.058,.34]
+ ].reverse().map(([x,y])=>new T.Vector2(x,y)),64)
+ const lacquer=paint(k,orange)
  for(const side of [-1,1]){
-  const leg=k.group([side*.969,-1.492,-.168]);leg.rotation.z=side*.392
+  const leg=k.group([side*.969,-1.492,-.168],body);leg.rotation.z=side*.392
   k.cyl(.081,.117,.43,rim,[0,-.164,0],leg)
   k.soft([.389,.152,.422],navy,[0,-.402,0],leg,.072)
-  const bell=k.group([side*1.137,1.467,-.145]);bell.rotation.z=-side*.686
-  k.cyl(.059,.065,.577,navy,[0,-.149,0],bell)
-  const shell=k.ball(.492,paint(k,orange),[0,.047,0],bell);shell.scale.y=.633
-  k.cyl(.476,.504,.093,rim,[0,-.045,0],bell)
-  k.cyl(.113,.091,.091,caseM,[0,.377,0],bell)
+  const bell=k.group([side*1.352,1.651,-.145],bells);bell.rotation.z=-side*.686
+  k.cyl(.058,.058,.704,navy,[0,-.012,0],bell)
+  k.mesh(dome,lacquer,O,bell)
+  k.ring(.482,.032,rim,[0,-.076,0],bell)
+  k.cyl(.113,.091,.091,caseM,[0,.3855,0],bell)
+  k.rod([side*.132,2.011,-.19],[side*.813,2.011,-.19],.027,navy,bells)
+  k.ball(.079,rim,[side*.813,2.011,-.19],bells)
  }
- k.rod([0,1.763,-.19],[0,1.996,-.19],.038,navy)
- k.soft([.291,.139,.201],rim,[0,2.011,-.192],undefined,.042)
+ k.tube([[-1.617,1.974,-.145],[-1.653,2.126,-.145],[-1.427,2.215,-.145],
+  [0,2.253,-.145],[1.427,2.215,-.145],[1.653,2.126,-.145],[1.617,1.974,-.145]],.043,rim,bells)
+ k.rod([0,1.82,-.19],[0,1.95,-.19],.038,navy,bells)
+ k.soft([.291,.139,.201],rim,[0,2.011,-.192],bells,.042)
  const numbers=[]
  for(let i=0;i<60;i++){
   const a=i*tau/60
-  const tick=name(k.rod(polar(a,i%5?1.483:1.404,.084),polar(a,1.573,.084),i%5?.013:.033,i%5?slate:navy),'minute-tick',{i})
+  const radius=i%5?.013:.033,z=.049+radius
+  name(k.rod(polar(a,i%5?1.483:1.404,z),polar(a,1.573,z),radius,i%5?slate:navy,marks),'minute-tick',{i})
   if(i%5===0){
    const [x,y]=polar(a,1.216)
-   numbers.push([i/5||12,x,y,.095,i===0||i%15===0?.228:.205])
+   numbers.push([i/5||12,x,y,.051,i===0||i%15===0?.228:.205])
   }
  }
- numerals(k,numbers,navy)
+ numerals(k,numbers,navy,dial)
  const hourAngle=(h%12+m/60)*tau/12,minuteAngle=m*tau/60
  for(const [minute,angle,r,width,color] of [[false,hourAngle,.917,.113,blue],[true,minuteAngle,1.459,.061,orange]]){
   const hand=name(k.group([0,0,minute?.224:.142]),minute?'minute-hand':'hour-hand',{angle})
+  if(minute)part(hand,'分针','拖动橙色长针外侧的圆环，每次调整 5 分钟。分针走一圈，正常走时的时针走一大格。')
+  else part(hand,'时针','拖动蓝色短针的圆环调小时。半点时，短针正好在两个小时数字的中间。')
   hand.rotation.z=-angle
   const shape=new T.Shape([[0,r],[-width,r*.748],[-width*.728,-.174],[0,-.299],[width*.728,-.174],[width,r*.748]].map(([x,y])=>new T.Vector2(x,y)))
-  raised(k,shape,.022,.018,paint(k,color,.196),O,hand)
-  k.rod([0,.236,.052],[0,r*.777,.052],.012,k.basic(snow),hand)
-  const tip=loop(k,.061,.022,navy,[0,r*.806,.046],hand,32)
+  raised(k,shape,.022,.012,paint(k,color,.196),O,hand)
+  k.rod([0,.236,.046],[0,r*.806-(minute?.108:.146),.046],.012,k.basic(snow),hand)
+  const tip=loop(k,minute?.061:.093,.012,navy,[0,r*.806,.046],hand,32)
+  // Keep the inner grip selectable when both hands line up at twelve.
+  const grip=disk(k,.135,.012,k.basic(color,0),[0,r*.806,.312-hand.position.z],hand,32)
+  grip.layers.set(1)
   const readHand=(x,y)=>{
    if(hypot(x,y)<.15)return minute?{1:m}:{0:h}
    const units=12*Math.atan2(x,y)/tau
@@ -157,15 +195,25 @@ function clock(k,[h,m],step){
   }
   readHand.planeZ=hand.position.z+tip.position.z
   k.dragXY(hand,readHand)
-  k.tick(t=>tip.scale.setScalar(1+((step<2)===minute?.3:.04)*sin(PI*t)))
+  k.tick(t=>{const scale=1+((step<2)===minute?.3:.04)*sin(PI*t);tip.scale.set(scale,scale,1)})
  }
- cap(k,[0,0,.293],.147,teal)
+ // The teaching clock holds the chosen reading. Each chapter illustrates
+ // one minute on the separate seconds hand, including the preview wrap.
+ const second=part(name(k.group([0,0,.32]),'second-hand'),'秒针','红色细针走一小格表示 1 秒，转一圈是 60 秒。这里加快演示，时针和分针保留你拨出的读数。')
+ k.rod([0,-.32,0],[0,1.535,0],.014,k.basic(coral),second)
+ disk(k,.063,.029,coral,[0,-.339,0],second,32)
+ k.tick(t=>{second.rotation.z=-tau*(step+t)})
+ const hub=part(k.group(),'中心轴','三根针绕同一个中心转动。侧面看，三根针在不同高度，可以相互越过。')
+ disk(k,.065,.298,navy,[0,0,.198],hub)
+ cap(k,[0,0,.368],.147,teal,hub)
  const arcLength=step===2?m/60*tau/12:minuteAngle
  const start=step===2?(h%12)*tau/12:0,r=step===2?.992:1.604
- if(arcLength>0&&step>0&&step<3)k.tube(samples(77,t=>polar(start+arcLength*t,r,.082)),.014,k.basic(step===2?blue:orange))
- const track=k.ball(.048,k.basic(step===2?blue:coral))
- k.tick(t=>track.position.fromArray(polar(start+arcLength*ease(t),r,.108)))
- if(step===3)badge(k,timeText(h,m),[2.447,-1.21,-.078],1.456,.662,teal)
+ const guide=part(k.group(),'读数提示',step===2?'看蓝点从整点走过了多远。过去半小时，就走了半个大格。':'从 12 顺时针数到分针所指的刻线，数出经过的分钟。')
+ if(arcLength>0&&step>0&&step<3)k.tube(samples(77,t=>polar(start+arcLength*t,r,step===2?.076:.136)),.012,k.basic(step===2?blue:orange),guide)
+ const track=k.ball(.048,k.basic(step===2?blue:orange),O,guide)
+ track.scale.z=.25
+ k.tick(t=>track.position.fromArray(polar(start+arcLength*ease(t),r,step===2?.105:.166)))
+ if(step===3)part(badge(k,timeText(h,m),[2.447,-1.21,-.078],1.456,.662,teal),'数字读数','冒号左边是小时，右边是分钟。')
  k.label(step<2?'分针 · '+m+' 分':'时针 · '+h+' 时',polar(step<2?minuteAngle:hourAngle,step<2?1.279:.784,.293),step<2?orange:blue)
  k.label(step===3?timeText(h,m):step===2?'一大格是一小时':'一大格是五分钟',[0,1.741,.04],teal)
 }
@@ -437,7 +485,7 @@ function chance(k,[n],step){
   const j=min(count-1,floor(count*t))
   for(let i=0;i<count;i++){
    samples[i].visible=i===j
-   lit[i].position.z=i===j?.084:0
+   lit[i].position.z=i===j?.084+.133*sin(PI*(count*t-j)):0
   }
  }
  turn(0);k.tick(turn)

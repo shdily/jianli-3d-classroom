@@ -3,7 +3,7 @@ import {turn,v,Y,clamp,arc,front,rear,up,down,part,weld,pattern,fasteners,studio
 import {assemblies,inclination,verticalBalance,yawMoment} from './aerial.js'
 
 export const parts={
- '旋翼与桨毂':'每个角有一套旋翼。三片桨叶和桨毂一起转动，空气对叶片产生力。两种颜色的桨尖区分相反的旋向。',
+ '旋翼与桨毂':'俯视四个桨盘，对角同色的桨尖同向转动，邻近两副旋向相反。镜像桨叶能把空气共同推向下方，在对称悬停时使反作用力矩相互抵消。',
  '电机与支座':'固定部分与机臂相连，电机的转动部分带动桨毂。模型省略内部磁路、轴承与电气连接。',
  '防护环':'外环经支条连到固定的支座，不随桨转动。它只提供部分隔离，不能消除旋转部件的风险。',
  '机臂与机身':'四条伸出的机臂把各处受到的力和力矩传给中央机身。白色上盖围护内部设备。',
@@ -63,7 +63,19 @@ function pod(c){
  upper.name='整流上盖'
  const bodyMat=graphite.clone();bodyMat.side=T.DoubleSide
  const skin=white.clone();skin.side=T.DoubleSide
- part(mesh(keel,fairing(false),bodyMat,[0,0,0]),'机身下壳',down,'下壳围护内部设备，并为着陆架和相机支架提供连接区域。')
+ const belly=part(k.group([0,0,0],keel),'机身下壳',down,'从机腹找出相机吊座和着陆架的连接处。下壳围护内部设备，底部盖板和格栅表示设备检修区域。')
+ mesh(belly,fairing(false),bodyMat,[0,0,0])
+ box(belly,[0,-.258,-.237],[.841,.108,1.076],blueSteel,.046)
+ box(belly,[0,-.312,-.237],[.755,.032,.962],night,.015)
+ for(let i=0;i<9;i++){
+  const z=-.593+i*.077
+  for(const dir of [-1,1])box(belly,[dir*.181,-.335,z],[.28,.029,.031],i===0?teal:silver,.007).rotation.y=dir*.162
+ }
+ for(const dir of [-1,1]){
+  for(const z of [-.658,.166])axle(belly,[.334*dir,-.329,z],.027,.015,silver,6,Y)
+  box(belly,[dir*.253,.016,-1.29],[.157,.11,.056],graphite,.027).rotation.y=-dir*.217
+  box(belly,[dir*.253,.016,-1.319],[.093,.043,.024],tip,.01).rotation.y=-dir*.217
+ }
  const cover=part(k.group([0,0,0],upper),'整流上盖',up,'覆盖机身内的能源与电子模块。轮廓和开启距离仅用于展示。')
  mesh(cover,fairing(true),skin,[0,0,0])
  for(const s of [-1,1]){
@@ -191,7 +203,16 @@ function bladeGeometry(hand,from,to){
    }
   }
  }
- for(const i of [0,rows])for(let j=1;j<N-1;j++)index.push(N*i,N*i+j,N*i+j+1)
+ for(const end of [0,rows]){
+  const first=end*N
+  const cap=(a,b,c)=>index.push(first+a,first+(end?c:b),first+(end?b:c))
+  for(let j=0;j<N/2;j++){
+   if(j+1<N/2)cap(j,j+1,N-j-1)
+   if(j>0)cap(j,N-j-1,N-j)
+  }
+ }
+ // Mirroring the blade reverses the orientation of the entire surface.
+ if(hand>0)index.reverse()
  return solid(positions,index)
 }
 function bladeSet(c,group,hand,ink){
@@ -253,14 +274,14 @@ function corner(c,s,r){
   const a=turn*j/12
   box(stator,polar(a,.173,.003),[.071,.103,.067],copper,.018).rotation.y=a
  }
- const rotor=mount(1,[x,y+.251,z],[.226*s,.565,.129*r])
+ const rotor=mount(1,[x,y+.251,z],[.211*s,.565,.099*r])
  rotor.name='旋翼'
  const spin=k.group([0,0,0],rotor)
  spin.name='桨轴';spin.userData.sense=sense
  const runner=part(k.group([0,0,0],spin),'电机转动部分',down,'随桨毂转动的轴端和转动部件。在拆分图中转动部分与桨一起上移。')
- axle(runner,[0,-.155,0],.226,.088,blueSteel,36,Y,.188)
+ axle(runner,[0,-.114,0],.226,.082,blueSteel,36,Y,.188)
  axle(runner,[0,-.094,0],.121,.098,silver,30,Y)
- band(runner,[0,-.137,0],.199,.025,ink,42,Y)
+ band(runner,[0,-.113,0],.199,.025,ink,42,Y)
  const blades=part(k.group([0,0,0],spin),'三叶旋翼',up,'三片桨叶固接于同一桨毂。两种旋向的桨叶互为镜像，转动方向相反。')
  bladeSet(c,blades,-sense,ink)
  axle(blades,[0,0,0],.151,.129,graphite,32,Y)
@@ -269,7 +290,9 @@ function corner(c,s,r){
  axle(nose,[0,.003,0],.147,.048,ink,36,Y,.14)
  orb(nose,[0,.018,0],[.079,.048,.079],white,24)
  yScrews(c,spin,pattern(.107,3),.093,.019,.102,'桨毂端盖')
- const guard=mount(3,[x,y,z],[.289*s,-.265,.138*r])
+ // Lift the guard off its fixed support below the rising rotor. Lowering
+ // it instead drove the ring through the diagonal arm at high spread.
+ const guard=mount(3,[x,y,z],[.211*s,.192,.099*r])
  const circle=part(k.group([0,0,0],guard),'旋翼防护外环',[s,0,r],'外环环绕叶片运动区域，固定于支条上并留有桨尖间隙。')
  const shell=profile(circle,[0,0,0],[[.989,.159],[.986,.305],[.996,.321],[1.032,.321],[1.051,.301],[1.051,.164],[1.029,.131],[1.007,.131],[.989,.159]],graphite,76,Y)
  shell.material.side=T.DoubleSide

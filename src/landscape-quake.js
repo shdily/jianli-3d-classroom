@@ -1,5 +1,6 @@
 import {terrain,trees,parameter as p,options,preset as test,reading as read,camera as lens,pal as C,PI,tau,Z} from './landscape-kit.js'
 import {panel,type} from './element-tools.js'
+import {unit} from './workshop-units.js'
 
 // Coordinates in kilometres. East is +X, north is −Z and up is +Y.
 export const network=[[-14,8],[14,8],[0,-10]]
@@ -14,8 +15,11 @@ function build(k,vs){
  const w=terrain(k,11.581,8.563),s=.167,top=2.298
  const {group,box,soft,rod,torus,ball,drum,tag,display,floor}=w
  const stone=group([0,top,0]);stone.name='layered section'
+ unit(stone,'地层剖面','颜色只帮助区分深度。计算时假设整个地下介质均匀，波沿直线传播。')
  const halfX=5.535,halfZ=3.863
  const pin=group([0,top,0]),map=group([0,top,0])
+ unit(pin,'震源与波路','相同斜距下，P 波先到，S 波后到。把两波到时差乘 12 km/s，可反推震源到台站的距离。')
+ unit(map,'地表定位图','台站到震源的斜距、深度、地图上的水平距离形成直角三角形。三个水平距离决定三条定位圆弧。')
  box([0,-.038,0],[halfX*2,.066,halfZ*2],'#97d0b5',stone)
  for(let j=0;j<8;j++){
   const dh=(top-.072)/8
@@ -40,12 +44,14 @@ function build(k,vs){
  for(const side of ['x','y','z'])torus([0,0,0],.172,.018,C.lemon,point,side)
  rod(origin,epic,.016,C.orange,pin)
  const location=group(epic,map);location.name='epicentre'
+ unit(location,'震中标记','震中是地下震源在地表的竖直投影。只增大深度会改变到时差，震中仍在同一格。')
  torus([0,0,0],.176,.025,C.orange,location,'y','light')
  ball([0,0,0],.098,C.red,location,'light')
  k.bind(location,2,depth===12?4:depth+2)
  const colors=[C.blue,C.indigo,'#bf465e']
  const unitNames=['A','B','C']
  const land=group([0,top,0]);land.name='station array'
+ unit(land,'三座台站','记录同一事件两种波的到达时刻。三个台站不共线，才能用三个距离在地图上唯一定位。')
  for(const [i,[a,b]] of network.entries()){
   const col=colors[i],info=list[i],x=a*s,z=-b*s
   const station=group([x,0,z],land)
@@ -88,7 +94,9 @@ function build(k,vs){
   tag(unitNames[i]+' 台  '+info.lag.toFixed(2)+' s',[x,top+.933,z],col,[0,1,2])
  }
  const current=list[index]
- const chart=group([-.333,1.04,4.099],floor,[-.136,0,0]);chart.name='lag chart'
+ const chart=group([-.333,1.04,4.147],floor,[-.136,0,0]);chart.name='lag chart'
+ const times=o=>unit(o,'到时差记录板','每行对应一个台站。黄色与青色标记的间隔等于 S 波到时减去 P 波到时，可消去共同的发震时刻。')
+ times(chart)
  soft([0,0,0],[5.302,1.799,.184],C.navy,chart)
  soft([0,0,.098],[5.142,1.668,.137],C.steel,chart)
  panel(k,'station times',[0,0,.171],[5.049,1.607],[1136,361],(g,w,h)=>{
@@ -115,7 +123,7 @@ function build(k,vs){
  const clock=group([0,0,.18],chart)
  box([0,0,0],[.009,1.177,.008],C.snow,clock,undefined,'light')
  w.actions.push(t=>{clock.position.x=5.049*(.11+.091*(t%9)-.5)})
- const displayRead=display('selected gap',[3.932,.856,4.11],2.057,.981,current.lag.toFixed(3)+' s',C.aqua,chart.parent,.115,unitNames[index]+' 台 · S − P')
+ const displayRead=times(display('selected gap',[3.932,.856,4.11],2.057,.981,current.lag.toFixed(3)+' s',C.aqua,chart.parent,.115,unitNames[index]+' 台 · S − P'))
  tag('震源',[origin[0],top+origin[1],origin[2]],C.orange,[2])
  tag('震中',[epic[0],top+.124,epic[2]],C.red,[0,1,2])
  return w.finish(i=>{
@@ -135,7 +143,7 @@ export const quake={
  ],
  presets:[test('A 台看浅源',2,-2,4,0),test('同地更深',2,-2,12,0),test('换到 C 台',2,-2,12,2),test('对称站位',0,0,8,0)],
  measure(v){const a=rayTimes(v)[v[3]];return [read('S − P 到时差',a.lag,'s',3),read('P 波用时',a.p,'s',3),read('S 波用时',a.s,'s',3),read('震中水平距离',a.radius,'km',2)]},
- explain:'设 P 波每秒走 6 千米，S 波每秒走 4 千米。沿同一条路径，一个比另一个每千米多用十二分之一秒。先用到时差求出台站至震源的斜距。深度已知时，再用勾股定理换算水平距离。三座不共线台站共同定位震中。',
+ explain:'设 P 波每秒走 6 千米，S 波每秒走 4 千米。沿同一条路径，每千米 S 波比 P 波多用十二分之一秒。两次到时相减还能消去共同的发震时刻。若相差 1 秒，台站到震源的斜距就是 12 千米。深度已知时，用勾股定理换算水平距离。一座台站只能确定一个圆，两圆可能交于两点，第三座不共线台站能区分这两个位置。',
  formula:'Δt = d / vₛ − d / vₚ。d = 12 km/s × Δt。水平距离 = √(d² − 深度²)。',
  limit:'假想小区域，三台站在同一水平面，岩层均匀、各向同性，速度为教学近似值。地图只显示框内的圆弧，亮点表示波到达的位置，不表示岩石移动。真实定位还需处理地球结构、未知深度、观测误差和更多台站。不能用于地震预测。',
  challenge:{question:'只把震源向正下方移深，地表三条定位圆弧会改变吗？',answer:'不会。到时差随斜距增大，但水平距离未变。重新计算半径时必须用新的深度。'},

@@ -9,6 +9,10 @@ const arc=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
 const shade='#0f3661',pale='#79fff5',yellow='#ffdf6e',slate='#121735'
 const reading=x=>(equal(x)==='≈'?'≈ ':'')+round(x)
 const xyz=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t)
+function part(node,name,note){
+ node.userData.assembly={name,note}
+ return node
+}
 function dash(k,a,b,count=12,r=.01,c=ivory,parent){
  const m=k.basic(c,.75)
  for(let i=0;i<count;i++)k.rod(xyz(a,b,i/count),xyz(a,b,(i+.53)/count),r,m,parent)
@@ -21,9 +25,10 @@ function beacon(k,pos,color,parent,size=.085){
 }
 function halo(k,subject,pos,color,rad=.42,parent=k.root){
  const s=k.ring(rad,.014,k.basic(color,.9),pos,parent)
+ s.userData.helper=true
  s.rotation.x=0
  k.tick(t=>s.scale.setScalar(1+.095*sin(tau*2*t)))
- k.label(subject,pos,color,parent)
+ return k.label(subject,pos,color,parent)
 }
 // Repeated microstructures share a geometry and draw call. Disposing the
 // scene's geometry releases the instance matrix buffer too.
@@ -153,7 +158,8 @@ function earth(k,[hour],step){
  const border=k.ring(1.6,step===1?.032:.013,k.basic(yellow),[0,0,0],globe)
  border.rotation.set(0,PI/2,0)
  border.name='earth-terminator'
- k.rod([0,-1.86,0],[0,1.84,0],.024,gold,globe)
+ part(border,'晨昏线','太阳光平行入射时，这条分界圈所在平面垂直于光线。')
+ part(k.rod([0,-1.86,0],[0,1.84,0],.024,gold,globe),'自转轴','保持太阳照射方向不变，地球绕这根假想轴自西向东转动。')
  k.ball(.069,mint,[0,1.86,0],globe)
  const trace=arc(35,t=>[1.78*cos(t*2.5-.8),0,-1.78*sin(t*2.5-.8)])
  k.tube(trace,.018,k.basic(yellow),globe)
@@ -162,7 +168,7 @@ function earth(k,[hour],step){
  k.arrow(trace[31],trace[35],gold,.04,globe)
  for(const j of [-1,0,1]){
   const a=[3.32,j*.88,0],b=[1.23-.23*j*j,j*.88,0]
-  k.arrow(a,b,k.basic(yellow),.02)
+  part(k.arrow(a,b,k.basic(yellow),.02),'太阳光','光线从同一侧平行射来，受光的一面是昼半球。')
   const pulse=beacon(k,a,gold,k.root,.038)
   k.tick(t=>pulse.position.x=a[0]+(b[0]-a[0])*(t*2%1))
  }
@@ -190,7 +196,7 @@ function moon(k,[i],step){
  const a=(i-1)*tau/8,R=1.55,x=-1.28
  k.view([.25,0,.03,0][step],[.84,1.04,1.47,1.38][step],1.09)
  const pos=[x+R*cos(a),0,-R*sin(a)]
- k.ring(R,.015,k.basic('#70d8ff',.84),[x,0,0])
+ part(k.ring(R,.015,k.basic('#70d8ff',.84),[x,0,0]),'月球轨道','八个站位代表月球相对地球的不同方向。')
  const ticks=arc(64,t=>t*tau).slice(0,-1).map((a,n)=>[[x+(R+.106)*cos(a),0,-(R+.106)*sin(a)],[n%8?.047:.122,.012,.013],[0,a,0]])
  batch(k,new T.BoxGeometry(),k.basic('#67a2ff',.76),ticks)
  k.ring(.292,.012,k.basic(yellow),pos)
@@ -205,8 +211,9 @@ function moon(k,[i],step){
    hit.material.visible=false
   }
  }
- sphere(k,.51,[x,0,0],[1,0,0],'#3bced5','#0f2740',true)
+ part(sphere(k,.51,[x,0,0],[1,0,0],'#3bced5','#0f2740',true),'地球','侧边圆盘展示地球观察者看见的月相。')
  const moonBody=sphere(k,.24,pos,[1,0,0],'#ffebb5','#483e44')
+ part(moonBody,'月球','太阳始终照亮约半个月球，地球观察者看到其中的比例随站位改变。')
  k.bind?.(moonBody,0,i%8+1)
  k.label('地球',[x,0,0],pale)
  k.label('月球',pos,ivory)
@@ -254,7 +261,7 @@ function speed(k,[v,seconds],step){
   box([.028,.013,1.39],j===0||j===seconds?ivory:mint,[x,-.662,0])
   k.ball(.043,j===seconds?gold:mint,[x,-.61,.76])
  }
- const car=group(),wheels=[]
+ const car=part(group(),'车身','匀速行驶时，经过相同的时间，车身沿直线移动的距离相同。'),wheels=[]
  soft([1.12,.32,.79],luminous(k,'#ff4249',.12,.46),[0,.25,0],car,.115)
  soft([1.17,.078,.79],mat('#131e36',1,.62,.18),[0,.159,0],car)
  soft([.17,.019,.73],k.basic(yellow),[.389,.395,0],car)
@@ -262,7 +269,8 @@ function speed(k,[v,seconds],step){
  soft([.56,.052,.6],luminous(k,'#ff4f24'),[-.07,.636,0],car)
  for(const z of [-1,1]){
   for(const x of [-.345,.345]){
-   const w=group([x,.16,z*.395],car)
+   const w=part(group([x,.164,z*.459],car),'车轮','转过的角度乘以轮半径，等于无滑动时车前进的距离。')
+   cyl(.043,.043,.042,shade,[0,0,-z*.059],w).rotation.x=PI/2
    cyl(.164,.164,.113,slate,[0,0,0],w).rotation.x=PI/2
    cyl(.108,.108,.122,shade,[0,0,0],w).rotation.x=PI/2
    k.ring(.104,.013,k.basic(pale),[0,0,z*.061],w).rotation.x=0
@@ -301,7 +309,7 @@ function optics(k,[angle],step,transmit=false){
  const b=transmit?[1.78*Math.tan(r),y-1.78,0]:[-a[0],a[1],0]
  view([-.25,.06,.08,0][step],[.28,.1,.14,.018][step],transmit?.95:1.08)
  if(transmit){
-  k.box([6.05,1.91,1.74],shell('#008ffe',.32,.86),[0,-.955,0])
+  part(k.box([6.05,1.91,1.74],shell('#008ffe',.32,.86),[0,-.955,0]),'水体','光从空气斜射入水，在界面处向法线偏折。')
   k.soft([6.17,.1,1.85],mat('#0a2351',1,.66,.18),[0,-1.956,0])
   for(const z of [-.87,.87])rod([-3,-1.91,z],[3,-1.91,z],.019,basic('#0085ff'))
   for(const z of [-.87,.87])rod([-3,0,z],[3,0,z],.017,mint)
@@ -312,7 +320,7 @@ function optics(k,[angle],step,transmit=false){
   }
  }else{
   k.soft([6.18,.19,1.63],shade,[0,y-.165,0])
-  k.box([6.07,.074,1.55],mat('#c0eefa',1,.76,.14),[0,y-.037,0])
+  part(k.box([6.07,.074,1.55],mat('#c0eefa',1,.76,.14),[0,y-.037,0]),'平面镜','镜面垂直于法线。入射光与反射光位于法线两侧。')
   for(const z of [-.8,.8])rod([-3.08,y-.083,z],[3.08,y-.083,z],.027,gold)
  }
  dash(k,[0,transmit?-1.97:y,0],[0,1.93,0],transmit?19:14,.014,ivory)
@@ -324,12 +332,14 @@ function optics(k,[angle],step,transmit=false){
   k.tube(arc(64,t=>f((2*t-1)*limit)),.008,basic('#8cccff',.56))
   for(let j=-17;j<=17;j++)ticks.push([f(rad(5*j)),[.009,j%3?.06:.138,.014],[0,0,-dir*rad(5*j)]])
  }
- batch(k,new T.BoxGeometry(),basic('#abe2ff',.95),ticks)
- rod(a,o,.062,basic('#ffa11c',.164));rod(o,b,.062,basic('#11fff6',.133))
- rod(a,o,.024,basic(yellow))
- rod(o,b,.025,basic(pale,step<2?.68:1))
- arrow(xyz(a,o,.33),xyz(a,o,.51),basic(yellow),.034)
- arrow(xyz(o,b,.55),xyz(o,b,.76),basic(pale),.034)
+ part(batch(k,new T.BoxGeometry(),basic('#abe2ff',.95),ticks),'角度刻度','从法线开始数，每小格是 5°。')
+ const incoming=node=>part(node,'入射光','从光源到达界面。入射角从法线量起，本次为 '+angle+'°。')
+ const outgoing=node=>part(node,transmit?'折射光':'反射光',transmit?'从空气进入水中，折射角约为 '+round(bend(angle))+'°。':'与法线的夹角等于入射角，为 '+angle+'°。')
+ incoming(rod(a,o,.062,basic('#ffa11c',.164)));outgoing(rod(o,b,.062,basic('#11fff6',.133)))
+ incoming(rod(a,o,.024,basic(yellow)))
+ outgoing(rod(o,b,.025,basic(pale,step<2?.68:1)))
+ incoming(arrow(xyz(a,o,.33),xyz(a,o,.51),basic(yellow),.034))
+ outgoing(arrow(xyz(o,b,.55),xyz(o,b,.76),basic(pale),.034))
  if(step>=1)k.tube(arc(32,t=>[-.79*sin(t*i),y+.79*cos(t*i),0]),.023,gold)
  if(step>=2)k.tube(arc(32,t=>[.79*sin(t*r),y+(transmit?-.79:.79)*cos(t*r),0]),.023,mint)
  if(step===0)for(const [a,b] of [[[0,y+.22,0],[.22,y+.22,0]],[[.22,y+.22,0],[.22,y,0]]])rod(a,b,.012,ivory)
@@ -348,45 +358,57 @@ function optics(k,[angle],step,transmit=false){
 function lever(k,[a,b],step){
  const {soft,cyl,rod,ball,label,view}=k
  view([.32,.13,-.13,0][step],[.24,.13,.17,.03][step],1.09)
- soft([2.31,.18,1.3],k.mat('#1335a0',1,.63,.21),[0,-1.55,0])
- soft([2.27,.035,1.32],k.basic('#00ceff'),[0,-1.545,0])
- soft([2.12,.083,1.2],gold,[0,-1.42,0])
+ const stand=part(k.group(),'支架与底座','前后两侧的三角支架把支点固定在同一高度。')
+ const beam=part(k.group(),'带刻度横杆','横杆的每大格代表 10 cm。竖直力的力臂沿水平方向从转轴量起。')
+ const axle=part(k.group(),'支点转轴','水平杆可绕轴转动。左右两侧的力矩大小相同、方向相反时，横杆保持平衡。')
+ soft([2.31,.18,1.3],k.mat('#1335a0',1,.63,.21),[0,-1.55,0],stand)
+ soft([2.27,.035,1.32],k.basic('#00ceff'),[0,-1.545,0],stand)
+ soft([2.12,.083,1.2],gold,[0,-1.42,0],stand)
  for(const z of [-.41,.41]){
-  for(const x of [-.75,.75])rod([x,-1.4,z],[0,.36,z],.069,shade)
-  rod([-.39,-.57,z],[.39,-.57,z],.034,gold)
+  for(const x of [-.75,.75])rod([x,-1.4,z],[0,.36,z],.069,shade,stand)
+  rod([-.39,-.57,z],[.39,-.57,z],.034,gold,stand)
  }
- soft([6.45,.29,.42],k.mat('#164ea9',1,.65,.19),[0,.36,0])
- for(const z of [-.21,.21])rod([-3.13,.251,z],[3.13,.251,z],.011,k.basic('#00c6ff'))
- k.ring(.205,.021,k.basic('#15d7ff'),[0,.36,.581]).rotation.x=0
- rod([-3.17,.52,0],[3.17,.52,0],.028,gold)
- rod([0,.36,-.57],[0,.36,.57],.126,gold)
- rod([0,.36,.57],[0,.36,.602],.07,slate)
- for(let j=-5;j<=5;j++){
-  const x=.58*j
-  if(j)rod([x,.215,.216],[x,.5,.216],.015,ivory)
-  if(j<5)for(let t=1;t<5;t++)rod([x+.116*t,.399,.215],[x+.116*t,.49,.215],.007,ivory)
+ // Bore the beam around its shaft. Scale marks and retainers face both sides.
+ const profile=new T.Shape([[-3.225,-.145],[3.225,-.145],[3.225,.145],[-3.225,.145]].map(p=>new T.Vector2(...p)))
+ const bore=new T.Path();bore.absarc(0,0,.124,0,tau,true);profile.holes.push(bore)
+ k.mesh(new T.ExtrudeGeometry(profile,{depth:.42,bevelEnabled:false}),k.mat('#164ea9',1,.65,.19),[0,.36,-.21],beam)
+ rod([-3.17,.52,0],[3.17,.52,0],.015,gold,beam)
+ rod([0,.36,-.57],[0,.36,.57],.11,gold,axle)
+ for(const side of [-1,1]){
+  const z=side*.224
+  rod([-3.13,.251,z],[3.13,.251,z],.011,k.basic('#00c6ff'),beam)
+  k.ring(.205,.021,k.basic('#15d7ff'),[0,.36,side*.581],axle).rotation.x=0
+  rod([0,.36,side*.57],[0,.36,side*.602],.144,slate,axle)
+  for(let j=-5;j<=5;j++){
+   const x=.58*j
+   if(j)rod([x,.215,z],[x,.5,z],.015,ivory,beam)
+   if(j<5)for(let t=1;t<5;t++)rod([x+.116*t,.399,z],[x+.116*t,.49,z],.007,ivory,beam)
+  }
  }
  for(const [x,force,color,l] of [[-.58*a,2,gold,a],[.58*b,2*a/b,mint,b]]){
   const c=luminous(k,x<0?'#ff9914':'#00cecb',.28,.68)
-  k.ring(.275,.026,c,[x,.36,0]).rotation.z=PI/2
-  rod([x,.1,0],[x,-.48,0],.027,ivory)
-  cyl(.13,.22,.13,c,[x,-.476,0])
-  cyl(.286,.305,.44,c,[x,-.755,0])
+  const weight=part(k.group(),x<0?'左侧挂块':'右侧挂块',x<0?'向下的力固定为 2 N，力臂为 '+10*a+' cm。':'右侧力臂为 '+10*b+' cm，挂得越远，平衡所需的力越小。')
+  const hanger=k.ring(.327,.026,c,[x,.33,0],weight)
+  hanger.rotation.set(0,PI/2,0);hanger.name='挂环'
+  rod([x,.003,0],[x,-.415,0],.027,ivory,weight)
+  cyl(.13,.22,.13,c,[x,-.476,0],weight)
+  cyl(.286,.305,.44,c,[x,-.755,0],weight)
   for(const y of [-.56,-.93]){
-   cyl(.313,.313,.065,shade,[x,y,0])
-   k.ring(.315,.013,k.basic(x<0?yellow:pale),[x,y,0])
+   cyl(.313,.313,.065,shade,[x,y,0],weight)
+   k.ring(.315,.013,k.basic(x<0?yellow:pale),[x,y,0],weight)
   }
-  k.arrow([x,1.52,0],[x,.68,0],color,.047)
+  part(k.arrow([x,1.52,0],[x,.748,0],color,.047),'向下的力','两箭头只给出力的方向，不按力的大小作图。')
   if(step!==3||x>0)label(l*10+' cm',[x/2,.56,0],x<0?yellow:pale)
   label(x>0&&step<3?'F₂ = ?':(x>0?'F₂ '+reading(force):'F₁ = 2')+' N',[x,-.76,.32],x<0?yellow:pale)
-  if(step>0&&(step>1||x<0)){
-   const bead=beacon(k,[0,.578,0],color)
+  if(step!==1||x<0){
+   const bead=beacon(k,[0,.76,.18],color)
+   bead.userData.helper=true
    k.tick(t=>bead.position.x=x*(t*2%1))
   }
  }
  if(step===3)label('支点',[0,.36,.61],ivory)
  else{
-  const pivot=ball(.077,k.basic(yellow),[0,.36,.61])
+  const pivot=ball(.077,k.basic(yellow),[0,.36,.701],axle)
   k.tick(t=>pivot.scale.setScalar(1+.2*sin(tau*2*t)))
  }
 }
@@ -395,10 +417,19 @@ function buoyancy(k,[rho],step){
  const d=rho/1000,H=1.75,low=-d*H,high=low+H,center=(low+high)/2
  view([.4,.035,.18,0][step],[.29,.02,.21,.014][step],.94)
  soft([5.44,.15,2.6],shade,[0,-1.89,0])
- box([5.28,1.81,2.49],shell('#0c89fa',.3,.7),[0,-.905,0])
+ // A recessed water surface follows the block footprint down to its base.
+ // The displaced region remains empty when the two solids are separated.
+ const water=part(k.group(),'排水后的水体','水面凹口所空出的体积等于浸入水中的体积。静止时，排开水的重力等于方块所受浮力。')
+ const fluid=shell('#0c89fa',.3,.7)
+ const rectangle=(w,h)=>new T.Shape([[-w,-h],[w,-h],[w,h],[-w,h]].map(x=>new T.Vector2(...x)))
+ const outline=rectangle(2.64,1.245)
+ outline.holes.push(rectangle(1.301,.801))
+ const surface=k.mesh(new T.ExtrudeGeometry(outline,{depth:-low,bevelEnabled:false}),fluid,[0,low,0],water)
+ surface.rotation.x=-PI/2
+ box([5.28,1.81+low,2.49],fluid,[0,(low-1.81)/2,0],water)
  soft([5.41,.034,2.61],basic('#1cd2ff'),[0,-1.876,0])
- box([2.6,-low,1.6],luminous(k,'#09d7ca',.14,.51),[0,low/2,0])
- box([2.6,high,1.6],luminous(k,'#ff9c0b',.19,.47),[0,high/2,0])
+ part(box([2.6,-low,1.6],luminous(k,'#09d7ca',.14,.51),[0,low/2,0]),'方块浸入部分','水线下的部分占总体积的 '+rho/10+'%。长方体截面积相同，也可直接比较高度。')
+ part(box([2.6,high,1.6],luminous(k,'#ff9c0b',.19,.47),[0,high/2,0]),'方块露出部分','水线以上的部分占总体积的 '+(100-rho/10)+'%。两种颜色标记同一物体的不同区域。')
  for(const x of [-2.65,2.65]){
   for(const z of [-1.26,1.26]){
    rod([x,-1.82,z],[x,.51,z],.029,luminous(k,'#008dff',.42))
@@ -427,6 +458,7 @@ function buoyancy(k,[rho],step){
  }
  label('水面',[2.29,0,1.26],ivory)
  const ripple=k.ring(1.44,.015,basic(pale,.5),[0,.01,0])
+ ripple.userData.helper=true
  ripple.scale.z=.658
  k.tick(t=>{const f=t*2%1;ripple.scale.set(1.09+.16*f,(1.09+.16*f)*.67,1);ripple.material.opacity=.73*(1-f)})
 }
@@ -440,33 +472,49 @@ function circuit(k,params,step,type){
  view([.35,-.14,.12,.02][step],[.22,.17,.09,.05][step],1.1)
  const core=luminous(k,'#1579fd',.72,.22),insulator=shell('#3ccbff',.15,.73)
  const metal=mat('#93bff2',1,.78,.2)
+ const wires=part(k.group(),'导线与绝缘层','导线连接电源和电阻。模型忽略导线电阻，光点只指示约定电流方向。')
+ const contacts=part(k.group(),'接线柱',parallel?'支路接在同一对节点之间，支路两端电压相等。':'接线柱把相邻导线连接成连续的通路。')
+ const supply=part(k.group(),'直流电源','正负极间的电压为 '+U+' V。外电路的约定电流从正极流向负极。')
  const wire=(start,end)=>{
-  rod(start,end,.041,core)
-  rod(start,end,.09,insulator)
+  rod(start,end,.041,core,wires)
+  rod(start,end,.09,insulator,wires)
  }
  const lugs=[]
- const L=[-.89,bottom,0],Rterm=[.89,bottom,0]
+ const L=[-1.0075,bottom,0],Rterm=[1.0075,bottom,0]
  const path=[L,[-X,bottom,0],[-X,top,0],[X,top,0],[X,bottom,0],Rterm]
- for(let i=0;i<5;i++)wire(path[i],path[i+1])
- if(parallel)wire([-X,.06,0],[X,.06,0])
+ // Stop each conductor at the resistor end cap. A through-wire here would
+ // visually short the two terminals when inspected in the exploded view.
+ const half=series?.615:.825,pin=half+.212
+ for(const i of [0,1,3,4])wire(path[i],path[i+1])
+ for(const y of parallel?[top,.06]:[top]){
+  const end=series?1.09+pin:pin
+  wire([-X,y,0],[-end,y,0]);wire([end,y,0],[X,y,0])
+  if(series)wire([-1.09+pin,y,0],[1.09-pin,y,0])
+ }
  const anchors=path.slice(1,-1)
  if(parallel)anchors.push([-X,.06,0],[X,.06,0])
  for(const [x,y] of anchors){
-  rod([x,y,-.186],[x,y,.153],.169,metal)
-  rod([x,y,.151],[x,y,.171],.133,shade)
-  k.ring(.106,.015,basic(y===.06?yellow:pale),[x,y,.179]).rotation.x=0
-  lugs.push([[x,y,.186],[.131,.025,.018],[0,0,x<0?.62:-.62]])
+  rod([x,y,-.186],[x,y,.153],.169,metal,contacts)
+  for(const side of [-1,1]){
+   const face=side>0?.153:.186
+   rod([x,y,side*face],[x,y,side*(face+.02)],.133,shade,contacts)
+   k.ring(.106,.015,basic(y===.06?yellow:pale),[x,y,side*(face+.03)],contacts).rotation.x=0
+   lugs.push([[x,y,side*(face+.031)],[.131,.025,.018],[0,0,x<0?.62:-.62]])
+  }
  }
- batch(k,new T.BoxGeometry(),metal,lugs)
+ batch(k,new T.BoxGeometry(),metal,lugs,contacts)
  // Stylised direct current source with explicit polarity.
- soft([1.82,.83,.76],mat('#183869',1,.52,.22),[0,bottom,0])
- soft([1.29,.58,.099],metal,[0,bottom,.38])
- soft([1.225,.51,.089],mat('#02102a',1,.42,.18),[0,bottom,.401])
- for(const y of [-.36,.36])rod([-.64,bottom+y,.373],[.64,bottom+y,.373],.011,basic('#38c6fc'))
+ soft([1.43,.83,.76],mat('#183869',1,.52,.22),[0,bottom,0],supply)
+ soft([1.29,.58,.099],metal,[0,bottom,.38],supply)
+ soft([1.225,.51,.089],mat('#02102a',1,.42,.18),[0,bottom,.401],supply)
+ for(const y of [-.36,.36])rod([-.64,bottom+y,.373],[.64,bottom+y,.373],.011,basic('#38c6fc'),supply)
+ for(let j=-3;j<=3;j++)soft([.085,.492,.027],metal,[j*.146,bottom,-.387],supply,.012)
  for(const x of [-.86,.86]){
-  soft([.295,.78,.73],luminous(k,x<0?'#ff264b':'#006bcf',.33),[x,bottom,.056])
-  rod([x-.093,bottom,.432],[x+.093,bottom,.432],.024,basic(ivory))
-  if(x<0)rod([x,bottom-.093,.432],[x,bottom+.093,.432],.024,basic(ivory))
+  soft([.295,.78,.73],luminous(k,x<0?'#ff264b':'#006bcf',.33),[x,bottom,0],supply)
+  for(const z of [-.379,.379]){
+   rod([x-.093,bottom,z],[x+.093,bottom,z],.024,basic(ivory),supply)
+   if(x<0)rod([x,bottom-.093,z],[x,bottom+.093,z],.024,basic(ivory),supply)
+  }
  }
  // Seven-segment readout is driven by the same voltage used for I = U/R.
  const digits=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg']
@@ -477,24 +525,27 @@ function circuit(k,params,step,type){
   const offset=(idx-(String(U).length-1)/2)*.307-.132
   display.push([[offset+.15*x,bottom+.163*y,.454],across?[.172,.027,.012]:[.026,.143,.012]])
  }
- batch(k,new T.BoxGeometry(),basic(pale),display)
- for(const sign of [-1,1])rod([.309+.084*sign,bottom+.092,.454],[.309,bottom-.1,.454],.017,basic(pale))
+ batch(k,new T.BoxGeometry(),basic(pale),display,supply)
+ for(const sign of [-1,1])rod([.309+.084*sign,bottom+.092,.454],[.309,bottom-.1,.454],.017,basic(pale),supply)
  label(U+' V',[0,bottom,.458],yellow)
  function resistor(x,y,value,index,hot){
   const c=index===2?'#08d6bb':'#ff8315'
   const body=luminous(k,c,hot?.62:.21,.56)
-  const n=series?.615:.825
-  rod([x-n,y,0],[x+n,y,0],.221,mat('#15365e',1,.32,.22))
-  rod([x-n+.062,y,0],[x+n-.062,y,0],.238,body)
+  const info=series?'串联电流相等，这只电阻分得 '+reading(U*value/R)+' V。':
+   parallel?'支路电压为 '+U+' V，流过这只电阻的电流为 '+reading(U/value)+' A。':
+   '温度不变时，电流等于电压除以阻值，本次为 '+reading(U/value)+' A。'
+  const resistor=part(k.group(),['定值电阻','电阻 R₁','电阻 R₂'][index]+' · '+value+' Ω',info)
+  const n=half
+  rod([x-n+.05,y,0],[x+n-.05,y,0],.238,body,resistor)
   for(const dir of [-1,1]){
-   rod([x+dir*(n-.05),y,0],[x+dir*(n+.085),y,0],.292,metal)
-   rod([x+dir*(n+.073),y,0],[x+dir*(n+.156),y,0],.202,shade)
-   rod([x+dir*(n+.152),y,0],[x+dir*(n+.212),y,0],.14,metal)
-   rod([x+dir*(n-.084),y,0],[x+dir*(n-.052),y,0],.265,basic(index===2?pale:yellow))
+   rod([x+dir*(n-.05),y,0],[x+dir*(n+.085),y,0],.292,metal,resistor)
+   rod([x+dir*(n+.085),y,0],[x+dir*(n+.156),y,0],.202,shade,resistor)
+   rod([x+dir*(n+.156),y,0],[x+dir*(n+.212),y,0],.14,metal,resistor)
+   rod([x+dir*(n-.084),y,0],[x+dir*(n-.052),y,0],.265,basic(index===2?pale:yellow),resistor)
   }
   // Fins rather than decorative color-code bands.
   const fins=arc(10,t=>[[x+(t-.5)*n*1.52,y,0],[.293,.031,.293],[0,0,PI/2]])
-  batch(k,new T.CylinderGeometry(1,1,1,24),body,fins)
+  batch(k,new T.CylinderGeometry(1,1,1,24),body,fins,resistor)
   k.tick(t=>body.emissiveIntensity=hot?.48+.19*sin(tau*t):.19)
   label((index?index===1?'R₁  ':'R₂  ':'R  ')+value+' Ω',[x,y,.282],index===2?pale:yellow)
  }
@@ -521,6 +572,7 @@ function circuit(k,params,step,type){
   })
   const spots=Array.from({length:n},(_,i)=>{
    const dot=ball(.076,basic(focus?'#fff6ce':mint,focus?1:.83))
+   dot.userData.helper=true
    if(i%2===0)k.glow([0,0,0],focus?'#52eaff':'#1773ff',.465,dot)
    return dot
   })
@@ -537,28 +589,32 @@ function circuit(k,params,step,type){
   pulses([left,path[2],path[3],right],8,step!==2)
   pulses([left,right],5,step!==1)
  }else pulses(path,14,true)
- for(const x of [-X,X])k.arrow([x,x<0?-.84:-.29,.071],[x,x<0?-.29:-.84,.071],gold,.04)
+ for(const x of [-X,X])part(k.arrow([x,x<0?-.84:-.29,.124],[x,x<0?-.29:-.84,.124],gold,.04),'电流方向','正极一侧流出，负极一侧流入。光点运动速度不对应真实电流大小。')
 }
 
 
 function cell(k,[opacity],step,plant){
  const {ball,mat,group,soft,view,tube}=k
  const alpha=1-opacity/100
- view(plant?[.39,-.28,.21,-.21][step]:[.26,-.31,.22,.05][step],[.34,.19,.28,.05][step],plant?1:1.1)
+ view(plant?[.39,-.28,-.10,-.21][step]:[.26,-.31,.22,.05][step],[.34,.19,plant?.09:.28,.05][step],plant?1:1.1)
  const egg=(pos,axes,m,parent)=>{
   const e=ball(1,m,pos,parent);e.scale.set(...axes);return e
  }
  const membrane=shell(plant?'#2ef99e':'#0feafa',alpha)
  const magenta=luminous(k,'#e060ff',.27,.16),golden=luminous(k,'#ffac35',.21,.24)
- const sparks=[]
+ const sparks=[],organelles=[]
+ // Reserve space for each organelle in cell coordinates. Only the faint
+ // texture particles move here, so compute their exclusions once per build.
+ const reserve=(x,y,z,a,rx,ry,rz)=>organelles.push({x,y,z,c:cos(a),s:sin(a),rx,ry,rz})
  if(plant){
   // Cell wall and inner membrane enclose a large, fluid-filled vacuole.
   const wall=shell('#5eba26',alpha,1.07)
   const edge=soft([5.36,3.16,2.58],wall,[0,0,0],k.root,.56)
+  edge.name='cell-wall'
   k.bind?.(edge,0,opacity<95?95:50)
   k.tick(t=>wall.uniforms.power.value=.93+(step===0?.34*sin(tau*t)**2:0))
-  soft([5.06,2.86,2.28],membrane,[0,0,0],k.root,.43)
-  soft([4.94,2.74,2.16],shell('#00b968',.05,.45),[0,0,0],k.root,.4)
+  soft([5.06,2.86,2.28],membrane,[0,0,0],k.root,.43).name='cell-membrane'
+  soft([4.94,2.74,2.16],shell('#00b968',.05,.45),[0,0,0],k.root,.4).name='cytoplasm'
   // Short parallel fibrils emphasize the thickness of the plant wall.
   const strands=[],wallGreen=k.mat('#509b36',.374,.081,.39)
   for(const sign of [-1,1])for(let j=0;j<6;j++){
@@ -568,12 +624,15 @@ function cell(k,[opacity],step,plant){
   }
   batch(k,new T.BoxGeometry(),wallGreen,strands)
   const vacuole=shell('#199feb',.46,1.16)
-  soft([3.24,2.09,1.8],vacuole,[.27,0,0],k.root,.68)
+  soft([3.04,1.72,1.86],vacuole,[.27,0,0],k.root,.68).name='vacuole'
   k.tick(t=>vacuole.uniforms.power.value=.83+(step===1?.35*sin(tau*t)**2:0))
   const grana=[],link=[]
   const leaf=shell('#51c020',.291,1.24)
-  for(const [x,y,z,a] of [[-1.48,.96,.48,-.27],[.51,1.17,.26,.12],[1.8,.94,.53,-.59],[2.17,-.14,-.24,1.52],[-1.34,-1.02,.37,-.45],[1.54,-1.06,.39,.22],[.15,-1.19,-.03,.12]]){
+  const sites=[[-1.48,1.02,.48,-.27],[.51,1.115,.26,.08],[1.8,1.02,.46,-.39],[2.17,-.14,-.24,1.52],[-1.34,-1.055,.37,-.31],[1.54,-1.10,.39,.14],[.15,-1.115,-.03,.08]]
+  for(const [x,y,z,a] of sites){
    const chloroplast=group([x,y,z])
+   chloroplast.name='chloroplast'
+   reserve(x,y,z,a,.428,.2,.245)
    chloroplast.rotation.z=a
    egg([0,0,0],[.428,.2,.245],leaf,chloroplast)
    // Stylised thylakoid stacks are tucked into the chloroplast, never
@@ -584,32 +643,41 @@ function cell(k,[opacity],step,plant){
     grana.push([[x+tx*cos(a)-ty*sin(a),y+tx*sin(a)+ty*cos(a),z],[.085,.021,.129],[0,0,a]])
    }
   }
-  batch(k,new T.CylinderGeometry(1,1,1,12),luminous(k,'#06a622',.13,.12),grana)
+  batch(k,new T.CylinderGeometry(1,1,1,12),luminous(k,'#06a622',.13,.12),grana).name='thylakoids'
   batch(k,new T.BoxGeometry(),luminous(k,'#80f729',.22),link)
   k.tick(t=>leaf.uniforms.power.value=1.08+(step===2?.4*sin(tau*t)**2:0))
   if(step===0){
    k.label('细胞壁',[-2.65,.71,.42],yellow)
    k.label('细胞膜',[2.51,-.45,.34],pale)
-  }else if(step===1)halo(k,'中央大液泡',[.32,.1,.94],pale,.82)
-  else if(step===2)halo(k,'叶绿体',[1.8,.94,.8],pale,.49)
+  }else if(step===1)halo(k,'中央大液泡',[.27,0,.96],pale,.73)
+  else if(step===2){
+   const [x,y,z]=sites[1]
+   halo(k,'叶绿体',[x,y,z+.27],pale,.45).pin=[56,-20]
+  }
   if(step!==0&&step!==1)k.label('液泡',[.21,-.24,.93],pale)
  }else{
   const e=egg([0,0,0],[2.44,1.68,1.53],membrane)
+  e.name='cell-membrane'
   k.bind?.(e,0,opacity>50?50:95)
   const film=egg([0,0,0],[2.37,1.61,1.46],shell('#7357ef',.145,.75))
+  film.name='cytoplasm'
   // Folds around the nucleus and a curved stack of flattened Golgi sacs.
   const rough=[]
   for(const j of [-1,1])for(let i=0;i<4;i++){
-   const y=j*(.67+.123*i)
-   const strand=arc(18,t=>[-1.04+t*1.42,y+j*.18*sin(t*PI),-.19+.29*sin(t*PI+.28*i)])
-   tube(strand,.054,magenta).scale.z=1.48
+   const y=j*(.74+.15*i)
+   const strand=arc(18,t=>[-1+t*1.38,y+j*.154*sin(t*PI),-.155+.19*sin(t*PI+.28*i)])
+   const fold=tube(strand,.05,magenta)
+   fold.name='rough-er'
+   fold.scale.z=1.48
    for(let t=1;t<18;t+=2)rough.push([[strand[t][0],strand[t][1],strand[t][2]*1.48+.055],.024])
   }
   specks(k,rough,k.basic('#ffc3fa'))
   for(let j=0;j<4;j++){
-   const strand=arc(12,t=>[1.15+.25*sin(t*PI)+j*.105,-.48+t*.9,-.14+.31*t])
-   tube(strand,.066,golden).scale.z=1.62
-   for(const v of [strand[0],strand[12]])sparks.push([[v[0],v[1]*1.3,v[2]*1.62],.045+.01*j])
+   const strand=arc(12,t=>[1.19+.19*sin(t*PI)+j*.159,-.40+t*.80,-.14+.31*t])
+   const sac=tube(strand,.056,golden)
+   sac.name='golgi-sac'
+   sac.scale.z=1.62
+   for(const v of [strand[0],strand[12]])sparks.push([[v[0],v[1]*1.38,v[2]*1.62],.04+.008*j])
   }
   k.tick(t=>{
    e.material.uniforms.power.value=1.01+(step===0?.3*sin(tau*t)**2:0)
@@ -621,21 +689,24 @@ function cell(k,[opacity],step,plant){
  const mito=shell('#ff6323',.572,1.16)
  const cristae=luminous(k,'#ffe352',.28,.08)
  k.tick(t=>mito.uniforms.power.value=1.2+(!plant&&step===2?.52*sin(tau*t)**2:0))
- const mPlaces=plant?[[-2,-.8,.12,.76],[2,.62,-.37,.31]]:[[.95,.79,.47,-.43],[-1.58,-.45,.4,.77],[1.04,-.84,.27,.41],[-1.26,.88,-.45,.36]]
+ const mPlaces=plant?[[-2,-.8,.12,.76],[2.08,.64,-.46,.85]]:[[.95,.79,.47,-.43],[-1.64,-.54,.28,-.55],[1.04,-.84,.27,.41],[-1.54,.67,.19,.41]]
  mPlaces.forEach(([x,y,z,a],i)=>{
   const g=group([x,y,z]);g.rotation.z=a
+  g.name='mitochondrion'
   if(plant)g.scale.setScalar(.72)
+  reserve(x,y,z,a,.455*g.scale.x,.229*g.scale.y,.215*g.scale.z)
   egg([0,0,0],[.455,.229,.215],mito,g)
-  tube(arc(50,u=>[-.337+.674*u,.125*sin(u*PI*8),.115-.034*cos(u*tau)]),.022,cristae,g)
-  if(!plant&&i===0&&step===2)halo(k,'线粒体',[0,0,.27],yellow,.52,g)
+  tube(arc(50,u=>[-.31+.62*u,.103*sin(u*PI*8),.098-.025*cos(u*tau)]),.022,cristae,g)
+  if(!plant&&i===0&&step===2)halo(k,'线粒体',[0,0,.27],yellow,.52,g).pin=[78,-34]
  })
  if(!plant&&step!==2)k.label('线粒体',[.95,.79,.72],yellow)
  const np=plant?[-1.83,.06,.26]:[-.56,.03,.36],rn=plant?.462:.705
  const envelope=shell('#7e37ed',.473,1.13)
- ball(rn,envelope,np)
+ ball(rn,envelope,np).name='nuclear-envelope'
+ reserve(...np,0,rn,rn,rn)
  k.tick(t=>envelope.uniforms.power.value=1.1+(step===3?.42*sin(tau*t)**2:0))
  const inside=group(np)
- ball(.351*rn,luminous(k,'#ff58c6',.32,.11),[rn*.12,.066,.31*rn],inside)
+ ball(.312*rn,luminous(k,'#ff58c6',.32,.11),[rn*.12,.08*rn,.44*rn],inside).name='nucleolus'
  const pores=[]
  for(let i=0;i<48;i++){
   const height=(i+.5)/24-1,q=sqrt(1-height*height),a=2.4*i
@@ -643,20 +714,31 @@ function cell(k,[opacity],step,plant){
  }
  specks(k,pores,k.basic('#ffdefb'),inside)
  for(let j=0;j<5;j++){
-  const angle=j*.62
-  tube(arc(38,t=>[rn*.61*cos(t*tau+angle),rn*((j-2)*.202+.16*sin(12*t+angle)),rn*.36*sin(t*tau+angle)]),.021,magenta,inside)
+  // Parallel undulating strands behind the nucleolus. Separate the ends
+  // and adjacent strands even at the smaller plant nucleus scale.
+  tube(arc(38,t=>[rn*1.26*(t-.5),rn*((j-2)*.205+.08*sin(12*t)),rn*(-.17+.15*cos(t*tau+j*.5))]),.021,magenta,inside).name='chromatin'
  }
  if(step===3)halo(k,'细胞核',[0,0,rn],'#fde5ff',rn+.083,inside)
- else if(!plant||step>0)k.label('细胞核',[0,0,rn],'#fde5ff',inside)
+ else if(!plant||step>0){
+  const nucleus=k.label('细胞核',[0,0,rn],'#fde5ff',inside)
+  if(!plant&&step===2)nucleus.pin=[0,51]
+ }
  // The small spheres depict the textured appearance of the cytoplasm,
  // not a count of any particular organelles.
  const fleck=luminous(k,plant?'#b1ff47':'#63eafe',.23,.08)
  for(let j=0;j<166;j++){
   const a=j*2.39996,b=sin(j*7.93),d=cos(j*4.131)
-  const pos=plant?[(2.26+.076*b)*Math.sign(cos(a))*Math.sqrt(Math.abs(cos(a))),(1.23+.07*d)*Math.sign(sin(a))*Math.sqrt(Math.abs(sin(a))),.79*d]:[(1.91+.16*d)*cos(a),(1.24+.108*b)*sin(a),.7*d]
-  sparks.push([pos,.012+.023*(j%11)/11])
+  const pos=plant?[(2.26+.076*b)*Math.sign(cos(a))*Math.sqrt(Math.abs(cos(a))),(1.23+.07*d)*Math.sign(sin(a))*Math.sqrt(Math.abs(sin(a))),.79*d]:[(1.84+.12*d)*cos(a),(1.21+.08*b)*sin(a),.65*d]
+  const r=.012+.023*(j%11)/11
+  if(organelles.some(({x,y,z,c,s,rx,ry,rz})=>{
+   const dx=pos[0]-x,dy=pos[1]-y
+   // Include the whole particle and its animated z excursion in the margin.
+   return ((dx*c+dy*s)/rx)**2+((dy*c-dx*s)/ry)**2+((pos[2]-z)/rz)**2<=(1+(r+.015)/Math.min(rx,ry,rz))**2
+  }))continue
+  sparks.push([pos,r])
  }
  const particles=specks(k,sparks,fleck)
+ particles.name='cytoplasm-granules'
  k.tick(t=>particles.position.z=.015*sin(4*PI*t))
 }
 function lungs(k,[p],step){
@@ -815,11 +897,16 @@ function molecules(k,[n],step,isWater){
    g.rotation.y=step===1?0:sin(t*tau)*(step===3?1.36:.48)
    g.rotation.x=step===1?0:.19*sin(t*tau+j*.31)
   })
-  if(j===0){
+  // In the triangular arrangement, use the lower molecule so atom labels
+  // leave all three arcs exposed even on narrow screens.
+  const centeredAngle=step===1&&isWater&&(n===1||n===3)
+  if(j===(centeredAngle&&n===3?2:0)){
    const a=rad(104.5/2)
-   label(isWater?'氧 O':'碳 C',[0,0,.47],isWater?'#ffa79c':ivory,g)
-   label(isWater?'氢 H':'氧 O',isWater?[-1.23*sin(a),1.23*cos(a),.23]:[-1.21,0,.38],isWater?ivory:'#ffa79c',g)
-   if(step===1)label(isWater?'约 104.5°':'180°',[0,isWater?.84:.69,0],yellow,g)
+   const hydrogenPos=[-1.23*sin(a)-(centeredAngle?.2:0),1.23*cos(a),.23]
+   label(isWater?'氧 O':'碳 C',centeredAngle?[.4,-.08,.26]:[0,0,.47],isWater?'#ffa79c':ivory,g)
+   label(isWater?'氢 H':'氧 O',isWater?hydrogenPos:[-1.21,0,.38],isWater?ivory:'#ffa79c',g)
+   if(step===1&&isWater)label('约 104.5°',[0,.84,0],yellow,g).pin=[0,-36]
+   else if(step===1)label('180°',[0,.69,0],yellow,g)
   }
   if(j===n-1&&step>=2)label(n+' 个 '+(isWater?'H₂O':'CO₂'),[0,-.42,0],pale,g)
  }

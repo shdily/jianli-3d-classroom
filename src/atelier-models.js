@@ -62,6 +62,9 @@ function thermometer(k,[t],s){
   k.tick(u=>p.position.set(-1.07,y+unit*(10+10*u),-.02))
  }else if(s===3){
   k.tick(u=>p.position.set(-.43+.86*u,y+unit*(12+u*(t-12)),.01))
+ }else if(t===0){
+  // Sweep across the zero line without simulating a temperature change.
+  k.tick(u=>p.position.set(1.02+.48*u,y,.214))
  }else k.tick(u=>p.position.set(1.25,y+unit*t*u,.01))
 }
 
@@ -417,15 +420,40 @@ function pendulum(k,[l],s){
 function screw(k,[p,n],s){
  k.view([.317,-.252,.085,.0][s],[.198,.313,.094,.011][s],1.014)
  const bottom=-1.457,unit=.109,lead=p*unit,h=3.034
- const shaft=name(k.group([0,bottom,0]),'shaft')
+ const identify=(o,name,note)=>{o.userData.assembly={name,note};return o}
+ const shaft=identify(name(k.group([0,bottom,0]),'shaft'),'丝杆与螺纹','每转一圈，螺纹沿轴向前进一个导程。')
+ // Drill the plate and the bushings independently. The thread envelope
+ // reaches radius .241. The gliding guide rods have radius .087.
+ function bored(outline,holes,h,y,parent){
+  for(const [x,r] of holes){
+   const hole=new T.Path()
+   hole.absarc(x,0,r,0,tau,true)
+   outline.holes.push(hole)
+  }
+  const geo=new T.ExtrudeGeometry(outline,{depth:h,bevelEnabled:false,curveSegments:24})
+  geo.translate(0,0,-h/2);geo.rotateX(-PI/2)
+  return k.mesh(geo,parent?jade:iron,[0,y,0],parent)
+ }
+ function plate(w,d,h,y,parent){
+  const outline=new T.Shape(),a=w/2-.072,b=d/2-.072
+  for(const [i,[x,z]] of [[a,b],[-a,b],[-a,-b],[a,-b]].entries())
+   outline.absarc(x,z,.072,i*PI/2,(i+1)*PI/2)
+  outline.closePath()
+  return bored(outline,[[0,parent?.41:.255],[-1.236,.182],[1.236,.182]],h,y,parent)
+ }
+ function bushing(x,r,bore,h,m,parent){
+  const points=[[bore,-h/2],[r,-h/2],[r,h/2-.012],[r-.012,h/2],[bore,h/2],[bore,-h/2]]
+  return k.mesh(new T.LatheGeometry(points.map(([u,v])=>new T.Vector2(u,v)),56),m,[x,0,0],parent)
+ }
  k.bind(shaft,0,next(p,2,4))
  k.soft([3.861,.289,1.899],graphite,[0,bottom-.169,0])
  k.soft([3.688,.071,1.71],iron,[0,bottom-.045,0])
  for(const x of [-1.236,1.236]){
-  k.rod([x,bottom,0],[x,bottom+h,0],.087,silver)
-  for(const y of [bottom+.141,bottom+h-.095])k.cyl(.188,.196,.185,iron,[x,y,0])
+  const rail=identify(k.group([x,bottom,0]),'导杆与限位座','两根导杆穿过滑台两侧的滑套，限制滑台跟着丝杆转动。')
+  k.rod([0,0,0],[0,h,0],.087,silver,rail)
+  for(const y of [.088,h-.149])bushing(0,.189,.088,.148,iron,rail).position.y=y
  }
- k.soft([3.027,.149,.643],iron,[0,bottom+h-.032,0])
+ identify(plate(3.027,.643,.149,bottom+h-.032),'上横梁','观察中央的通孔，它为转动的丝杆留出空间。')
  k.cyl(.185,.185,h,graphite,[0,h/2,0],shaft)
  const turns=(h-.201)/lead,count=Math.ceil(turns*23)
  const points=range(count+1).map(i=>{
@@ -433,15 +461,15 @@ function screw(k,[p,n],s){
   return [.198*cos(a),.09+lead*a/tau,.198*sin(a)]
  })
  name(k.tube(points,.043,brass,shaft),'thread')
- const handle=name(k.group([0,bottom+h,0]),'handle')
+ const handle=identify(name(k.group([0,bottom+h,0]),'handle'),'手柄','手柄与丝杆同步转动。')
  k.bind(handle,1,next(n,1,5))
  k.cyl(.192,.192,.284,graphite,[0,.121,0],handle)
  k.soft([1.62,.132,.173],jade,[.006,.274,0],handle)
  signal(k,[.765,.291,0],amber,.098,handle)
- const bench=name(k.group([0,bottom+.396,0]),'bench')
- k.soft([2.932,.234,.913],jade,[0,0,0],bench)
- k.cyl(.398,.412,.316,brass,[0,0,0],bench)
- for(const x of [-1.236,1.236])k.cyl(.177,.19,.401,graphite,[x,0,0],bench)
+ const bench=identify(name(k.group([0,bottom+.396,0]),'bench'),'升降滑台','中央螺母把旋转变成升降，模型省略内螺纹。两侧滑套沿导杆移动。')
+ plate(2.932,.913,.234,0,bench)
+ bushing(0,.41,.252,.316,brass,bench)
+ for(const x of [-1.236,1.236])bushing(x,.182,.098,.401,graphite,bench)
  for(const i of range(n+1))k.box([.161,.027,.067],brass,[1.673,bottom+.396+i*lead,0])
  k.label(p+' mm / 圈',[0,1.307,0],amber)
  k.label('升高 '+p*n+' mm',[1.122,0,.379],aqua,bench)

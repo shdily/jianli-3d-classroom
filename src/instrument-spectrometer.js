@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {workshop,tau,rad,view,val,param,choices,preset,named} from './instrument-parts.js'
+import {assemblies} from './instrument-assemblies.js'
 
 const orders=[-2,-1,1,2]
 const colors=['#3359fb','#00c8ad','#8bcf22','#ff9724','#ff4333']
@@ -123,8 +124,9 @@ export const spectrometer={
   const light=named(group(),'diffracted-rays'),spots=[]
   const incoming=basic('#effbff'),zero=basic('#6b96bf')
   k.rod([-1.514,H,0],[0,H,0],.018,incoming,light)
-  for(let j=0;j<12;j++)k.rod([.207+j*.21,H,0],[.28+j*.21,H,0],.007,zero,light)
   const fan=named(group(),'wavelength-fan')
+  // Keep the straight reference clear of the swung telescope at low angles.
+  for(let j=0;j<12;j++)k.rod([.207+j*.21,H,0],[.28+j*.21,H,0],.007,zero,j<6?light:fan)
   for(let n=0;n<5;n++){
    const lambda=450+n*50,theta=direction(lambda,density,m),selected=lambda===wavelength
    const color=basic(colors[n]),end=at(theta,1.514,H)
@@ -151,6 +153,13 @@ export const spectrometer={
   k.label('零级',[2.309,H,0],'#304f76',fan)
   for(const g of [arm,index,arc,grating,fixed,selector,fan,light])pack(g)
   pack()
+  assemblies(k,['调平座与刻盘','底座下方三只调平螺钉支承仪器。刻盘随底座固定，转动望远镜时用指针比较两侧读数。'],
+   [fixed,'狭缝与准直管','狭缝位于准直透镜焦平面上。准直管使入射光近似平行，便于从法线方向量衍射角。'],
+   [grating,'透射光栅','每毫米刻线越多，相邻间距越小。同一波长在同一级次下，要更大的偏角才能达到相同的光程差。'],
+   [[light,fan],'入射与衍射光路','选中的光点沿对应谱线传播。相邻狭缝的光程差恰为波长的整数倍时，光波同相叠加。'],
+   [arm,'望远镜与转臂','镜筒光轴始终对准选中的衍射方向。对称的正负级次分别读数，再取夹角的一半，可消去共同的零位偏移。'],
+   [[index,arc],'角度指针','以入射光的直行方向为零度，俯视顺时针为正。指针绕光栅中心转动，与望远镜转角相同。'],
+   [selector,'级次选择键','在相同波长和光栅间距下，换到相反级次会改变角度符号。换到二级时，正弦值加倍。'])
   let long=false
   return {
    setView(j){
@@ -160,7 +169,7 @@ export const spectrometer={
    },
    update(t){
     for(let j=0;j<spots.length;j++){
-     const f=(t*.546+j/3)%1,radius=(long?3.176:1.49)*f
+     const f=(t*.546+j/3)%1,radius=.098+(long?3.074:1.345)*f
      spots[j].position.fromArray(at(angle,radius,H))
     }
    }

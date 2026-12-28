@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {unit} from './workshop-units.js'
 import {elements,element,sameFamily,periodEnds} from './element-data.js'
 import {palette as C,tau,polar,bars,pads,disks,dots,hoop,pickers,printBatch,panel,type,fasteners,rgb} from './element-tools.js'
 
@@ -42,8 +43,9 @@ function keybed(k,chosen,mode,pick){
   const node=pick('element-key',[x,y,z-.014],[.495,.466,.158],0,a.z)
   node.userData={z:a.z,symbol:a.symbol,period:a.period,group:a.group,series:a.series,active}
  }
- pads(k,'element sockets',sockets)
- pads(k,'element risers',seams)
+ const socketsGroup=unit(k.group(),'键座与升降柱','每个键座对应一个元素。高亮模式改变键帽抬升的高度，原子序数保持不变。')
+ pads(k,'element sockets',sockets,socketsGroup)
+ pads(k,'element risers',seams,socketsGroup)
  pads(k,'element gilding',rim)
  pads(k,'element caps',caps,undefined,.141,k.mat('#ffffff',1,.09,.33))
  bars(k,'index glints',sides)
@@ -68,6 +70,14 @@ function datumFrame(k,pick,chosen,mode){
  k.soft([10.58,5.92,.252],C.navy,[0,0,-.206],k.root,.126)
  k.soft([10.51,5.83,.16],k.mat('#96b7ce',1,.65,.25),[0,0,-.09],k.root,.072)
  k.soft([10.37,5.674,.141],k.mat('#e8f1f5',1,.22,.42),[0,.021,-.012],k.root,.069)
+ const back=k.group([0,0,-.332])
+ back.rotation.y=Math.PI
+ for(const s of [-1,1]){
+  k.soft([9.4,.096,.047],C.steel,[0,s*2.36,.024],back)
+  for(const x of [-4.2,4.2])k.soft([.63,.239,.086],C.ink,[x,s*2.36,.081],back)
+ }
+ fasteners(k,[-1,1].flatMap(i=>[-1,1].map(j=>[4.93*i,2.61*j,.012,.075])),back)
+ bars(k,'rear vents',Array.from({length:13},(_,i)=>[[(i-6)*.186,0,.012],[.082,.72,.02],C.ink,.19]),back)
  const bolts=[],ticks=[],inscriptions=[],gates=[]
  for(const side of [-1,1])for(const end of [-1,1])bolts.push([5.037*side,2.672*end,.065,.063])
  fasteners(k,bolts)
@@ -94,7 +104,7 @@ function datumFrame(k,pick,chosen,mode){
    type(ctx,(row===6?'镧系':'锕系')+'  ·  第 '+row+' 周期',210,52,51,tone,720)
   })
  }
- pads(k,'series bays',gates)
+ unit(pads(k,'series bays',gates),'镧系与锕系入口','从 57 或 89 开始，各接出十五个元素。两条独立横排分别属于第六、第七周期。')
  printBatch(k,'table indices',inscriptions,8,100,90,(ctx,{text,second})=>{
   if(second){
    type(ctx,text,50,24,39,C.white)
@@ -117,14 +127,16 @@ function datumFrame(k,pick,chosen,mode){
   keys.push([[x,y,.112],[.802,.393,.102],i===mode?C.navy:'#c2d7e4'])
   pick('highlight mode',[x,y,.14],[.802,.406,.16],1,i)
  }
- pads(k,'grouping keys',keys)
+ const controls=unit(k.group(),'高亮方式选择器','横向比较同周期，纵向找同族。相邻序号模式能追踪跨行时原子序数如何连续增加。')
+ pads(k,'grouping keys',keys,controls)
  printBatch(k,'grouping captions',keys.map(([p],i)=>({p:[p[0],p[1],.173],size:[.766,.303],text:modeNames[i],lit:i===mode})),3,256,100,(ctx,o)=>{
   type(ctx,o.text,128,53,51,o.lit?C.white:C.navy,730,'center',234)
- })
+ },controls)
 }
 
 function selector(k,pick,a){
  const base=k.group([colX(7.5),1.623,0])
+ unit(base,'元素读数窗','中央显示当前元素和原子序数。用右侧的加一、减一键找相邻元素。')
  k.soft([5.267,1.408,.216],C.navy,[0,0,.13],base,.1)
  k.soft([5.156,1.29,.103],C.marine,[0,0,.221],base,.05)
  k.soft([5.058,1.192,.089],C.ink,[0,0,.269],base,.042)
@@ -172,7 +184,12 @@ function selector(k,pick,a){
 function build(k,[z,mode]){
  const chosen=element(z),pick=pickers(k)
  datumFrame(k,pick,chosen,mode)
+ unit(k.root,'周期与族刻度板','行号对应周期，顶端列号对应族。底部短线把分行显示的 118 个元素按原子序数排回直线。')
+ const start=k.root.children.length
  const pulse=keybed(k,chosen,mode,pick)
+ for(const node of k.root.children.slice(start)){
+  if(!node.userData.assembly)unit(node,'元素键与符号','键面左上是核内质子数，中央是元素符号。金色框选出当前元素，颜色只用于分组。')
+ }
  const {rotor,halo}=selector(k,pick,chosen)
  return {update(t){
   pulse.scale.setScalar(1+.061*Math.sin(t*3.1)**2)

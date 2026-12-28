@@ -4,13 +4,16 @@ import fs from 'node:fs'
 import path from 'node:path'
 import webpack from 'webpack'
 import {fileURLToPath} from 'node:url'
-import {transform} from 'esbuild'
+import {transform,build} from 'esbuild'
+import {createHash} from 'node:crypto'
 import {catalog,stageOf,gradeOf} from '../src/library.js'
 import {models} from '../src/models.js'
 import {missions} from '../src/missions.js'
 import {groupCatalog} from '../src/subjects.js'
 import {cards,summaries} from './workshops.mjs'
 import {exhibits} from '../src/showcase.js'
+import {activities} from '../src/activities.js'
+import {benches,levels,loadBench} from '../src/free-catalog.js'
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const read=f=>fs.readFileSync(f,'utf8'),write=(f,x)=>fs.writeFileSync(f,x)
 const version=JSON.parse(read('package.json')).version
@@ -36,9 +39,23 @@ for(const c of catalog)if(!models[c.id]||!packs[c.id]||!missions[c.id])throw new
 const slim=catalog.map(({id,title,subject,grade})=>({id,title,subject,grade,stage:stageOf(grade)})).sort((a,b)=>b.grade-a.grade)
 const compact=catalog.map(c=>({...slim.find(x=>x.id===c.id),gradeLabel:gradeOf(c.grade),question:c.build().question}))
 const finder={}
+// Only put question titles, prompts and control names in the lazy search chunk.
+// Keep the detailed explanations and 3D apparatus in their own course bundles.
+const practice={inquiry:[],studio:[]}
 for(const c of catalog){
  const text=c.build()
  finder[c.id]={terms:terms[c.id]||[],words:[...c.params.map(p=>p.label),...text.steps.flatMap(s=>[s.title,s.formula])].join(' ')}
+}
+const byId=new Map(catalog.map(c=>[c.id,c]))
+const axis=x=>x.a.findIndex((n,i)=>n!==x.b[i])
+for(const x of activities){
+ const variable=byId.get(x.course).params[axis(x)].label
+ practice.inquiry.push([x.id,x.course,x.title,x.question,variable])
+}
+for(const [key,{level}] of Object.entries(benches)){
+ const {lab,investigations}=await loadBench(key)
+ const questions=investigations.map(x=>[x.id,x.title,x.question,axis(x)])
+ practice.studio.push([key,levels[level],lab.title,lab.slots.map(slot=>slot.name),questions])
 }
 const dir=path.resolve('dist'),assets=dir+'/assets',temp=path.resolve('.cache/assets-'+process.pid)
 fs.mkdirSync(assets,{recursive:true})
@@ -47,7 +64,7 @@ const compiler=webpack({
  context:process.cwd(),mode:'production',devtool:false,target:['web','es2020'],
  entry:{home:'./src/home.js',lesson:'./src/app.js',lab:'./src/lab.js',experiment:'./src/experiment.js'},
  output:{path:temp,filename:'[name].[contenthash:10].js',chunkFilename:'[name].[contenthash:10].js',publicPath:'assets/',chunkLoading:'jsonp',chunkLoadTimeout:15000,uniqueName:'jianli3d'},
- plugins:[new webpack.DefinePlugin({__MODEL_PACKS__:JSON.stringify(packs),__GUIDE_FILES__:JSON.stringify(guides),__FINDER__:JSON.stringify(finder),__CATALOG__:JSON.stringify(compact),__EXPERIMENTS__:JSON.stringify(cards),__VERSION__:JSON.stringify(version)})],
+ plugins:[new webpack.DefinePlugin({__MODEL_PACKS__:JSON.stringify(packs),__GUIDE_FILES__:JSON.stringify(guides),__FINDER__:JSON.stringify(finder),__PRACTICE__:JSON.stringify(practice),__CATALOG__:JSON.stringify(compact),__EXPERIMENTS__:JSON.stringify(cards),__VERSION__:JSON.stringify(version)})],
  optimization:{moduleIds:'deterministic',chunkIds:'deterministic',minimize:false,splitChunks:{chunks:'all',minSize:8500,cacheGroups:{
    three:{name:'webgl',test:/[\\/]node_modules[\\/]three[\\/]/,priority:50,enforce:true,reuseExistingChunk:true},
    icons:{name:'icons',test:/[\\/]node_modules[\\/]lucide[\\/]/,priority:48,enforce:true,reuseExistingChunk:true},
@@ -70,7 +87,7 @@ try{
  write('dist/THIRD-PARTY.txt',(fs.existsSync('LICENSE')?read('LICENSE')+'\n\n':'')+notices)
  fs.mkdirSync('dist/art',{recursive:true})
  // Only the public catalogue and the two sets of subject art are deliverable.
- const images=new Set([...cards.map(c=>'exp-'+c.id),...catalog.map(c=>c.id),...exhibits.map(e=>'show-'+e.id),
+ const images=new Set([...cards.map(c=>'exp-'+c.id),...catalog.map(c=>c.id),...exhibits.flatMap(e=>['show-'+e.id,'motion-'+e.id]),
   ...groupCatalog(catalog).flatMap(d=>['subject-'+d.id,'subject-'+d.id+'-alt'])])
  for(const slug of images){
   const f=slug+'.webp',src='art/'+f
@@ -79,14 +96,27 @@ try{
  }
  write('dist/experiments.json',JSON.stringify(summaries,null,2))
  write('dist/catalog.json',JSON.stringify(slim,null,2))
+ // Give the small opening script the exact dependencies of the selected
+ // scene, including common split chunks. Keep unrelated lesson code lazy.
+ const jsFiles=key=>stats.compilation.namedChunkGroups.get(key).getFiles().filter(f=>f.endsWith('.js'))
+ const opening=exhibits.map(({id,name,subject,prompt,modes,width,height})=>({
+  id,name,subject,prompt,modes,width,height,stage:slim.find(c=>c.id===id).stage,files:jsFiles('model-'+packs[id])
+ }))
+ const entry=await build({entryPoints:['src/hero-start.js'],bundle:true,write:false,minify:true,charset:'utf8',
+  target:'es2020',define:{__OPENING_SCENES__:JSON.stringify(opening),__VIEWER_ASSETS__:JSON.stringify(jsFiles('exhibit'))}})
+ const boot=entry.outputFiles[0].contents,first='opening.'+createHash('sha256').update(boot).digest('hex').slice(0,10)+'.js'
+ write(assets+'/'+first,boot);active.add(first)
  for(const [name,file] of [['home','index'],['lesson','lesson'],['lab','lab'],['experiment','experiment']]){
   const cssFiles=name==='experiment'?['app','instrument','experience','experiment']:name==='lab'?['app','instrument','experience','lab']:name==='home'?['app','instrument','experience','home']:['app','themes','instrument','experience','study','field-guide']
+  if(name==='home')cssFiles.push('free-studio')
   cssFiles.push('errata')
   const css=cssFiles.map(x=>read('src/'+x+'.css')).join('\n')
   const styled=(await transform(css,{loader:'css',minify:true,target:['chrome100','safari16']})).code
   const style=name+'.css';write(assets+'/'+style,styled);active.add(style)
   const scripts=stats.compilation.entrypoints.get(name).getFiles().filter(f=>f.endsWith('.js'))
-  const page=read('src/'+file+'.html').replace('<!--STYLES-->','<link href="./assets/'+style+'" rel="stylesheet">')
+  const page=read('src/'+file+'.html')
+    .replace('<!--OPENING-->','<script defer fetchpriority="high" src="./assets/'+first+'"></script>')
+    .replace('<!--STYLES-->','<link href="./assets/'+style+'" rel="stylesheet">')
     .replace('<!--SCRIPTS-->',scripts.map(f=>'<script defer src="./assets/'+f+'"></script>').join('\n'))
   write('dist/'+file+'.html',page)
   console.log(file+'.html',Math.round(Buffer.byteLength(page)/1024*10)/10+' KiB','| 入口脚本',scripts.join(', '))

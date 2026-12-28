@@ -72,7 +72,7 @@ for(let a=10;a<=16;a+=2)for(let b=36;b<=60;b+=4){
  near(base.radii[1]/base.radii[0],b/a)
  near(base.radii[3]/base.radii[2],3)
  for(let sample=0;sample<=100;sample++){
-  const t=sample/100,{phi,angles}=watchDrive(a,b,t*56)
+  const t=sample/100,{phi,angles}=watchDrive(a,b,t*3600)
   const [q1,q2,q3,q4]=angles
   const [d1,d2,d3,d4]=angles.map((x,i)=>x-base.angles[i])
   near(d1,-twoPi*t)
@@ -106,7 +106,8 @@ for(let a=10;a<=16;a+=2)for(let b=36;b<=60;b+=4){
   }
   for(const t of [0,.125,.421,.74,1]){
    k.ticks.forEach(tick=>tick(t));frame(k.root);frames++
-   const {angles}=watchDrive(a,b,56*t)
+   const {angles,secondAngle}=watchDrive(a,b,step===0?(t-1)*60:t*3600)
+   near(records.get('秒针')[0].rotation.z,secondAngle)
    wheelObjects.forEach((o,i)=>near(o.rotation.z,angles[i]))
    near(records.get('分针')[0].rotation.z,angles[0])
    near(records.get('时针')[0].rotation.z,angles[3])
@@ -120,7 +121,7 @@ assert.equal(k.labels.length,0)
 const objects=index(k.root)
 let count=0
 for(const [,nodes] of objects)count+=nodes.length
-for(const [key,n] of [['夹板螺钉',5],['表耳螺钉',4],['夹板定位销',5],['宝石轴承',5],['链节销轴',8]]){
+for(const [key,n] of [['夹板螺钉',5],['表耳螺钉',4],['夹板定位销',5],['宝石轴承',5],['链节销轴',28],['表链链节',28],['折叠表扣',1],['秒针',1]]){
  assert.equal(objects.get(key).length,n)
 }
 for(const key of ['夹板螺钉','表耳螺钉'])for(const screw of objects.get(key)){
@@ -132,7 +133,34 @@ k.root.traverse(o=>{
  if(o.isInstancedMesh)assert(finite(o.instanceMatrix.array))
 })
 const initial=new T.Box3().setFromObject(k.root).getSize(new T.Vector3())
-assert(initial.x>6.4&&initial.x<6.8&&initial.y>3.4&&initial.y<3.7)
+assert(initial.y>6.4&&initial.y<6.8&&initial.x>3.7&&initial.x<4.1&&initial.z>3.4)
+assert(objects.get('珐琅表盘')[0].visible)
+// Measure real tip directions in front view, independently of watchDrive.
+// Check every minute and both sides of the 12 o'clock wrap.
+const hands=['秒针','分针','时针'].map(name=>objects.get(name)[0])
+const tips=hands.map(o=>{
+ const attr=o.children[0].geometry.attributes.position
+ let tip=new T.Vector3()
+ for(let i=0;i<attr.count;i++)if(attr.getY(i)>tip.y)tip.fromBufferAttribute(attr,i)
+ assert(tip.y>1&&Math.abs(tip.x)<.018)
+ return new T.Vector3(0,tip.y,0)
+})
+for(const t of [...Array.from({length:721},(_,i)=>i*60),.1,.5,1,15,30,45,59,59.99,3599.99,43199,43199.999]){
+ controller.advanceAt(t-36600);k.root.updateMatrixWorld(true)
+ for(const [i,o] of hands.entries()){
+  const axis=o.getWorldPosition(new T.Vector3())
+  const dir=o.localToWorld(tips[i].clone()).sub(axis).normalize()
+  const q=twoPi*t/[60,3600,43200][i]
+  near(dir.x,Math.sin(q));near(dir.y,Math.cos(q));near(axis.x,0);near(axis.y,0)
+ }
+}
+for(const side of [-1,1]){
+ const links=objects.get('表链链节').map(o=>o.getWorldPosition(new T.Vector3())).filter(p=>Math.sign(p.y)===side)
+ assert.equal(links.length,14)
+ for(let j=1;j<links.length;j++)near(links[j-1].distanceTo(links[j]),.395,.002)
+ const last=links.at(-1)
+ near(Math.abs(last.y),.702);near(last.z,-2.62)
+}
 for(const mode of ['cut','shell','flow','cut']){
  controller.setMode(mode)
  for(const s of [0,.24,.67,1,.4,0]){
@@ -142,6 +170,11 @@ for(const mode of ['cut','shell','flow','cut']){
   k.root.traverseVisible(o=>{if(o.userData.part)visible.add(o.userData.part)})
   assert.equal(visible.has('珐琅表盘'),mode==='shell')
   assert.equal(visible.has('分针'),mode!=='flow')
+  assert.equal(visible.has('表镜'),mode!=='flow')
+  if(mode==='flow'){
+   const bezel=new T.Box3().setFromObject(objects.get('刻度圈与表圈')[0],true)
+   for(const name of motionNames)assert(new T.Box3().setFromObject(objects.get(name)[0],true).min.z>bezel.max.z)
+  }
   assert.equal(visible.has('摆轮'),mode!=='flow')
   assert(motionNames.every(name=>visible.has(name)))
  }

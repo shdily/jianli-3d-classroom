@@ -1,8 +1,9 @@
 import * as T from 'three'
-import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
+import {studioEnvironment} from './studio-reflections.js'
 import {createFootprint} from './studio-light.js'
 
 import {dispose,makeKit} from './primitives.js'
+import {handLabel,layoutLabels,obstacles} from './label-layout.js'
 import {makeGizmo} from './gizmo.js'
 
 const clamp=(v,m,M)=>Math.max(m,Math.min(v,M))
@@ -14,15 +15,16 @@ export class Stage {
   this.host=host;this.onUse=onUse
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
   this.renderer=renderer;renderer.setClearColor(0x000000,0);renderer.toneMapping=T.NeutralToneMapping;renderer.toneMappingExposure=1.025
-  this.canvas=renderer.domElement;this.canvas.setAttribute('aria-label','三维模型，可拖动旋转，用滚轮或双指缩放')
+  this.canvas=renderer.domElement;this.canvas.tabIndex=0
+  this.canvas.setAttribute('aria-label','三维模型。拖动旋转，右键拖动平移，滚轮或双指缩放。方向键旋转，Home 键复位。')
+  this.pan=[0,0]
   host.prepend(this.canvas)
   this.labels=host.querySelector('.labels')
   const scene=this.scene=new T.Scene()
   scene.fog=null
   this.camera=new T.PerspectiveCamera(30,1,.1,65)
-  const pm=new T.PMREMGenerator(renderer),room=new RoomEnvironment()
-  this.env=pm.fromScene(room,.035)
-  scene.environment=this.env.texture;scene.environmentIntensity=.46;room.dispose();pm.dispose()
+  scene.environment=studioEnvironment()
+  scene.environmentIntensity=.46
   scene.add(new T.HemisphereLight(0xfffcf7,0xa0a0a2,.74))
   const light=new T.DirectionalLight(0xffffff,1.24);light.position.set(-3,6,5);scene.add(light)
   const rim=new T.DirectionalLight(0xfff5ec,1.12);rim.position.set(2,4,-4);scene.add(rim)
@@ -46,7 +48,7 @@ export class Stage {
  resize(){
   const w=this.host.clientWidth,h=this.host.clientHeight
   if(!w||!h)return
-  this.w=w;this.h=h
+  this.w=w;this.h=h;this.labelObstacles=null
   this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,w*h>1150000?1.26:1.65))
   this.renderer.setSize(w,h,false)
   const dock=document.querySelector('.dock')
@@ -60,18 +62,19 @@ export class Stage {
   this.models[course.id](k,values,step)
   if(this.k){this.scene.remove(this.k.root);dispose(this.k.root)}
   this.k=k;this.scene.add(k.root)
-  this.labels.replaceChildren()
+  this.labels.replaceChildren();this.labelObstacles=null
   for(const l of k.labels){
    const el=document.createElement('span');el.className='tag';el.style.setProperty('--t',l.color)
    const txt=document.createElement('b');txt.textContent=l.text;el.append(txt)
    l.el=el;this.labels.append(el)
   }
-  if(fit)this.change(k.pose,!this.ready)
+  if(fit){this.pan=[0,0];this.change(k.pose,!this.ready)}
   this.ready=true
   this.ask()
  }
  change(pose,jump=false){
   this.target=[...pose]
+  if(this.inspection&&!this.inspection.selected)this.target[2]=1
   // Recenter yaw along the shorter arc, even after many revolutions.
   this.target[0]=this.pose[0]+Math.atan2(Math.sin(pose[0]-this.pose[0]),Math.cos(pose[0]-this.pose[0]))
   if(jump||reduced)this.pose=[...this.target]
@@ -80,13 +83,25 @@ export class Stage {
  zoom(factor){
   if(!this.k)return
   const [a,b,z]=this.target
-  this.change([a,b,factor?clamp(z*factor,.52,2.65):this.k.pose[2]])
+  this.change([a,b,factor?clamp(z*factor,.45,5):(this.inspection?1:this.k.pose[2])])
  }
- reset(){if(this.k)this.change(this.k.pose)}
+ reset(){
+  this.pan=[0,0]
+  if(this.k)this.change(this.inspection?[this.k.pose[0],this.k.pose[1],1]:this.k.pose)
+ }
  setTime(t){this.u=clamp(t,0,1);this.ask()}
 
  ask(){
-  if(!this.raf)this.raf=requestAnimationFrame(t=>{this.raf=0;this.draw(t)})
+  if(!this.raf)this.raf=requestAnimationFrame(t=>{
+   this.raf=0
+   // A wrapped caption can grow the stage. Resize outside ResizeObserver
+   // and position camera controls before measuring label obstacles.
+   if(this.controlsHeight!==this.dock){
+    this.controlsHeight=this.dock
+    this.host.parentElement?.style.setProperty('--controls-height',this.dock+'px')
+   }
+   this.draw(t)
+  })
  }
  draw(t){
   if(!this.k||!this.w)return
@@ -101,6 +116,11 @@ export class Stage {
   this.pose=this.pose.map((x,i)=>move(x,this.target[i]))
 
   const [yaw,pitch,z]=this.pose
+  if(this.inspection){
+   this.inspection.draw()
+   if(changed)this.ask()
+   return
+  }
   const angle=yaw,el=pitch
   const goal=new T.Vector3()
   const radius=14.7
@@ -111,7 +131,7 @@ export class Stage {
   const height=fh
   c.fov=2*Math.atan(height/(2*radius))*180/Math.PI
   c.aspect=w/h
-  c.setViewOffset(w,h,0,this.dock?(this.dock-48)*.5:0,w,h)
+  c.setViewOffset(w,h,-this.pan[0],(this.dock?(this.dock-48)*.5:0)-this.pan[1],w,h)
   c.updateProjectionMatrix();c.updateMatrixWorld()
   if(!this.gizmoPose||this.gizmoPose[0]!==yaw||this.gizmoPose[1]!==pitch){this.updateGizmo(c);this.gizmoPose=[yaw,pitch]}
   if(this.zoomLabel){
@@ -127,34 +147,40 @@ export class Stage {
   if(changed)this.ask()
  }
  locate(){
-  const V=new T.Vector3(),w=this.w,h=this.h,max=h-this.dock-12
-  const rects=[]
-  for(const l of this.k.labels){
-   const el=l.el
-   l.anchor.getWorldPosition(V);V.project(this.camera)
-   const x=(V.x+1)*w/2,y=(1-V.y)*h/2
-   let show=Math.abs(V.x)<1&&V.z<1&&y>16&&y<max+25
-   for(let o=l.anchor;o;o=o.parent)if(!o.visible)show=false
-   el.hidden=!show;if(!show)continue
+  const v=new T.Vector3(),w=this.w,h=this.h,points=[],clear=[]
+  const bottom=h-this.dock-7
+  for(const label of this.k.labels){
+   const el=label.el
+   label.anchor.getWorldPosition(v).project(this.camera)
+   const x=(1+v.x)*w/2,y=(1-v.y)*h/2
+   let show=Math.abs(v.x)<1&&Math.abs(v.z)<1&&y>0&&y<bottom+3
+   for(let o=label.anchor;o&&show;o=o.parent)if(!o.visible)show=false
+   el.hidden=!show
+   if(!show)continue
    const b=el.firstChild
-   if(b.textContent!==String(l.text)){b.textContent=l.text;l.width=0}
-   if(!l.width)l.width=b.offsetWidth
-   const ww=l.width,hh=27
-   const left=x<w/2?x-ww-26:x+25,right=x<w/2?x+25:x-ww-26
-   let chosen,best=Infinity
-   for(const dx of [left,right,x-ww/2,...(l.pin?[x+l.pin[0]-ww/2]:[])])for(const dy of [-49,23,-78,53,-12,...(l.pin?[l.pin[1]-hh/2]:[])]){
-    const a=clamp(dx,8,w-ww-8),j=clamp(y+dy,61,max-hh),bx=a+ww/2,by=j+hh/2
-    let cost=Math.hypot((x-bx)*.58,y-by)+Math.abs(dx-a)+Math.abs(y+dy-j)+(dx===left?0:22)+(dy===-49?0:8)
-    if(l.pin)cost+=Math.hypot(bx-x-l.pin[0],by-y-l.pin[1])*1.4
-    if(Math.abs(bx-x)<ww/2+9&&Math.abs(by-y)<hh/2+8)cost+=98
-    for(const r of rects)if(a<r[2]+6&&a+ww>r[0]-6&&j<r[3]+6&&j+hh>r[1]-6)cost+=600
-    if(cost<best){chosen=[a,j,bx,by];best=cost}
+   if(b.textContent!==String(label.text)){b.textContent=label.text;label.w=0}
+   label.x=x;label.y=y
+   if(this.course.id==='watch'&&label.text.endsWith('针')){
+    label.anchor.parent.getWorldPosition(v).project(this.camera)
+    handLabel(label,(1+v.x)*w/2,(1-v.y)*h/2,label.anchor.position.y,w,clear)
    }
-   const [a,j,bx,by]=chosen
-   rects.push([a,j,a+ww,j+hh]);el.style.transform='translate('+x+'px,'+y+'px)'
-   el.style.setProperty('--len',Math.hypot(x-bx,y-by)+'px')
-   el.style.setProperty('--ang',Math.atan2(by-y,bx-x)+'rad')
-   b.style.transform='translate('+Math.round(a-x)+'px,'+Math.round(j-y)+'px)'
+   points.push(label)
+  }
+  // Batch measurements before updating transforms. Reuse the measured
+  // boxes throughout playback and invalidate on resize or lesson change.
+  this.labelObstacles??=obstacles(this.host,'.status,#operation,.viewtools,.zooming,.gizmo')
+  for(const p of points)if(!p.w||p.measuredAt!==w){
+   const b=p.el.firstChild
+   p.w=b.offsetWidth;p.h=b.offsetHeight;p.measuredAt=w
+  }
+  layoutLabels(points,w,h,{blocked:this.labelObstacles,clear,bottom,top:9})
+  for(const {el,box,x,y} of points){
+   if(!box){el.hidden=true;continue}
+   el.style.transform='translate('+x+'px,'+y+'px)'
+   const dx=box.endX-x,dy=box.endY-y
+   el.style.setProperty('--len',Math.hypot(dx,dy)+3+'px')
+   el.style.setProperty('--ang',Math.atan2(dy,dx)+'rad')
+   el.firstChild.style.transform='translate('+(box.left-x)+'px,'+(box.top-y)+'px)'
   }
  }
  bind(){
@@ -165,7 +191,7 @@ export class Stage {
    ray.setFromCamera({x:(e.clientX-rect.left)*2/rect.width-1,y:1-(e.clientY-rect.top)*2/rect.height},this.camera)
   }
   const hit=e=>{
-   if(!this.k?.controls.size||this.host.hasAttribute('aria-busy'))return null
+   if(this.inspection||!this.k?.controls.size||this.host.hasAttribute('aria-busy'))return null
    setRay(e)
    for(const entry of ray.intersectObjects([...this.k.controls.keys()],true)){
     let o=entry.object
@@ -176,7 +202,12 @@ export class Stage {
    }
   }
   const plane=new T.Plane(new T.Vector3(0,0,1),0)
-  let target=null,down=[0,0]
+  let target=null,down=[0,0],panning=false,tap=false
+  const pan=(x,y)=>{
+   if(this.inspection&&!this.inspection.selected)return
+   this.pan=[clamp(this.pan[0]+x,-this.w*.8,this.w*.8),clamp(this.pan[1]+y,-this.h*.8,this.h*.8)]
+   this.ask()
+  }
   const drag=e=>{
    setRay(e)
    if(Math.abs(ray.ray.direction.z)<.06)return
@@ -191,43 +222,61 @@ export class Stage {
    }
   }
   const dist=()=>{const [a,b]=[...map.values()];return a&&b?Math.hypot(a[0]-b[0],a[1]-b[1]):0}
+  el.addEventListener('contextmenu',e=>e.preventDefault())
   el.addEventListener('pointerdown',e=>{
-   if(e.button!==0)return
+   if(e.button!==0&&e.button!==2)return
    el.setPointerCapture(e.pointerId);map.set(e.pointerId,[e.clientX,e.clientY])
-   target=map.size===1?hit(e):null
+   panning=e.button===2||e.shiftKey
+   tap=map.size===1&&!panning
+   target=tap?hit(e):null
    if(target)target={...target,course:this.course,step:this.step}
    down=[e.clientX,e.clientY]
    el.classList.add('moving')
   })
   el.addEventListener('pointermove',e=>{
    if(!map.has(e.pointerId)){
-    if(e.pointerType==='mouse')el.style.cursor=hit(e)?'pointer':'grab'
+    if(e.pointerType==='mouse')el.style.cursor=(this.inspection&&!this.inspection.selected)||hit(e)?'pointer':'grab'
     return
    }
    if(target&&(target.course!==this.course||target.step!==this.step||this.host.hasAttribute('aria-busy')))target=null
    if(target?.project){drag(e);return}
-   if(Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)target=null
+   if(Math.hypot(e.clientX-down[0],e.clientY-down[1])>6){target=null;tap=false}
    const [x,y]=map.get(e.pointerId),old=dist()
    map.set(e.pointerId,[e.clientX,e.clientY])
    const [a,b,z]=this.target
-   if(map.size>1&&old>0)this.change([a,b,clamp(z*dist()/old,.62,2.4)],true)
+   if(map.size>1&&old>0){
+    pan((e.clientX-x)/2,(e.clientY-y)/2)
+    this.change([a,b,clamp(z*dist()/old,.45,5)],true)
+   }else if(panning)pan(e.clientX-x,e.clientY-y)
    else this.change([a-(e.clientX-x)*.008,clamp(b+(e.clientY-y)*.008,-1.565,1.565),z],true)
    this.onUse()
   })
   const up=e=>{
+   if(tap&&this.inspection&&e.type==='pointerup'&&map.has(e.pointerId))this.inspection.pick(e.clientX,e.clientY)
    if(target&&target.course===this.course&&target.step===this.step&&!this.host.hasAttribute('aria-busy')&&e.type==='pointerup'&&map.has(e.pointerId)){
     if(target.project)drag(e)
     else this.update({[target.index]:target.value})
    }
-   map.delete(e.pointerId);target=null
+   map.delete(e.pointerId);target=null;tap=false
    if(!map.size)el.classList.remove('moving')
   }
   for(const name of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(name,up)
   el.addEventListener('wheel',e=>{
    e.preventDefault();
    const [a,b,z]=this.target
-   this.change([a,b,clamp(z*Math.exp(-e.deltaY*.0016),.62,2.4)])
+   this.change([a,b,clamp(z*Math.exp(-e.deltaY*.0016),.45,5)])
    this.onUse()
   },{passive:false})
+  el.addEventListener('keydown',e=>{
+   const step={ArrowLeft:[-.15,0],ArrowRight:[.15,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]}[e.key]
+   if(step){
+    const [a,b,z]=this.target
+    if(e.shiftKey)pan(step[0]*200,-step[1]*200)
+    else this.change([a+step[0],clamp(b+step[1],-1.57,1.57),z])
+   }else if(['+','=','-'].includes(e.key))this.zoom(e.key==='-'?.85:1.18)
+   else if(e.key==='Home')this.reset()
+   else return
+   e.preventDefault();e.stopPropagation();this.onUse()
+  })
  }
 }

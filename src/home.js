@@ -1,8 +1,9 @@
 import {mountGallery,featured} from './bench-gallery.js'
 import {nextModel} from './rotation.js'
+import {coverCopy as writeCover,preview} from './hero-cover.js'
 import {availableExhibits,sceneUrl} from './showcase.js'
 import {subjectArt} from './subject-design.js'
-import {$,$$,drawIcons,icon,esc,read,save,num} from './ui.js'
+import {$,$$,drawIcons,icon,esc,read,save} from './ui.js'
 import {groupCatalog} from './subjects.js'
 import {launchFeedback} from './feedback.js'
 
@@ -73,7 +74,7 @@ function paintDomains(){
 }
 paintDomains()
 $('#labHighlights').innerHTML=featured(cards)
-$('#allExperiments').innerHTML='查看全部 '+cards.length+' 项实验 '+icon('ArrowRight')
+$('#allExperiments').innerHTML='查看实验馆 '+icon('ArrowRight')
 $('#newArt').onclick=()=>{
  alt=!alt;save('artEdition',alt);paintDomains()
 }
@@ -134,7 +135,7 @@ function browse(field,topic,grade){
  display(active)
 }
 function allScenes(selected,change){
- show('选择首页模型',`<p class="desc">每次打开首页随机展示一个模型，一轮内不重复。也可以点选任意模型立即预览。</p><div class="exhibitChoice">${items.map((model,i)=>`<button data-pick="${i}" aria-pressed="${selected===i}">
+ show('选择首页模型',`<p class="desc">首次打开从机械腕表开始，随后随机轮换，一轮内不重复。也可以点选任意模型立即预览。</p><div class="exhibitChoice">${items.map((model,i)=>`<button data-pick="${i}" aria-pressed="${selected===i}">
  <img alt="" src="${sceneUrl(model.id)}"><strong>${model.name}${icon(selected===i?'Check':'ArrowUpRight')}</strong>
  <small>${model.subject}</small></button>`).join('')}</div>`,true)
  $$('.exhibitChoice button').forEach(b=>b.onclick=()=>{close();change(+b.dataset.pick)})
@@ -150,25 +151,18 @@ function laboratories(){
 let mounted=false
 let rotation=read('coverRoll',null)
 function chooseIndex(last){
- rotation=nextModel(items.map(x=>x.id),rotation,last)
+ const host=$('#heroViewport')
+ rotation=host.openingRoll||nextModel(items.map(x=>x.id),rotation,last)
+ delete host.openingRoll
  save('coverRoll',rotation)
  return Math.max(0,items.findIndex(x=>x.id===rotation.id))
 }
 function coverCopy(i){
- const config=items[i]
- $('.intro h1').textContent=config.name
- $('.feature b').textContent=catalog.find(c=>c.id===config.id).stage+' · '+config.subject
- $('.intro p').textContent=config.prompt
- $('.launch').href='./lesson.html#'+config.id
- $('.partsLink').href='./lab.html#'+config.id
- $('.slideCount').textContent=num(i+1)+' / '+num(items.length)
- $$('.modeSwitch button').forEach((b,j)=>b.textContent=config.modes[j])
- $('#heroViewport').setAttribute('aria-label',config.name+'，可拖动或用方向键旋转模型')
- $('#exhibit').dataset.scene=config.id
+ const item=items[i]
+ writeCover({...item,stage:catalog.find(c=>c.id===item.id).stage},i,items.length)
 }
 function still(i){
- const img=$('.heroFallback')
- img.src=sceneUrl(items[i].id);img.alt=items[i].name;img.hidden=false
+ preview(items[i],false)
  coverCopy(i)
 }
 function staticCovers(initial){
@@ -179,7 +173,16 @@ function staticCovers(initial){
  $$('.slide [data-delta]').forEach(b=>b.onclick=()=>change(i+Number(b.dataset.delta)))
  change(initial)
 }
+let stopStudio
+function shelfNotice(){
+ if(shelf.hidden||shelf.querySelector('.shelfNotice'))return
+ const note=document.createElement('div');note.className='aiNotice shelfNotice'
+ note.innerHTML='<span>AI 生成，可能不准确</span><button>提交纠错</button>'
+ $('button',note).onclick=()=>feedback('correction')
+ $('.bread',shelf)?.append(note)
+}
 function render(){
+ stopStudio?.();stopStudio=null
  close()
  const [page,key,id]=location.hash.slice(1).split('?')[0].split('/')
  if(catalog.some(c=>c.id===page)){location.replace('./lesson.html#'+page);return}
@@ -193,7 +196,9 @@ function render(){
   if(!mounted){
    mounted=true
    const initial=chooseIndex()
-   still(initial)
+   preview(items[initial]);coverCopy(initial)
+   // Start just the chosen model alongside the viewer and WebGL runtime.
+   items[initial].load().catch(()=>{})
    import(/* webpackChunkName: "exhibit" */ './exhibit.js').then(m=>m.mountExhibit({items,choose:allScenes,initial,chooseIndex,coverCopy})).catch(()=>{
     staticCovers(initial)
     $('.dragIndicator').textContent='当前浏览器使用静态预览'
@@ -202,14 +207,32 @@ function render(){
   }
  }else if(page==='labs')laboratories()
  else if(page==='discover')openFinder()
+ else if(page==='experiments'&&key==='free'){
+  const pending=document.createElement('div')
+  pending.textContent='正在准备自由实验室…'
+  shelf.replaceChildren(pending)
+  import(/* webpackChunkName: "free-studio" */ './free-studio.js').then(async({openStudio})=>{
+   const mount=await openStudio(id)
+   if(!pending.isConnected||shelf.hidden)return
+   stopStudio=mount(shelf)
+   shelfNotice()
+  }).catch(error=>{
+   if(!location.hash.startsWith('#experiments/free'))return
+   console.error(error)
+   shelf.innerHTML='<div class="bread"><a href="#experiments">返回实验馆</a>未能打开自由实验室，请检查浏览器的三维加速与课堂文件。</div>'
+  })
+ }
+ else if(page==='experiments'&&key==='inquiry'){
+  const pending=document.createElement('div')
+  pending.textContent='正在打开模型探究…'
+  shelf.replaceChildren(pending)
+  import(/* webpackChunkName: "inquiry" */ './inquiry.js').then(({inquiryGallery})=>{
+   if(pending.isConnected&&!shelf.hidden){inquiryGallery(shelf,catalog,id);shelfNotice()}
+  }).catch(()=>{pending.textContent='探究目录未能加载，请检查课堂文件夹是否完整。'})
+ }
  else if(page==='experiments')mountGallery({shelf,key,cards,request:()=>feedback('request')})
  else browse(domain,domain&&domain.topics.find(t=>t.id===id),grade)
- if(!home&&!shelf.querySelector('.shelfNotice')){
-  const note=document.createElement('div');note.className='aiNotice shelfNotice'
-  note.innerHTML='<span>AI 生成，可能不准确</span><button>提交纠错</button>'
-  $('button',note).onclick=()=>feedback('correction')
-  const b=$('.bread',shelf);if(b)b.append(note)
- }
+ shelfNotice()
  window.scrollTo({top:0,behavior:'instant'})
 }
 window.addEventListener('hashchange',render)

@@ -14,7 +14,10 @@ const run=args=>{
 const tests=fs.readdirSync('tests').filter(f=>f.endsWith('.mjs')).map(f=>f.slice(0,-4))
 const selected=full?[...tests.filter(f=>!quick.includes(f)&&f!=='pack').sort(),...quick,'pack']:quick
 run(['scripts/check.mjs',...(full?['--strict']:[])])
-if(full)run(['scripts/parts.mjs','--strict'])
+if(full){
+ run(['scripts/parts.mjs','--strict'])
+ run(['scripts/coverage.mjs','--strict'])
+}
 run(['scripts/build.mjs'])
 for(const test of selected)run(['tests/'+test+'.mjs'])
 console.log('全部通过 · '+selected.length+' 个独立测试脚本')
