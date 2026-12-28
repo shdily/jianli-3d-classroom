@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url'
 import {catalog,normalize,stageOf} from '../src/library.js'
 import {activities} from '../src/activities.js'
 import {benches,loadBench} from '../src/free-catalog.js'
+import {exhibits} from '../src/showcase.js'
 import {cards} from './workshops.mjs'
 import {registered,text,url,verifyGuide,verifyIndex} from './quality.mjs'
 
@@ -195,6 +196,25 @@ if(sameFormula.length)report.push('','## 需复核观测证据的探究','',
  ...sameFormula.map(row=>'| '+row.map(display).join(' | ')+' |'))
 report.push('','在项目根目录运行 `node scripts/coverage.mjs` 复算。加 `--write` 更新本页，`--strict` 检查本页是否过期，`--target` 检查四个学段的两个数量目标。','')
 const file='docs/分学段覆盖.md',body=report.join('\n')
+// Update the current inventory only. Release snapshots and the dated
+// development log intentionally retain the numbers from their own builds.
+if(args.has('--strict')||args.has('--write')){
+ const free=[...rows.values()].reduce((n,row)=>n+row.free,0)
+ const summary=catalog.length+' 节原理课、'+accepted+' 项模型探究、'+cards.length+' 项定量实验、'+
+  Object.keys(benches).length+' 台自由实验装置和 '+exhibits.length+' 个工程拆件台'
+ for(const path of ['README.md','docs/开发需求与进度.md']){
+  const old=fs.readFileSync(path,'utf8')
+  const inventory=/^(当前源码(?:包含|已登记) \*\*)[^*]+(\*\*)/m
+  const comparisons=/(自由实验室有|装置下有) \d+ 项对照探究/
+  assert(inventory.test(old)&&comparisons.test(old),'请核对 '+path+' 的数量段落')
+  const next=old.replace(inventory,(_,prefix,suffix)=>prefix+summary+suffix)
+   .replace(comparisons,(_,prefix)=>prefix+' '+free+' 项对照探究')
+  if(old!==next){
+   if(args.has('--write'))fs.writeFileSync(path,next)
+   else assert.fail('请运行 node scripts/coverage.mjs --write 同步 '+path)
+  }
+ }
+}
 if(args.has('--write')){
  fs.mkdirSync('docs',{recursive:true})
  fs.writeFileSync(file,body)

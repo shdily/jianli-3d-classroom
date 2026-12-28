@@ -57,7 +57,7 @@ export const activities=[
   explain:'相邻缝中心的光程差等于 mλ 时，各条缝给出的复振幅同相相加。但每条缝内部也有干涉。若缝两边缘相差一个波长，把缝沿宽度平分，两半中相对应的点相差半个波长，成对抵消。此时每条缝单独贡献的振幅已经为零。',
   expected:'A 读到约 14.48°，两种光程差分别为 500 和 250 nm，一级保留。B 读到 30°，两种光程差分别为 1000 和 500 nm。二级恰落在单缝第一暗纹上，正负二级都缺失。画面仍会标出两条二级射线。',
   limit:'画面只定位多缝干涉方向，射线的明暗和画出的缝宽不用于测量。缺级判断另假设各缝是等宽、均匀透光的矩形孔，单色光正入射并在远场观察。',
-  source:['OpenStax《大学物理》第三卷 §§4.2–4.4 · 单缝包络、缺级和光栅方程','https://openstax.org/books/university-physics-volume-3/pages/4-summary']
+  source:['OpenStax《大学物理》第三卷 §4.3 · 有限缝宽与缺级，光栅方程见下一节','https://openstax.org/books/university-physics-volume-3/pages/4-3-double-slit-diffraction']
  },
  {
   id:'u-beats-signed-envelope',course:'beats',title:'相量的朝向如何补回拍振包络丢失的符号',

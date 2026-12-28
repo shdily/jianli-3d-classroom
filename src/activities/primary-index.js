@@ -7,4 +7,5 @@ import {activities as discovery} from './primary-discovery.js'
 import {activities as making} from './primary-making.js'
 import {activities as shapes} from './primary-shapes.js'
 import {activities as sky} from './primary-sky.js'
-export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky]
+import {activities as numbers} from './primary-numbers.js'
+export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers]

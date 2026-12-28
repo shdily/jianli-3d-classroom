@@ -7,4 +7,6 @@ import {activities as physics} from './middle-physics.js'
 import {activities as discovery} from './middle-discovery.js'
 import {activities as reason} from './middle-reason.js'
 import {activities as world} from './middle-world.js'
-export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world]
+import {activities as measure} from './middle-measure.js'
+import {activities as particles} from './middle-particles.js'
+export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles]

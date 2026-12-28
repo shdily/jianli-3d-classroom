@@ -49,6 +49,22 @@ export const benches={
  transient:{level:'u',title:'RC 暂态与示波测量',pose:[.15,.22],load:()=>Promise.all([
   import(/* webpackChunkName: "free-transient" */ './free/transient.js'),
   import(/* webpackChunkName: "free-transient" */ './free/transient-lessons.js')
+ ])},
+ rgb:{level:'p',title:'三色光舞台',pose:[.24,.17],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-rgb" */ './free/rgb.js'),
+  import(/* webpackChunkName: "free-rgb" */ './free/rgb-lessons.js')
+ ])},
+ belt:{level:'m',title:'皮带传动',pose:[.15,.12],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-belt" */ './free/belt.js'),
+  import(/* webpackChunkName: "free-belt" */ './free/belt-lessons.js')
+ ])},
+ elastic:{level:'h',title:'弹簧测力与储能',pose:[.14,.10],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-elastic" */ './free/elastic.js'),
+  import(/* webpackChunkName: "free-elastic" */ './free/elastic-lessons.js')
+ ])},
+ sampling:{level:'u',title:'采样与混叠',pose:[.12,.17],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-sampling" */ './free/sampling.js'),
+  import(/* webpackChunkName: "free-sampling" */ './free/sampling-lessons.js')
  ])}
 }
 export async function loadBench(key){

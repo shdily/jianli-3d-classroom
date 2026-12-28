@@ -92,7 +92,7 @@ export function createIndex(domains,experiments,exhibits,words,practice={inquiry
  }
  const studioRows=[]
  for(const [bench,stage,section,slots,questions] of practice.studio){
-  const domain=['hoist','transient'].includes(bench)?'engineering':'physics'
+  const domain=['hoist','transient','belt','sampling'].includes(bench)?'engineering':'physics'
   const area=domains.find(d=>d.id===domain).name
   for(const [order,[id,title,question,index]] of questions.entries()){
    studioRows.push({id,title,question,kind:'studio',stage,grade:0,gradeLabel:stage,domain,area,section,order,
