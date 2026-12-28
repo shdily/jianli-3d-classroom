@@ -1,6 +1,7 @@
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
 import {benches,loadBench} from '../src/free-catalog.js'
+import {topics} from '../src/bench-topics.js'
 import {readFile} from 'node:fs/promises'
 
 const url=new URL('../dist/index.html',import.meta.url)
@@ -33,7 +34,9 @@ try{
    const solution=lab.solve(values)
    assert.equal(await q('.freeData b').textContent(),solution.headline)
    assert.deepEqual(await q('.freeMeters strong').allTextContents(),solution.readings.map(([,v])=>String(v)))
-   assert.equal(await q('.freeAfter a').getAttribute('href'),lab.source[1])
+   const links=await q('.freeAfter a').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')))
+   const course=topics[key][2]
+   assert.deepEqual(links,course?[lab.source[1],'./lesson.html#'+course]:[lab.source[1]])
   }
   await assertState(lab.presets[0].values)
   assert.equal(await q('#freePlay').getAttribute('aria-pressed'),'true')

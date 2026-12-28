@@ -11,6 +11,14 @@ export function featured(cards){
  return groups.map(g=>cards.find(x=>x.group===g&&best.includes(x.id))||cards.find(x=>x.group===g)).slice(0,4).map(experimentCard).join('')
 }
 export function mountGallery({cards,shelf,key,request}){
+ if(key==='benches'){
+  shelf.innerHTML='<div class="bread"><a href="#experiments">'+icon('ChevronLeft')+'实验馆</a><i>/</i>装置目录</div><section class="benchDirectory">正在打开装置目录…</section>'
+  const host=$('.benchDirectory',shelf)
+  import(/* webpackChunkName: "bench-finder" */ './bench-finder.js').then(({mountDirectory})=>{
+   if(host.isConnected&&!shelf.hidden)mountDirectory(host)
+  }).catch(()=>{host.innerHTML='<a href="#experiments">目录暂时无法打开，返回实验馆</a>'})
+  return
+ }
  const group=Object.hasOwn(groups,key)?key:''
  const chosen=cards.filter(x=>!group||x.group===group)
  let level=preferredLevel()
@@ -22,6 +30,7 @@ export function mountGallery({cards,shelf,key,request}){
  <p>挑一台装置，控制一个变量，用记录的读数验证你的预测。</p></div>
  <button class="ideaLink">${icon('Lightbulb')}提议新实验</button></div>
  <div class="experimentDoors">
+ <a class="directoryLink" href="#experiments/benches">${icon('Search')}<span><strong>按主题选装置</strong>从想弄懂的问题出发，找到合适的实验。</span>${icon('ArrowRight')}</a>
  <a class="studioLink" href="#experiments/free">${icon('Box')}<span><strong>自由实验室</strong>选器材、搭装置，观察每次改装的结果。</span>${icon('ArrowRight')}</a>
  <a class="inquiryLink" href="#experiments/inquiry">${icon('FlaskConical')}<span><strong>模型探究</strong>选一门课，切换条件 A 和 B，核对你的预测。</span>${icon('ArrowRight')}</a>
  </div>

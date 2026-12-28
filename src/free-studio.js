@@ -35,7 +35,8 @@ function mount(shelf,key,lab,investigations,audio){
  const initial=read(storage+'.setup',null)
  let values=current?.a||(valid(initial)?initial:presets[0].values)
  const compact=level==='p'
- shelf.innerHTML=`<div class="bread"><a href="#experiments">${icon('ChevronLeft')}实验馆</a><i>/</i>自由实验室</div>
+ const related=__LINKED_LESSONS__[key]
+ shelf.innerHTML=`<div class="bread"><a href="#experiments">${icon('ChevronLeft')}实验馆</a><i>/</i><a href="#experiments/benches?stage=${levels[level]}">装置目录</a><i>/</i>自由实验室</div>
   <section class="freeStudio" data-phase="${level}">
    <div class="freeIntro"><div><h1>${esc(title)}</h1><p>${esc(intro)}</p></div>
     <div class="freeLevels" aria-label="切换实验室">${Object.entries(levels).map(([k,label])=>
@@ -83,7 +84,8 @@ function mount(shelf,key,lab,investigations,audio){
    </div>
    <div class="freeAfter">
     <section><h2>${icon('BookOpen')}${compact?'想一想，为什么':'实验原理'}</h2><p>${esc(rule)}</p><p class="freeLimit">${esc(limit)}</p>
-     <a href="${esc(source[1])}" target="_blank" rel="noreferrer">${esc(source[0])} ${icon('ArrowUpRight')}</a></section>
+     <a href="${esc(source[1])}" target="_blank" rel="noreferrer">${esc(source[0])} ${icon('ArrowUpRight')}</a>
+     ${related?`<p><a class="benchLesson" href="./lesson.html#${related[0]}">${icon('BookOpen')} ${related[1]}原理课 · ${esc(related[2])}</a></p>`:''}</section>
     <section><div class="freeLine"><h2>${icon('NotebookPen')}对比记录</h2><button id="freeExport">${icon('Download')}导出记录</button></div>
      <div id="freeRecords"></div></section>
    </div>

@@ -1,0 +1,45 @@
+// Shared by the full knowledge index and the lightweight bench directory.
+export const apparatus={
+ p:['physics','杠杆 杠杆平衡 力臂 支点 跷跷板'],
+ m:['physics','串联电路 并联电路 电路图 灯泡 欧姆定律 U=IR I=U/R V=IR'],
+ h:['physics','凸透镜 凹透镜 透镜成像 焦距 光具座'],
+ u:['physics','耦合振动 振子 能量交换 简正模式'],
+ pipes:['physics','排箫 空气柱 管乐器 共鸣 音高'],
+ float:['physics','浮力 浮沉条件 漂浮 阿基米德原理'],
+ collision:['physics','动量守恒 弹性碰撞 非弹性碰撞'],
+ polar:['physics','偏振片 检偏器 马吕斯定律'],
+ shadow:['physics','光的直线传播 光和影子 影长'],
+ hoist:['physics','滑轮组 定滑轮 动滑轮 机械效率'],
+ fringe:['physics','杨氏双缝 双缝干涉 光的干涉 明暗条纹'],
+ transient:['physics','RC电路 电容充放电 时间常数 示波器'],
+ rgb:['physics','RGB 光的三原色 色光混合 三原色'],
+ belt:['engineering','带传动 皮带轮 传动比'],
+ elastic:['physics','弹簧测力计 弹性势能 胡克定律'],
+ sampling:['engineering','信号采样 采样定理 奈奎斯特 混叠'],
+ pour:['physics','排水法 测体积 量筒 排水体积'],
+ swing:['physics','单摆周期 摆长 摆球'],
+ launch:['physics','平抛运动 抛体运动 水平射程'],
+ string:['physics','弦波 驻波 波节 波腹 谐波'],
+ vernier:['physics','卡尺读数 游标读数 零误差'],
+ geartrain:['engineering','齿轮传动 齿轮组 齿轮比 传动比'],
+ rheostat:['physics','可变电阻 电路 电阻丝 欧姆定律 U=IR I=U/R V=IR'],
+ ramp:['physics','斜面运动 滑动摩擦力 静摩擦力 摩擦系数'],
+ michelson:['physics','迈克尔逊干涉仪 迈克尔孙干涉仪 Michelson 光程差'],
+ clockwork:['math','时钟 认识钟表 时间计算 钟面 读钟 时分秒'],
+ hydraulic:['physics','液压机 液压传动 帕斯卡原理 活塞'],
+ plates:['physics','电容 平行板电容器 电介质 电容器充电'],
+ selector:['physics','带电粒子 洛伦兹力 正交电磁场 电场 磁场'],
+ fractionbar:['math','分数条 分数加法 分数比较 分数大小 通分 等分'],
+ reflectionbench:['physics','光的反射 反射定律 平面镜 入射角 反射角'],
+ induction:['physics','电磁感应 原线圈 副线圈 变压器 升压 降压'],
+ wheatstone:['physics','惠斯登电桥 惠斯通电桥 平衡电桥 电桥平衡 检流计'],
+ cuboids:['math','长方体 正方体 立方体 体积 表面积 数方块'],
+ mixing:['physics','冷热水混合 混合温度 热平衡 热量守恒 量热器'],
+ turntable:['physics','匀速圆周运动 向心力 向心加速度 转盘'],
+ beatsbench:['physics','拍频 拍振 声波叠加 两音叠加 频率差'],
+ trigbench:['math','螺旋与正弦 正弦函数 余弦函数 三角函数 弹簧 正投影 初相位 值域 sin cos']
+}
+
+export function normalizeTerm(v){
+ return String(v??'').normalize('NFKC').toLowerCase().replace(/π/g,'pi').replace(/[·×⋅*^\s,、。?「」《》_]/g,'').replace(/[–−]/g,'-')
+}

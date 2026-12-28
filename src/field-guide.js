@@ -35,6 +35,7 @@ export function fieldGuide({current,stop,show,save,locate,twin,close,openSource}
    if(page===0){
     detail.innerHTML='<div class="cause"><h3>'+icon('Lightbulb')+'原理</h3><p>'+esc(why)+'</p></div>'+
      '<h3>在三维模型里找一找</h3><div class="termGrid">'+terms.map(([label,hint,index],i)=>'<button class="termCard" data-term="'+i+'"><strong>'+esc(label)+'</strong><p>'+esc(hint)+'</p><small>第 '+(index+1)+' 步 · '+esc(c.build(values).steps[index].title)+icon('ArrowUpRight')+'</small></button>').join('')+'</div>'+
+     (__LINKED_BENCHES__[c.id]||[]).map(([key,stage,title])=>'<a class="guideBench" href="./index.html#experiments/free/'+key+'">'+icon('FlaskConical')+'动手试一试 · '+stage+' · '+esc(title)+icon('ArrowRight')+'</a>').join('')+
      '<div class="studyFooter"><button class="bordered" id="guideSource">'+icon('BookOpenCheck')+'适用条件与依据</button><button class="primary" data-forward>做对照实验 '+icon('ArrowRight')+'</button></div>'
     $('#guideSource').onclick=openSource
     for(const b of $$('.termCard'))b.onclick=()=>{

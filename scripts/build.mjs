@@ -14,6 +14,7 @@ import {cards,summaries} from './workshops.mjs'
 import {exhibits} from '../src/showcase.js'
 import {activities} from '../src/activities.js'
 import {benches,levels,loadBench} from '../src/free-catalog.js'
+import {topics} from '../src/bench-topics.js'
 import {supplements} from '../src/free-supplements.js'
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const read=f=>fs.readFileSync(f,'utf8'),write=(f,x)=>fs.writeFileSync(f,x)
@@ -107,6 +108,18 @@ for(const [key,{level}] of Object.entries(benches)){
  const questions=investigations.map(x=>[x.id,x.title,x.question,axis(x)])
  practice.studio.push([key,levels[level],lab.title,lab.slots.map(slot=>slot.name),questions])
 }
+// Keep discovery independent of both the task index and the 3D runtime.
+const linkedLessons={},linkedBenches={}
+const directory=practice.studio.map(([key,stage,title,slots,questions])=>{
+ const [topic,question,course]=topics[key]
+ if(course){
+  const lesson=slim.find(c=>c.id===course)
+  if(!lesson)throw Error('装置关联课程不存在 '+course)
+  linkedLessons[key]=[course,lesson.stage,lesson.title]
+  ;(linkedBenches[course]??=[]).push([key,stage,title])
+ }
+ return {key,stage,title,slots,topic,question,count:questions.length}
+})
 const dir=path.resolve('dist'),assets=dir+'/assets',temp=path.resolve('.cache/assets-'+process.pid)
 fs.mkdirSync(assets,{recursive:true})
 fs.mkdirSync(temp,{recursive:true})
@@ -114,7 +127,9 @@ const compiler=webpack({
  context:process.cwd(),mode:'production',devtool:false,target:['web','es2020'],
  entry:{home:'./src/home.js',lesson:'./src/app.js',lab:'./src/lab.js',experiment:'./src/experiment.js'},
  output:{path:temp,filename:'[name].[contenthash:10].js',chunkFilename:'[name].[contenthash:10].js',publicPath:'assets/',chunkLoading:'jsonp',chunkLoadTimeout:15000,uniqueName:'jianli3d'},
- plugins:[...inquiryModules(),new webpack.DefinePlugin({__MODEL_PACKS__:JSON.stringify(packs),__GUIDE_FILES__:JSON.stringify(guides),__FINDER__:JSON.stringify(finder),__PRACTICE__:JSON.stringify(practice),__CATALOG__:JSON.stringify(compact),__EXPERIMENTS__:JSON.stringify(cards),__VERSION__:JSON.stringify(version)})],
+ plugins:[...inquiryModules(),new webpack.DefinePlugin({
+  __BENCH_DIRECTORY__:JSON.stringify(directory),__LINKED_LESSONS__:JSON.stringify(linkedLessons),__LINKED_BENCHES__:JSON.stringify(linkedBenches),
+  __MODEL_PACKS__:JSON.stringify(packs),__GUIDE_FILES__:JSON.stringify(guides),__FINDER__:JSON.stringify(finder),__PRACTICE__:JSON.stringify(practice),__CATALOG__:JSON.stringify(compact),__EXPERIMENTS__:JSON.stringify(cards),__VERSION__:JSON.stringify(version)})],
  optimization:{moduleIds:'deterministic',chunkIds:'deterministic',minimize:false,splitChunks:{chunks:'all',minSize:8500,cacheGroups:{
    three:{name:'webgl',test:/[\\/]node_modules[\\/]three[\\/]/,priority:50,enforce:true,reuseExistingChunk:true},
    icons:{name:'icons',test:/[\\/]node_modules[\\/]lucide[\\/]/,priority:48,enforce:true,reuseExistingChunk:true},

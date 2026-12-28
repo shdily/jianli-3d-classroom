@@ -1,4 +1,36 @@
-.experimentDoors{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.experimentDoors{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.portal .directoryLink{display:flex;align-items:center;gap:14px;padding:16px 20px;border:1px solid #d5cff8;background:#f7f6ff;color:#5141a5;border-radius:14px;font-size:15px;line-height:1.65}
+.portal .directoryLink:hover{border-color:#8070d5}
+.directoryLink span{flex:1}
+.experimentDoors a strong{display:block;margin:0;font-size:17px}
+.benchDirectory .finderPanel{margin-top:22px}
+.benchDirectory input{flex:1;min-width:0;border:0;background:transparent;outline:none;font-size:16px;color:var(--ink)}
+.benchDirectory .facet button:disabled{opacity:.53;cursor:default}
+.benchTiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:16px}
+.benchTiles article{display:grid;grid-template-columns:1fr auto;grid-template-rows:1fr auto;isolation:isolate}
+.benchStart{grid-area:1/1/-1/-1;border:1px solid var(--line);border-radius:16px;display:grid;align-items:center;grid-template-columns:auto 1fr;gap:13px 15px;padding:17px;background:white;transition:border-color .16s}
+.benchStart:hover,.benchTiles article:focus-within .benchStart{border-color:#709def}
+.benchStart img{border-radius:10px;object-fit:contain;background:#ebf5fc}
+.benchStart small{font-size:13px;color:#43708b}
+.benchStart h3{font-size:19px;margin:4px 0 0;line-height:1.4}
+.benchStart p{grid-column:1/-1;align-self:start;line-height:1.65;font-size:15px;color:#4d627c;min-height:3.3em;margin:0}
+.benchStart strong,.benchTrials,.freeAfter .benchLesson{display:flex;align-items:center;gap:5px;line-height:1.55;font-size:14px}
+.benchStart strong{color:var(--blue);font-weight:600;grid-column:1/-1;align-self:end}
+.benchTiles .benchTrials{grid-area:2/2;z-index:1;color:#076b68;padding:10px;margin:0 8px 8px 0;border-radius:10px}
+.benchTrials:hover{background:#e8f7f4}
+.benchTiles .icon,.benchLesson .icon{width:16px;height:16px;flex:none}
+.benchEmpty{padding:25px 0;color:var(--sub)}
+.benchEmpty button{color:var(--blue)}
+@media(max-width:1000px){.experimentDoors{grid-template-columns:1fr}.portal .directoryLink{font-size:13px;padding:12px;gap:9px}}
+@media(max-width:420px){
+ .benchDirectory .finderStatus{flex-wrap:wrap}
+ .benchDirectory .finderStatus h2{font-size:16px}
+ .benchDirectory .finderStatus button{font-size:13px}
+ .benchStart{padding:13px;gap:10px}
+ .benchStart img{width:92px;height:71px}
+ .benchStart h3{font-size:17px}
+ .benchTiles .benchTrials{margin:0 4px 4px 0}
+}
 .studioLink,.freeShortcut{display:flex;align-items:center;gap:14px;padding:16px 20px;border:1px solid #c5d9fa;border-radius:14px;background:#f2f7ff;font-size:15px;line-height:1.65}
 .portal .studioLink,.portal .freeShortcut{color:#164eae}
 .studioLink span,.freeShortcut span{flex:1}
