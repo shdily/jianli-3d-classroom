@@ -77,6 +77,30 @@ for(const [i,id] of ids.entries()){
     assert.equal(Boolean(obj('pulse')),a+b===2)
     assert.equal(obj('bulb').material.emissive.getHex()>0,a+b===2)
     for(const i of [0,1])assert.equal(obj('blade-'+i).rotation.x===0,v[i]===1)
+    k.root.updateMatrixWorld(true)
+    const bounds=n=>new T.Box3().setFromObject(obj(n),true)
+    for(const part of ['socket-foot','switch-foot-0','switch-foot-1','cell-case'])
+     close(bounds(part).min.y,bounds('board').max.y)
+    const filament=obj('filament').geometry.parameters.path
+    for(const i of [0,1]){
+     const lead=obj('lead-'+i)
+     const end=new T.Vector3(0,lead.geometry.parameters.height/2,0)
+      .applyQuaternion(lead.quaternion).add(lead.position)
+     close(end.distanceTo(pos('weld-'+i)),0)
+     close(end.distanceTo(filament.getPoint(i)),0)
+    }
+    if(a&&b){
+     // The pulse must follow the helix on both sides of its central plane.
+     let min=Infinity,max=-Infinity
+     for(let frame=0;frame<480;frame++){
+      k.ticks.forEach(f=>f(frame/480))
+      const p=obj('filament').parent.worldToLocal(pos('pulse').clone())
+      if(Math.abs(p.x)<.193&&p.y>.9){
+       min=Math.min(min,p.z);max=Math.max(max,p.z)
+      }
+     }
+     assert(min<-.035&&max>.035)
+    }
    }else if(id==='pinhole'){
     for(const j of [1,-1]){
      const ray=obj('ray-'+j),d=new T.Vector3(0,ray.geometry.parameters.height/2,0).applyQuaternion(ray.quaternion)

@@ -153,15 +153,16 @@ function weathercock(k,[i],s){
 
 function circuit(k,[a,b],s){
  k.view([.232,-.303,.17,.024][s],[.64,.547,.426,.729][s],1.016)
- const on=circuitClosed(a,b),floor=-.512,z=1.216,h=-.154,x=2.396
- k.soft([6.272,.248,3.669],graphite,[0,floor-.132,0])
- k.soft([6.107,.069,3.52],k.mat('#23685f',1,.05,.623),[0,floor-.015,0])
+ const on=circuitClosed(a,b),floor=-.4925,z=1.216,h=floor+.342,x=2.396
+ k.soft([6.272,.248,3.669],graphite,[0,floor-.193,0])
+ name(k.soft([6.107,.069,3.52],k.mat('#23685f',1,.05,.623),[0,floor-.0345,0]),'board')
  // Battery and its raised positive contact on the left.
  const cell=k.group([0,h,z])
- k.rod([-.968,0,0],[.968,0,0],.331,iron,cell)
- k.rod([-.917,0,0],[.513,0,0],.342,graphite,cell)
- k.rod([-.937,0,0],[-.523,0,0],.35,brass,cell)
- k.rod([-1.08,0,0],[-.965,0,0],.132,silver,cell)
+ k.rod([-.968,0,0],[-.937,0,0],.331,iron,cell)
+ k.rod([-.937,0,0],[-.523,0,0],.342,brass,cell)
+ name(k.rod([-.523,0,0],[.513,0,0],.342,graphite,cell),'cell-case')
+ k.rod([.513,0,0],[.968,0,0],.342,iron,cell)
+ k.rod([-1.08,0,0],[-.968,0,0],.132,silver,cell)
  for(const sign of [-1,1]){
   const plus=k.group([sign*.737,.251,.242],cell);plus.rotation.x=-.75
   k.box([.211,.045,.037],ivory,[0,0,0],plus)
@@ -170,20 +171,39 @@ function circuit(k,[a,b],s){
  k.label('电池',[0,h,z],aqua)
  // A bulb with separate insulated contacts, a wire filament, and glass.
  const lamp=k.group([0,h,-z])
+ name(k.cyl(.527,.55,.032,iron,[0,-.326,0],lamp),'socket-foot')
  k.cyl(.411,.521,.456,graphite,[0,-.082,0],lamp)
- k.cyl(.326,.326,.217,iron,[0,.239,0],lamp)
- for(const j of range(3))k.ring(.319,.033,brass,[0,.158+j*.086,0],lamp)
- k.cyl(.265,.244,.326,k.mat(ivory,.26),[0,.472,0],lamp)
- const globe=name(k.ball(.659,k.mat(on?amber:'#c9dde0',on?.41:.253, .07,.14),[0,1.108,0],lamp),'bulb')
+ for(const sign of [-1,1]){
+  name(k.rod([sign*.406,0,0],[sign*.587,0,0],.092,brass,lamp),'socket-contact-'+sign)
+ }
+ k.cyl(.311,.311,.213,iron,[0,.2525,0],lamp)
+ for(const j of range(3))k.ring(.34,.029,brass,[0,.182+j*.07,0],lamp)
+ // A single glass envelope joins the socket at the neck. A separate
+ // sphere and cylinder leave two visible surfaces across the lead wires.
+ const profile=[[.263,.359],[.264,.426],[.281,.474],[.336,.54]]
+ for(let i=0;i<=32;i++){
+  const angle=-.946+(PI/2+.946)*i/32
+  profile.push([.659*cos(angle),1.108+.659*sin(angle)])
+ }
+ const glass=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),48)
+ glass.translate(0,-1.108,0)
+ const globe=name(k.mesh(glass,k.mat(on?amber:'#c9dde0',on?.41:.253, .07,.14),[0,1.108,0],lamp),'bulb')
  if(on){globe.material.emissive.set(amber);globe.material.emissiveIntensity=.65}
- for(const sign of [-1,1])k.rod([sign*.121,.378,0],[sign*.231,1.019,0],.019,iron,lamp)
- name(k.tube(range(31).map(j=>[-.231+j*.462/30,1.019+.06*sin(tau*j/6),.042*cos(tau*j/6)]),.017,k.basic(on?ivory:graphite),lamp),'filament')
+ const coil=range(41).map(j=>[-.231+j*.462/40,1.019+.06*sin(tau*j/8),.042*cos(tau*j/8)])
+ const leads=[[-.121,.359,0],[.121,.359,0]]
+ for(const i of [0,1]){
+  const joint=coil[i*40]
+  name(k.rod(leads[i],joint,.019,iron,lamp),'lead-'+i)
+  name(k.ball(.024,brass,joint,lamp),'weld-'+i)
+ }
+ const filament=name(k.tube(coil,.017,k.basic(on?ivory:graphite),lamp),'filament')
  if(on)k.glow([0,1.013,0],amber,1.83,lamp)
  k.label(on?'灯亮':'灯灭',[0,1.37,0],on?amber:silver,lamp)
  for(const [i,sign] of [-1,1].entries()){
   const state=i?b:a
   const sw=name(k.group([sign*x,h,0]),'switch-'+i)
   k.bind(sw,i,1-state)
+  name(k.soft([.808,.030,1.416],iron,[0,-.327,0],sw,.009),'switch-foot-'+i)
   k.soft([.852,.148,1.481],ivory,[0,-.238,0],sw)
   for(const end of [-1,1])k.cyl(.139,.14,.21,brass,[0,-.061,.548*end],sw)
   const blade=name(k.group([0,.054,.548],sw),'blade-'+i)
@@ -194,14 +214,25 @@ function circuit(k,[a,b],s){
   for(const e of [-1,1]){
    const wire=sign===-1?red:graphite
    k.rod([0,0,e*.548],[0,0,e*z],.059,wire,sw)
-   k.rod([sign*x,h,e*z],[sign*(e===1?.95:.314),h,e*z],.059,wire)
+   const end=e===1?(sign<0?-1.08:.968):sign*.587
+   k.rod([sign*x,h,e*z],[end,h,e*z],.059,wire)
    k.ball(.06,wire,[0,0,e*z],sw)
   }
  }
  if(on){
   const track=new T.CurvePath()
-  const path=[[-1.08,h,z],[-x,h,z],[-x,h+.105,.548],[-x,h+.105,-.548],[-x,h,-z],[-.273,h,-z],[-.22,h+1.015,-z],[.22,h+1.015,-z],[.273,h,-z],[x,h,-z],[x,h+.105,-.548],[x,h+.105,.548],[x,h,z],[.977,h,z]]
-  for(const j of range(path.length-1))track.add(new T.LineCurve3(new T.Vector3(...path[j]),new T.Vector3(...path[j+1])))
+  const intoWorld=p=>new T.Vector3(...p).add(lamp.position)
+  const path=[[-1.08,h,z],[-x,h,z],[-x,h,.548],[-x,h+.054,.548],[-x,h+.054,-.548],[-x,h,-.548],[-x,h,-z],[-.587,h,-z],[-.406,h,-z]]
+  const connect=points=>{
+   for(let i=1;i<points.length;i++)track.add(new T.LineCurve3(points[i-1],points[i]))
+  }
+  // Follow the same centreline as the metal, including all five turns.
+  connect([...path.map(p=>new T.Vector3(...p)),intoWorld(leads[0]),intoWorld(coil[0])])
+  const curve=filament.geometry.parameters.path.clone()
+  for(const p of curve.points)p.add(lamp.position)
+  track.add(curve)
+  const back=path.slice(1).reverse().map(([x,y,z])=>new T.Vector3(-x,y,z))
+  connect([intoWorld(coil.at(-1)),intoWorld(leads[1]),...back,new T.Vector3(.968,h,z)])
   for(const j of range(8)){
    const dot=name(signal(k,path[0],amber,.076),'pulse')
    k.tick(t=>dot.position.copy(track.getPoint((j/8+t)%1)))
