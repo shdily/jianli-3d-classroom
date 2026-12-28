@@ -114,6 +114,20 @@ export function callouts(view,table,choose){
    const side=e.side||((p.x<0)?-1:1)
    slot[side<0?0:1].push(e)
   }
+  // The exploded hands travel to the right. Keep the whole label column
+  // clear of their sweep, including tips extending beyond the anchor dots.
+  if(view.config.id==='watch'&&view.mode==='shell'){
+   const second=entries.find(e=>e.label==='秒针')
+   if(second){
+    const hub=new T.Vector3().setFromMatrixPosition(second.node.matrixWorld).applyMatrix4(view.camera.matrixWorldInverse)
+    const radius=1.56*new T.Vector3().setFromMatrixScale(second.node.matrixWorld).x
+    const reach=radius*view.camera.projectionMatrix.elements[0]*w/(-2*hub.z)
+    const x=(1+hub.applyMatrix4(view.camera.projectionMatrix).x)*w/2
+    const inset=(w<532?10:20)+second.button.offsetWidth+7
+    if(x>w/2&&x+reach>w-inset)slot[0].push(...slot[1].splice(0))
+    else if(x<w/2&&x-reach<inset)slot[1].push(...slot[0].splice(0))
+   }
+  }
   for(const [index,rows] of slot.entries()){
    if(!rows.length)continue
    const gap=w<532?34:43

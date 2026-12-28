@@ -123,7 +123,9 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  // The model tooth flanks are schematic. Motion follows exact external pitch-circle rolling.
  function gear(g,n,r,h,m,spokes=0,star=false,bore=0){
   const points=[],windows=[],d=2*r/n,delta=Tau/n
-  const outline=star?[[-.5,-1.2],[.13,-.4],[.34,1],[.45,1]]:[[-.5,-1.23],[-.355,-1.23],[-.147,.92],[.147,.92],[.355,-1.23]]
+  // The extrusion bevel expands the flanks at mid-height. Leave backlash
+  // even for the ten-tooth pinion, without changing the pitch circles.
+  const outline=star?[[-.5,-1.2],[.13,-.4],[.34,1],[.45,1]]:[[-.5,-1.23],[-.32,-1.23],[-.12,.9],[.12,.9],[.32,-1.23]]
   for(let i=0;i<n;i++)for(const [u,v] of outline)points.push(polar(r+v*d,(i+u)*delta))
   if(spokes>0){
    const outer=r-1.23*d-r*.11,inner=.266*r
@@ -135,7 +137,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
    }
   }
   if(bore)windows.push(hole(0,0,bore))
-  const o=relief(g,points,0,h,m,Math.min(.0035,d*.071),windows)
+  const o=relief(g,points,0,h,m,d*(star ? .071 : .035),windows)
   o.material=brushed(o.geometry,m)
   Object.assign(o.userData,{teeth:n,pitchRadius:r})
   if(spokes){
@@ -194,13 +196,15 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  }
  marks(plate,100,1.18,.028,[.095,.016,.013],slate)
  const shell=piece(k.group(undefined,body),'中壳','承托表圈、底盖、表耳与表冠。',down)
- rim(shell,1.32,1.7,-.011,.462,steel,.091,144)
+ // Allow for the full swept radius of the 60-tooth wheel paired with 10 teeth.
+ const bore=1.37
+ rim(shell,bore,1.7,-.011,.462,steel,.091,144)
  rim(shell,1.54,1.725,-.062,.192,gun,.032,144)
  rim(shell,1.68,1.744,-.152,.061,rose,.016,144)
  rim(shell,1.68,1.735,.092,.06,chrome,.013,144)
  marks(shell,124,1.731,-.04,[.036,.041,.124],slate)
- rim(shell,1.322,1.55,.167,.12,dark,.022,144)
- rim(shell,1.24,1.37,.203,.122,rose,.025,144)
+ rim(shell,bore,1.55,.167,.12,dark,.022,144)
+ rim(shell,bore,1.5,.203,.122,rose,.025,144)
  // Alternating polished and brushed faceted links, pivot caps and case lugs.
  for(const side of [-1,1]){
   // Each half crosses a half-circle and then follows a tangent to
