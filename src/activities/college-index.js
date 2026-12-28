@@ -34,4 +34,6 @@ import {activities as integrationlab} from './college-integrationlab.js'
 import {activities as surfaces} from './college-surfaces.js'
 import {activities as orbital} from './college-orbital.js'
 import {activities as exchange} from './college-exchange.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines,...engineering,...methods,...signal,...design,...fieldsLab,...rotation,...astronomy,...lattice,...integrals,...observations,...transformations,...instruments,...limits,...powertrain,...fieldwork,...rotationlab,...structures,...skydata,...propulsion,...integrationlab,...surfaces,...orbital,...exchange]
+import {activities as currents} from './college-currents.js'
+import {activities as roundtrip} from './college-roundtrip.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines,...engineering,...methods,...signal,...design,...fieldsLab,...rotation,...astronomy,...lattice,...integrals,...observations,...transformations,...instruments,...limits,...powertrain,...fieldwork,...rotationlab,...structures,...skydata,...propulsion,...integrationlab,...surfaces,...orbital,...exchange,...currents,...roundtrip]

@@ -34,4 +34,6 @@ import {activities as triglab} from './high-triglab.js'
 import {activities as thermal} from './high-thermal.js'
 import {activities as random} from './high-random.js'
 import {activities as trajectory} from './high-trajectory.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms,...spatial,...trig,...applied,...em,...coordinate,...growth,...bioenergy,...matter,...shapechange,...measure,...harmonics,...discrete,...projections,...induction,...triglab,...thermal,...random,...trajectory]
+import {activities as beams} from './high-beams.js'
+import {activities as sequences} from './high-sequences.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms,...spatial,...trig,...applied,...em,...coordinate,...growth,...bioenergy,...matter,...shapechange,...measure,...harmonics,...discrete,...projections,...induction,...triglab,...thermal,...random,...trajectory,...beams,...sequences]
