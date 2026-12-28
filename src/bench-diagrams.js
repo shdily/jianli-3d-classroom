@@ -2,9 +2,18 @@
 // of the 3D renderer so opening the catalogue never creates a WebGL context.
 const circle=(x,y,r)=>'M'+(x-r)+' '+y+'a'+r+' '+r+' 0 1 0 '+2*r+' 0a'+r+' '+r+' 0 1 0 '+(-2*r)+' 0'
 const wheel=(x,y)=>circle(x,y,19)+circle(x,y,4)
+function gear(x,n,offset=0){
+ const rim=Array.from({length:n*4},(_,i)=>{
+  const r=2.5*n+[-4,3,3,-4][i%4]
+  const a=(Math.floor(i/4)+offset+[-.31,-.14,.14,.31][i%4])*2*Math.PI/n
+  return (x+r*Math.cos(a)).toFixed(1)+' '+(91+r*Math.sin(a)).toFixed(1)
+ })
+ return 'M'+rim.join('L')+'Z'+circle(x,91,6)
+}
 const car=(x,y)=>'M'+x+' '+y+'h52v23h-52z'+circle(x+12,y+29,6)+circle(x+40,y+29,6)
 const spring='l4 -8 6 16 6 -16 6 16 6 -16 4 8'
 const sketches={
+ geartrain:[gear(48,8)+gear(174,16),'M48 84V80M174 84V65'+gear(101,12,.5)],
  p:['M37 123L202 67M87 137h66M103 137l17 -42 17 42','M49 113l-8 -23 22 -8 8 23zM158 76l-8 -23 22 -8 8 23z'+circle(120,95,4)],
  m:['M105 126H46V61h46M148 61h46v65h-59M74 61v32h18m56 0h18V61','M112 111v30m15 -23v16M92 61h10l9 -8 18 16 9 -8h10M92 93h10l9 -8 18 16 9 -8h10'],
  h:['M31 135H209M85 130V55M175 130V55M85 55l-6 10m6 -10 6 10M85 130l-6 -10m6 10 6 -10','M39 68H85L175 117M39 117H85L175 68M39 92H195'],

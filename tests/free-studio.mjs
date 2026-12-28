@@ -14,11 +14,12 @@ try{
  page.setDefaultTimeout(9000)
  await page.goto(url+'#experiments')
  await q('.studioLink').click()
- for(const [i,key] of Object.keys(benches).entries()){
+ const subset=process.argv.slice(2)
+ for(const [i,key] of (subset.length?subset:Object.keys(benches)).entries()){
   const {lab}=await loadBench(key)
   const {level}=benches[key]
   const ready='.freeStudio[data-ready="'+key+'"]'
-  if(i){
+  if(i||key!=='p'){
    await q('.freeLevels a[href$="/'+level+'"]').click()
    await q('.freeStudio[data-ready="'+level+'"]').waitFor()
    if(level!==key)await q('.freeBenches a[href$="/'+key+'"]').click()
@@ -65,7 +66,7 @@ try{
   await q('#freeClear').click()
   const empty=lab.empty||lab.slots.map(()=>0)
   await assertState(empty)
-  if(['p','float','hoist','shadow'].includes(key)){
+  if(['p','float','hoist','shadow','geartrain'].includes(key)){
    assert(await q('#freePlay').isDisabled())
    assert.equal(await q('#freePlay').textContent(),'静止')
   }

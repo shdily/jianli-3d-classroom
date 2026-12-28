@@ -87,6 +87,10 @@ export const benches={
  vernier:{level:'u',title:'游标卡尺与零点校正',pose:[.11,.10],load:()=>Promise.all([
   import(/* webpackChunkName: "free-vernier" */ './free/vernier.js'),
   import(/* webpackChunkName: "free-vernier" */ './free/vernier-lessons.js')
+ ])},
+ geartrain:{level:'p',title:'齿轮工坊',pose:[.18,.10],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-geartrain" */ './free/geartrain.js'),
+  import(/* webpackChunkName: "free-geartrain" */ './free/geartrain-lessons.js')
  ])}
 }
 export async function loadBench(key){
