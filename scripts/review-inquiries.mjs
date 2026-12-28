@@ -3,25 +3,46 @@
 import {chromium} from 'playwright-core'
 import {parseArgs} from 'node:util'
 import {fileURLToPath} from 'node:url'
-import {mkdirSync,writeFileSync} from 'node:fs'
+import {mkdirSync,writeFileSync,readFileSync,readdirSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {activities} from '../src/activities.js'
 import {catalog} from '../src/library.js'
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
-const {values:{phase,from,limit,shots}}=parseArgs({options:{
+const {values:{phase,from,limit,shots,resume,workers='1'}}=parseArgs({options:{
+ resume:{type:'boolean'},workers:{type:'string'},
  phase:{type:'string'},from:{type:'string'},limit:{type:'string'},shots:{type:'boolean'}
 }})
+assert(/^[1-4]$/.test(workers),'浏览器并行页数应为 1 到 4')
 const subset=activities.filter(t=>!phase||t.id[0]===phase)
 const at=from?subset.findIndex(t=>t.id===from):0
 assert(at>=0&&subset.length,'没有匹配到学段或起始编号')
 if(limit!=null)assert(Number.isInteger(+limit)&&+limit>0)
-const tasks=subset.slice(at,limit?at+Number(limit):undefined)
-const lessons=new Map(catalog.map(c=>[c.id,c]))
-const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome'})
+const selection=subset.slice(at,limit?at+Number(limit):undefined)
 const dir='.cache/inquiry-review'
 mkdirSync(dir,{recursive:true})
-let passed=0
-try{
+// Never reuse a pass for a changed build, test, browser or activity.
+const fingerprint=()=>{
+ const h=createHash('sha256')
+ for(const name of ['scripts/review-inquiries.mjs','dist/lesson.html',...readdirSync('dist/assets').sort().map(n=>'dist/assets/'+n)]){
+  h.update(name);h.update(readFileSync(name))
+ }
+ return h.digest('hex')
+}
+const build=fingerprint()
+const lessons=new Map(catalog.map(c=>[c.id,c]))
+const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome'})
+const version=browser.version()
+const widths=new Map(activities.map((x,i)=>[x.id,[360,1360,390,1024][i%4]]))
+const signature=x=>createHash('sha256').update(JSON.stringify([build,version,x,widths.get(x.id)])).digest('hex')
+const tasks=selection.filter(x=>{
+ if(!resume||shots)return true
+ try{return JSON.parse(readFileSync(dir+'/'+x.id+'.json','utf8')).signature!==signature(x)}
+ catch{return true}
+})
+const queue=tasks.values()
+let passed=0,failed=false
+async function review(){
  const page=await browser.newPage({offline:true,reducedMotion:'reduce'})
  const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
@@ -29,10 +50,11 @@ try{
  page.setDefaultTimeout(10000)
  const q=s=>page.locator(s)
  const settle=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
- for(const x of tasks){
+ for(const x of queue){
+  if(failed)return
   const c=lessons.get(x.course)
   try{
-   const width=[360,1360,390,1024][activities.indexOf(x)%4]
+   const width=widths.get(x.id)
    await page.setViewportSize({width,height:840})
    await page.goto(new URL('../dist/lesson.html?activity='+x.id+'#'+x.course,import.meta.url).href)
    await q('#viewport[data-ready="'+x.course+'"]').waitFor()
@@ -66,12 +88,21 @@ try{
    for(const s of [x.explain,x.expected,x.limit])assert(detail.includes(s),'讲解和源文件不一致，请确认构建已同步')
    assert.equal(await q('.inquiryGuide a').getAttribute('href'),x.source[1])
    assert.deepEqual(errors,[])
-   writeFileSync(dir+'/'+x.id+'.json',JSON.stringify({id:x.id,course:c.id,width,a:x.a,b:x.b,source:x.source,checked:new Date().toISOString()}))
+   writeFileSync(dir+'/'+x.id+'.json',JSON.stringify({id:x.id,course:c.id,width,a:x.a,b:x.b,source:x.source,signature:signature(x),checked:new Date().toISOString()}))
    if(++passed%10===0)console.log(passed+'/'+tasks.length,x.id)
   }catch(e){
+   failed=true
    await page.screenshot({path:dir+'/failure-'+x.id+'.png',fullPage:true}).catch(()=>{})
-   throw Error(x.id+' · 修复后可用 --from='+x.id+' 继续。'+e.message,{cause:e})
+   throw Error(x.id+' · 修复后可用 --resume 继续。'+e.message,{cause:e})
   }
  }
- console.log('离线探究实测通过 '+passed+' 项，'+passed*2+' 组条件')
+ await page.close()
+}
+try{
+ const results=await Promise.allSettled(Array.from({length:Math.min(tasks.length,+workers)},review))
+ assert.equal(fingerprint(),build,'审查期间课堂构建发生变化，请重新运行')
+ const error=results.find(r=>r.status==='rejected')
+ if(error)throw error.reason
+ assert.equal(passed,tasks.length)
+ console.log('离线探究实测通过 '+passed+' 项，'+passed*2+' 组条件，同一版本已验证 '+(selection.length-tasks.length)+' 项')
 }finally{await browser.close()}
