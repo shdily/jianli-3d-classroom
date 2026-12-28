@@ -44,6 +44,18 @@ try{
   assert.equal(await q(full).count(),ids.filter(i=>benches[i].level===key).length)
  }
  await q('.benchDirectory .finderStatus button').click()
+ // Everyday terms, formulas and textbook names should reach the same
+ // apparatus without loading its model or its investigation bundle.
+ for(const [words,key] of [
+  ['内院 周长','tileyard'],['降雨量 水桶','raingauge'],['圆周率 车轮','odometer'],
+  ['斯涅尔定律','bending'],['声呐 回波','echolab'],['P=F/S','footprint'],
+  ['投篮 斜抛','basketarc'],['PV=nRT','gasbench'],['波的叠加 固定端','wavebench'],
+  ['rlc 谐振频率','rlcbench'],['开普勒第二定律','orbitbench'],['刚体 滚动动能','inertiabench']
+ ]){
+  await q(search).fill(words)
+  assert.deepEqual(await q(full).evaluateAll(nodes=>nodes.map(n=>n.dataset.bench)),[key],words)
+ }
+ assert(!files.some(f=>/^(webgl|free-|inquiry|search-index|exhibit\.|finder\.)/.test(f)),files.join(','))
  await q(search).fill('惠斯登电桥')
  assert.equal(await q(full).getAttribute('data-bench'),'wheatstone')
  await q(search).fill('不存在的装置')

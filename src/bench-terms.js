@@ -1,5 +1,17 @@
 // Shared by the full knowledge index and the lightweight bench directory.
 export const apparatus={
+ basketarc:['physics','抛体运动 斜抛运动 投篮 篮筐 篮球 抛物线 射程 出手角度 初速度'],
+ orbitbench:['physics','开普勒第二定律 椭圆轨道 行星运动 面积定律 二体问题 近地点 远地点 半长轴 偏心率'],
+ inertiabench:['physics','转动惯量 滚动动能 机械能守恒 刚体 纯滚动 斜面 滚筒 圆柱 圆环 平动动能 转动动能'],
+ tileyard:['math','面积 周长 拼地砖 方格图 缺角 内院 花台 内外圈 围栏 铺地砖 计数'],
+ raingauge:['earth','降雨量 集水面积 屋顶 雨水收集 雨量筒 雨量计 水桶 容积 毫米 溢流'],
+ odometer:['math','直径 圆周长 车轮 圆周率 测量路程 里程表 轮子 滚动 πd'],
+ bending:['physics','折射定律 折射率 光的折射 临界角 全反射 斯涅尔定律 Snell 入射角 法线'],
+ echolab:['physics','回声 反射 声速 声呐 测距离 回波 脉冲宽度 测距盲区 示波图'],
+ footprint:['physics','压强 压力 受力面积 接触面积 承重 支脚 帕斯卡 P=F/S P=F/A'],
+ gasbench:['physics','热力学 气体做功 理想气体状态方程 PV=nRT 等温 等压 等容 活塞 p-V图 波义耳定律'],
+ wavebench:['physics','脉冲反射 绳波 波的叠加 波形图 振动图像 固定端 自由端 横波 波速 行波'],
+ rlcbench:['physics','RLC电路 串联谐振 交流电 相量图 感抗 容抗 阻抗 功率因数 品质因数 谐振频率'],
  p:['physics','杠杆 杠杆平衡 力臂 支点 跷跷板'],
  m:['physics','串联电路 并联电路 电路图 灯泡 欧姆定律 U=IR I=U/R V=IR'],
  h:['physics','凸透镜 凹透镜 透镜成像 焦距 光具座'],

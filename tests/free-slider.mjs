@@ -8,6 +8,18 @@ import {dispose} from '../src/primitives.js'
 // The interferometer has non-uniform stops. Pick a return point far enough
 // from the starting position to count as a drag even on a 320 px screen.
 const cases=[
+ ['basketarc',3,6],
+ ['orbitbench',2,1],
+ ['inertiabench',3,1],
+ ['tileyard',1,4],
+ ['raingauge',1,3],
+ ['odometer',1,2],
+ ['bending',2,6],
+ ['echolab',1,6],
+ ['footprint',3,5],
+ ['gasbench',4,1],
+ ['wavebench',4,2],
+ ['rlcbench',4,3],
  ['rheostat',2,1],
  ['ramp',3,1],
  ['michelson',1,12],

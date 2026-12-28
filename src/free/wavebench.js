@@ -1,0 +1,309 @@
+import * as T from 'three'
+import {makeKit} from '../primitives.js'
+import {named,workshop} from '../instrument-parts.js'
+
+const ends=['未连接','固定端','自由端','无反射']
+const speeds=[1,1.5,2,2.5,3,4],widths=[1,2,3,4],heights=[1,2,3,4,5]
+const probes=[4,5,6,7,8,8.5,9,9.5,10]
+const slots=[
+ {name:'右端边界',options:ends},
+ {name:'波速',options:speeds.map(x=>x+' m/s')},
+ {name:'脉冲全宽',options:widths.map(x=>x+' m')},
+ {name:'振幅',options:heights.map(x=>x+' cm')},
+ {name:'测点',options:probes.map(x=>x+' m')}
+]
+const fmt=x=>String(Math.round(x*1000)/1000)
+// x in metres, t in seconds and transverse displacement in centimetres.
+// Continue the incident shape into the mirror image of the observation span.
+function wave([end,s,w,a,p]){
+ const v=speeds[s],width=widths[w],amplitude=heights[a],x=probes[p]
+ const sign=[0,-1,1,0][end],time=end?16/v:0
+ const pulse=z=>end&&Math.abs(z)<width/2?amplitude*Math.cos(Math.PI*z/width)**2:0
+ const at=(position,t)=>pulse(position-2-v*t)+sign*pulse(18-position-v*t)
+ return {end,v,width,amplitude,x,sign,time,at}
+}
+export function trace(values,progress=1){
+ const w=wave(values),t=w.time*T.MathUtils.clamp(progress,0,1)
+ return {...w,t,y:w.at(w.x,t)}
+}
+function solve(values){
+ const {end,v,x,sign,width,at}=wave(values)
+ const first=(x-2)/v,back=(18-x)/v
+ const readings=[
+  ['入射中心到时',end?fmt(first)+' s':'—'],
+  ['反射中心到时',sign?fmt(back)+' s':'—'],
+  ['单脉冲时宽',end?fmt(width/v)+' s':'—'],
+  ['反射中心到时位移',sign?fmt(at(x,back))+' cm':'—']
+ ]
+ if(!end)return {headline:'等待连接右端',detail:'选择固定端、自由端或无反射边界，再观察测点。',readings}
+ const headline=['','固定端反射，波峰变波谷','自由端反射，波峰仍向上','脉冲离开观察区'][end]
+ const detail='入射中心在 '+fmt(8/v)+' s 到达右端。'+(!sign?'绳向右延伸，测点只记录一次脉冲。':
+  '测点处两中心相隔 '+fmt(back-first)+' s。'+(2*(10-x)<width?'两脉冲有重叠，要把同一时刻的位移相加。':'两脉冲在测点处没有非零位移重叠。'))
+ return {headline,detail,readings}
+}
+export const lab={
+ title:'行波与反射',
+ intro:'接好右端，拖动前方金色滑块选测点。上方看绳形和传播方向，下方看同一测点的位移随时间变化。点「正面」可对照两条平衡线。',
+ rule:'初始脉冲中心在 2 m，右端在 10 m。波速为 v，测点在 x 米处，入射中心到时为 (x−2)/v，反射中心到时为 (18−x)/v。单脉冲通过测点的时宽等于全宽除以波速。反射波都向左传播，固定端使位移反号，自由端保留原符号。重叠时位移按正负相加。',
+ limit:'理想小振幅横波，忽略损耗和色散。单个脉冲距中心 z 米处的位移为 A cos²(πz/W)，超过全宽 W 的一半时为零。向上为正，纵向放大。中心到时不一定出现合位移峰值。无反射表示绳继续向右延伸。演示从零到 16/v 秒，慢放两倍，只看首次反射。',
+ source:['OpenStax《大学物理》第一卷 16.5 · 图 16.17，绳波的反射与叠加','https://openstax.org/books/university-physics-volume-1/pages/16-5-interference-of-waves'],
+ slots,presets:[
+  {name:'固定端相消',values:[1,4,3,3,7]},
+  {name:'自由端相长',values:[2,4,3,3,7]},
+  {name:'分开的两脉冲',values:[1,2,1,2,3]},
+  {name:'无反射延伸',values:[3,3,2,4,4]},
+  {name:'空台',values:[0,0,0,0,0]}
+ ],solve,create
+}
+
+const left=-3.48,right=1.52,axis=1.14,record=-.78
+const X=x=>left+.5*x
+function control(obj,slot,value){
+ obj.userData.slot=slot
+ if(value!==undefined)obj.userData.value=value
+ return obj
+}
+
+function chassis(p,c){
+ const {group,soft,box,cyl,bolt,pack,steel,marine,chrome,rubber}=p
+ const body=named(group(),'双通道示波台')
+ named(soft([8.42,.58,1.92],c.navy,[0,-2.05,0],body,.081),'底座')
+ for(const x of [-3.69,3.69])for(const z of [-.645,.645]){
+  cyl('y',.228,.047,steel,[x,-2.3635,z],body)
+  cyl('y',.2,.092,rubber,[x,-2.433,z],body,.214)
+ }
+ soft([8.29,4.18,.555],c.navy,[0,.33,-.3625],body,.097)
+ soft([8.23,4.126,.083],marine,[0,.33,-.0435],body,.039)
+ soft([5.932,4.02,.044],steel,[-1.055,.33,.02],body,.021)
+ soft([5.86,3.974,.028],c.ink,[-1.055,.33,.056],body,.013)
+ soft([2.061,4.02,.06],c.navy,[2.991,.33,.028],body,.029)
+ for(const side of [-1,1]){
+  const rim=group([side*4.145,.33,-.36],body)
+  rim.rotation.y=side*Math.PI/2
+  for(let i=-7;i<=7;i++)box([.259,.061,.009],rubber,[0,i*.18,.0045],rim)
+  for(const y of [-1.79,1.79])bolt([0,y,.006],rim,.059)
+  const rear=group([side*3.741,.33,-.64],body)
+  rear.rotation.y=Math.PI
+  for(const y of [-1.695,1.695])bolt([0,y,.006],rear,.06)
+  for(let i=-7;i<=7;i++)box([.052,.43,.01],rubber,[i*.144+side*1.194,1.372,.005],rear)
+  for(const z of [-.725,.655]){
+   const cap=group([side*3.888,-1.76,z],body)
+   cap.rotation.x=-Math.PI/2
+   bolt([0,0,.006],cap,.06)
+  }
+  cyl('z',.079,.032,chrome,[side*3.946,-2.05,.976],body)
+  cyl('z',.04,.005,c.ink,[side*3.946,-2.05,.9945],body,.04,6)
+ }
+ pack(body)
+}
+
+function scale(p,c,w){
+ const {group,box,text,pack}=p
+ const frame=named(group(),'绳形与时间刻度')
+ const label=(s,x,y,width,h=.18,hue='#bed9ed')=>text(s,width,h,[x,y,.093],frame,hue)
+ box([5.78,.026,.009],c.grid,[-1.054,.018,.0745],frame)
+ for(const upper of [true,false]){
+  const cy=upper?axis:record,dy=upper?.072:.06
+  const steps=upper?20:16
+  const color=upper?c.mint:c.amber,hue=upper?'#55ffdf':'#ffd875'
+  const titleY=upper?2.222:-.083
+  box([.063,.139,.012],color,[-3.824,titleY,.076],frame)
+  label(upper?'绳上位移  /  cm':'测点位移  /  cm',-2.931,titleY,1.58,.202,hue)
+  label(upper?'位置  /  m':'时间  /  s',1.079,titleY,1.193,.193,hue)
+  for(let i=0;i<=steps;i++){
+   const x=left+5*i/steps,bold=i%4===0
+   box([bold?.013:.007,dy*20,.005],bold?c.grid:c.fine,[x,cy,.0725],frame)
+   box([bold?.023:.012,bold?.047:.023,.005],bold?c.white:c.grid,[x,cy-10*dy-.026,.0725],frame)
+   if(bold&&(w.end||upper))label(upper?String(i/2):fmt(w.time*i/steps),x,upper?.144:-1.546,upper?.34:.593,.187)
+  }
+  for(let j=-4;j<=4;j++){
+   const y=cy+j*2.5*dy
+   const line=box([5.064,j?.009:.021,.005],j?c.fine:c.baseline,[-.98,y,j?.078:.084],frame)
+   if(!j)named(line,upper?'绳平衡线':'记录平衡线')
+   if(j%2===0)label(j?String(2.5*j):'平衡',-3.738,y,.405,j?.166:.184,j?'#bed9ed':'#9bdaff')
+  }
+ }
+ pack(frame)
+}
+
+function keypad(p,c,values){
+ const {group,soft,box,text,bolt,pack}=p
+ const panel=named(group([2.991,0,.058]),'参数控制盘')
+ for(const side of [-1,1])for(const y of [2.184,-1.514])bolt([side*.907,y,.006],panel,.052)
+ const rows=[
+  ['右端边界',2.177,ends,2],
+  ['波速  /  m/s',1.026,speeds,3],
+  ['全宽  /  m',-.12,widths,4],
+  ['振幅  /  cm',-.855,heights,5]
+ ]
+ for(const [slot,[label,y,options,count]] of rows.entries()){
+  const row=control(named(group([0,y,0],panel),slots[slot].name),slot)
+  const color=slot===0?c.amber:c.mint
+  const pitch=1.862/count
+  text(label,1.373,.233,[0,0,.006],row,'#d4f5fc')
+  if(slot)for(const side of [-1,1])box([.246,.014,.008],c.grid,[side*.814,0,.004],row)
+  for(const [i,value] of options.entries()){
+   const x=((i%count)-(count-1)/2)*pitch
+   const key=control(named(group([x,-.338-.39*Math.floor(i/count),0],row),slots[slot].name+'键'+i),slot,i)
+   const on=i===values[slot]
+   soft([pitch-.023,.354,.044],c.ink,[0,0,.022],key,.021)
+   soft([pitch-.062,.307,.07],on?color:p.marine,[0,0,.079],key,.032)
+   text(String(value),pitch-.095,.219,[0,0,.118],key,on?'#091f38':'#efffff')
+  }
+ }
+ pack(panel)
+}
+
+function rail(p,c,index){
+ const {group,soft,box,text,steel,pack}=p
+ const unit=control(named(group([0,-1.968,.96]),'测点调节'),4)
+ const pos=x=>-3.396+.845*(x-4)
+ box([5.664,.126,.028],c.ink,[-.861,0,.014],unit)
+ named(box([5.626,.077,.033],steel,[-.861,0,.0445],unit),'测点轨')
+ for(const [i,x] of probes.entries()){
+  const notch=control(named(group([pos(x),-.205,0],unit),'测点档'+i),4,i)
+  const active=i===index
+  box([.024,.052,.018],active?c.amber:c.baseline,[0,.126,.009],notch)
+  soft([.406,.195,.016],active?p.marine:c.ink,[0,0,.008],notch,.008)
+  text(String(x),.394,.192,[0,0,.021],notch,active?'#ffdf82':'#d8edfa')
+ }
+ const tag=control(named(group([2.892,-.086,0],unit),'测点位置'),4)
+ soft([1.639,.388,.039],p.marine,[0,0,.0195],tag,.018)
+ soft([1.561,.317,.02],c.ink,[0,0,.049],tag,.01)
+ text('测点  '+probes[index]+' m',1.453,.249,[0,0,.064],tag,'#ffdd81')
+ const knob=control(named(group([pos(probes[index]),0,.171],unit),'slider-wavebench-测点'),4)
+ knob.userData.slide=true
+ soft([.388,.242,.22],c.amber,[0,0,0],knob,.048)
+ for(const x of [-.065,0,.065]){
+  box([.02,.122,.008],c.ink,[x,0,.114],knob)
+  box([.02,.008,.105],c.ink,[x,.125,0],knob)
+ }
+ pack(knob)
+ return probes.map(x=>new T.Vector3(pos(x),unit.position.y,unit.position.z+knob.position.z))
+}
+
+// A sequence of circular sections in the yz planes keeps x single valued
+// even where the vertically magnified pulse bends tightly at the crest.
+function strand(p,name,material,segments,radius){
+ const sides=8,n=(segments+1)*sides
+ const positions=new T.BufferAttribute(new Float32Array(3*n),3).setUsage(T.DynamicDrawUsage)
+ const geometry=new T.BufferGeometry(),indices=[]
+ const dy=[],dz=[]
+ for(let j=0;j<sides;j++){
+  dy.push(radius*Math.cos(2*Math.PI*j/sides))
+  dz.push(radius*Math.sin(2*Math.PI*j/sides))
+ }
+ for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){
+  const a=i*sides+j,b=i*sides+(j+1)%sides
+  indices.push(a,b,a+sides,a+sides,b,b+sides)
+ }
+ geometry.setAttribute('position',positions)
+ geometry.setIndex(indices)
+ const line=named(p.mesh(geometry,material,[0,0,0]),name)
+ // The front moves over the entire scale. Its bounds never depend on the
+ // previous frame, including when the user jumps backwards in time.
+ geometry.boundingSphere=new T.Sphere(new T.Vector3(-.98,0,.15),3.3)
+ const y=new Float64Array(segments+1)
+ return function plot(sample,fraction=1){
+  const last=Math.ceil(segments*fraction)
+  line.visible=last>0
+  geometry.setDrawRange(0,last*6*sides)
+  for(let i=0;i<=last;i++)y[i]=sample(i===last?fraction:i/segments)
+  for(let i=0;i<=segments;i++){
+   const k=Math.min(i,last)
+   const x=left+5*(k===last?fraction:k/segments)
+   // Thicken the steep parts in projection to keep a narrow pulse legible.
+   const slope=(y[Math.min(k+1,last)]-y[Math.max(0,k-1)])*segments/10
+   const stretch=Math.min(2.45,Math.hypot(1,slope))
+   for(let j=0;j<sides;j++)positions.setXYZ(i*sides+j,x,y[k]+dy[j]*stretch,.15+dz[j])
+  }
+  positions.needsUpdate=true
+ }
+}
+
+function termination(p,c,end){
+ const {group,box,soft,cyl,sleeve,bolt,chrome,steel,pack}=p
+ const unit=control(named(group([right,axis,0]),'边界组件'),0)
+ const joint=named(group([0,0,.15],unit),'右端标记')
+ if(end===1){
+  soft([.202,.614,.097],steel,[.185,0,.119],unit,.038)
+  for(const side of [-1,1])bolt([.185,side*.196,.174],unit,.045)
+  box([.176,.107,.084],c.navy,[.106,0,.002],joint)
+  cyl('z',.066,.06,c.coral,[0,0,.008],joint)
+ }else if(end===2){
+  // The ring travels freely on the polished guide, allowing a nonzero y
+  // at the right edge. Both collars clear the largest possible 2A crest.
+  cyl('y',.029,1.664,chrome,[.187,0,.16],unit)
+  for(const side of [-1,1]){
+   soft([.18,.095,.145],steel,[.187,side*.8795,.143],unit,.028)
+   bolt([.187,side*.8795,.2215],unit,.034)
+  }
+  named(sleeve('y',.032,.073,.124,p.gold,[.187,0,.01],joint),'滑环')
+  cyl('x',.035,.117,chrome,[.0585,0,0],joint)
+  cyl('z',.053,.069,c.mint,[0,0,0],joint)
+ }else{
+  // Two open chevrons show a continuation rather than a reflecting wall.
+  for(const x of [.079,.204])for(const side of [-1,1])
+   box([.105,.035,.026],c.mint,[x,side*.037,0],joint).rotation.z=-side*.775
+ }
+ pack(unit)
+ return y=>{joint.position.y=.072*y}
+}
+
+function marker(p,c,x,y,name){
+ const light=control(named(p.group([x,y,.26]),name),4)
+ p.cyl('z',.091,.041,c.ink,[0,0,0],light)
+ p.cyl('z',.071,.014,c.amber,[0,0,.0275],light)
+ p.cyl('z',.03,.005,c.white,[0,0,.037],light)
+ return light
+}
+function arrow(p,c,forward){
+ const y=forward?2.015:.303
+ const obj=control(named(p.group([0,y,.143]),forward?'入射方向':'反射方向'),1)
+ const hue=forward?c.mint:c.coral
+ p.cyl('x',.023,.343,hue,[-.069,0,0],obj)
+ p.cyl('x',.081,.154,hue,[.1795,0,0],obj,0,24)
+ if(!forward)obj.rotation.z=Math.PI
+ return obj
+}
+
+function create(values){
+ const k=makeKit(),p=workshop(k),{basic,mat,box,group,pack}=p
+ const c={
+  navy:mat('#123656',1,.31,.32),ink:basic('#071d32'),fine:basic('#193851'),grid:basic('#335875'),
+  baseline:basic('#91cce9'),white:basic('#fffde8'),amber:basic('#ffca4a'),mint:basic('#34f4ce'),coral:basic('#ff7568')
+ }
+ const w=wave(values),duration=2*w.time
+ chassis(p,c)
+ scale(p,c,w)
+ keypad(p,c,values)
+ const stops=rail(p,c,values[4]),root=k.root
+ if(!w.end)return {root,duration,stops,update(){}}
+ const moveEnd=termination(p,c,w.end)
+ const guide=control(named(group([X(w.x),axis,.103]),'测点定位线'),4)
+ for(let j=-7;j<=7;j++)box([.019,.055,.01],c.amber,[0,j*.101,0],guide)
+ pack(guide)
+ const probe=marker(p,c,X(w.x),axis,'测点')
+ const pen=marker(p,c,left,record,'记录点')
+ const incident=arrow(p,c,true),reflected=arrow(p,c,false)
+ const cord=strand(p,'绳形',c.mint,300,.026)
+ const history=strand(p,'位移记录',c.amber,480,.022)
+ const read=f=>record+.06*w.at(w.x,f*w.time)
+ function update(seconds){
+  const fraction=T.MathUtils.clamp(seconds/duration,0,1),t=w.time*fraction
+  const y=w.at(w.x,t)
+  probe.position.y=axis+.072*y
+  pen.position.set(left+5*fraction,record+.06*y,.26)
+  moveEnd(w.at(10,t))
+  cord(f=>axis+.072*w.at(10*f,t))
+  history(read,fraction)
+  // Separate lanes keep both directions visible while the pulses overlap.
+  const incoming=2+16*fraction,outgoing=20-incoming
+  incident.visible=incoming-w.width/2<10
+  reflected.visible=!!w.sign&&outgoing-w.width/2<10
+  incident.position.x=Math.min(X(incoming),right-.386)
+  reflected.position.x=Math.min(X(outgoing),right-.386)
+ }
+ update(0)
+ return {root,duration,stops,update}
+}

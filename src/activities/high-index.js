@@ -38,4 +38,5 @@ import {activities as beams} from './high-beams.js'
 import {activities as sequences} from './high-sequences.js'
 import {activities as ecology} from './high-ecology.js'
 import {activities as maps} from './high-maps.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms,...spatial,...trig,...applied,...em,...coordinate,...growth,...bioenergy,...matter,...shapechange,...measure,...harmonics,...discrete,...projections,...induction,...triglab,...thermal,...random,...trajectory,...beams,...sequences,...ecology,...maps]
+import {activities as quantities} from './high-quantities.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms,...spatial,...trig,...applied,...em,...coordinate,...growth,...bioenergy,...matter,...shapechange,...measure,...harmonics,...discrete,...projections,...induction,...triglab,...thermal,...random,...trajectory,...beams,...sequences,...ecology,...maps,...quantities]

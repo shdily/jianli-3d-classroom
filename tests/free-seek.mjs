@@ -31,7 +31,11 @@ try{
   return frame
  }
  const slug=k=>new URL('../dist/index.html#experiments/free/'+k,import.meta.url).href
- for(const [key,t,reading] of [['pour',500,'50%'],['swing',1234,'1.234 s'],['launch',400,'0.400 s'],['hoist',250,'0.250 s'],['geartrain',250,'25%'],['ramp',300,'0.300 s'],['michelson',250,'25%'],['clockwork',500,'50%'],['hydraulic',500,'0.500 s'],['plates',3500,'3.500 s'],['selector',250,'25%'],['fractionbar',500,'50%'],['reflectionbench',550,'55%'],['induction',3,'0.003 s'],['wheatstone',500,'50%'],['cuboids',500,'50%'],['mixing',500,'50%'],['turntable',500,'0.500 s'],['beatsbench',124,'0.124 s'],['trigbench',500,'50%']]){
+ const checks=[['pour',500,'50%'],['swing',1234,'1.234 s'],['launch',400,'0.400 s'],['hoist',250,'0.250 s'],['geartrain',250,'25%'],['ramp',300,'0.300 s'],['michelson',250,'25%'],['clockwork',500,'50%'],['hydraulic',500,'0.500 s'],['plates',3500,'3.500 s'],['selector',250,'25%'],['fractionbar',500,'50%'],['reflectionbench',550,'55%'],['induction',3,'0.003 s'],['wheatstone',500,'50%'],['cuboids',500,'50%'],['mixing',500,'50%'],['turntable',500,'0.500 s'],['beatsbench',124,'0.124 s'],['trigbench',500,'50%'],['tileyard',500,'50%'],['raingauge',500,'50%'],['odometer',500,'50%'],['bending',500,'50%'],['echolab',500,'50%'],['footprint',500,'50%'],['gasbench',500,'50%'],['wavebench',500,'50%'],['rlcbench',500,'50%'],['basketarc',500,'50%'],['orbitbench',500,'50%'],['inertiabench',500,'50%']]
+ const selected=process.argv.slice(2)
+ for(const key of selected)assert(checks.some(([id])=>id===key),'无时间轴测试 '+key)
+ for(const [key,t,reading] of checks){
+  if(selected.length&&!selected.includes(key))continue
   await page.setViewportSize({width:key==='swing'||key==='pour'?320:1320,height:880})
   await page.goto(slug(key))
   await q('.freeStudio[data-ready="'+key+'"]').waitFor()
@@ -41,11 +45,14 @@ try{
    return c.width===c.clientWidth&&c.height===c.clientHeight
   })
   await page.evaluate(()=>{delete window.firstFrame})
+  const totals=await q('.freeMeters strong').allTextContents()
+  assert(await q('.freeSummary').isVisible(),key+' 未说明演示和计算结果的区别')
   const sample=await setTime(t)
   assert.equal(await q('#freeClock').textContent(),reading)
   if(process.env.REVIEW_STUDIO)await q('.freeStage').screenshot({path:'.cache/seek-'+key+'.png'})
   assert((await setTime(0)).delta>.05,key+' 拖动时间轴后装置未动')
   const replay=await setTime(t)
+  assert.deepEqual(await q('.freeMeters strong').allTextContents(),totals,key+' 回看不应改变计算结果')
   assert.deepEqual([replay.w,replay.h],[sample.w,sample.h])
   // The transparent liquid produces small variations between identical
   // frames under MSAA. free-pour checks the exact geometry independently.

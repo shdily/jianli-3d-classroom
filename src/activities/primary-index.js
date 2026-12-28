@@ -39,4 +39,5 @@ import {activities as whole} from './primary-whole.js'
 import {activities as roundtrip} from './primary-roundtrip.js'
 import {activities as tiling} from './primary-tiling.js'
 import {activities as dials} from './primary-dials.js'
-export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays,...share,...weather,...counting,...measuring,...digital,...spacework,...tilespace,...instruments,...shares,...inquiry,...volumes,...senses,...digits,...sectors,...horizon,...quantities,...whole,...roundtrip,...tiling,...dials]
+import {activities as workshop} from './primary-workshop.js'
+export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays,...share,...weather,...counting,...measuring,...digital,...spacework,...tilespace,...instruments,...shares,...inquiry,...volumes,...senses,...digits,...sectors,...horizon,...quantities,...whole,...roundtrip,...tiling,...dials,...workshop]

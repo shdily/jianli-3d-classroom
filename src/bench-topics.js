@@ -1,6 +1,18 @@
 // One observable question per bench. Link a course only when its model
 // helps explain this experiment. A bench ID is not a lesson ID.
 export const topics={
+ basketarc:['力与运动','球到达篮圈高度时，正在上升还是下落？','projectile'],
+ orbitbench:['力与运动','离中心天体远近不同，等时段扫过的面积相等吗？','kepler'],
+ inertiabench:['力与运动','圆环和实心圆柱从同一斜面滚下，谁先到达？','rolling'],
+ tileyard:['数学','把缺口移到中间，地砖一样多，围栏还够用吗？','fence'],
+ raingauge:['测量与热','同一场雨，换个大屋顶，桶里能接到多少水？','rainfall'],
+ odometer:['数学','滚同样多圈，换大轮子能多走多远？','rimroll'],
+ bending:['光与颜色','从玻璃射向空气时，折射光会在什么角度消失？','refraction'],
+ echolab:['声音与振动','两个目标离得很近，还能分清两次回声吗？','echo'],
+ footprint:['力与运动','把同一块物体翻个面，压力和压强哪个会变？','pressure'],
+ gasbench:['测量与热','气体膨胀到相同体积，等温和等压哪种做功更多？','gaswork'],
+ wavebench:['信号与波','波峰传到绳端，返回时会变成波谷吗？','wave'],
+ rlcbench:['电与磁','调节频率，电流最大时电压和电流相位相差多少？'],
  p:['力与运动','把同一块积木移远一格，哪一边会下沉？','lever'],
  pipes:['声音与振动','把管底封起来，吹出的声音会变低吗？','panpipes'],
  shadow:['光与颜色','让小灯靠近纸片，影子会变多大？','shadow'],

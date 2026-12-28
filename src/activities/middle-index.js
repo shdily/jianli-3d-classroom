@@ -39,4 +39,5 @@ import {activities as vibrations} from './middle-vibrations.js'
 import {activities as fluidlab} from './middle-fluidlab.js'
 import {activities as functions} from './middle-functions.js'
 import {activities as structures} from './middle-structures.js'
-export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction,...matter,...logic,...botany,...senses,...substances,...balance,...life,...lightpath,...electricity,...geometrylab,...forceslab,...patterns,...soundmotion,...algebralab,...optical,...network,...transmission,...planegeo,...earthlab,...computing,...vibrations,...fluidlab,...functions,...structures]
+import {activities as distance} from './middle-distance.js'
+export const activities=[...core,...extension,...additional,...nature,...math,...physics,...discovery,...reason,...world,...measure,...particles,...organisms,...geometry,...constructions,...environment,...devices,...deduction,...matter,...logic,...botany,...senses,...substances,...balance,...life,...lightpath,...electricity,...geometrylab,...forceslab,...patterns,...soundmotion,...algebralab,...optical,...network,...transmission,...planegeo,...earthlab,...computing,...vibrations,...fluidlab,...functions,...structures,...distance]

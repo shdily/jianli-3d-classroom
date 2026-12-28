@@ -322,7 +322,9 @@ function mount(shelf,key,lab,investigations,audio,guide){
   markTrial()
   const result=lab.solve(values)
   const {headline,detail,readings}=result
-  q('.freeData').innerHTML='<div class="freeMeters">'+readings.map(([label,value])=>
+  const note=Number.isFinite(model.duration)&&model.duration>0
+   ?'<div class="freeSummary">本组计算结果<span>改变条件时更新，拖动进度只回看演示</span></div>':''
+  q('.freeData').innerHTML=note+'<div class="freeMeters">'+readings.map(([label,value])=>
     '<div><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>').join('')+'</div>'+
     '<p><b>'+esc(headline)+'</b>'+esc(detail)+'</p>'
   compare(result)

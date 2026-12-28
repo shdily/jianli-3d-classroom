@@ -192,6 +192,66 @@ export const benches={
  trigbench:{level:'h',title:'螺旋与正弦',pose:[.28,.16],load:()=>Promise.all([
   import(/* webpackChunkName: "free-trigbench" */ './free/trigbench.js'),
   import(/* webpackChunkName: "free-trigbench" */ './free/trigbench-lessons.js')
+ ])},
+ tileyard:{level:'p',title:'地砖与围边',pose:[0.16,0.58],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-tileyard" */ './free/tileyard.js'),
+  import(/* webpackChunkName: "free-tileyard" */ './free/tileyard-lessons.js'),
+  import(/* webpackChunkName: "free-tileyard" */ './free/tours/tileyard.js')
+ ])},
+ raingauge:{level:'p',title:'雨量与集水',pose:[0.14,0.15],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-raingauge" */ './free/raingauge.js'),
+  import(/* webpackChunkName: "free-raingauge" */ './free/raingauge-lessons.js'),
+  import(/* webpackChunkName: "free-raingauge" */ './free/tours/raingauge.js')
+ ])},
+ odometer:{level:'p',title:'滚轮测距车',pose:[0.1,0.11],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-odometer" */ './free/odometer.js'),
+  import(/* webpackChunkName: "free-odometer" */ './free/odometer-lessons.js'),
+  import(/* webpackChunkName: "free-odometer" */ './free/tours/odometer.js')
+ ])},
+ bending:{level:'m',title:'折射与全反射',pose:[0.17,0.13],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-bending" */ './free/bending.js'),
+  import(/* webpackChunkName: "free-bending" */ './free/bending-lessons.js'),
+  import(/* webpackChunkName: "free-bending" */ './free/tours/bending.js')
+ ])},
+ echolab:{level:'m',title:'回声测距',pose:[0.11,0.115],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-echolab" */ './free/echolab.js'),
+  import(/* webpackChunkName: "free-echolab" */ './free/echolab-lessons.js'),
+  import(/* webpackChunkName: "free-echolab" */ './free/tours/echolab.js')
+ ])},
+ footprint:{level:'m',title:'压强与承重',pose:[0.09,0.115],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-footprint" */ './free/footprint.js'),
+  import(/* webpackChunkName: "free-footprint" */ './free/footprint-lessons.js'),
+  import(/* webpackChunkName: "free-footprint" */ './free/tours/footprint.js')
+ ])},
+ gasbench:{level:'h',title:'气体状态台',pose:[0.11,0.14],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-gasbench" */ './free/gasbench.js'),
+  import(/* webpackChunkName: "free-gasbench" */ './free/gasbench-lessons.js'),
+  import(/* webpackChunkName: "free-gasbench" */ './free/tours/gasbench.js')
+ ])},
+ wavebench:{level:'h',title:'行波与反射',pose:[0.1,0.085],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-wavebench" */ './free/wavebench.js'),
+  import(/* webpackChunkName: "free-wavebench" */ './free/wavebench-lessons.js'),
+  import(/* webpackChunkName: "free-wavebench" */ './free/tours/wavebench.js')
+ ])},
+ rlcbench:{level:'u',title:'串联谐振台',pose:[0.13,0.13],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-rlcbench" */ './free/rlcbench.js'),
+  import(/* webpackChunkName: "free-rlcbench" */ './free/rlcbench-lessons.js'),
+  import(/* webpackChunkName: "free-rlcbench" */ './free/tours/rlcbench.js')
+ ])},
+ basketarc:{level:'h',title:'篮球抛射台',pose:[0.105,0.115],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-basketarc" */ './free/basketarc.js'),
+  import(/* webpackChunkName: "free-basketarc" */ './free/basketarc-lessons.js'),
+  import(/* webpackChunkName: "free-basketarc" */ './free/tours/basketarc.js')
+ ])},
+ orbitbench:{level:'u',title:'椭圆轨道实验台',pose:[0.09,0.1],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-orbitbench" */ './free/orbitbench.js'),
+  import(/* webpackChunkName: "free-orbitbench" */ './free/orbitbench-lessons.js'),
+  import(/* webpackChunkName: "free-orbitbench" */ './free/tours/orbitbench.js')
+ ])},
+ inertiabench:{level:'u',title:'转动惯量滚落实验',pose:[0.09,0.13],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-inertiabench" */ './free/inertiabench.js'),
+  import(/* webpackChunkName: "free-inertiabench" */ './free/inertiabench-lessons.js'),
+  import(/* webpackChunkName: "free-inertiabench" */ './free/tours/inertiabench.js')
  ])}
 }
 export async function loadBench(key){

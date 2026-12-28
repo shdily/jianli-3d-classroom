@@ -146,6 +146,9 @@
 #freeClock{min-width:60px;text-align:right}
 #freePlay{padding:8px 13px;background:var(--accent);color:white}
 .freeData{container-type:inline-size}
+.freeSummary{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;margin-top:14px;color:var(--ink);font-size:15px;font-weight:650}
+.freeSummary span{color:var(--sub);font-size:13px;font-weight:400}
+.freeSummary+.freeMeters{padding-top:10px}
 .freeMeters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:18px 0}
 @container(min-width:720px){
  .freeMeters:has(>:nth-child(5):last-child){grid-template-columns:repeat(5,minmax(0,1fr))}
