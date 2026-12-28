@@ -9,7 +9,7 @@ try{
  const page=await browser.newPage({offline:true,reducedMotion:'reduce'})
  page.setDefaultTimeout(12000)
  let frames=0
- for(const course of ['panpipes','xylophone','guitar','watch','clock','lens','mean','pinhole','pointdistance']){
+ for(const course of ['panpipes','xylophone','guitar','watch','clock','lens','mean','pinhole','pointdistance','eclipse','circuit','carbon']){
   const x=activities.find(item=>item.course===course)
   await page.goto(new URL('../dist/lesson.html?activity='+x.id+'#'+course,import.meta.url).href)
   await page.locator('#viewport[data-ready="'+course+'"]').waitFor()

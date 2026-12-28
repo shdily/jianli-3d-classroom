@@ -419,7 +419,8 @@ function eclipse(k,[i],s){
  ring(k,scale*bm,.009,iron,[scale*delta/2,0,.071],inset)
  k.label('太阳',[sunX,sunR,0],amber,line)
  k.label('月球',[moonX,moonR,0],silver,line)
- k.label(i+' 号站 · '+sight[kind],[0,0,0],ivory,inset)
+ // Anchor on the bezel so the leader never starts between the two limbs.
+ k.label(i+' 号站 · '+sight[kind],[1.186,0,-.038],ivory,inset).pin=[1,0]
  k.label('地球',[earthX,.642,0],aqua,line)
 }
 

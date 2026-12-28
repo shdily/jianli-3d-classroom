@@ -17,4 +17,6 @@ import {activities as estimates} from './primary-estimates.js'
 import {activities as living} from './primary-living.js'
 import {activities as sound} from './primary-sound.js'
 import {activities as tiles} from './primary-tiles.js'
-export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles]
+import {activities as machines} from './primary-machines.js'
+import {activities as rays} from './primary-rays.js'
+export const activities=[...core,...extension,...additional,...math,...science,...discovery,...making,...shapes,...sky,...numbers,...observation,...space,...field,...patterns,...outdoors,...estimates,...living,...sound,...tiles,...machines,...rays]

@@ -7,6 +7,7 @@ import {makeKit,dispose} from '../src/primitives.js'
 
 const context=new Proxy({},{get:()=>()=>({addColorStop(){}})})
 globalThis.document={createElement:()=>({getContext:()=>context})}
+let checked=0
 function observe(id,verify){
  const q=activities.find(x=>x.id===id)
  const c=catalog.find(x=>x.id===q.course)
@@ -20,6 +21,7 @@ function observe(id,verify){
    verify(v,formula,k.labels.map(l=>l.text).join(' '),q.expected,k)
   }finally{dispose(k.root)}
  }
+ checked++
 }
 observe('h-complementary-launches',([v,a],formula,labels,expected)=>{
  const rad=a*Math.PI/180
@@ -115,4 +117,47 @@ observe('u-octa-face-colors',([site],formula,labels,expected,k)=>{
  assert.deepEqual(counts,site===5?[0,8,0]:[2,4,2])
  assert(expected.includes(counts.join('、')))
 })
-console.log('10 项探究的条件、读数与模型证据核对通过')
+// Some steps have fixed text. Determine the eclipse from the actual
+// apparent discs and check both the station label and its anchor.
+for(const suffix of ['new-moon','rim-crossings','map-route','ray-pairs']){
+ observe('p-eclipse-'+suffix,([station],formula,labels,expected,k)=>{
+  const sun=k.root.getObjectByName('sun-image'),moon=k.root.getObjectByName('moon-image')
+  const a=sun.geometry.parameters.radiusTop,b=moon.geometry.parameters.radiusTop
+  const separation=Math.abs(moon.position.x-sun.position.x)
+  const view=separation+a<b?'日全食':separation<a+b?'日偏食':'看不到日食'
+  assert.equal(view,['日全食','日偏食','看不到日食'][station-1])
+  const tag=k.labels.find(l=>l.text===station+' 号站 · '+view)
+  assert(tag&&tag.anchor.parent===moon.parent)
+  assert(tag.anchor.position.x>moon.position.x+b)
+ })
+}
+for(const suffix of ['handoff-flash','call-button','filament-ends','state-cards']){
+ observe('p-circuit-'+suffix,([a,b],formula,labels,expected,k)=>{
+  const on=!!(a&&b)
+  assert.equal(!!k.root.getObjectByName('pulse'),on)
+  assert.equal(k.root.getObjectByName('bulb').material.emissive.getHex()>0,on)
+  assert(labels.includes(on?'灯亮':'灯灭'))
+ })
+}
+for(const suffix of ['angle-projection','second-shell','adjacent-vacancies','axis-order']){
+ observe('h-carbon-'+suffix,([index],formula,labels,expected,k)=>{
+  const center=k.root.getObjectByName('focus-carbon').position
+  const first=[],outer=[]
+  k.root.traverse(o=>{
+   if(o.name==='near-carbon')first.push(o.position.clone().sub(center))
+   if(o.name==='outer-carbon'&&!o.userData.layer)outer.push(o.position.clone().sub(center))
+  })
+  const n=index===1?4:3
+  assert.equal(first.length,n)
+  const length=first[0].length()
+  const second=outer.filter(p=>first.some(f=>Math.abs(f.distanceTo(p)-length)<1e-6))
+  assert.equal(second.length,n*(n-1))
+  for(const v of first.slice(1)){
+   const axis=first[0].clone().normalize()
+   assert(Math.abs(v.dot(axis)/length+1/(n-1))<1e-6)
+   const rotated=v.clone().applyAxisAngle(axis,2*Math.PI/(n-1))
+   assert(first.some(p=>p!==v&&p.distanceTo(rotated)<1e-6))
+  }
+ })
+}
+console.log(checked+' 项探究的条件、读数与模型证据核对通过')

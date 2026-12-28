@@ -17,4 +17,6 @@ import {activities as chemistry} from './high-chemistry.js'
 import {activities as optics} from './high-optics.js'
 import {activities as algorithms} from './high-algorithms.js'
 import {activities as spatial} from './high-spatial.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms,...spatial]
+import {activities as trig} from './high-trig.js'
+import {activities as applied} from './high-applied.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...relations,...systems,...computing,...oscillation,...earth,...functions,...inference,...kinematics,...structure,...chemistry,...optics,...algorithms,...spatial,...trig,...applied]

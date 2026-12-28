@@ -17,4 +17,6 @@ import {activities as signal} from './college-signal.js'
 import {activities as design} from './college-design.js'
 import {activities as fieldsLab} from './college-fields-lab.js'
 import {activities as rotation} from './college-rotation.js'
-export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines,...engineering,...methods,...signal,...design,...fieldsLab,...rotation]
+import {activities as astronomy} from './college-astronomy.js'
+import {activities as lattice} from './college-lattice.js'
+export const activities=[...core,...extension,...additional,...math,...physics,...discovery,...analysis,...fields,...structure,...orbits,...dynamics,...calculus,...machines,...engineering,...methods,...signal,...design,...fieldsLab,...rotation,...astronomy,...lattice]
