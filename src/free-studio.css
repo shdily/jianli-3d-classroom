@@ -65,6 +65,44 @@
 .freeBar #freeTwin[aria-pressed=true],.freeBar #freeFront[aria-pressed=true]{background:var(--accent);color:white}
 .freeBar #freeTop[aria-pressed=true]{background:var(--accent);color:white}
 .trigTour{margin-top:14px;padding:14px 16px;border:1px solid var(--surface);border-radius:15px;container-type:inline-size}
+.benchWalk{container-type:inline-size;margin-top:14px;font-size:15px;line-height:1.65;overflow-wrap:anywhere}
+.freeTools .benchWalk{margin:0 0 16px}
+.benchWalk button{color:var(--accent);font-size:14px;white-space:normal}
+.benchWalk .walkStart{display:flex;width:100%;align-items:center;text-align:left;gap:12px;padding:11px 14px;border-radius:12px;background:var(--tint);border:1px solid var(--surface)}
+.benchWalk .walkStart:hover{border-color:var(--accent)}
+.walkStart span{flex:1}
+.walkStart small{font-size:13px;font-weight:500}
+.walkStart strong{display:block;color:var(--ink);font-size:16px}
+.walkBody{padding:15px;border-radius:16px;border:1px solid var(--surface)}
+.freeTools .walkBody{padding:0 0 15px;border-radius:0;border-width:0 0 1px}
+.walkBody .freeLine{line-height:1.45;gap:7px}
+.walkBody .freeLine strong{font-size:17px}
+.walkBody .freeLine button{font-size:13px;flex:none;padding:6px 0}
+.walkSteps,.walkAnswers:not(:empty){display:grid;gap:6px}
+.walkSteps{grid-template-columns:repeat(6,minmax(0,1fr));margin:12px 0}
+.walkSteps button,.walkAnswers button,.walkNav button{padding:8px 4px;border-radius:8px;line-height:1.4;background:var(--tint)}
+.walkSteps button[aria-pressed=true],.walkNav .walkNext:enabled{color:white;background:var(--accent)}
+.walkPrompt{font-weight:630}
+.walkAnswers:not(:empty){grid-template-columns:1fr 1fr;margin-top:10px}
+.walkAnswers button{border:1px solid var(--surface)}
+.walkAnswers button:disabled{opacity:1;color:var(--sub);background:#f6f8fc}
+.walkAnswers button[aria-pressed=true]:not(.walkCorrect){color:#924711;border-color:#e1ad74;background:#fff7eb}
+.walkAnswers button.walkCorrect{color:#066151;background:#e7f7f1;border-color:#6bad99}
+.walkResult{margin:8px 0 12px;color:#395574}
+.walkResult output{display:block;margin:5px 0;color:var(--accent);font-variant-numeric:tabular-nums;font-weight:650}
+.walkFeedback{font-size:14px}
+.walkNav{display:flex;align-items:center;gap:8px}
+.walkNav button{padding:9px 12px}
+.walkNav button:disabled{opacity:.55}
+.walkNav .walkNext{flex:1}
+.benchWalk a.walkSource{display:block;font-size:12px;color:#506580;margin-top:10px}
+.walkSource .icon,.walkNav .icon{width:14px;height:14px;vertical-align:middle}
+@container (max-width:580px){
+ .walkSteps{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .walkSteps button{font-size:13px;padding:8px 2px}
+ .walkBody .freeLine strong{font-size:15px}
+ .walkResult,.walkAnswers button{font-size:14px}
+}
 .trigTour .freeLine{font-size:17px;gap:5px}
 .trigTour button{font-size:14px;color:var(--accent);border-radius:8px;padding:8px 6px;background:var(--tint)}
 .trigTour button[aria-pressed=true]:not(:disabled){background:var(--accent);color:white}

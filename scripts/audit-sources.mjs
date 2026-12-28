@@ -116,8 +116,9 @@ const courses=new Map(catalog.map(c=>[c.id,stageOf(c.grade)]))
 for(const x of activities)add('探究',courses.get(x.course),x.id,x.title,[x.source])
 for(const x of experiments)add('定量实验',x.stage,x.id,x.name,x.sources)
 for(const [key,{level}] of Object.entries(benches)){
- const {lab,investigations}=await loadBench(key),stage=levels[level]
+ const {lab,investigations,guide}=await loadBench(key),stage=levels[level]
  add('自由实验台',stage,key,lab.title,[lab.source])
+ if(guide)add('装置分步讲解',stage,key,guide.title,[guide.source])
  for(const x of investigations)add('自由实验任务',stage,x.id,x.title,[x.source])
 }
 for(const [name,links] of byName)if(links.size>1){

@@ -4,6 +4,7 @@ import {dispose} from './primitives.js'
 import {preferredLevel} from './levels.js'
 import {dualView} from './free-dual.js'
 import {setupSeries} from './free-series.js'
+import {walkthrough} from './bench-walkthrough.js'
 import {OrthographicCamera} from 'three'
 
 import {benches,levels,loadBench} from './free-catalog.js'
@@ -18,10 +19,10 @@ const prompts={
 }
 export async function openStudio(id){
  const key=Object.hasOwn(benches,id)?id:Object.keys(levels).find(k=>levels[k]===preferredLevel())||'p'
- const [{lab,investigations},audio]=await Promise.all([loadBench(key),key==='pipes'&&import(/* webpackChunkName: "instrument-sound" */ './instrument-sound.js')])
- return shelf=>mount(shelf,key,lab,investigations,audio)
+ const [{lab,investigations,guide},audio]=await Promise.all([loadBench(key),key==='pipes'&&import(/* webpackChunkName: "instrument-sound" */ './instrument-sound.js')])
+ return shelf=>mount(shelf,key,lab,investigations,audio,guide)
 }
-function mount(shelf,key,lab,investigations,audio){
+function mount(shelf,key,lab,investigations,audio,guide){
  const {level,pose}=benches[key]
  const choices=Object.entries(benches).filter(([,entry])=>entry.level===level)
  const direct=new URLSearchParams(location.hash.split('?')[1]).get('task')
@@ -135,7 +136,7 @@ function mount(shelf,key,lab,investigations,audio){
  function draw(){
   if(stopped||!model)return
   dual.draw(elapsed)
-  tour?.frame(elapsed)
+  tour?.frame?.(elapsed)
   if(seek.parentNode.hidden)return
   const n=Math.round(elapsed*seekUnits())
   const value=lab.clockScale?(n/1000).toFixed(3)+' s':Math.round(n/10)+'%'
@@ -150,7 +151,7 @@ function mount(shelf,key,lab,investigations,audio){
   if(last)elapsed=Math.min(duration(),elapsed+Math.min(.09,(now-last)/1000))
   last=now;draw()
   if(elapsed<duration())raf=requestAnimationFrame(tick)
-  else{playback();tour?.advance()}
+  else{playback();tour?.advance?.()}
  }
  const duration=()=>Math.max(model?.duration??Infinity,dual.duration)
  const startTime=()=>!playing&&Number.isFinite(duration())?duration():0
@@ -457,15 +458,20 @@ function mount(shelf,key,lab,investigations,audio){
  const visibility=new IntersectionObserver(([entry])=>{active=entry.isIntersecting;schedule()})
  resize.observe(canvas);visibility.observe(canvas)
  document.addEventListener('visibilitychange',schedule)
- const tour=lab.setupTour?.(q('.freeStage'),lab,next=>{
+ let priorTask
+ function showStep(next,restore=false){
   if(dual.active)stopTwin()
-  if(current)setTask()
+  if(restore&&priorTask)setTask(priorTask)
+  else if(current)setTask()
   perspective();view.reset()
-  const unchanged=same(next,values)
-  apply(next)
-  if(unchanged)tour.update(values)
+  if(same(next,values)){
+   tour.update(values)
+   if(audio)playPipe()
+  }else apply(next)
   restart()
- })
+ }
+ const stage=q('.freeStage')
+ const tour=guide?walkthrough(stage,lab,guide,showStep,()=>{priorTask=current}):lab.setupTour?.(stage,lab,showStep)
  renderTask();apply(values,false);list()
  q('.freeStudio').dataset.ready=key
  return ()=>{
