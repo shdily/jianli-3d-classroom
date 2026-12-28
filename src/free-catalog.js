@@ -95,6 +95,14 @@ export const benches={
  rheostat:{level:'m',title:'滑动变阻器',pose:[.13,.14],load:()=>Promise.all([
   import(/* webpackChunkName: "free-rheostat" */ './free/rheostat.js'),
   import(/* webpackChunkName: "free-rheostat" */ './free/rheostat-lessons.js')
+ ])},
+ ramp:{level:'h',title:'斜面与摩擦',pose:[.1,.135],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-ramp" */ './free/ramp.js'),
+  import(/* webpackChunkName: "free-ramp" */ './free/ramp-lessons.js')
+ ])},
+ michelson:{level:'u',title:'迈克耳孙干涉仪',pose:[.18,.16],load:()=>Promise.all([
+  import(/* webpackChunkName: "free-michelson" */ './free/michelson.js'),
+  import(/* webpackChunkName: "free-michelson" */ './free/michelson-lessons.js')
  ])}
 }
 export async function loadBench(key){
