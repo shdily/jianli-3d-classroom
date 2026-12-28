@@ -3,6 +3,7 @@ import {Museum,visibleLineage,bindOrbit} from './museum.js'
 import {makeKit,dispose} from './primitives.js'
 import {layoutLabels} from './label-layout.js'
 import {AssemblySheet} from './bench-assembly.js'
+import {overviewBounds} from './bench-framing.js'
 
 const clamp=T.MathUtils.clamp
 // The exact same camera and materials are used for the live bench and card renders.
@@ -27,6 +28,7 @@ export class BenchView extends Museum {
   this.assemble()
   if(this.k){this.model?.dispose?.();this.scene.remove(this.k.root);dispose(this.k.root)}
   this.experiment=exp
+  this.overview=null
   this.k=next;this.model=model
   this.scene.add(next.root)
   if(this.overlay){
@@ -80,14 +82,16 @@ export class BenchView extends Museum {
   Object.assign(this,this.beforeSplit)
  }
  moveTo({yaw,pitch,focus,height},instant=false){
+  const fit=this.frame===0?1:0
   if(instant||!this.height){
+   this.fit=fit
    this.motion=null;this.yaw=yaw;this.pitch=pitch;this.focus.fromArray(focus)
    this.height=height;this.scale=1
    return
   }
   const delta=Math.atan2(Math.sin(yaw-this.yaw),Math.cos(yaw-this.yaw))
-  this.motion={time:0,start:this.focus.clone(),end:new T.Vector3(...focus),yaw:this.yaw,dy:delta,pitch:this.pitch,dp:pitch-this.pitch,h0:this.height/this.scale,h1:height}
-  this.scale=1
+  this.motion={time:0,start:this.focus.clone(),end:new T.Vector3(...focus),yaw:this.yaw,dy:delta,
+   pitch:this.pitch,dp:pitch-this.pitch,h0:this.height,h1:height,zoom:this.scale,fromFit:this.fit,toFit:fit}
  }
  progress(dt){
   const m=this.motion
@@ -97,6 +101,8 @@ export class BenchView extends Museum {
   this.yaw=m.yaw+m.dy*t;this.pitch=m.pitch+m.dp*t
   this.focus.lerpVectors(m.start,m.end,t)
   this.height=m.h0*Math.pow(m.h1/m.h0,t)
+  this.scale=Math.pow(m.zoom,1-t)
+  this.fit=m.fromFit+(m.toFit-m.fromFit)*t
   if(t>=1)this.motion=null
  }
  sample(time){
@@ -107,8 +113,11 @@ export class BenchView extends Museum {
  }
  aim(){
   const {camera,focus,yaw,pitch,height}=this
-  const h=height*Math.max(1,1.51/camera.aspect)/this.scale
-  const d=h/(2*Math.tan(Math.PI*camera.fov/360))
+  const tan=Math.tan(Math.PI*camera.fov/360)
+  const base=height*Math.max(1,1.51/camera.aspect)/(2*tan)
+  const fit=this.fit
+  if(fit&&!this.overview)this.overview=overviewBounds(this.k.root)
+  const d=(base+(fit?fit*Math.max(0,this.overview(this,tan)-base):0))/this.scale
   camera.near=Math.max(d*.002,.004);camera.far=Math.max(240,d*4)
   camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(d).add(focus)
   camera.lookAt(focus);camera.updateMatrixWorld();camera.updateProjectionMatrix()
@@ -121,8 +130,8 @@ export class BenchView extends Museum {
    this.renderer.render(this.scene,this.sheet.camera)
    return
   }
-  this.aim()
   this.k.flush?.()
+  this.aim()
   this.renderer.render(this.scene,this.camera)
   if(this.overlay)this.placeLabels()
  }
