@@ -354,19 +354,35 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  const crown=part('上链表冠',polar(1.892,0,0),body)
  piece(crown,'表冠与柄轴','外部旋钮通过柄轴向上链或拨针机构传递转动。',polar(1,0))
  crown.rotation.set(0,P/2,0,'ZXY')
- disc(crown,.064,-.19,.397,dark,36)
- rim(crown,.069,.187,-.137,.092,rose,.024,48)
- rim(crown,.069,.165,-.079,.024,gun,.007,48)
- rim(crown,.093,.164,-.101,.017,navy,.005,48)
- rim(crown,.069,.129,-.063,.008,chrome,.002,48)
- disc(crown,.195,.042,.209,rose)
- marks(crown,26,.19,.044,[.036,.027,.159],light)
- for(const z of [-.042,.13])rim(crown,.195,.204,z,.012,chrome,.003,60)
- rim(crown,.114,.194,.137,.063,gold,.02)
- disc(crown,.122,.166,.059,navy)
- k.ball(.105,cobalt,[0,0,.192],crown).scale.z=.425
- rim(crown,.097,.132,.194,.038,light,.01)
- rim(crown,.073,.097,.21,.009,navy,.003,52)
+ // Axial shoulders run from the case ribs to the head. The narrow blue
+ // ring sits between the two shoulders rather than inside the rear one.
+ disc(crown,.064,-.22375,.3295,dark,36).name='柄轴'
+ rim(crown,.069,.187,-.12625,.0335,rose,.007,48).name='表冠后肩'
+ rim(crown,.069,.165,-.07975,.0255,gun,.007,48).name='表冠前肩'
+ rim(crown,.093,.164,-.101,.017,navy,.005,48).name='表冠隔圈'
+ rim(crown,.069,.129,-.063,.008,chrome,.002,48).name='表冠垫圈'
+ // Each rib bears on a complete facet of the drum. Match the bordering
+ // rings to the same polygon, including their angular phase.
+ const gripCount=26,facets=3*gripCount,foot=.195*Math.cos(P/facets)
+ disc(crown,.195,.04375,.2055,rose,facets).name='表冠轮体'
+ marks(crown,gripCount,(foot+.208)/2,.044,[.208-foot,.027,.159],light).name='表冠防滑纹'
+ for(const z of [-.042,.13])rim(crown,.195,.204,z,.012,chrome,.003,facets)
+ // Keep the outer dome and a flat seat. The bezel follows the very same
+ // meridian as the dome, with clearance beneath the inward taper.
+ rim(crown,.126,.194,.1575,.022,gold,.006,80).name='表冠端圈'
+ disc(crown,.124,.1575,.022,navy).name='表冠嵌座'
+ const dome=Array.from({length:13},(_,i)=>{
+  const t=i*P/24
+  return new T.Vector2(i===12?0:.105*Math.cos(t),.192+.044625*Math.sin(t))
+ })
+ const cap=[new T.Vector2(0,.1685),new T.Vector2(.101,.1685),new T.Vector2(.105,.1725),...dome]
+ const inset=k.mesh(new T.LatheGeometry(cap,48),cobalt,undefined,crown)
+ inset.rotation.x=P/2
+ inset.name='表冠弧面嵌件'
+ const seat=dome[2].y
+ rim(crown,.107,.137,(.1685+seat)/2,seat-.1685,light,.003,80).name='表冠镶口'
+ const throat=dome.slice(2,5).reverse().map(p=>[p.x+.0015,p.y])
+ lathe(crown,[[.124,seat],[.124,.207],[.112,dome[4].y],...throat],navy,48).name='表冠压边'
  // Recessed enamel chapter ring, double baton at twelve, minute divisions and raised hour markers.
  rim(face,bore,1.718,.23825,.0865,rose,.027,144)
  rim(face,1.588,1.68,.32325,.0835,light,.015,144)

@@ -137,7 +137,11 @@ function components(kit){
  const annulus=(parent,pos,inner,outer,height,mat,gap=0)=>{
   const h=height/2
   const edge=[[inner,-h],[outer-.004,-h],[outer,-h+.004],[outer,h-.004],[outer-.004,h],[inner,h],[inner,-h]]
-  const geom=geometry('ann'+[inner,outer,height,gap],()=>new T.LatheGeometry(edge.map(([x,y])=>new T.Vector2(x,y)),56,gap/2,TAU-gap))
+  const geom=geometry('ann'+[inner,outer,height,gap],()=>{
+   const g=new T.LatheGeometry(edge.map(([x,y])=>new T.Vector2(x,y)),56,gap/2,TAU-gap)
+   if(gap)closeRingEnds(g,edge,gap,inner,outer,h)
+   return g
+  })
   return k.mesh(geom,mat,pos,parent)
  }
  const conduit=(parent,key,x,path,r,m)=>{
@@ -203,6 +207,55 @@ function skirtGeometry(){
  return g
 }
 
+// A partial lathe leaves two open cross sections. Give each cut its own
+// flat normal while keeping the actual expansion gap clear.
+function closeRingEnds(g,edge,gap,inner,outer,h){
+ const {position,normal,uv}=g.attributes
+ const xyz=[...position.array],normals=[...normal.array],tex=[...uv.array],index=[...g.index.array]
+ for(const side of [-1,1]){
+  const a=side<0?gap/2:TAU-gap/2,first=xyz.length/3
+  for(const [r,y] of edge.slice(0,-1)){
+   xyz.push(r*sin(a),y,r*cos(a))
+   normals.push(side*cos(a),0,-side*sin(a))
+   tex.push((r-inner)/(outer-inner),.5+y/(2*h))
+  }
+  for(let j=first+1;j<xyz.length/3-1;j++){
+   if(side<0)index.push(first,j,j+1)
+   else index.push(first,j+1,j)
+  }
+ }
+ g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+ g.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+ g.setAttribute('uv',new T.Float32BufferAttribute(tex,2))
+ g.setIndex(index)
+}
+
+const ringCenters=[.154,.186,.217],ringHeight=.023,halfGroove=ringHeight/2+.002
+const bandFloor=ringCenters[0]-halfGroove,bandTop=ringCenters[2]+halfGroove
+function ringBand(){
+ // Turn both separating lands and all three groove roots in a single
+ // section. Each flank clears the ring by .002, as does the root radius.
+ const section=[[0,bandFloor],[.370,bandFloor],[.371,bandFloor+.001]]
+ for(let i=1;i<ringCenters.length;i++){
+  const lo=ringCenters[i-1]+halfGroove,hi=ringCenters[i]-halfGroove
+  // Split the normals at each square inside corner.
+  const lower=[.371,lo],upper=[.371,hi]
+  section.push(lower,lower,[.395,lo],[.396,lo+.001],[.396,hi-.001],[.395,hi],upper,upper)
+ }
+ section.push([.371,bandTop-.001],[.370,bandTop],[0,bandTop])
+ const g=new T.LatheGeometry(section.map(([x,y])=>new T.Vector2(x,y)),56)
+ // Omit zero-area strips at the normal splits and the two centre poles.
+ const indices=[],n=section.length
+ for(let i=0;i<56;i++)for(let j=0;j<n-1;j++){
+  if(section[j]===section[j+1])continue
+  const a=i*n+j,b=a+n
+  if(j>0)indices.push(a,b,a+1)
+  if(j<n-2)indices.push(b+1,a+1,b)
+ }
+ g.setIndex(indices)
+ return g
+}
+
 function powertrain(c,base){
  const {k,cyl,rim,steel,alloy,gun,white,dark,black,brass,bronze,chrome,copper,group,screw}=c
  const shaft=piece(group('曲轴',base,[0,cy,0]),'曲轴总成',[0,-1,0],parts.曲轴)
@@ -256,11 +309,12 @@ function powertrain(c,base){
   // pin. The crown remains closed above the small end.
   k.mesh(c.geometry('skirt',skirtGeometry),steel,origin,piston).name='活塞裙与销座'
   c.annulus(piston,[0,.12875,0],.316,.396,.0235,chrome)
-  for(const [y,r,len,m] of [[.185,.371,.098,gun],[.247,.399,.038,white],[.269,.366,.008,dark],[.275,.291,.009,alloy]]){
+  k.mesh(c.geometry('ringBand',ringBand),gun,origin,piston).name='活塞环槽'
+  for(const [y,r,len,m] of [[(bandTop+.266)/2,.399,.266-bandTop,white],[.269,.366,.008,dark],[.275,.291,.009,alloy]]){
    cyl(piston,[0,y,0],r,len,m)
   }
-  for(let [n,y] of [.154,.186,.217].entries()){
-   const ring=c.annulus(piston,[0,y,0],.373,.41,.023,n?alloy:brass,.064)
+  for(const [n,y] of ringCenters.entries()){
+   const ring=c.annulus(piston,[0,y,0],.373,.41,ringHeight,n?alloy:brass,.064)
    ring.rotation.y=n*TAU/3
    piece(ring,tag(['油环','第二道气环','第一道气环'][n]),[0,1,0],n?'开口环装在活塞环槽中，帮助限制高压气体沿间隙泄漏。各环开口角度为示意。':'油环帮助调节留在缸壁上的润滑油量。组合结构和回油通道从略。')
   }

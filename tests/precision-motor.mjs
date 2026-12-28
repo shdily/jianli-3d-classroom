@@ -37,6 +37,39 @@ function vertices(o,f){
  const p=o.geometry.attributes.position,v=new T.Vector3()
  for(let i=0;i<p.count;i++)f(v.fromBufferAttribute(p,i).applyMatrix4(o.matrix))
 }
+// Probe the original pick meshes, not the render batches. All distances
+// here are in the ring's own frame, including during exploded inspection.
+function checkRingSeats(){
+ const ray=new T.Raycaster()
+ ray.layers.enable(1)
+ for(const {piston} of engine.drive.cycles){
+  const rings=piston.children.filter(o=>o.userData.part?.endsWith('环'))
+  const body=piston.children.filter(o=>o.isMesh&&!rings.includes(o))
+  assert.equal(rings.length,3)
+  assert.equal(find([{object:piston.getObjectByName('活塞环槽')}]).node,piston)
+  for(const ring of rings){
+   const scale=ring.getWorldScale(new T.Vector3()).x
+   const reach=(objects,p,d)=>{
+    ray.set(new T.Vector3(...p).applyMatrix4(ring.matrixWorld),new T.Vector3(...d).transformDirection(ring.matrixWorld))
+    const hit=ray.intersectObjects(objects,false)[0]
+    assert(hit,ring.userData.part+' 缺少配合面')
+    return hit.distance/scale
+   }
+   // Neither cut face may be open, nor may a bridge close the gap.
+   for(const s of [-1,1])near(reach([ring],[0,0,.39],[s,0,0]),.39*Math.tan(.032))
+   near(reach([ring,...body],[0,0,.45],[0,0,-1]),.45-.371,.0006)
+   for(let i=0;i<12;i++){
+    const a=(i+.5)*Math.PI/6,x=Math.sin(a),z=Math.cos(a)
+    const root=reach(body,[0,0,0],[x,0,z]),inner=reach([ring],[0,0,0],[x,0,z])
+    near(inner-root,.002,.0006) // chordal variation of the two turned surfaces
+    for(const s of [-1,1]){
+     const p=[.383*x,0,.383*z],d=[0,s,0]
+     near(reach(body,p,d)-reach([ring],p,d),.002)
+    }
+   }
+  }
+ }
+}
 try{
  assert.equal(list.length,270)
  const under=head.lid.getObjectByName('缸盖罩内顶')
@@ -113,6 +146,9 @@ try{
    ...spring.matrixWorld.elements,...roller.matrixWorld.elements])
  }
  const start=pose('cut',0,1.04)
+ checkRingSeats()
+ pose('cut',1,Math.PI)
+ checkRingSeats()
  for(const mode of ['flow','shell','cut'])for(const d of [0,.5,1])assert(pose(mode,d,4.72).every(Number.isFinite))
  assert.deepEqual(pose('cut',0,1.04),start)
  console.log({samples,min,max,minRetainer,roof:train[0].roof})

@@ -126,6 +126,34 @@ function leads(root){
  assert.equal(paths.length,3)
  assert(metrics.wire>.04)
 }
+// A radial probe from inside the sleeve crosses its outside face and the
+// tooth's underside. Sample the flat root right up to both rounded ends.
+let rootProbes=0,worstFit=0
+function wheelEnds(root){
+ const rows=root.getObjectsByProperty('name','轮端花键')
+ assert.equal(rows.length,2)
+ const ray=new T.Raycaster(),frame=new T.Matrix4(),origin=new T.Vector3(),normal=new T.Vector3()
+ for(const teeth of rows){
+  const sleeve=named(teeth.parent,'轮端花键轴套')
+  assert.equal(teeth.count,36)
+  for(let i=0;i<teeth.count;i++){
+   teeth.getMatrixAt(i,frame)
+   frame.premultiply(teeth.matrixWorld)
+   normal.set(0,1,0).transformDirection(frame)
+   for(const x of [-.0548,0,.0548])for(const z of [-.003,0,.003]){
+    ray.set(origin.set(x,-.1,z).applyMatrix4(frame),normal)
+    const underside=ray.intersectObject(teeth,false)[0]
+    const support=ray.intersectObject(sleeve,false).at(-1)
+    assert.equal(underside?.instanceId,i)
+    assert(support,'花键齿根下方应有轴套')
+    const gap=underside.distance-support.distance
+    assert(Math.abs(gap)<2e-7,'轮端花键与轴套接触偏差 '+gap)
+    worstFit=Math.max(worstFit,Math.abs(gap))
+    rootProbes++
+   }
+  }
+ }
+}
 for(const [rpm,ratio] of [[1200,2],[3000,3],[6000,4]]){
  const k=makeKit(),{root}=k,model=buildDrive(k,[rpm,ratio],0,true)
  const apply=(mode,u,t)=>{
@@ -140,6 +168,7 @@ for(const [rpm,ratio] of [[1200,2],[3000,3],[6000,4]]){
  for(const [u,t] of [[0,0],[.05,.113],[.42,1.09],[.96,1.31],[1,2.75],[.57,.4],[0,0]]){
   apply('shell',u,t)
   feet(root,u)
+  wheelEnds(root)
   close(named(root,'rotor').rotation.x,2*Math.PI*rpm*t/6000)
   close(named(root,'differential').rotation.x,-2*Math.PI*rpm*t/(6000*ratio))
  }
@@ -157,3 +186,4 @@ for(const [rpm,ratio] of [[1200,2],[3000,3],[6000,4]]){
  dispose(root)
 }
 console.log('edrive',metrics.rays,'次贴合检查，最大偏差',metrics.contact.toExponential(2),'最小筋间余量',metrics.fin.toFixed(5),'螺栓端余量',metrics.tip.toFixed(5),'相线净距',metrics.wire.toFixed(5))
+console.log('edrive',rootProbes,'次轮端花键接合检查，最大偏差',worstFit.toExponential(2))

@@ -39,6 +39,49 @@ function distance(a,b){
  }
 }
 
+// The crown's local axis is the watch's +X. The stop must stay on the
+// case even as the case is scaled and translated in the exploded view.
+function crownSeats(part,get){
+ const seat=(inner,outer)=>near(bounds(inner).max.x,bounds(outer).min.x)
+ const stack=[part('中壳'),...['表冠后肩','表冠隔圈','表冠前肩','表冠垫圈','表冠轮体','表冠端圈','表冠镶口','表冠压边'].map(get)]
+ for(let i=1;i<stack.length;i++)seat(stack[i-1],stack[i])
+ seat(get('柄轴'),get('表冠轮体'))
+ seat(get('表冠轮体'),get('表冠嵌座'))
+ seat(get('表冠嵌座'),get('表冠弧面嵌件'))
+}
+function crownProfiles(part,get){
+ const drum=get('表冠轮体'),ribs=get('表冠防滑纹')
+ const inv=ribs.matrixWorld.clone().invert().multiply(drum.matrixWorld)
+ const positions=drum.geometry.attributes.position,q=new T.Vector3(),mat=new T.Matrix4()
+ ribs.geometry.computeBoundingBox()
+ assert.equal(ribs.count,26)
+ for(let i=0;i<ribs.count;i++){
+  ribs.getMatrixAt(i,mat)
+  mat.invert().multiply(inv)
+  let outer=-Infinity
+  for(let j=0;j<positions.count;j++)outer=Math.max(outer,q.fromBufferAttribute(positions,j).applyMatrix4(mat).x)
+  near(outer,ribs.geometry.boundingBox.min.x)
+ }
+ const toCrown=part('表冠与柄轴').matrixWorld.clone().invert()
+ function rings(name){
+  const node=get(name),vertices=node.geometry.attributes.position
+  const local=toCrown.clone().multiply(node.matrixWorld),byZ=new Map()
+  for(let j=0;j<vertices.count;j++){
+   q.fromBufferAttribute(vertices,j).applyMatrix4(local)
+   const z=Math.round(q.z*1e6),radius=Math.hypot(q.x,q.y)
+   byZ.set(z,Math.min(byZ.get(z)??Infinity,radius))
+  }
+  return byZ
+ }
+ const dome=rings('表冠弧面嵌件'),lip=rings('表冠压边')
+ const clearances=[]
+ for(const [z,r] of lip)if(dome.has(z))clearances.push(r-dome.get(z))
+ assert.equal(clearances.length,3)
+ clearances.forEach(gap=>near(gap,.0015))
+ assert(Math.min(...rings('表冠镶口').values())*Math.cos(Math.PI/80)>Math.max(...dome.values())+.001)
+ assert(Math.min(...rings('表冠端圈').values())*Math.cos(Math.PI/80)>get('表冠嵌座').geometry.parameters.radiusTop+.001)
+}
+
 function check(a,b){
  const k=makeKit(),engine=buildWatch(k,[a,b],0,true),{root}=k
  const groups=new Map()
@@ -55,6 +98,11 @@ function check(a,b){
  }
  try{
   update(0)
+  crownSeats(part,get)
+  if((a===10||a===16)&&(b===36||b===60)){
+   crownProfiles(part,get)
+   for(const t of [.5,1,0]){update(3600*t,t);crownSeats(part,get)}
+  }
   const first=part('分轮与管轴'),second=part('跨轮')
   contact(get('分轮托肩'),gear(first))
   contact(gear(second),get('复合轮隔套'))
@@ -144,6 +192,7 @@ function check(a,b){
    const initial=capture()
    for(const split of [.15,.48,.73,1,.63,.1,0]){
     update(split*75,split)
+    crownSeats(part,get)
     if(mode==='shell')assert(bounds(get('表盘压唇')).min.z>=bounds(get('珐琅盘基片')).max.z-1e-6)
     if(mode!=='flow')assert(bounds(part('表镜')).min.z-bounds(part('秒针')).max.z>.02)
    }

@@ -467,7 +467,11 @@ function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio,shaft){
  row(differential,rounded(.362,.016,.088,.007),m.bright,radial(8,.469,1.274,PI/8))
  band(differential,m.gold,1.4825,.468,.055,.094)
  bolts(differential,1.585,.296,8,1,.13,.043,'差速器壳盖','轴向紧固件使壳盖和壳体贴合。图中未展开内侧差速齿轮。',.201)
- const bellows=gaiter(),spline=rounded(.12,.023,.018,.005)
+ const bellows=gaiter(),splineHeight=.023,spline=rounded(.12,splineHeight,.018,.005)
+ // Seat the 18 flat tooth roots on alternate facets of the 36-sided sleeve.
+ // The half-step lines each tooth up with a face, not a ridge. End the
+ // sleeve bevel outside the two rows so the outer roots stay supported.
+ const seatRadius=.139,halfStep=PI/36,toothRadius=seatRadius*cos(halfStep)+splineHeight/2
  for(const [x1,x2] of [[-2.178,.702],[1.303,3.317]]){
   const side=x1>0,base=side?1.694:-.109,dir=side?1:-1
   const half=mark(k.group([0,0,0],axles),side?'右半轴组件':'左半轴组件',[dir,0,0],'花键端与配合的内花键相接，轴段传递转矩。左右只区分画面中的位置。')
@@ -482,9 +486,9 @@ function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio,shaft){
   const outer=side?3.071:-1.955
   const stripe=k.mesh(rounded(side?.439:.983,.015,.036,.006),m.tealEdge,[side?2.621:-1.267,.104,0],half)
   stripe.rotation.x=.036
-  ring(rod,m.steel2,outer-.167,outer+.167,.139,.106)
-  row(rod,spline,m.bright,[-1,1].flatMap(d=>radial(18,.15,outer+d*.104))).name='轮端花键'
-  ring(rod,m.graphite,outer-.044,outer+.044,.179,.139)
+  ring(rod,m.steel2,outer-.167,outer+.167,seatRadius,.106,0,tau,.003).name='轮端花键轴套'
+  row(rod,spline,m.bright,[-1,1].flatMap(d=>radial(18,toothRadius,outer+d*.104,halfStep))).name='轮端花键'
+  ring(rod,m.graphite,outer-.044,outer+.044,.179,seatRadius)
   band(rod,m.gold,outer,.182,.026,.003)
   const tip=side?x2:x1
   band(rod,m.steel2,tip-dir*.026,.036,.024,.029)
