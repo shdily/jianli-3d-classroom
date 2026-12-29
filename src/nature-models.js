@@ -163,7 +163,9 @@ function magnets(k,[a,b],step){
  k.view([.18,-.12,0,.18][step],[.31,.13,.18,.4][step],1.09)
  const stand=part(k.group(),'磁棒支架','沿底板的蓝边看，两根磁棒排在同一条直线上。判断它们会推开还是吸引，要看中间相对的两端。')
  k.soft([6.82,.18,1.58],k.mat(navy,1,.55,.2),[0,-.63,0],stand)
- for(const z of [-.68,.68])k.rod([-3.32,-.52,z],[3.32,-.52,z],.021,k.basic(blue),stand)
+ // Set a full face of each twelve-sided rail on the stand.
+ const railY=-.54+.021*cos(PI/12)
+ for(const z of [-.68,.68])k.rod([-3.32,railY,z],[3.32,railY,z],.021,k.basic(blue),stand).rotateY(PI/12)
  const repels=a===b
  const block=poleShell(),letters=[
   [[-.188,-.274],[-.188,.274],[-.11,.274],[.11,-.102],[.11,.274],[.188,.274],[.188,-.274],[.11,-.274],[-.11,.102],[-.11,-.274]],
@@ -180,7 +182,7 @@ function magnets(k,[a,b],step){
    trays.push(k.soft([1.72,.138,.093],cradle,[x,-.471,z*.5065],stand,.021))
    for(const s of [-1,1]){
     feet.push([[x+s*.702,-.758,z*.476]])
-    screws.push([[x+s*.702,-.417,z*.5065]])
+    screws.push([[x+s*.702,-.402+.009,z*.5065]])
    }
   }
   k.bind?.(g,side<0?0:1,3-inner)
@@ -204,7 +206,8 @@ function magnets(k,[a,b],step){
   k.tick(t=>dot.position.x=from[0]+(to[0]-from[0])*(t===1?1:t*2%1))
  }
  batch(k,new T.CylinderGeometry(.097,.089,.076,24),k.mat('#172238'),feet,stand)
- trays.push(batch(k,new T.CylinderGeometry(.029,.029,.044,6),k.mat('#9ec1dc',1,.78,.26),screws,stand))
+ // The flats of the hex heads fit between the shoulders of the rounded lips.
+ trays.push(batch(k,new T.CylinderGeometry(.029,.029,.018,6,1,false,PI/6),k.mat('#9ec1dc',1,.78,.26),screws,stand))
  studyPart(trays,'磁棒托槽','槽底托住磁棒，前后两边帮它摆正。给一根磁棒调头，两根磁棒仍然一样高，正对着的磁极却变了。')
  studyPart(poleMarks,'磁极标记','红条下的 N 表示北极，蓝条下的 S 表示南极。转到背面看看，同一端的字母没有变，每根磁棒只有两个磁极。')
  k.label(repels?'相互排斥':'相互吸引',[0,1.11,0],repels?gold:mint)
@@ -648,8 +651,10 @@ function lens(k,[u],step){
  const outer=1.556,flat=.039,facets=64
  const edge=[[aperture,-.055],[1.54,-.055],[outer,-flat],[outer,flat],[1.54,.055],[aperture,.055],[aperture,-.055]]
  k.mesh(new T.LatheGeometry(edge.map(p=>new T.Vector2(...p)),facets),k.mat(navy,1,.61,.21),[0,0,0],lens).rotation.z=-PI/2
- const rim=new T.TorusGeometry(1.516,.017,6,64),rimMat=luminous(k,'#15bfff',.2)
- for(const side of [-1,1])k.mesh(rim,rimMat,[side*.055,0,0],lens).rotation.y=PI/2
+ // Half-round trim rests on each planar face of the frame.
+ const bead=arc(4,t=>new T.Vector2(1.516+.017*cos(PI*t),.017*sin(PI*t)))
+ const rim=new T.LatheGeometry([...bead,bead[0]],facets),rimMat=luminous(k,'#15bfff',.2)
+ for(const side of [-1,1])k.mesh(rim,rimMat,[side*.055,0,0],lens).rotation.z=-side*PI/2
  const axis=part(k.group(),'主光轴与焦点','金色小球标出焦点，到光心的距离为 10 cm。更外侧的刻度标出两倍焦距。')
  k.rod([-3.49,0,0],[3.49,0,0],.013,k.basic('#b0cbff',.75),axis)
  const focus=new T.SphereGeometry(.052,16,12)
@@ -674,12 +679,12 @@ function lens(k,[u],step){
   }
  }
  batch(k,new T.BoxGeometry(),k.basic(blue),marks,bench)
- const pointer=new T.Shape([[-.067,.11],[0,0],[.067,.11]].map(p=>new T.Vector2(...p)))
+ const pointer=new T.Shape([[-.067,.096],[-.008,0],[.008,0],[.067,.096]].map(p=>new T.Vector2(...p)))
  const index=new T.ExtrudeGeometry(pointer,{depth:.024,bevelEnabled:false})
  for(const side of [-1,1]){
   k.soft([.31,.104,.705],steel,[side*3.19,-1.892,0],bench,.022)
   for(const [x,c] of [[-d,gold],[v,mint]]){
-   k.mesh(index,c,[x,-1.714,side<0?-.327:.303],bench)
+   k.mesh(index,c,[x,-1.7,side*.307-.012],bench)
   }
  }
  k.cyl(.096,.139,.052,steel,[0,-1.674,0],bench)
@@ -749,14 +754,15 @@ function pressure(k,[force,area],step){
  const top=part(k.group(),'压板','压板覆盖 '+n+' 格，受力面积为 '+area+' cm²。压板越宽，分担同一压力的方格越多。')
  const plate=k.box([width,.38,1.5],shell('#09aeff',.68),[X,contact+.19,0],top)
  k.box([width,.086,1.5],luminous(k,'#155aad',.23),[X,-.4055,0],top)
- const strips=[]
+ const strips=[],lineWidth=.025
  for(let j=0;j<=n;j++){
-  const x=X-width/2+j*W
-  for(const side of [-1,1])strips.push([[x,(capY+contact)/2,side*.758],[.025,capY-contact,.016]])
+  // Only the interior lines straddle a boundary. Finish flush at both ends.
+  const x=X-width/2+j*W+(j===0?1:j===n?-1:0)*lineWidth/2
+  for(const side of [-1,1])strips.push([[x,(capY+contact)/2,side*.758],[lineWidth,capY-contact,.016]])
   // The middle division stops at the loading shoe on even-width plates.
   if(2*j===n){
-   for(const side of [-1,1])strips.push([[x,capY+.008,side*.508],[.025,.016,.516]])
-  }else strips.push([[x,capY+.008,0],[.025,.016,1.532]])
+   for(const side of [-1,1])strips.push([[x,capY+.008,side*.508],[lineWidth,.016,.516]])
+  }else strips.push([[x,capY+.008,0],[lineWidth,.016,1.532]])
  }
  batch(k,new T.BoxGeometry(),k.basic(white),strips,top)
  k.cyl(.193,.247,.0425,chrome,[X,-.34125,0],top)

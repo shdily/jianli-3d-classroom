@@ -108,12 +108,14 @@ function graticule(k,[lat,lon],s){
  const base=named(k.mesh(new T.SphereGeometry(R,72,48),'#165361'),'globe')
  part(base,'地球球面','用球面表示地表。在这个模型上，一组经纬度就能确定浮标的位置。')
  base.material.roughness=.51
- part(k.rod([0,-2.02,0],[0,2.05,0],.046,ink),'地轴','地轴穿过地心和南北两极，所有纬线所在的平面都与它垂直。')
+ part(k.rod([0,-R,0],[0,R,0],.046,ink),'地轴','地轴穿过地心和南北两极，所有纬线所在的平面都与它垂直。')
+ const cut=sqrt(.091**2-.072**2),seat=.12-cut
+ const pole=new T.SphereGeometry(.091,64,12,0,tau,0,Math.acos(-cut/.091))
  for(const a of [-1,1]){
   const cap=k.group([0,a*R,0])
   if(a<0)cap.rotation.z=PI
-  k.cyl(.072,.11,.064,steel,[0,.029,0],cap)
-  k.ball(.091,a>0?orange:fog,[0,.12,0],cap)
+  k.cyl(.072,.11,seat+.003,steel,[0,(seat-.003)/2,0],cap)
+  k.mesh(pole,a>0?orange:fog,[0,.12,0],cap)
   part(cap,'南北极标记','上端指示北极，下端指示南极。每条经线都连接这两极。')
  }
  const parallels=new Map()
@@ -144,10 +146,10 @@ function graticule(k,[lat,lon],s){
  // A short radial socket keeps the cap above both crossing grid lines.
  buoy.lookAt(new T.Vector3(...p).multiplyScalar(2))
  disk(k,.092,.062,ink,[0,0,-.031],buoy)
- disk(k,.149,.034,steel,[0,0,.017],buoy)
+ disk(k,.196,.034,steel,[0,0,.017],buoy)
  const cap=k.mesh(new T.SphereGeometry(.135,24,8,0,tau,0,PI/2).rotateX(PI/2),orange,[0,0,.034],buoy)
  cap.scale.z=.67
- const halo=k.mesh(new T.TorusGeometry(.206,.023,8,48),k.basic(cream),[0,0,.021],buoy)
+ const halo=k.mesh(new T.TorusGeometry(.169,.014,8,48),k.basic(cream),[0,0,.048],buoy)
  // Intersect the initial camera ray through the drag plane z=0 with the
  // visible sphere, then round both angles independently to the nearest grid.
  k.dragXY(buoy,(x,y)=>{
@@ -157,12 +159,22 @@ function graticule(k,[lat,lon],s){
   const snap=(v,max)=>clamp(Math.round(v/rad/15)*15,-max,max)||0
   return {0:snap(a,60),1:snap(b,75)}
  })
- const follow=named(light(k,p,.069,s===1?amber:ice),'grid-tracer')
+ const beadR=.069,follow=named(light(k,p,beadR,s===1?amber:ice),'grid-tracer')
  part(follow,s===1?'经线示踪点':'纬线示踪点',s===1?'从南极沿浮标所在的经线移向北极，观察它依次经过的纬线。':'沿浮标所在的纬线从西向东移动，观察它依次经过的经线。')
- k.tick(t=>{
-  halo.scale.setScalar(1.08+.1*sin(tau*t*2))
-  follow.position.fromArray(s===1?globePt(R+.043,-90+180*t,lon):globePt(R+.043,lat,-90+180*t))
- })
+ // Lift only along the local radius, so the tracer still projects to
+ // the exact coordinate while passing over the socket and pole caps.
+ const normal=buoy.position.clone().normalize()
+ function trace(t){
+  const pulse=1.025+.04*sin(tau*t*2)
+  halo.scale.set(pulse,pulse,1)
+  const u=follow.position.fromArray(s===1?globePt(1,-90+180*t,lon):globePt(1,lat,-90+180*t))
+  const d=R*u.distanceTo(normal),toPole=R*sqrt(2*(1-Math.abs(u.y)))
+  const pinLift=.15*(1-T.MathUtils.smoothstep(d,0,.53))
+  const poleLift=.179*(1-T.MathUtils.smoothstep(toPole,0,.36))
+  u.multiplyScalar(R+.032+beadR+.003+pinLift+poleLift)
+ }
+ trace(0)
+ k.tick(trace)
  k.label(latitude(lat),globePt(R,lat,lon>=0?-50:50),ice)
  k.label(longitude(lon),globePt(R,lat>=0?-27:27,lon),amber)
  k.label('浮标 · 可拖动',p,cream)
@@ -229,29 +241,28 @@ function seasons(k,[idx],s){
  }
 }
 
-function dialMark(k,h,point,parent){
- // Batch all seven-segment strokes of each marking in a single geometry.
+function dialMark(h){
+ // Bevel the ends of each stroke so neighbouring bars never overlap.
  const shape={0:'abcdef',1:'bc',2:'abdeg',6:'acdefg',8:'abcdefg'}
  const seg={a:[0,1],b:[1,.5],c:[1,-.5],d:[0,-1],e:[-1,-.5],f:[-1,.5],g:[0,0]}
- const text=String(h),points=[]
+ const text=String(h),bars=[]
  for(const [i,d] of [...text].entries())for(const key of shape[d]){
-  const [a,b]=seg[key],dx=a?.012:.053,dy=a?.056:.012
-  const x=.051*a+.146*(i-(text.length-1)/2),y=.098*b
-  const l=[x-dx,y-dy,0],r=[x+dx,y-dy,0],u=[x-dx,y+dy,0],v=[x+dx,y+dy,0]
-  points.push(l,r,u,r,v,u)
+  const [a,b]=seg[key],l=a?.048:.044,w=.011
+  const x=.046*a+.13*(i-(text.length-1)/2),y=.1*b
+  const ends=[[-l,0],[w-l,w],[l-w,w],[l,0],[l-w,-w],[w-l,-w]]
+  bars.push(new T.Shape(ends.map(([u,v])=>new T.Vector2(x+(a?v:u),y+(a?u:v)))))
  }
- const mark=facet(k,points,sand,parent)
- part(mark,'四个整点数字','零、六、十二、十八时把表盘等分为四段，转过四分之一圈就是六小时。')
- mark.position.fromArray(point)
+ return plate(bars,.008)
 }
 function timezone(k,[h,z],s){
  k.view([-.19,.02,.16,0][s],.13,1.09)
  const result=local(h,z)
- const caseRing=turned([[1.484,.10],[1.59,.10],[1.59,.147],[1.561,.182],[1.507,.182],[1.484,.159],[1.484,.10]],80)
+ const caseRing=turned([[1.484,.10],[1.59,.10],[1.59,.147],[1.561,.182],[1.507,.182],[1.484,.159],[1.484,.148]],64)
  const back=turned([[1.27,-.32],[1.27,-.345],[1.32,-.363],[1.439,-.363],[1.467,-.32]],72)
  const pin=new T.CylinderGeometry(.044,.044,.022,10).rotateX(PI/2)
  const track=(r,w)=>turned([[r+w,.148],[r+w,.156],[r-w,.156],[r-w,.148]],72)
- const outer=track(.96,.014),inner=track(.69,.011),grip=k.basic(ink,0)
+ const pathR=.959,outer=track(pathR,.02),inner=track(.663,.011),grip=k.basic(ink,0)
+ const marks=[0,6,12,18].map(dialMark)
  const screwMetal=k.mat(fog)
  // A flat hand clears the travelling bead. Its two circular ends
  // seat on the centre spindle and under the illuminated hour cap.
@@ -274,7 +285,7 @@ function timezone(k,[h,z],s){
   shell.add(screws)
   disk(k,.309,.051,steel,[0,0,-.3455],shell)
   disk(k,.203,.08,teal,[0,0,-.411],shell)
-  part(disk(k,1.482,.048,'#243f4d',[0,0,.124],g),j?'当地时间表盘':'UTC 基准表盘',j?'右盘给出基准时刻加上时区偏移后的当地时间，跨过零时还要核对日期。':'左盘采用协调世界时，一圈表示二十四小时。点选刻度可设定基准时刻。')
+  part(disk(k,1.484,.048,'#243f4d',[0,0,.124],g),j?'当地时间表盘':'UTC 基准表盘',j?'右盘给出基准时刻加上时区偏移后的当地时间，跨过零时还要核对日期。':'左盘采用协调世界时，一圈表示二十四小时。点选刻度可设定基准时刻。')
   part([k.mesh(outer,teal,undefined,g),k.mesh(inner,steel,undefined,g)],'读时内圈','两条同心圆围出时数标注区，沿同一半径向外可找到对应的整点刻度。')
   // Only the left face has individual hit targets.
   const fixed=j?new T.InstancedMesh(new T.BoxGeometry(),k.mat('#ffffff'),23):null
@@ -284,7 +295,7 @@ function timezone(k,[h,z],s){
   }
   for(const i of range(24)){
    const active=hourValue===i,cardinal=i%6===0
-   if(cardinal)dialMark(k,i,pt(i,.79,.149),g)
+   if(cardinal)part(k.mesh(marks[i/6],sand,pt(i,.809,.152),g),'四个整点数字','零、六、十二、十八时把表盘等分为四段，转过四分之一圈就是六小时。')
    const size=[active?.157:cardinal?.136:.078,cardinal?.356:.24,.06]
    if(fixed&&!active){
     const n=i<hourValue?i:i-1
@@ -312,8 +323,17 @@ function timezone(k,[h,z],s){
   k.label(j?result.when+' · 当地时间':'基准日 · 点选刻度',[0,-.82,.3],c,g)
   const bead=named(light(k,[0,0,0],.054,c,g),'zone-bead-'+j)
   part(bead,j?'时差示踪点':'基准示踪点',j?'从基准时刻出发，按时差的正负方向移到当地时刻。时差为零时停在原处。':'从零时顺时针数到所选基准时刻，经过的每一格代表一小时。')
-  k.tick(t=>bead.position.fromArray(pt(j?h+t*z:h*t,.959,.249)))
-  if(j&&z)part(k.tube(range(25).map(i=>pt(h+z*i/24,.959,.174)),.018,led(k,orange),g),'时差弧线','沿弧线数过的小时格数就是时差的绝对值。跨越零时的位置可提示日期变化。')
+  const rise=j&&z?.028:0
+  k.tick(t=>bead.position.fromArray(pt(j?h+t*z:h*t,pathR,.156+rise+.054)))
+  if(rise){
+   // A closed arc seats flat on the track and supports the bead to both ends.
+   const a=PI/2-(h+Math.max(z,0))*tau/24,b=a+Math.abs(z)*tau/24
+   const arc=new T.Shape()
+   arc.absarc(0,0,pathR+.014,a,b,false)
+   arc.absarc(0,0,pathR-.014,b,a,true)
+   arc.closePath()
+   part(k.mesh(plate(arc,rise,Math.abs(z)*2),led(k,orange),[0,0,.156+rise/2],g),'时差弧线','沿弧线数过的小时格数就是时差的绝对值。跨越零时的位置可提示日期变化。')
+  }
  }
 }
 
@@ -603,15 +623,21 @@ function lens(k,p,r,depth,c,parent){
 
 // Equal-module external spur gears. Split the involute at its exact pitch
 // point, sampling by roll angle rather than radius near the base circle.
-const moduleSize=.105
+const moduleSize=.105,gearFace=.2015
 function wheelProfile(z){
  const rp=z*moduleSize/2,base=rp*cos(20*rad),tip=rp+moduleSize,root=rp-1.25*moduleSize
  const inv=a=>Math.tan(a)-a
  const half=r=>PI/(2*z)+inv(20*rad)-inv(Math.acos(base/Math.max(base,r)))
  const points=[]
  const add=(r,a)=>points.push(new T.Vector2(r*cos(a),r*sin(a)))
- const roll=Math.tan(20*rad),end=sqrt((tip/base)**2-1)
- const flank=range(13).map(i=>i===6?rp:base*Math.hypot(1,i<6?roll*i/6:roll+(end-roll)*(i-6)/6))
+ // Chord error grows as roll × (roll step)². Equal steps in roll^1.5
+ // concentrate vertices toward the tip without missing the pitch point.
+ const pitch=Math.tan(20*rad)**1.5,end=((tip/base)**2-1)**.75
+ const count=23,split=Math.round(count*pitch/end)
+ const flank=range(count+1).map(i=>{
+  const u=i<split?pitch*i/split:pitch+(end-pitch)*(i-split)/(count-split)
+  return i===split?rp:base*Math.hypot(1,u**(2/3))
+ })
  const offsets=flank.map(half)
  const relief=Math.min(.013,.7*(base-root))
  for(const j of range(z)){
@@ -631,16 +657,19 @@ function wheelProfile(z){
  const outline=new T.Shape(points)
  const inner=.618*rp
  bore(outline,0,0,inner)
- const geometry=plate(outline,.403,48)
+ const geometry=mergeVertices(plate(outline,2*gearFace,48).deleteAttribute('uv'),1e-6)
  // The flared ends of a spoke share the polygonal arcs of the hub and
  // rim. There is no solid bar extending through the shaft.
  const arc=(r,n)=>range(2*n+1).map(i=>new T.Vector2(r*cos((i-n)*tau/96),r*sin((i-n)*tau/96)))
  const rimArc=arc(inner,Math.ceil(Math.asin(.104/inner)*96/tau))
  const hubArc=arc(.31,6)
  const spoke=plate(new T.Shape([...rimArc,...hubArc.reverse()]),.24)
- return {rp,geometry,spoke,mark:new T.TorusGeometry(.664*rp,.016,8,96)}
+ // Round the exposed side only. Both edges sit flush against the rim.
+ const r=.664*rp
+ const mark=turned([[r+.016,0],[r+.016,.0065],[r+.0113,.0178],[r,.0225],[r-.0113,.0178],[r-.016,.0065],[r-.016,0]],96)
+ return {rp,geometry,spoke,mark}
 }
-function toothWheel(k,{rp,geometry,spoke,mark},{washer,boltHead,hub,boss,shaft,pin,seatMetal,headMetal},x,c,name){
+function toothWheel(k,{rp,geometry,spoke,mark},{washer,boltHead,socket,indicator,hub,boss,shaft,pin,seatMetal,headMetal},x,c,name){
  const gear=named(k.group([x,0,0]),name)
  const driver=name==='driver'
  const teeth=named(k.mesh(geometry,k.mat(c,1,.46,.281),[0,0,0],gear),'teeth')
@@ -656,19 +685,24 @@ function toothWheel(k,{rp,geometry,spoke,mark},{washer,boltHead,hub,boss,shaft,p
   k.mesh(spoke,c,[0,0,0],g)
   const bx=.762*rp*cos(a),by=.762*rp*sin(a)
   seats.setMatrixAt(j,pose.makeRotationY(PI).setPosition(bx,by,-.2105))
-  heads.setMatrixAt(j,pose.makeRotationY(j?PI:0).setPosition(bx,by,-.216))
+  heads.setMatrixAt(j,pose.setPosition(bx,by,-.2285))
   if(j){
    seats.setMatrixAt(5+j,pose.identity().setPosition(bx,by,.2105))
-   heads.setMatrixAt(5+j,pose.setPosition(bx,by,.216))
+   heads.setMatrixAt(5+j,pose.setPosition(bx,by,.2285))
   }else{
    gear.add(seats,heads)
    part([seats,heads],'轮辐连接件','两面都能看到轮辐与齿圈的连接位置。比较传动比时，要数外缘的齿，不能数连接件。')
-   const seat=k.mesh(washer,seatMetal,[bx,by,.2105],gear)
-   const index=named(lens(k,[bx,by,.249],.07,.0343,cream,gear),'index')
+   const seat=k.mesh(socket,seatMetal,[bx,by,.2105],gear)
+   const index=named(k.mesh(indicator,led(k,cream,.64),[bx,by,.2195+.0343*cos(PI/6)],gear),'index')
+   k.glow([0,0,0],cream,.35,index)
    part([seat,index],driver?'主动轮计圈点':'从动轮计圈点',driver?'跟着左轮亮点看，亮点绕轴心一周就记一圈。再与右轮亮点比较转向。':'从同一侧观察，右轮亮点与左轮亮点转向相反。比较相同时间里两点各走几圈。')
   }
  }
- for(const side of [-1,1])part(k.mesh(mark,ink,[0,0,side*.208],gear),'齿圈内缘标线','标线沿齿圈内缘分布。观察时把它和外侧经过轮齿的节圆区分开。')
+ for(const side of [-1,1]){
+  const band=k.mesh(mark,ink,[0,0,side*gearFace],gear)
+  if(side<0)band.rotation.y=PI
+  part(band,'齿圈内缘标线','标线沿齿圈内缘分布。观察时把它和外侧经过轮齿的节圆区分开。')
+ }
  part([k.mesh(hub,ink,[0,0,0],gear),k.mesh(boss,c,[0,0,0],gear)],'轮毂','轮毂位于中央，将轴和轮辐连接起来，使同一齿轮的各部分同步转动。')
  part([k.mesh(shaft,steel,[0,0,0],gear),k.mesh(pin,ink,[0,0,0],gear)],'齿轮轴','两根平行轴确定齿轮的转动中心。右轮齿数改变时，模型也会调整轴间距。')
  return gear
@@ -676,9 +710,14 @@ function toothWheel(k,{rp,geometry,spoke,mark},{washer,boltHead,hub,boss,shaft,p
 function gears(k,[z,n],s){
  k.view([-.32,.06,0,.2][s],[.2,.1,.025,.16][s],z===36?.97:z===30?1.1:1.24)
  const left=18*moduleSize/2,right=z*moduleSize/2
+ const seat=(r,segments)=>turned([[r,-.009],[.053,-.009],[.057,-.005],[.057,.005],[.049,.009],[r,.009],[r,-.009]],segments)
  const hardware={
-  washer:turned([[.028,-.009],[.053,-.009],[.057,-.005],[.057,.005],[.049,.009],[.028,.009],[.028,-.009]],12),
-  boltHead:new T.CylinderGeometry(.028,.028,.029,6).rotateX(PI/2),
+  washer:seat(.028,12),
+  boltHead:new T.CylinderGeometry(.042,.042,.018,6).rotateX(PI/2),
+  // The socket and the lens share the same 24-sided ring 30° up from
+  // the rear pole. Only the smaller spherical cap enters the aperture.
+  socket:seat(.07*sin(PI/6),24),
+  indicator:new T.SphereGeometry(.07,24,12).rotateX(PI/2).scale(1,1,.0343/.07),
   seatMetal:k.mat(ink),headMetal:k.mat(fog),
   hub:turned([[.255,-.281],[.285,-.281],[.31,-.256],[.31,.256],[.285,.281],[.255,.281],[.255,-.281]],96),
   boss:turned([[.17,-.313],[.234,-.313],[.255,-.292],[.255,.292],[.234,.313],[.17,.313],[.17,-.313]],96),
@@ -702,7 +741,7 @@ function gears(k,[z,n],s){
  k.label(z+' 齿 · '+driven(z,n)+' 转/分',[left,.25,.34],amber)
 }
 
-function sheave(k,spin,R,ropeRadius){
+function sheave(k,wheel,spin,R,ropeRadius){
  const body=new T.Shape(range(96).map(i=>new T.Vector2(.552*cos(i*tau/96),.552*sin(i*tau/96))))
  bore(body,0,0,.181)
  const bush=turned([[.076,-.1135],[.101,-.1135],[.101,.1135],[.076,.1135],[.076,-.1135]],24)
@@ -714,7 +753,9 @@ function sheave(k,spin,R,ropeRadius){
  }
  k.mesh(mergeGeometries(bushes),ink,[0,0,0],spin)
  k.mesh(plate(body,.227,12),teal,[0,0,0],spin)
- const boss=turned([[.133,-.151],[.169,-.151],[.181,-.138],[.181,.138],[.169,.151],[.133,.151],[.133,-.151]],24)
+ // The hub shoulders stop .003 short of each hanger's inner face.
+ const boss=turned([[.133,-.213],[.161,-.213],[.169,-.205],[.169,-.151],[.181,-.138],
+  [.181,.138],[.169,.151],[.169,.205],[.161,.213],[.133,.213],[.133,-.213]],24)
  k.mesh(boss,steel,[0,0,0],spin)
 
  // Give the round rope a slightly larger circular seat, tangent at the
@@ -724,7 +765,9 @@ function sheave(k,spin,R,ropeRadius){
  // rope on either side of the central point of contact.
  const tangent=seat/cos(PI/36)
  const flare=seat*sin(PI/3)+(.686-base-seat/2)/sqrt(3)
- const cheek=[[.552,.1135],[.566,.1135],[.587,.139],[.593,.142],
+ // Seat the disc on flat lips. Its .552 edge clears the bore even when
+ // the vertices of the disc pass the middle of the channel's facets.
+ const cheek=[[.553,.1135],[.546,.1135],[.546,.122],[.566,.122],[.593,.142],
   [.67,.142],[.691,.122],[.691,.096],[.686,flare]]
  for(let i=6;i>0;i--){
   const a=(i-.5)*PI/18
@@ -732,11 +775,20 @@ function sheave(k,spin,R,ropeRadius){
  }
  const back=cheek.map(([r,z])=>[r,-z])
  const channel=turned([...back,[base,0],...cheek.reverse(),back[0]],96)
- part(k.mesh(channel,ink,[0,0,0],spin),'绳槽挡边','从侧面看，两侧挡边之间有一道圆底槽。绳子贴着槽底绕过轮子下半圈，挡边限制绳子向两侧滑出。')
- const trim=new T.TorusGeometry(R*.75,.017,8,80)
- for(const sign of [-1,1])k.mesh(trim,fog,[0,0,sign*.124],spin)
- const point=lens(k,[0,R*.75,.167],.052,.026,amber,spin)
- part(point,'轮体转动标记','亮点随轮体绕轴转动。以轮心为参照，看到的是转动，以地面为参照还要加上升高。')
+ // The groove is axisymmetric. Sample it in the rope's frame so every
+ // contact edge matches its torus facet throughout the lift.
+ part(k.mesh(channel,ink,[0,0,0],wheel),'绳槽挡边','从侧面看，两侧挡边之间有一道圆底槽。绳子贴着槽底绕过轮子下半圈，挡边限制绳子向两侧滑出。')
+ const track=R*.75
+ const trim=turned([[track-.017,0],[track+.017,0],[track+.017,.011],[track+.011,.017],
+  [track-.011,.017],[track-.017,.011],[track-.017,0]],80)
+ k.mesh(trim,fog,[0,0,.1135],spin)
+ k.mesh(trim,fog,[0,0,-.1135],spin).rotation.x=PI
+ const seatRing=k.mesh(new T.CylinderGeometry(.054,.058,.017,24).rotateX(PI/2),ink,[0,track,.139],spin)
+ const cap=new T.SphereGeometry(.052,24,6,0,tau,0,PI/2).rotateX(PI/2)
+ const point=k.mesh(cap,led(k,amber,.64),[0,track,.1475],spin)
+ point.scale.z=.8
+ k.glow([0,0,0],amber,.26,point)
+ part([point,seatRing],'轮体转动标记','亮点随轮体绕轴转动。以轮心为参照，看到的是转动，以地面为参照还要加上升高。')
 }
 
 function hanger(k,wheel){
@@ -765,7 +817,7 @@ function pulley(k,[w,h],s){
  const wheel=named(k.group([0,y,0]),'wheel')
  const spin=named(k.group([0,0,0],wheel),'spin')
  part(spin,'动滑轮轮体','绳子带动轮体绕轴旋转，轮心又和重物一起上升。观察轮心和轮缘运动的区别。')
- sheave(k,spin,R,ropeRadius)
+ sheave(k,wheel,spin,R,ropeRadius)
  hanger(k,wheel)
  const weight=named(k.group([0,-1.016,0],wheel),'weight')
  part(weight,'重物箱','点选箱子改变物重。忽略滑轮重力，匀速提升时，两段绳的拉力之和等于物重。')
@@ -1001,7 +1053,8 @@ function hydraulics(k,[ratio,force],s){
  k.view([.234,-.22,.124,0][s],[.205,.25,.149,.182][s],1.03)
  const [output,travel]=lift(ratio,force),span=1.51,base=-1.409,stroke=.91
  const fluid=k.mat('#00adb0',.826,.053,.184),glass=k.mat('#9adbd9',.147,.18,.138)
- part([k.soft([5.898,.228,2.277],ink,[0,base-.159,0]),k.soft([5.561,.045,2.057],steel,[0,base-.0225,0])],'液压台底座','底座固定两个缸体，作为观察两侧活塞相对缸体上下移动的参照。')
+ const deck=named(k.soft([5.561,.045,2.149],steel,[0,base-.0225,0]),'hydraulic-deck')
+ part([k.soft([5.898,.228,2.277],ink,[0,base-.159,0]),deck],'液压台底座','底座固定两个缸体，作为观察两侧活塞相对缸体上下移动的参照。')
  const tube=[[ -span,base+.246,0],[span,base+.246,0]]
  const radii=[.436,.436*sqrt(ratio)],axis=[0,base+.246,0]
  part(named(k.mesh(portTube(radii,.14,span),fluid,axis),'pipe-water'),'管内液体','两缸内的液体通过这里连为一体。在理想密闭系统中，施加的压强增量传到各处。')
@@ -1012,17 +1065,26 @@ function hydraulics(k,[ratio,force],s){
  const bead=light(k,[0,0,0],.077,ice)
  part(bead,'液流示踪点','小活塞压下时，光点提示液体从小缸流向大缸。光点的速度不表示压强变化的传播速度。')
  k.tick(t=>bead.position.fromArray(lerp(...tube,t)))
+ const liner=k.mat('#9adbd9',.062,.18,.138)
+ liner.side=T.FrontSide
  for(const i of range(2)){
-  const x=i?span:-span,r=radii[i]
+  const x=i?span:-span,r=radii[i],bore=r+.004
   const begin=i?-.232:.441,step=i?stroke/ratio:-stroke,col=i?orange:teal
   const shell=named(k.group([x,0,0]),'cylinder-'+i)
   part(shell,i?'输出缸筒':'输入缸筒',i?'点选右缸改变截面积倍数。在相同压强增量下，作用面积越大，输出力越大。':'小缸筒限定输入端的横截面积。点选左缸改变输入力，比较压强增量。')
   k.bind(shell,i?0:1,i?(ratio===5?2:ratio+1):(force===30?10:force+5))
-  const rimY=begin+Math.max(step,0)+.114
-  const sleeve=named(k.mesh(portWall(r+.012,rimY-base-.036),glass,[0,base,0],shell),'sleeve-'+i)
+  const headY=begin+Math.max(step,0)+.104
+  const sleeve=named(k.mesh(portWall(r+.012,headY-base),glass,[0,base,0],shell),'sleeve-'+i)
   if(i)sleeve.rotation.y=PI
-  const ring=turned([[r+.006,0],[r+.063,0],[r+.075,.012],[r+.075,.042],[r+.063,.05],[r+.006,.05],[r+.006,0]],64).rotateX(-PI/2)
-  for(const y of [base,rimY-.036])named(k.mesh(ring,steel,[0,y,0],shell),'collar-'+i)
+  const band=(profile,m,y,name)=>named(k.mesh(turned(profile,64).rotateX(-PI/2),m,[0,y,0],shell),name)
+  const land=[[r+.006,0],[r+.063,0],[r+.075,.012],[r+.075,.042],[r+.063,.05]]
+  band([...land,[r+.006,.05],land[0]],steel,base,'collar-'+i)
+  // The guide clears the upper plate at full extension and keeps the ram centred.
+  band([...land,[.213,.05],[.19,.073],[.19,.09],[.182,.098],[.138,.098],
+   [.138,.044],[r+.006,.044],land[0]],steel,headY,'collar-'+i)
+  // A straight bore above the side port shares all 64 seal facets.
+  const length=headY-base-.5
+  band([[bore,0],[r+.008,0],[r+.008,length],[bore,length],[bore,0]],liner,base+.5,'liner-'+i)
   const column=portWall(r,.5,true)
   column.setHeight(begin-base)
   const water=named(k.mesh(column,fluid,[0,0,0],shell),'water-'+i)
@@ -1030,9 +1092,11 @@ function hydraulics(k,[ratio,force],s){
   part(water,i?'大缸液柱':'小缸液柱',i?'大缸增加的液体体积与小缸排出的相同。截面积越大，液柱升高得越少。':'液体近似不可压缩。小缸排出的液体体积等于小活塞面积乘下压距离。')
   const piston=named(k.group([0,begin,0],shell),'piston-'+i)
   part(piston,i?'大活塞':'小活塞',i?'大活塞受到液体向上的推力。忽略自重与摩擦，输出力等于压强增量乘大活塞面积。':'小活塞把向下的力传给液体。用输入力除以小活塞面积，得到压强增量。')
-  for(const y of [.021,.109])named(k.cyl(r,r,.042,ink,[0,y,0],piston),'piston-plate')
-  named(k.cyl(r+.002,r+.002,.046,col,[0,.065,0],piston),'seal')
-  const rod=i?.561:1.096
+  // Cover even the liquid vertices midway between two piston facets.
+  const face=r/cos(PI/64)+.0002
+  for(const y of [.021,.109])named(k.cyl(face,face,.042,ink,[0,y,0],piston),'piston-plate')
+  named(k.cyl(bore,bore,.046,col,[0,.065,0],piston),'seal')
+  const rod=i?.639:1.096
   part(named(k.cyl(.133,.133,rod-.07,fog,[0,rod/2+.095,0],piston),'ram'),'活塞杆','刚性活塞杆连接活塞和台面。同一侧台面的行程与活塞的行程相等。')
   const platform=k.cyl(r+.13,r+.13,.14,ink,[0,rod+.13,0],piston)
   const pad=k.cyl(r+.077,r+.077,.048,col,[0,rod+.224,0],piston)

@@ -133,6 +133,15 @@ function cosine(k,[a,theta],step){
  if(step>=2)k.label('c '+val(c)+' km',mul(plus(A,B),.5),pLabel)
 }
 
+// Fit the bearing to the actual facets of the axle. The same profile,
+// inverted, carries the horizontal rails under the oscillator.
+function bearingSeat(x,r,sides,width,height){
+ const point=(dx,y)=>new T.Vector2(x+dx,y)
+ const arch=sample(sides/2,t=>point(-r*cos(PI*t),r*sin(PI*t)))
+ return new T.Shape([point(-width/2,0),...arch,point(width/2,0),
+  point(width/2,height),point(-width/2,height)])
+}
+
 // Bearing axes under the deck are located in the inclined frame. Build
 // the two uprights in world coordinates so the feet always land level.
 function inclineStand(k,p,L,theta){
@@ -156,16 +165,16 @@ function inclineStand(k,p,L,theta){
    cyl('z',.022,.009,black,[x,y,z+.0855*sign],stand,.022,6)
   }
  }
- for(const [x,y] of journals){
-  cyl('z',.035,.936,steel,[x,y,0],stand,.035,20)
-  for(const z of [-.372,.372]){
-   const pivot=group([x,y,z],stand)
-   pivot.rotation.z=-theta
-   box([.123,.041,.098],steelwork,[0,.0415,0],pivot)
-  }
+ const pivots=group(O,stand),radius=.035,sides=20
+ pivots.rotation.z=-theta
+ const seats=[-a,a].map(x=>bearingSeat(x,radius,sides,.123,.192-.13))
+ for(const x of [-a,a])cyl('z',radius,.936,steel,[x,-.192,0],pivots,radius,sides)
+ for(const z of [-.372,.372])p.shape(seats,.098,steelwork,[0,-.192,z],pivots,0)
+ for(const [x] of journals){
   soft([.244,.074,1.238],steelwork,[x,footY-.037,0],stand,.022)
   for(const z of [-.475,.475])box([.219,.043,.258],black,[x,footY-.0955,z],stand)
  }
+ indexPanels(stand)
  pack(stand)
  return stand
 }
@@ -205,6 +214,7 @@ function incline(k,[degrees,m],step){
    p.cyl('y',.038,.009,p.steel,[.235*side,.2945,.245*z],fittings,.038,16)
   }
  }
+ indexPanels(ramp)
  p.pack(fittings)
  k.bind?.(fittings,1,cycle(m,1,4))
  k.bind?.(shoe,1,cycle(m,1,4))
@@ -489,17 +499,20 @@ function torus(k,[R,r],step){
  k.frameRings=[[a+b+.026,0],[a,b+.026],[a,-b-.026]]
  k.view([.46,.77,.09,.29][step],[.56,.38,.99,.57][step],1.04)
  // Rotating the local XY torus by −π/2 makes the world Y axis the rotation axis.
- const rows=48,cols=128
- const skin=lens(k,new T.TorusGeometry(a,b,rows,cols),'#0ad8ff',.75,k.root,[28,14])
+ // Match the disk, its rim and both translucent surfaces at every section.
+ // The extra meridian keeps the skin closed even in the final partial cell.
+ const rows=72,cols=128
+ const shell=new T.TorusGeometry(a,b,rows,step===3?cols:cols+1)
+ const skin=lens(k,shell,'#0ad8ff',.75,k.root,[28,14])
  studyPart(skin,'圆环体表面','圆盘边界旋转一周，形成圆环体的表面。转轴到表面最近的距离为 R − r，最远为 R + r。')
  skin.rotation.x=-PI/2
  k.bind?.(skin,0,cycle(R,3,5))
  studyPart(k.ring(a,.017,k.basic(orange)),'圆心轨迹','圆心始终与轴相距 R，转一周走过的路程就是这个大圆的周长 2πR。')
  studyPart(k.arrow([0,-1.46,0],[0,1.78,0],enamel(k,'#b496ff'),.024),'旋转轴','转轴与圆盘在同一平面内。由于 R 大于 r，转轴位于圆盘外，旋转后中间留有通孔。')
- const g=k.group(),D=[a,0,0],slice=k.mesh(new T.CircleGeometry(b,72),k.basic(orange,.57),D,g)
+ const g=k.group(),D=[a,0,0],slice=k.mesh(new T.CircleGeometry(b,rows),k.basic(orange,.57),D,g)
  studyPart(slice,'旋转圆盘','实心圆盘的面积为 πr²。点选圆盘改变 r，观察圆环管身的粗细怎样变化。')
  k.bind?.(slice,1,cycle(r,1,2,.5))
- const edge=k.ring(b,.026,k.basic(oLabel),D,g);edge.rotation.x=0
+ const edge=k.mesh(new T.TorusGeometry(b,.026,12,rows),k.basic(oLabel),D,g)
  studyPart(edge,'圆盘边界','这条圆周围出旋转前的截面。求圆环体体积时，需要计算圆周所围的面积。')
  const arm=studyPart(k.group(O,g),'圆心到轴的垂线','这段垂线的长度 R 是圆心轨迹的半径。截面面积不变时，体积与 R 成正比。')
  k.rod(O,D,.025,enamel(k,orange),arm)
@@ -508,51 +521,59 @@ function torus(k,[R,r],step){
  k.rod([.16,.16,0],[0,.16,0],.011,right,arm)
  studyPart(k.rod(D,[a,b,0],.024,k.basic(white),g),'圆盘半径','从圆心到圆周的白线长 r。保持圆心轨迹不变，体积随 r 的平方成正比地变化。')
  studyPart(spark(k,D,oLabel,.089,g),'圆盘形心','圆盘的形心就在圆心。应用帕普斯体积定理时，要跟踪这个点绕轴一周走过的路程。')
- const ramp=new T.TorusGeometry(a,b*.994,rows,cols)
+ const ramp=step===3?shell:new T.TorusGeometry(a,b,rows,cols).deleteAttribute('uv')
  const shade=k.mat('#1485ff',step===3?.46:.28,.31,.25)
  shade.forceSinglePass=true
  const sweep=k.mesh(ramp,shade)
  studyPart(sweep,'圆盘扫过区域',step===3?'圆盘旋转整周扫出圆环体。圆盘面积乘以形心走过的路程得到体积 2π²Rr²。':'蓝色部分标出圆盘已经扫过的范围。转过半周时，扫出的体积恰好是整个圆环体的一半。')
  sweep.rotation.x=-PI/2
- const start=step===3?null:k.mesh(new T.CircleGeometry(b*.994,rows),k.basic('#76c9ff',.21),D)
- if(start)start.userData.assembly=sweep.userData.assembly
- // TorusGeometry is indexed by cross-section first. Reorder whole quads
- // so a draw range for a partial turn always reveals complete cross-sections.
- const order=[]
- for(let col=0;col<cols;col++)for(let row=0;row<rows;row++){
-  const i=(row*cols+col)*6
-  for(let n=0;n<6;n++)order.push(ramp.index.array[i+n])
- }
- ramp.setIndex(order)
- ramp.setDrawRange(0,order.length)
+ const start=step===3?null:k.mesh(slice.geometry,k.basic('#76c9ff',.21),D)
  // The final column can stop anywhere between samples. Reconstruct the
  // previous one from the first meridian before a seek in either direction.
- const {position,normal}=ramp.attributes
- function meridian(j,q){
-  const x=cos(q),y=sin(q)
+ function meridian(geo,j,t){
+  const {position,normal,uv}=geo.attributes
+  const x=cos(full*t),y=sin(full*t),stride=geo.parameters.tubularSegments+1
   for(let row=0;row<=rows;row++){
-   const i=row*(cols+1)
+   const i=row*stride
    position.setXY(i+j,x*position.getX(i),y*position.getX(i))
    normal.setXY(i+j,x*normal.getX(i),y*normal.getX(i))
+   uv?.setX(i+j,t)
   }
  }
+ const rest=j=>j===cols?1-.5/cols:j/cols
+ const dynamic=start?[...Object.values(shell.attributes),...Object.values(ramp.attributes)]:[]
  let partial=0
  if(start){
-  position.setUsage(T.DynamicDrawUsage)
-  normal.setUsage(T.DynamicDrawUsage)
+  start.userData.assembly=sweep.userData.assembly
+  // Order complete sections together so the animated draw range cannot
+  // expose a strip of triangles past the moving disk.
+  const order=[]
+  for(let col=0;col<cols;col++)for(let row=0;row<rows;row++){
+   const i=(row*cols+col)*6
+   for(let n=0;n<6;n++)order.push(ramp.index.array[i+n])
+  }
+  ramp.setIndex(order)
+  for(let j=1;j<=cols;j++)meridian(shell,j,rest(j))
+  for(const attr of dynamic)attr.setUsage(T.DynamicDrawUsage)
   ramp.setDrawRange(0,0)
   start.visible=false
- }
+ }else ramp.setDrawRange(0,ramp.index.count)
  k.label('R = '+R+' cm',mul(D,.48),oLabel,g);k.label('r = '+r+' cm',[a,b,0],white,g)
  if(step>1)k.label(step===2?'圆心走过 2πR':'V ≈ '+round(volume)+' cm³',[-a,0,0],cLabel)
  k.tick(t=>{
   g.rotation.y=full*t
   if(!start)return
   const end=Math.ceil(cols*t)
-  if(partial&&partial!==end)meridian(partial,full*partial/cols)
-  if(end)meridian(end,full*t)
+  if(partial&&partial!==end){
+   meridian(ramp,partial,partial/cols)
+   meridian(shell,partial,rest(partial))
+  }
+  if(end){
+   meridian(ramp,end,t)
+   meridian(shell,end,t===1?rest(end):t)
+  }
   partial=end
-  position.needsUpdate=normal.needsUpdate=true
+  for(const attr of dynamic)attr.needsUpdate=true
   ramp.setDrawRange(0,end*rows*6)
   start.visible=t>0&&t<1
   start.material.opacity=.21*min(1,100*t,100*(1-t))
@@ -656,6 +677,13 @@ function spring(k,[m,stiffness],step){
  const under=k.group([0,-.0965,0],desk)
  const anchor=k.group(),rails=[],bearers=k.group()
  const mount=k.mat('#1a4bb1',1,.6,.26),rail=k.mat('#83d3ff',1,.73,.27),line=k.basic(cyan)
+ const stations=[-2.429,-1.631,-.54,.68,1.631,2.823],radius=.0365
+ const profile=bearingSeat(0,radius,12,.118,.0535)
+ const saddle=new T.ExtrudeGeometry(profile,{depth:.163,bevelEnabled:false})
+ saddle.translate(0,0,-.163/2).rotateY(PI/2).rotateX(PI)
+ const saddles=new T.InstancedMesh(saddle,p.steel,2*stations.length)
+ bearers.add(saddles)
+ let index=0
  k.soft([.256,1.224,1.37],mount,[-2.91,.1015,0],anchor,.027)
  k.soft([.448,.043,1.486],p.steel,[-2.828,-.532,0],anchor,.014)
  for(const d of [-1,1]){
@@ -668,13 +696,11 @@ function spring(k,[m,stiffness],step){
    p.cyl('y',.156,.051,p.rubber,[e*2.789,-.1715,d*.617],under,.156,24)
   }
   // Both rails land on saddles, below a pair of flat sliding shoes.
-  rails.push(k.rod([-2.515,-.5,.39*d],[2.956,-.5,.39*d],.0365,rail))
-  for(const x0 of [-2.429,-1.631,-.54,.68,1.631,2.823]){
-   k.box([.163,.017,.118],p.steel,[x0,-.545,.39*d],bearers)
-  }
+  rails.push(k.rod([-2.515,-.5,.39*d],[2.956,-.5,.39*d],radius,rail))
+  for(const x0 of stations)saddles.setMatrixAt(index++,new T.Matrix4().makeTranslation(x0,-.5,.39*d))
   for(const x0 of [-2.556,2.997]){
-   k.soft([.082,.166,.192],mount,[x0,-.4705,.39*d],bearers,.014)
-   p.cyl('y',.039,.014,p.steel,[x0,-.3805,.39*d],bearers,.034,16)
+   k.soft([.082,.166,.192],mount,[x0,-.4705,.39*d],bearers,.007)
+   p.cyl('y',.033,.014,p.steel,[x0,-.3805,.39*d],bearers,.03,16)
   }
  }
  p.pack(under);p.pack(anchor);p.pack(bearers)
@@ -707,8 +733,9 @@ function spring(k,[m,stiffness],step){
    p.cyl('z',.033,.014,p.chrome,[.37*d,0,.562*e],details,.033,6)
   }
  }
- k.box([.05,.075,.268],p.steel,[0,-.341,.653],details)
- k.box([.022,.102,.038],trim,[0,-.4295,.754],details)
+ // Keep the indicator root on the flat face, above the rolled lower edge.
+ k.box([.05,.034,.257],p.steel,[0,-.3245,.6585],details)
+ k.box([.022,.139,.038],trim,[0,-.411,.754],details)
  p.pack(details)
  indexPanels(k.root)
  k.bind?.(block,0,cycle(m,1,4))
