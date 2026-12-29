@@ -139,14 +139,18 @@ function regroup(k,[a,b],step){
 }
 
 function share(k,[n,d],step){
+ k.grounded=true
  k.view([-.201,-.123,-.053,.169][step],[.54,.666,.603,.59][step],1.033)
  const {tile,block,puck,copies}=toys(k),[q,r]=cropShare(n,d)
  const cols=Math.ceil(Math.sqrt(q)),rows=Math.ceil(q/cols),pitch=.454,w=pitch*d+1.026,spacing=1.467
  const scene=k.group([0,-.183,0]),vehicles=[],crates=[]
  scene.scale.setScalar(min(7.13/(cols*w),5.001/(rows*spacing+1.01),1.576))
- const crateShape=block(.407,.402,.455,.04)
+ const crateSide=block(.162,.408,.455,.019)
+ const wheelRadius=.176
+ k.groundY=scene.position.y-wheelRadius*scene.scale.y-.012
  const axial=points=>turned(points).rotateX(PI/2)
- const tyre=axial([[.107,-.068],[.159,-.068],[.176,-.051],[.176,.051],[.159,.068],[.107,.068],[.107,-.068]])
+ const tyre=axial([[.107,-.068],[.159,-.068],[wheelRadius,-.051],[wheelRadius,.051],[.159,.068],[.107,.068],[.107,-.068]])
+ const sector=2*PI/tyre.parameters.segments,tread=2*wheelRadius*sin(sector/2)
  const rim=axial([[.044,-.07],[.082,-.07],[.089,-.076],[.107,-.076],[.107,.076],[.089,.076],[.082,.07],[.044,.07],[.044,-.07]])
  const axle=axial([[0,-.493],[.038,-.493],[.044,-.487],[.044,.487],[.038,.493],[0,.493]])
  const mount=new T.Shape()
@@ -161,10 +165,10 @@ function share(k,[n,d],step){
   const group=named(k.group([x,loose?.51:.513,0],p),'cargo-'+i)
   if(loose)studyPart(group,'剩余货箱','装满所有能装满的车以后，数一数留在台上的箱子。这个数就是除法里的余数。')
   else studyPart(group,'整车货箱','每辆车上的箱数都一样。用装满的车数乘每车的箱数，就能算出已经装车的货箱总数。')
-  k.mesh(crateShape,loose?papaya:orange,[0,0,0],group)
-  tile([.083,.408,.462],loose?ochre:milk,[0,0,0],group,.014)
-  tile([.396,.036,.017],ochre,[0,.119,.232],group)
-  tile([.1,.078,.023],ink,[0,.09,.243],group)
+  copies(crateSide,loose?papaya:orange,[[-.1225,0,0],[.1225,0,0]],group)
+  tile([.083,.408,.455],loose?ochre:milk,[0,0,0],group,.009)
+  tile([.361,.051,.017],ochre,[0,.119,.236],group)
+  tile([.1,.078,.023],ink,[0,.103,.256],group)
   crates.push(group)
  }
  for(let i=0;i<q;i++){
@@ -172,7 +176,6 @@ function share(k,[n,d],step){
   const x=center(col,items,w),z=center(row,rows,spacing)-.453
   const truck=named(k.group([x,0,z],scene),'rover-'+i),deck=pitch*d,dx=.267
   studyPart(truck,'探测车','每辆装满的探测车代表一组。按每车能装的箱数分组，装满的车有几辆，商就是几。')
-  vehicles.push(truck)
   k.bind(truck,1,next(d,2,5))
   const left=-deck/2-.033
   named(tile([deck+.607,.09,.598],ink,[0,.105,0],truck,.038),'chassis')
@@ -180,35 +183,38 @@ function share(k,[n,d],step){
   studyPart(named(tile([deck+.04,.02,.519],milk,[dx,.299,0],truck,.009),'load-bed'),
    '装货板','看车头后面的长板，货箱在这里排成一行。把每车箱数调大，板也跟着变长，就能多放几箱。')
   // A clear windshield and a pair of eyes distinguish the cab from the cargo.
-  const cab=[tile([.522,.39,.582],milk,[left,.484,0],truck,.088),
-   tile([.337,.216,.061],ink,[left-.026,.473,.274],truck,.031),
-   tile([.334,.169,.028],slate,[left,.495,-.294],truck,.013)]
-  for(const sign of [-1,1])cab.push(puck(.038,.023,white,[left-.026+sign*.079,.482,.311],truck))
+  const cab=[tile([.522,.3415,.582],milk,[left,.45975,0],truck,.046),
+   tile([.337,.216,.025],ink,[left-.026,.46,.3035],truck,.012),
+   tile([.334,.169,.018],slate,[left,.478,-.3],truck,.008)]
+  for(const sign of [-1,1])cab.push(puck(.038,.023,white,[left-.026+sign*.079,.469,.3275],truck))
   cab.push(tile([.376,.081,.437],pine,[left,.671,0],truck),
    tile([.114,.081,.092],cherry,[left-.07,.752,0],truck,.034))
   studyPart(cab,'驾驶室','找找车顶带红色小方块的驾驶室。每辆车只有一个驾驶室，数车头就能数出装满了几辆车。数货箱时要跳过车头。')
   const shafts=[-1,1].map(side=>[side*(deck/2+.061),0,0])
   const wheels=shafts.flatMap(([x])=>[[x,0,-.405],[x,0,.405]])
+  const tyres=named(copies(tyre,dark,wheels,truck),'tyres')
+  const rims=named(copies(rim,cloud,wheels,truck),'wheel-rims')
+  vehicles.push({truck,x,wheels,tyres,rims})
   studyPart([named(copies(bearing,slate,shafts,truck),'axle-saddles'),
-   named(copies(axle,pine,shafts,truck),'axles'),
-   named(copies(tyre,dark,wheels,truck),'tyres'),
-   named(copies(rim,cloud,wheels,truck),'wheel-rims')],
+   named(copies(axle,pine,shafts,truck),'axles'),tyres,rims],
   '车轮与车轴','从车底看，一根车轴两头各有一个轮子。前后两根车轴托住同一辆车，车上的箱子合起来算一组。')
   for(const j of range(d))cargo(truck,i*d+j,dx+center(j,d,pitch))
  }
  const drop=named(k.group([0,0,(rows-1)*spacing/2+.858],scene),'remaining')
  studyPart(drop,'余货台','台上的格数正好等于一车能装的箱数。只要还有空格，剩下的货箱就不够再装满一辆。台上没有箱子时，余数是零。')
  k.bind(drop,0,next(n,8,24))
- tile([d*pitch+.187,.164,.719],slate,[0,.148,0],drop,.073)
- tile([d*pitch+.142,.091,.648],milk,[0,.244,0],drop,.04)
+ named(copies(block(.18,.242,.509),ink,[-1,1].map(s=>[s*(d*pitch/2-.105),-.055,0]),drop),'stand-feet')
+ tile([d*pitch+.187,.142,.719],slate,[0,.137,0],drop,.058)
+ tile([d*pitch+.142,.08,.648],milk,[0,.248,0],drop,.035)
  for(const j of range(d)){
   const x=center(j,d,pitch)
   studyPart(tile([.407,.018,.455],j<r?papaya:rim,[x,.297,0],drop),
    '余货格','一格放一箱。数一数空格，就知道还差几箱能再装满一辆车。剩下的箱数加上空格数，正好是每车的箱数。')
   if(j<r)cargo(drop,q*d+j,x,true)
  }
- k.label(step===0?'每车 '+d+' 箱':'装满 '+q+' 辆',[-d*pitch*.5,.768,-.128],mint,vehicles[0]).pin=[-57,-36]
+ k.label(step===0?'每车 '+d+' 箱':'装满 '+q+' 辆',[-d*pitch*.5,.768,-.128],mint,vehicles[0].truck).pin=[-57,-36]
  k.label(r?'剩 '+r+' 箱':'正好装完',[d*pitch*.461,.316,.225],papaya,drop).pin=[66,19]
+ const roll=new T.Matrix4(),standZ=drop.position.z
  const animate=u=>{
   for(const [i,g] of crates.entries()){
    const move=step===0?i<d:step===1?i>=d&&i<q*d:step===2?i>=q*d:false
@@ -216,8 +222,22 @@ function share(k,[n,d],step){
    const t=ease((u-phase*.53)*2.427)
    g.position.y=(i<q*d?.513:.51)+(move?.379*(1-t):0)
   }
-  for(const [i,o] of vehicles.entries())o.position.y=step===3||step===1&&q===1?.095*sin(PI*clamp(3*u-i*2/q)):0
-  drop.position.y=step===2?.096*sin(PI*u):0
+  // Count the loaded rovers with a short roll along their wheelbase.
+  if(step===3||step===1&&q===1)for(const [i,{truck,x,wheels,tyres,rims}] of vehicles.entries()){
+   const travel=-.095*sin(PI*clamp(3*u-i*2/q))
+   // Pivot about the actual contacting tread vertex until its neighbour
+   // reaches the floor. A circular approximation lifts a faceted tyre.
+   const index=Math.round(-travel/tread),angle=Math.asin((-travel-index*tread)/wheelRadius)
+   truck.position.x=x+travel
+   truck.position.y=wheelRadius*(cos(angle)-1)
+   roll.makeRotationZ(index*sector+angle)
+   for(const [j,p] of wheels.entries()){
+    roll.setPosition(...p)
+    tyres.setMatrixAt(j,roll);rims.setMatrixAt(j,roll)
+   }
+   tyres.instanceMatrix.needsUpdate=rims.instanceMatrix.needsUpdate=true
+  }
+  drop.position.z=standZ+(step===2?.096*sin(PI*u):0)
  }
  k.tick(animate);animate(0)
 }
@@ -247,7 +267,7 @@ function carriers(k,parent,count,width,depth,base,front){
 function fence(k,[a,b],step){
  k.grounded=true
  k.view([.206,.092,.067,.23][step],[.756,.806,1.056,.869][step],1.025)
- const {tile,bead,puck,copies,block}=toys(k),unit=min(6.1/a,4.185/b,1.32)
+ const {tile,puck,copies,block}=toys(k),unit=min(6.1/a,4.185/b,1.32)
  const lawn=named(k.group([0,-.26,0]),'garden'),cells=[],posts=[]
  studyPart(lawn,'草地底板','围栏沿着长方形草地的四条边围成一圈。量周长看这一圈，求面积看圈内的草地。')
  lawn.scale.setScalar(unit)
@@ -256,8 +276,9 @@ function fence(k,[a,b],step){
  tile([a,.012,b],pine,[0,.087,0],lawn,.005)
  copies(block(a-.3,.064,.166),slate,[-1,1].map(s=>[0,-.3655,s*(b/2-.22)]),lawn)
  const lift=carriers(k,lawn,b,a-.204,.795,.093,false)
- const petal=new T.SphereGeometry(.045,10,8).scale(1,.6,1)
- const centre=new T.SphereGeometry(.051,12,8).scale(1,.71,1)
+ // Small raised inlays share the tile's top plane.
+ const petal=turned([[0,0],[.038,0],[.041,.01],[.037,.028],[.022,.038],[0,.042]],10)
+ const centre=turned([[0,0],[.043,0],[.046,.018],[.042,.042],[.03,.054],[0,.06]],12)
  for(const i of range(a*b)){
   const row=Math.floor(i/a),col=i%a
   const cell=named(tile([.979,.114,.979],(row+col)%2?'#5acf8b':'#98d96e',[center(col,a,1),.157,center(row,b,1)],lawn,.045),'lawn-'+i)
@@ -267,9 +288,9 @@ function fence(k,[a,b],step){
    const color=(i%2)?milk:lemon
    copies(petal,color,range(5).map(j=>{
     const theta=2*PI*j/5
-    return [.217+.066*cos(theta),.079,.206+.066*sin(theta)]
+    return [.217+.089*cos(theta),.057,.206+.089*sin(theta)]
    }),cell)
-   k.mesh(centre,orange,[.217,.106,.206],cell)
+   k.mesh(centre,orange,[.217,.057,.206],cell)
   }
  }
  const total=2*(a+b)
@@ -293,19 +314,21 @@ function fence(k,[a,b],step){
   // Offset the foot outwards so the full square can rise past the post.
   tile(along?[.066,.267,.147]:[.147,.267,.066],slate,
    along?[Math.sign(x)*.04,.1335,0]:[0,.1335,Math.sign(z)*.04],g,.011)
-  tile([.147,level-.301,.147],milk,[0,(level+.233)/2,0],g,.023)
-  tile([.183,.068,.183],corner?cherry:ink,[0,level,0],g,.025)
+  const shaft=tile([.147,level-.301,.147],milk,[0,(level+.233)/2,0],g,.023)
+  const cap=tile([.183,.068,.183],corner?cherry:ink,[0,level,0],g,.025)
   const segment=named(k.group([(x+x2)/2,0,(z+z2)/2],rail),'rail-'+j)
   if(along)segment.rotation.y=PI/2
   tile([.853,.094,.065],along?pine:ochre,[0,.43,0],segment,.011)
   tile([.853,.119,.088],along?aqua:papaya,[0,.571,0],segment,.014)
-  posts.push(g)
+  posts.push({shaft,cap,level})
  }
  const token=named(k.group([0,.837,0],lawn),'walker')
  studyPart(token,'绕行标记','跟着标记沿四条边走一圈，回到出发点时停下。走过的总路程就是草地的周长。')
- puck(.171,.084,ink,[0,0,0],token)
+ const ring=turned([[.131,-.042],[.161,-.042],[.171,-.032],[.171,.032],[.161,.042],[.131,.042],[.131,-.042]],32)
+ k.mesh(ring.rotateX(PI/2),ink,[0,0,0],token)
  puck(.131,.095,lemon,[0,0,0],token)
- bead(.064,cherry,[0,0,.036],token).scale.z=.4
+ const badge=turned([[0,0],[.064,0],[.06,.008],[.044,.015],[0,.019]])
+ k.mesh(badge.rotateX(PI/2),cherry,[0,0,.0475],token)
  token.visible=step<2
  k.label('横边 '+a+' 米',[.096,.516,b/2],papaya,lawn).pin=[-34,32]
  k.label('竖边 '+b+' 米',[-a/2,.534,-.091],mint,lawn)
@@ -314,7 +337,12 @@ function fence(k,[a,b],step){
  const animate=u=>{
   const [x,z]=trace(total*u)
   token.position.set(x,1.135+.043*sin(total*PI*u),z)
-  for(const [i,post] of posts.entries())post.scale.y=step===1?1+.114*sin(PI*clamp(total*u-i)):1
+  if(step===1)for(const [i,{shaft,cap,level}] of posts.entries()){
+   const rise=.076*sin(PI*clamp(total*u-i))
+   shaft.scale.y=1+rise/(level-.301)
+   shaft.position.y=(level+.233+rise)/2
+   cap.position.y=level+rise
+  }
   for(const [j,cell] of cells.entries()){
    const row=Math.floor(j/a)
    cell.position.y=.157+(step>=2?.115*sin(PI*clamp(u*(b+1)-row)):0)
@@ -520,6 +548,7 @@ function area(k,[a,h,d],step){
 }
 
 function ratio(k,[n,r],step){
+ k.grounded=true
  k.view([.123,.051,-.02,.081][step],[.818,.991,.833,.902][step],1.068)
  const {tile,disk,copies}=toys(k),[a,b]=mixRatio(n,r)
  const cols=a%4===0?4:3,rows=a/cols,pitch=.432,w=cols*pitch+.333,depth=rows*pitch+.293
@@ -539,7 +568,16 @@ function ratio(k,[n,r],step){
   [bar,-bar],[bar,-arm],[-bar,-arm],[-bar,-bar],[-arm,-bar]])cross.lineTo(x,y)
  cross.closePath()
  const plus=new T.ExtrudeGeometry(cross,{depth:.009,bevelEnabled:false}).rotateX(-PI/2)
- const dash=new T.CylinderGeometry(.164,.164,.022,4,1,true,-.324,.648)
+ // Match the raised minus to four complete facets of the battery wall.
+ const body=disk(.163,.379,true),arc=2*PI/body.parameters.radialSegments
+ const edgePoint=(j,radius)=>new T.Vector2(radius*sin(j*arc),-radius*cos(j*arc))
+ const stripe=new T.Shape([...range(5).map(j=>edgePoint(j-2,.163)),...range(5).map(j=>edgePoint(2-j,.166))])
+ const dash=new T.ExtrudeGeometry(stripe,{depth:.022,bevelEnabled:false}).rotateX(-PI/2).translate(0,-.011,0)
+ // Extrude a sloped nameplate with a flat back against the tray wall.
+ const tilt=-.416,half=.098,reach=.115,offset=half*Math.tan(tilt)
+ const profile=new T.Shape([new T.Vector2(0,-half),new T.Vector2(-reach+offset,-half),
+  new T.Vector2(-reach-offset,half),new T.Vector2(0,half)])
+ const plateShape=new T.ExtrudeGeometry(profile,{depth:.761,bevelEnabled:false}).rotateY(PI/2).translate(-.3805,0,0)
  for(let i=0;i<r+1;i++){
   const side=i?1:-1,c=i?orange:aqua,light=i?papaya:mint,edge=i?ochre:pine
   const g=named(k.group([0,0,0],world),'pack-'+i)
@@ -548,15 +586,15 @@ function ratio(k,[n,r],step){
   else studyPart(g,'乙队托盘','乙队拿的盘数就是比的后一项。把乙队的盘数和甲队的一盘相加，就得到总份数。')
   k.bind(g,i?1:0,i?next(r,2,3):next(n,24,60,12))
   packs.push(g)
-  tile([w-.093,.283,depth],edge,[0,-.106,0],g,.123)
-  tile([w-.166,.151,depth-.076],milk,[0,.029,0],g,.069)
-  const bed=named(tile([w-.27,.094,depth-.181],slate,[0,.109,0],g,.044),'cell-bed')
+  tile([w-.093,.262,depth],edge,[0,-.1165,0],g,.028)
+  tile([w-.166,.066,depth-.076],milk,[0,.0475,0],g,.026)
+  const bed=named(tile([w-.27,.0755,depth-.181],slate,[0,.11825,0],g,.031),'cell-bed')
   const pts=range(a).map(j=>[center(j%cols,cols,pitch),center(Math.floor(j/cols),rows,pitch)])
   const at=y=>pts.map(([x,z])=>[x,y,z])
   const seats=named(copies(socket,ink,at(.156),g),'cell-sockets')
   studyPart([bed,seats],'电池定位板','圆座把电池排成整齐的几行，一座放一节。比较各盘的圆座数，只有每盘装得一样多，才能用盘数表示份数。')
   const bases=named(copies(negative,rim,at(.171),g),'negative-ends')
-  const cells=named(copies(disk(.163,.379,true),c,at(.3755),g),'batteries-'+i)
+  const cells=named(copies(body,c,at(.3755),g),'batteries-'+i)
   cells.userData.count=a
   const minus=named(copies(dash,white,at(.262),g),'negative-marks')
   const batteries=[cells,
@@ -570,11 +608,12 @@ function ratio(k,[n,r],step){
   else studyPart(batteries,'乙队电池','乙队每盘的电池数都和甲队那一盘相同。用每盘的节数乘乙队的盘数，就得到乙队的电池总数。')
   // The repeated equal trays are the "parts" of a ratio. Their contents are
   // shown individually rather than replaced with a generic battery icon.
-  const plate=tile([.761,.19,.138],edge,[0,-.048,depth/2+.029],g)
-  const tally=k.group([0,-.012,depth/2+.153],g)
+  const plate=k.mesh(plateShape,edge,[0,-.114,depth/2],g)
+  const tally=k.group([0,-.114,depth/2+reach],g)
   studyPart([plate,tally],'每份节数','盘前的数字表示这一盘有多少节电池。所有盘的数字都应该相同，加起来应当等于电池总数。')
-  tally.rotation.x=-.416
-  digits(k,String(a),.166,white,tally)
+  tally.rotation.x=tilt
+  const lettering=digits(k,String(a),.166,white,tally).material
+  lettering.polygonOffset=true;lettering.polygonOffsetFactor=-1;lettering.polygonOffsetUnits=-1
  }
  k.label('甲队 · '+(step===3?a+' 节':'1 份'),[-.131,.731,-depth*.377],mint,packs[0]).pin=[-23,-42]
  k.label('乙队 · '+(step===3?b+' 节':r+' 份'),[.131,.731,-depth*.377],papaya,packs[r]).pin=[21,-42]
@@ -583,8 +622,8 @@ function ratio(k,[n,r],step){
   for(const [i,p] of packs.entries()){
    const s=step===3?ease(t*1.4):0
    p.position.x=center(i,r+1,w)+(i?1:-1)*(.159+.121*s)
-   p.position.y=step===2&&i===0?.243*ease(t*1.674):step===1?.173*sin(PI*clamp(t*(r+2)-i)):0
-   p.position.z=step===0?.042*sin(PI*clamp(t*(r+1)-i)):0
+   p.position.z=step===0?.042*sin(PI*clamp(t*(r+1)-i)):
+    step===1?.173*sin(PI*clamp(t*(r+2)-i)):i===0?.243*(step===2?ease(t*1.674):1-s):0
   }
  }
  k.tick(animate);animate(0)

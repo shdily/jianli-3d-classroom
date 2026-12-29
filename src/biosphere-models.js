@@ -457,7 +457,7 @@ function bondRod(k,a,b,ra,rb,r,color,g,offset=0){
  start.y+=offset;end.y+=offset
  return k.rod(start,end,r,color,g)
 }
-function directionGauge(k,g,a,b,r,color,name,note){
+function directionGauge(k,g,a,b,r,shaft,color,name,note){
  const theta=a.angleTo(b),normal=a.clone().cross(b)
  // For opposite octahedral sites use the gap between the two equatorial
  // axes. A semicircle in the XY plane runs straight through a third bond.
@@ -465,25 +465,34 @@ function directionGauge(k,g,a,b,r,color,name,note){
  normal.normalize()
  const lift=normal.clone().multiplyScalar(normal.z<0||normal.z===0&&normal.y<0?-.143:.143)
  const scale=moleculePart(k.group(lift,g),name,note),supports=[]
- // The ruler is parallel to the plane of the measured angle, supported
- // at both rays. This keeps the moving pointer clear of the bond shafts.
+ // The ball travels along the outside of the rim. Keep the graduations
+ // and both posts inside it, even at the start and end of the sweep.
+ const ball=.061,tube=.022,track=r-ball-tube
+ const rail=k.mesh(dialArc(track,tube,96,theta),luminous(k,color,.09),[0,0,0],scale)
+ rail.setRotationFromMatrix(new T.Matrix4().makeBasis(a,normal.clone().cross(a),normal))
+ const post=.009,up=lift.clone().normalize()
+ const seat=sqrt((shaft*cos(PI/12))**2-post**2)-.001
  for(const u of [a,b]){
-  const end=u.clone().multiplyScalar(r+.082)
-  supports.push(k.rod(end.clone().sub(lift),end,.014,color,scale))
+  const p=u.clone().multiplyScalar(track-.071)
+  supports.push(k.rod(p.clone().sub(lift).addScaledVector(up,seat),p.addScaledVector(up,-.006),post,color,scale))
  }
  const at=t=>a.clone().applyAxisAngle(normal,t*theta)
- k.tube(arc(48,t=>at(t).multiplyScalar(r)),.022,luminous(k,color,.09),scale)
  const marks=Math.ceil(theta*18/PI-1e-8),ticks=[]
  for(let i=0;i<=marks;i++){
   const v=at(Math.min(1,i*PI/(18*theta))),major=i%3===0||i===marks
   const {x,y,z}=new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(axes[5],v))
-  const width=major?.013:.009,len=major?.098:.064
-  ticks.push([v.multiplyScalar(r-.012+len/2).toArray(),[width,len,width],[x,y,z]])
+  const width=major?.013:.009,len=major?.078:.049
+  ticks.push([v.multiplyScalar(track-.015-len/2).toArray(),[width,len,width],[x,y,z]])
  }
  batch(k,new T.CylinderGeometry(1,1,1,10),k.mat(color),ticks,scale)
- const bead=beacon(k,at(0).multiplyScalar(r),color,scale,.061)
+ const bead=beacon(k,at(0).multiplyScalar(r),color,scale,ball)
  bead.name='夹角指示点'
- k.tick(t=>bead.position.copy(at(t)).multiplyScalar(r))
+ k.tick(t=>{
+  const u=at(t)
+  bead.position.copy(u).multiplyScalar(r)
+  // Keep a vertex of the faceted sphere at the rolling contact.
+  bead.quaternion.setFromUnitVectors(axes[0],u)
+ })
  return {supports,bead}
 }
 const tetra=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(p=>vec(p).normalize())
@@ -732,7 +741,7 @@ const equator=Array.from({length:3},(_,i)=>new T.Vector3(cos(i*tau/3),sin(i*tau/
 function vsepr(k,[n],s){
  const tri=[axes[5],axes[4],...equator.map(q=>new T.Vector3(q.x,0,q.y))]
  const sites=[[axes[0],axes[2]],equator,tetra,tri,axes][n-2]
- const length=n<4?1.537:1.359
+ const length=n<4?1.537:1.359,shaft=.054
  const g=k.group([0,.114,0])
  k.view(n<4?.07:[.309,-.253,.482,.228][s],n<4?.135:[.241,.115,.289,.134][s],1.035)
  const center=k.ball(.291,luminous(k,ink,.084),[0,0,0],g)
@@ -746,7 +755,7 @@ function vsepr(k,[n],s){
   if(n===5&&i<2)moleculePart(o,'轴向电子域','上、下两个金色球分居中心两侧，方向相反，夹角为 180°。从任一轴向转到三个赤道方向中的任何一个，都要转 90°。')
   else if(n===5)moleculePart(o,'赤道电子域','沿上、下两球所在的轴观察，其余三个球围着中心均匀排开。一周 360° 分成三份，任意两个赤道方向的夹角都是 120°。')
   else moleculePart(o,geometries[n-2][0]+'电子域','这些球标出 '+n+' 个电子域的方向。以中心为顶点，能找到的夹角有 '+geometries[n-2][1]+'。')
-  moleculePart(bondRod(k,center.position,dirs[i],.291,.235,.054,'#157187',g),'成键方向','每根粗杆标出一个成键方向。单键、双键和三键都只占一个成键电子域。')
+  moleculePart(bondRod(k,center.position,dirs[i],.291,.235,shaft,'#157187',g),'成键方向','每根粗杆标出一个成键方向。单键、双键和三键都只占一个成键电子域。')
   for(let j=0;j<i;j++){
    if(n<=2||sites[i].dot(sites[j])<=-.99)continue
    const edge=bondRod(k,dirs[i],dirs[j],.235,.235,.013,'#6b9f9e',g)
@@ -755,7 +764,7 @@ function vsepr(k,[n],s){
     '细线依次连接相邻的顶点，只用来辨认'+geometries[n-2][0]+'的外形。判断成键方向时只数中心伸出的粗杆。')
   }
  }
- const {supports,bead}=directionGauge(k,g,sites[0],sites[n===5?2:1],.633,gold,'电子域夹角尺',
+ const {supports,bead}=directionGauge(k,g,sites[0],sites[n===5?2:1],.633,shaft,gold,'电子域夹角尺',
   '从金色弧线的起点数，每整格为 10°。'+(n===4?'前十格合计 100°，末格略短，正四面体的理想夹角约为 109.47°。':
    n===5?'从轴向转到赤道方向正好走过九格，夹角为 90°。':n===6?'这里选的是相邻方向，夹角为 90°。相对方向成 180°。':'沿弧走完 '+(n===2?18:12)+' 格，两方向的夹角为 '+geometries[n-2][1]+'。'))
  studyPart(supports,'夹角尺支杆','沿弧线两端的短支杆找到它们连接的两根粗杆。支杆把刻度托到一旁，便于看清读数。数成键方向时只数从中心伸出的粗杆。')
@@ -1164,7 +1173,7 @@ function bcc(k,[a],s){
 
 function octa(k,[i],s){
  k.view([.496,.626,.316,.377][s],[.334,.243,.122,.269][s],1.157)
- const R=1.652,sites=axes.map(q=>q.clone().multiplyScalar(R))
+ const R=1.652,shaft=.063,sites=axes.map(q=>q.clone().multiplyScalar(R))
  const center=k.ball(.334,lacquer('#505469'),[0,0,0])
  center.name='metal'
  moleculePart(center,'中心金属 M','六个单齿配体环绕同一个金属中心，配位数为 6。测量两个配体的夹角时，顶点都在 M。')
@@ -1176,13 +1185,13 @@ function octa(k,[i],s){
   if(j===5)moleculePart(o,'固定配体 B','把这个 B 固定在上方作为参照。在其余五个位置里找出正对它的那一个。')
   else if(isB)moleculePart(o,'可换位配体 B','第二个 B 在 '+i+' 号位置，与上方的 B '+(i===5?'相对，形成反式。':'相邻，形成顺式。'))
   else moleculePart(o,'四个配体 A','四个 A 占据其余四个顶点。点选其中一个，就能让第二个 B 与它交换位置。')
-  const stalk=bondRod(k,center.position,p,.334,.258,.063,isB?'#b1793e':'#43797e')
+  const stalk=bondRod(k,center.position,p,.334,.258,shaft,isB?'#b1793e':'#43797e')
   if(isB)moleculePart(stalk,'M—B 配位键','沿两条橙色杆从金属中心朝外看。两个 B 的方向'+(i===5?'正好相反，夹角为 180°。':'彼此垂直，夹角为 90°。'))
   else moleculePart(stalk,'M—A 配位键','四根青色杆从 M 指向 A。'+(i===5?'反式中四个 A 与 M 共面，形成一个正方形。':'顺式中有两个 A 彼此相对，另两个 A 分别与一个 B 相对。'))
   if(j<5){k.bind(o,0,j+1);k.bind(stalk,0,j+1)}
   for(let l=0;l<j;l++)if(Math.abs(axes[j].dot(axes[l]))<1e-6)moleculePart(bondRod(k,p,sites[l],.258,.258,.016,'#639290'),'正八面体轮廓','十二条细线勾勒八个三角形面。细线连接相邻顶点，不表示配体之间存在化学键。')
  }
- directionGauge(k,k.root,axes[5],axes[i-1],.733,coral,'B—M—B 夹角尺',
+ directionGauge(k,k.root,axes[5],axes[i-1],.733,shaft,coral,'B—M—B 夹角尺',
   '从固定配体的方向转到第二个 B 的方向。每小格 10°，走过 '+ligandAngles[i-1]/10+' 格，夹角是 '+ligandAngles[i-1]+'°。')
  k.label('固定的 B',sites[5],gold)
  k.label('B · '+(i===5?'反式':'顺式'),sites[i-1],gold)

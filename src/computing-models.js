@@ -73,17 +73,20 @@ function pulse(k,parent,r,pos,c,phase=0){
  k.tick(t=>ring.scale.setScalar(1+.06*cos(t*tau*2+phase)))
  return ring
 }
-function movingLight(k,points,color,delay,lineInfo,lightInfo,clearance=0){
+function signalCable(k,points,color,delay,lineInfo,lightInfo,radius=.044){
  const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))
- studyPart(k.tube(points,.044,led(k,color,.23)),...lineInfo)
+ // TubeGeometry spaces rings by arc length. Keep the chords short enough
+ // for the travelling light to follow the actual bends even on long runs.
+ const length=curve.getLength(),segments=Math.max(16,Math.ceil(length/.058))
+ const tube=new T.TubeGeometry(curve,segments,radius,10)
+ studyPart(k.mesh(tube,color?led(k,color,.23):dim),...lineInfo)
+ if(!color)return
  const dot=studyPart(k.ball(.074,k.basic('#fff'),points[0]),...lightInfo)
  k.glow([0,0,0],color,.64,dot)
- if(clearance){
-  const end=clearance/curve.getLength()
-  const travel=t=>curve.getPointAt(end+(1-2*end)*((t*2+delay)%1),dot.position)
-  travel(0)
-  k.tick(travel)
- }else k.tick(t=>dot.position.copy(curve.getPoint((t*2+delay)%1)))
+ const end=.082/length
+ const travel=t=>curve.getPointAt(end+(1-2*end)*((t*2+delay)%1),dot.position)
+ travel(0)
+ k.tick(travel)
 }
 function pixel(k,v,step){
  k.grounded=true
@@ -122,11 +125,13 @@ function pixel(k,v,step){
   k.mesh(gland,trim,[0,2.58,-.2],tower)
   // Stagger the runs so the descending cables clear neighbouring channels.
   const y=.82-i*.54,back=-1.52+.3*i
-  const cable=[[x,1.69,-.2],[x,1.79,-.2],[x,1.79,-.59],[x,1.43,back+.18],
-   [x+.24,1.24-i*.39,back],[.4,1.22-i*.39,back],[.94,y,-.932],[.94,y,-.62]]
+  // Straight ends seat the entire section on each gland. Round the first
+  // elbow above the cap to keep its inner wall from folding back on itself.
+  const cable=[[x,1.69,-.2],[x,1.755,-.2],[x,1.825,-.2],[x,1.91,-.24],
+   [x,1.94,-.36],[x,1.87,-.59],[x,1.43,back+.18],[x+.24,1.24-i*.39,back],
+   [.4,1.22-i*.39,back],[.84,y+.13,-1.01],[.94,y,-.82],[.94,y,-.725],[.94,y,-.62]]
   const line=[name+'色通道线',name+'色数值 '+code[i]+' 送到右边的像素，排在 RGB 三个数的第 '+(i+1)+' 位。'+(a?'':'零档时线上没有光点。')]
-  if(a)movingLight(k,cable,c,.3*i,line,['传色光点','光点沿通道线移向屏幕，表示这一路有颜色送来。颜色有多强要看档位，不靠光点的快慢判断。'],.082)
-  else studyPart(k.tube(cable,.034,dim),...line)
+  signalCable(k,cable,a&&c,.3*i,line,['传色光点','光点沿通道线移向屏幕，表示这一路有颜色送来。颜色有多强要看档位，不靠光点的快慢判断。'],a?.044:.034)
  }
  const screen=studyPart(k.group([1.82,0,0]),'像素显示框','方框里只放大了一个像素。看框内整片颜色，试试只调一根灯柱会有什么变化。')
  k.soft([2.77,2.77,.925],shell,[0,0,-.0475],screen,.19)
@@ -174,6 +179,7 @@ function pixel(k,v,step){
   slide.scale.y=panel.position.z-.52
   slide.position.z=.415+slide.scale.y/2
  })
+ indexCases(k.root)
 }
 const turned=profile=>new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),40)
 
@@ -323,9 +329,10 @@ function binary(k,[n],step){
  k.label(step===2?'只加亮灯的位权':'点击任意灯',[2.71,-.63,.72],ice)
 }
 function logic(k,[a,b,g],step){
+ k.grounded=true
  const out=output(a,b,g)
  k.view(step===2?-.19:.12,.19,1.03)
- const back=rearCovers(k)
+ const back=rearCovers(k),blocks=casework()
  const bezel=turned([[.414,.53],[.414,.559],[.39,.59],[.361,.59],[.361,.53]])
  const boot=turned([[.054,0],[.087,.024],[.087,.082],[.066,.101],[.066,.148],[.044,.16]])
  const terminal=(group,x,y,z,side,value)=>{
@@ -333,8 +340,7 @@ function logic(k,[a,b,g],step){
   collar.rotation.z=-side*PI/2
  }
  function signalPath(points,value,phase,line,point){
-  if(value)movingLight(k,points,signal,phase,line,point,.082)
-  else studyPart(k.tube(points,.044,dim),...line)
+  signalCable(k,points,value&&signal,phase,line,point)
  }
  for(const [i,val] of [a,b].entries()){
   const y=(1-i*2)*.97,c=val?signal:dim
@@ -344,13 +350,15 @@ function logic(k,[a,b,g],step){
   studyPart(button,'输入开关 '+name,'开关 '+name+(val?' 按下，输入 1。':' 弹起，输入 0。')+'合拢后单独切换它，另一开关保持原值，'+gates[g-1]+'门的输出将为 '+output(i?a:1-a,i?1-b:b,g)+'。')
   k.soft([1.53,1.25,.88],shell,[0,0,0],button,.18)
   back(button,0,-.44,1.16,.86)
-  k.soft([1.34,1,.1],base,[0,0,.48],button,.048)
+  k.soft([1.34,1,.09],base,[0,0,.485],button,.043)
   k.mesh(bezel,shell,[.172,0,0],button).rotation.x=PI/2
   const travel=val?.09:.186
   const disk=k.cyl(.347,.352,travel,val?led(k,c):dim,[.172,0,.53+travel/2],button)
   disk.rotation.x=PI/2
-  write(k,button,name,[-.412,0,.548],.335,ice)
-  write(k,button,val,[.172,0,.547+travel],.45,val?base:ivory)
+  k.mesh(stationLetter(name,.335),k.basic(ice),[-.412,0,.53],button).name='glyph-'+name
+  const face=.53+travel
+  k.cyl(.307,.323,.014,disk.material,[.172,0,face+.007],button).rotation.x=PI/2
+  write(k,button,val,[.172,0,face+.014+.45*.025],.45,val?base:ivory,blocks)
   terminal(button,.765,0,-.16,1,val)
   const port=i?-.52:.52
   const wire=[[-1.855,y,0],[-1.747,y,0],[-1.348,port,0],[-1.24,port,0]]
@@ -361,24 +369,28 @@ function logic(k,[a,b,g],step){
  chip.name='gate-'+g
  studyPart(chip,'逻辑选择芯片','当前按'+gates[g-1]+'门的规则处理两个输入。背面的两条输入线和一条输出线也用亮暗标出各自的值。合拢后点芯片切换为'+gates[g%3]+'门，两个开关的值仍然不变。')
  k.soft([1.73,2.16,.91],navy,[0,0,0],chip,.17)
- k.soft([1.43,1.87,.1],base,[0,0,.501],chip,.049)
+ k.soft([1.43,1.87,.096],base,[0,0,.503],chip,.046)
  const cover=back(chip,0,-.455,1.39,1.81)
- k.soft([.55,1.25,.044],navy,[0,0,-.06],cover,.02)
- const pins=new T.InstancedMesh(new T.BoxGeometry(.216,.11,.25),k.mat(shell),14)
- for(const i of range(14))pins.setMatrixAt(i,new T.Matrix4().makeTranslation(i<7?-.972:.972,(i%7-3)*.26,0))
+ k.soft([.55,1.25,.044],navy,[0,0,-.061],cover,.008)
+ const pins=new T.InstancedMesh(new T.BoxGeometry(.215,.11,.25),k.mat(shell),14)
+ for(const i of range(14))pins.setMatrixAt(i,new T.Matrix4().makeTranslation(i<7?-.9725:.9725,(i%7-3)*.26,0))
  chip.add(pins)
+ // The flat on the octagonal pad takes the full end of a square trace.
+ const stop=.594-.057*cos(PI/8),r=.014*Math.SQRT2
+ const trace=new T.CylinderGeometry(r,r,stop-.275,4,1,false,PI/4)
+ const pad=new T.CylinderGeometry(.057,.057,.044,8,1,false,PI/8)
  for(const [side,y,value] of [[-1,.52,a],[-1,-.52,b],[1,0,out]]){
   terminal(chip,side*1.08,y,0,side,value)
   const ink=value?signal:dim
-  k.rod([side*.274,y,-.049],[side*.594,y,-.049],.019,ink,cover)
-  k.rod([side*.594,y,-.039],[side*.594,y,-.074],.057,ink,cover)
+  k.mesh(trace,ink,[side*(.275+stop)/2,y,-.061],cover).rotation.z=PI/2
+  k.mesh(pad,ink,[side*.594,y,-.061],cover).rotation.x=PI/2
  }
  for(const i of [1,2,3]){
   const selected=g===i
   const rule=['两个输入都为 1 才输出 1','至少一个输入为 1 就输出 1','两个输入不同才输出 1'][i-1]
   studyPart([
-   k.soft([1.18,.43,.12],selected?led(k,lilac):navy,[0,1.16-.58*i,.59],chip),
-   write(k,chip,i,[0,1.16-.58*i,.668],.26,selected?base:ice)
+   k.soft([1.18,.43,.1],selected?led(k,lilac):navy,[0,1.16-.58*i,.601],chip,.042),
+   write(k,chip,i,[0,1.16-.58*i,.651+.26*.025],.26,selected?base:ice,blocks)
   ],gates[i-1]+'门档位',rule+'。'+(selected?'这一档已选中，输出为 ':'若切换到这一档，输出将为 ')+output(a,b,i)+'。')
  }
  const wire=[[1.24,0,0],[1.53,0,0],[1.82,0,0]]
@@ -388,11 +400,16 @@ function logic(k,[a,b,g],step){
  disk.name='output-'+out
  studyPart(disk,'逻辑输出灯','输入 A 为 '+a+'，输入 B 为 '+b+'。经过'+gates[g-1]+'门判断，灯面显示 '+out+'，表示结果为'+(out?'真。':'假。'))
  const lip=Math.sqrt(.786**2-.738**2)
- const socket=turned([[.044,-.94],[.081,-.94],[.081,-.88],[.159,-.851],[.159,-.814],[lip,-.774],[lip,-.738]])
+ const socket=turned([[.044,-.94],[.081,-.94],[.081,-.88],[.159,-.851],[.159,-.814],[lip,-.774],[lip,-.738],[.136,-.738]])
  k.mesh(socket,out?signal:dim,undefined,disk).rotation.z=-PI/2
  const lens=new T.SphereGeometry(.786,40,24,0,tau,0,Math.acos(-.738/.786))
  k.mesh(lens,k.mat(out?mint:ice,.16),undefined,disk).rotation.z=-PI/2
- k.ball(.57,out?led(k,signal,.5):navy,[0,0,0],disk)
+ // Cut a land in the luminous core and continue the lamp socket inside
+ // the glass. Both seams use the same forty meridians as the lens.
+ const stem=turned([[.136,-.738],[.136,-.692],[.101,-.669],[.101,-.582],[Math.sqrt(.57**2-.55**2),-.55]])
+ k.mesh(stem,shell,undefined,disk).rotation.z=-PI/2
+ const bulb=new T.SphereGeometry(.57,40,22,0,tau,0,Math.acos(-.55/.57))
+ k.mesh(bulb,out?led(k,signal,.5):navy,undefined,disk).rotation.z=-PI/2
  if(out)k.glow([0,0,.56],mint,1.87,disk)
  const ring=pulse(k,disk,.805,[0,0,.33],out?signal:dim)
  ring.rotation.x=0
@@ -400,6 +417,7 @@ function logic(k,[a,b,g],step){
  k.label(gates[g-1]+'门 · 点击切换',[0,1.12,.06],lilac)
  k.label('输出 '+out,[2.79,.66,.12],out?signal:ice)
  if(step===0)k.label('点击输入',[-2.8,1.49,.43],mint)
+ indexCases(k.root)
 }
 function stack(k,[popped],step){
  k.grounded=true
@@ -444,12 +462,14 @@ function stack(k,[popped],step){
   const y=here?-1.088+.59*(i-1):-.965
   const g=k.group([here?x:1.43+(3-i)*.842,y,0])
   g.name=(here?'inside-':'removed-')+i
-  k.soft([here?1.73:.73,here?.518:.764,here?1.29:.87],led(k,palette[i-1],.09),[0,0,0],g,.102)
+  // The shallower stacked blocks need a smaller bevel to support all
+  // four corners of the number plate on the flat part of the face.
+  k.soft([here?1.73:.73,here?.518:.764,here?1.29:.87],led(k,palette[i-1],.09),[0,0,0],g,here?.072:.102)
   const front=here?.645:.435,size=here?.31:.375
   if(here&&i>1)blocks(g,trim,[-1,1].map(s=>[.275,.072,.946,s*.55,-.295,0])).name='stack-feet'
   // Reverse-side tactile marks preserve the identity of a block off the stack.
   blocks(g,dark,range(i).map(j=>[.052,.181,.019,(j-(i-1)/2)*.101,0,-front-.0095]))
-  k.soft([here?.78:.49,here?.45:.61,.055],base,[0,0,front+.0275],g)
+  k.soft([here?.78:.49,here?.41:.61,.055],base,[0,0,front+.0275],g)
   write(k,g,i,[0,0,front+.055+size*.025],size,ivory,blocks)
   if(top){
    studyPart(g,'栈顶 '+i+' 号','最后放入且尚未取出的积木是 '+i+' 号。合拢后点它，'+(i===1?'取出这一块，栈就空了。':(i-1)+' 号就会成为新栈顶。'))
@@ -479,6 +499,7 @@ function stack(k,[popped],step){
  k.label(count?'栈顶 '+count+' · 点击取出':'空栈',[x,-1.09+.59*Math.max(0,count-1),.71],yellow)
  k.label('取出记录 · '+popped+' 块',[1.41,-.22,.07],lilac)
  if(popped&&step>1)k.label('点最后一块可回退',[1.43+(2-count)*.842,-.946,.49],ice)
+ indexCases(k.root)
 }
 function bubble(k,[n],step){
  k.grounded=true

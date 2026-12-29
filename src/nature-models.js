@@ -568,17 +568,19 @@ function shells(k,[z],step){
   countRing.scale.setScalar(1+.42*sin(PI*phase))
   ball.material.emissiveIntensity=.28+(countRing.visible?.84:0)
  }))
- const keyboard=part(k.group(),'元素选择键','从左到右依次对应原子序数 1 到 10，亮键表示当前元素。合拢后改选相邻的键，观察哪一层增加或减少了一个电子。')
- k.soft([6.04,.125,.578],k.mat('#214580',1,.49,.26),[0,-2.0135,0],keyboard,.038)
- const pads=[],pipRows=[],lit=k.basic(white),dim=k.basic(mint)
+ const keyboard=part(k.group(),'元素选择键','从左到右依次对应原子序数 1 到 10，亮键表示当前元素。')
+ const base=[k.soft([6.04,.125,.578],k.mat('#214580',1,.49,.26),[0,-2.0135,0],keyboard,.038)]
+ const pads=[],periods=[[],[]],pipRows=[],lit=k.basic(white),dim=k.basic(mint)
  for(const side of [-1,1]){
   pads.push([[side*2.69,-2.11,0],[.371,.068,.472]])
-  k.box([5.83,.018,.008],dim,[0,-2.014,side*.293],keyboard)
+  base.push(k.box([5.83,.018,.008],dim,[0,-2.014,side*.293],keyboard))
  }
- batch(k,new T.BoxGeometry(),k.mat('#101d42'),pads,keyboard)
+ base.push(batch(k,new T.BoxGeometry(),k.mat('#101d42'),pads,keyboard))
+ studyPart(base,'选键底座','两端的脚垫托住底板。合拢后沿蓝边从左往右看，十个键按原子序数从 1 排到 10。')
  for(let n=1;n<=10;n++){
   const x=(n-5.5)*.59
   const key=k.soft([.524,.25,.42],n===z?luminous(k,'#ff8c12'):navy,[x,-1.826,0],keyboard)
+  periods[n<=2?0:1].push(key)
   k.bind?.(key,0,n)
   const pip=[]
   for(const side of [-1,1])for(let p=0;p<n;p++){
@@ -587,6 +589,8 @@ function shells(k,[z],step){
   }
   pipRows.push(specks(k,pip,n===z?lit:dim,key))
  }
+ studyPart(periods[0],'第一周期键','左边两键依次选氢和氦。合拢后依次点选，第一层的电子从 1 个增加到 2 个，恰好排满。')
+ studyPart(periods[1],'第二周期键','从锂到氖共八个键。合拢后从左到右依次点选，第一层始终有 2 个电子，第二层从 1 个增加到 8 个。')
  studyPart(pipRows,'原子序数点列','数一数亮键正面的一排小点，点数就是这个元素的原子序数。中性原子的核外电子总数与这个数相等。')
  k.label(elements[z-1],[(z-5.5)*.59,-1.826,0],gold)
 }
@@ -595,11 +599,12 @@ function salt(k,[d,type],step){
  const saltColor='#be6cff',chloride='#39ff91',center=type===1?saltColor:chloride,neighbor=type===1?chloride:saltColor
  const radius=type===1?.317:.555,r=type===1?.555:.317,spacing=1.47
  const plus=chargeStamp(true),minus=chargeStamp(false),light=k.basic(white),dark=k.basic(navy)
- const signs=[]
+ const positive=[],negative=[]
  const sign=(ball,sodium,size)=>{
   const mark=k.mesh(sodium?plus:minus,sodium?light:dark,[0,0,0],ball)
   mark.scale.setScalar(size)
-  signs.push(mark)
+  if(sodium)positive.push(mark)
+  else negative.push(mark)
  }
  const core=k.ball(radius,luminous(k,center,.23))
  core.userData.assembly={name:type===1?'中心钠离子':'中心氯离子',note:'以中央的'+(type===1?'紫色小球':'绿色大球')+'为起点，只数离它最近的异号离子。现在显示 '+d+' 个方向的 '+2*d+' 个近邻，合拢后可点球交换两种离子的位置。'}
@@ -631,8 +636,9 @@ function salt(k,[d,type],step){
    if(dir===1&&j===0)k.label(type===1?'Cl⁻':'Na⁺',[spacing,.57*r,r],neighbor)
   }
  }
- studyPart(signs,'离子电荷标记','紫色钠离子带正电，绿色氯离子带负电。对照中心和每个近邻的符号，换哪一种离子作中心，最近邻都与它带异号电荷。')
- specks(k,dots,k.basic(mint,.9)).userData.helper=true
+ studyPart(positive,'钠离子正号','紫色小球上的加号表示钠离子带一个单位的正电荷。'+(type===1?'这次钠离子在中心。':'这次 '+2*d+' 个最近邻都是钠离子。'))
+ studyPart(negative,'氯离子负号','绿色大球上的减号表示氯离子带一个单位的负电荷。'+(type===2?'这次氯离子在中心。':'这次 '+2*d+' 个最近邻都是氯离子。'))
+ part(specks(k,dots,k.basic(mint,.9)),'近邻等距虚线','沿每条虚线从中心向外看，各个最近邻到中心的距离相等。虚线只标位置，不表示共价键。')
  k.tick(t=>markers.forEach((m,j)=>m.emissiveIntensity=.21+.6*Math.max(0,cos((t-j/d)*tau))**5))
  k.label(2*d+' 个最近邻已显示',[-1.46,-.37,0],white)
 }

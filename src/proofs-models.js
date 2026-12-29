@@ -340,6 +340,7 @@ const doubletriangle=(k,[b,h],s)=>scissors(k,[0,b,h],s,'doubletriangle')
 const trapezoid=(k,values,s)=>scissors(k,values,s,'trapezoid')
 
 function rimroll(k,[d,n],s){
+ k.grounded=true
  if(s===1||s===3)k.frameTimes=[0,1]
  k.view(-.166,.21,1.048)
  const r=6.08/(tau*n+1.36),L=tau*r*n,start=-L*.5,y=-.615
@@ -374,20 +375,25 @@ function rimroll(k,[d,n],s){
  band(r,216,.903*r,80,.338,ink,wheel)
  band(.903*r,80,.81*r,80,.365,steel,wheel)
  band(.81*r,80,.185*r,44,.38,blue,wheel)
- const border=new T.TorusGeometry(.731*r,.014,6,72)
- for(const sign of [-1,1])k.mesh(border,snow,[0,0,sign*.195],wheel)
+ // The embossed ring and spokes share a level seat for the diameter.
+ const relief=.011,face=.19+relief/2,lineBase=.19+relief,badgeBase=lineBase+.0085
+ const border=new T.TorusGeometry(.731*r,.014,8,72).scale(1,1,relief/.028)
+ for(const sign of [-1,1])k.mesh(border,snow,[0,0,sign*face],wheel)
  const faceBars=(indices,lo,hi,width,z,color)=>{
   const parts=[]
   for(const j of indices)for(const side of [-1,1]){
-   parts.push(new T.BoxGeometry(r*(hi-lo),width*r,.011)
+   parts.push(new T.BoxGeometry(r*(hi-lo),width*r,relief)
     .translate(r*(lo+hi)/2,0,side*z).rotateZ(j*tau/36))
   }
-  return k.mesh(mergeGeometries(parts),color,O,wheel)
+  const bars=k.mesh(mergeGeometries(parts),color,O,wheel)
+  for(const g of parts)g.dispose()
+  return bars
  }
  const divisions=around(12,j=>j*3)
- studyPart(faceBars(divisions,.25,.61,.079,.192,sky),'轮面分度线','十二条放射线把一圈分成十二份。跟着其中一条转动，可以辨认半圈和整圈。')
- studyPart([faceBars(divisions,.919,.989,.038,.172,gold),
-  faceBars(around(36,j=>j).filter(j=>j%3),.94,.986,.023,.172,snow)],
+ studyPart(faceBars(divisions,.25,.61,.079,face,sky),'轮面分度线','十二条放射线把一圈分成十二份。跟着其中一条转动，可以辨认半圈和整圈。')
+ const treadFace=.169+relief/2
+ studyPart([faceBars(divisions,.919,.989,.038,treadFace,gold),
+  faceBars(around(36,j=>j).filter(j=>j%3),.94,.986,.023,treadFace,snow)],
  '轮缘刻度','一周有三十六小格，轮缘每滚过一小格，前进的距离就是圆周长的三十六分之一。')
  const diameter=studyPart(k.group(O,wheel),'直径线','这条线穿过轮心，两端都在轮缘上。长 '+d+' 厘米，是半径的两倍。')
  const hub=studyPart(k.group(O,wheel),'测量轮轮心','轮心随轮子向前平移，到地面的高度保持为半径，也就是 '+d/2+' 厘米。')
@@ -403,7 +409,7 @@ function rimroll(k,[d,n],s){
  pin.lineTo(.112*r*Math.SQRT1_2,(.151-.112*Math.SQRT1_2)*r)
  pin.absarc(0,.151*r,.112*r,-PI/4,5*PI/4,false)
  pin.closePath()
- const badge=new T.ExtrudeGeometry(pin,{depth:.073,bevelEnabled:false,curveSegments:14})
+ const badge=new T.ExtrudeGeometry(pin,{depth:.237-badgeBase,bevelEnabled:false,curveSegments:14})
  // Fit the ends of each half-line to the actual facets of the shoulder
  // and tread. The two faces share one profile resting on the dial bars.
  const half=.021*r,shoulder=.185*r
@@ -413,12 +419,13 @@ function rimroll(k,[d,n],s){
  const opposite=new T.Shape(endShape.getPoints().map(p=>p.negate()))
  const line=new T.ExtrudeGeometry([endShape,opposite],{depth:.0085,bevelEnabled:false})
  for(const sign of [-1,1]){
-  k.mesh(badge,enamel(k,orange),[0,0,(sign>0?.164:-.237)-mark.position.z],mark)
-  k.mesh(line,gold,[0,0,sign*.1975],diameter).rotation.y=sign>0?0:PI
+  k.mesh(badge,enamel(k,orange),[0,0,(sign>0?badgeBase:-.237)-mark.position.z],mark)
+  k.mesh(line,gold,[0,0,sign*lineBase],diameter).rotation.y=sign>0?0:PI
  }
  k.bind(wheel,1,n===2?1:2)
  const road=studyPart(k.group(),'水平滚道','滚道顶面相邻短线之间的距离对应十二分之一圈。对照轮面分度，观察轮心向前走了多远。')
- k.soft([L+.903,.31,.872],ink,[0,y-.186,0],road)
+ const front=.436
+ k.soft([L+.903,.31,2*front],ink,[0,y-.186,0],road,.022)
  named(k.box([L+.722,.031,.762],slate,[0,y-.0155,0],road),'rolling-surface')
  const railMarks=[]
  for(let i=0;i<=12*n;i++){
@@ -427,15 +434,26 @@ function rimroll(k,[d,n],s){
  }
  lattice(k,railMarks,snow,1,road)
  // One continuous ruler avoids coincident end blocks at the second turn.
- proofDrawing(k,'圆周展开尺','每段尺子对应一圈，分成 '+d+' 个大格，每大格是 π 厘米。读数从最左边开始累加。',()=>tickRail(k,start,y-.5,L,n*d,.355))
+ proofDrawing(k,'圆周展开尺','每段尺子对应一圈，分成 '+d+' 个大格，每大格是 π 厘米。读数从最左边开始累加。',()=>{
+  const count=n*d,mid=y-.501
+  k.soft([L+.23,.32,.136],ink,[0,mid,front-.068],undefined,.018)
+  const minor=new T.InstancedMesh(new T.BoxGeometry(.012,.099,.008),k.mat(pale),4*count)
+  const matrix=new T.Matrix4()
+  for(let i=0,j=0;i<=5*count;i++){
+   const x=start+L*i/(5*count)
+   if(i%5)minor.setMatrixAt(j++,matrix.makeTranslation(x,mid+.0895,front+.004))
+   else k.box([.027,.226,.014],i%10===0?gold:snow,[x,mid+.026,front+.007])
+  }
+  k.root.add(minor)
+ })
  for(let j=0;j<n;j++){
   const span=L/n,x=start+j*span
   k.label((j+1)*d+'π cm',[x+span,y-.423,.467],j?purple:teal)
  }
  const stamp=new T.CylinderGeometry(.054,.054,.036,24).rotateX(PI/2)
- for(let j=0;j<=n;j++)studyPart(k.mesh(stamp,orange,[start+j*L/n,y-.125,.449]),'整圈落点','从左边起点开始，轮缘标记每滚一圈就到下一个圆点的正上方，相邻两点相距 '+d+'π 厘米。')
+ for(let j=0;j<=n;j++)studyPart(k.mesh(stamp,orange,[start+j*L/n,y-.145,front+.018]),'整圈落点','从左边起点开始，轮缘标记每滚一圈就到下一个圆点的正上方，相邻两点相距 '+d+'π 厘米。')
  const [stripe,pointer]=proofDrawing(k,'已滚过的距离','线段从起点延伸到轮心正下方。看随轮心平移的三角指针，每多滚一圈，线段就增加一个圆周长。',()=>{
-  const tip=plate(k,[[0,-.075],[-.062,.047],[.062,.047]],.028,gold,undefined,.445)
+  const tip=plate(k,[[0,-.075],[-.062,.047],[.062,.047]],.028,gold,undefined,front+.014)
   tip.position.y=y-.259
   return [beam(k,.024,teal),tip]
  })
@@ -446,7 +464,7 @@ function rimroll(k,[d,n],s){
   const theta=turns*tau
   wheel.rotation.z=-theta;wheel.position.x=start+r*theta
   pointer.position.x=wheel.position.x
-  stripe([start,y-.038,.43],[wheel.position.x,y-.038,.43])
+  stripe([start,y-.057,front+.024],[wheel.position.x,y-.057,front+.024])
  }
  roll(0);k.tick(roll)
  k.label('轮缘标记',[0,0,.138],orange,mark)
@@ -491,6 +509,17 @@ function polygonangles(k,[n],s){
  }
  // Keep the original outline above both layers of moving triangles.
  const bead=new T.SphereGeometry(1,18,8,0,tau,0,PI/2).rotateX(PI/2)
+ // Both ends meet the outline at a tangent. Close the end faces so they
+ // also read as solid markers when the model is viewed from the side.
+ let angleMark
+ if(s>=2){
+  const span=(n-2)*PI/n
+  const tube=new T.TorusGeometry(.236,.028,8,Math.ceil(span*24),span)
+  const end=side=>new T.CircleGeometry(.028,8).rotateX(side*PI/2).translate(.236,0,0)
+  const pieces=[tube,end(1),end(-1).rotateZ(span)]
+  angleMark=mergeGeometries(pieces)
+  for(const g of pieces)g.dispose()
+ }
  for(let i=0;i<n;i++){
   const [x,y]=pts[i],p=k.group([x,y,frameZ],h)
   const corner=k.group(O,p),radius=i===0?.124:.072
@@ -504,15 +533,21 @@ function polygonangles(k,[n],s){
   else studyPart(corner,'其余顶点','从这些顶点中去掉紧邻公共顶点的两个，剩下的每个顶点都能接出一条扇面分割线。')
   if(s>=2){
    const a=PI/2+tau*i/n+PI,b=(n-2)*PI/(2*n)
-   studyPart(arc(k,.236,a-b,a+b,gold,[0,0,.04],p,.028),'原多边形内角','每段圆弧都夹在相邻两边之间。把所有扇片的角按顶点拼回，正好得到这 '+n+' 个内角。')
+   const marker=k.mesh(angleMark,gold,[0,0,.04],p)
+   marker.rotation.z=a-b
+   studyPart(marker,'原多边形内角','每段圆弧都夹在相邻两边之间。把所有扇片的角按顶点拼回，正好得到这 '+n+' 个内角。')
   }
  }
+ // At full spread the outermost centroid approaches either adjacent edge.
+ // Reserve space for its .075 stud, the .012 rail and the oblique view.
+ const apothem=r*cos(PI/n),outerCenter=(2*apothem+r*cos(3*PI/n))/3
+ const spread=min(.096,(apothem-.122)/outerCenter-1)
  if(s===1||s===2)k.tick(t=>parts.forEach((part,i)=>{
   const [cx,cy]=part.userData.centroid
   const amount=s===1?ease(t,.019*i,.77+.019*i):1-ease(t)
   // Stagger translations about the shared tip, then recenter as a unit.
   const all=s===1?ease(t,0,.77+.019*(m-1)):amount
-  part.position.set(.096*amount*cx,.096*(amount*(cy-r)+r*all),.049*(i%2)*amount)
+  part.position.set(spread*amount*cx,spread*(amount*(cy-r)+r*all),.049*(i%2)*amount)
  }))
  k.label('同一顶点',[0,r,.2],orange,h)
  k.label((n-2)+' 个三角形',[-.4,-.68,.16],blue,h)
@@ -765,7 +800,10 @@ function binocube(k,[a,b],s){
  k.tick(u=>{
   const t=s===0?.46*ease(u):s===1?.46+.54*ease(u):s===2?1-.26*sin(PI*u)**2:1-ease(u,.055,.96)
   const shift=.394*t
-  if(scaleParts)scaleParts.position.y=-shift
+  // Keep the measured edge intact until the ruler leaves. Start the
+  // horizontal separation on the next step from the same four pairs.
+  const spread=s===0?0:s===1?.394*ease(u):shift
+  if(scaleParts)scaleParts.position.set(0,-shift,shift)
   for(const dot of insideDots){
    const depth=min(.022,shift)
    dot.visible=depth>1e-5
@@ -773,7 +811,7 @@ function binocube(k,[a,b],s){
    dot.position.z=dot.parent.userData.dims[2]/2+depth/2
   }
   for(const {block,body,center,bits,i} of nodes){
-   block.position.fromArray(center.map((x,j)=>x+shift*(2*bits[j]-1)))
+   block.position.fromArray(center.map((x,j)=>x+(j?shift:spread)*(2*bits[j]-1)))
    const fade=s===1?(i===1||i===2):s===2?(i===0||i===3):false
    const m=body.material
    m.transparent=fade;m.opacity=fade?.278:1;m.depthWrite=!fade
@@ -1034,18 +1072,23 @@ function focalparabola(k,[p,x],s){
  const b=named(k.rod(P,H,.042,teal),'to-line',{P,H})
  studyPart(a,'到焦点的线段','连接动点 P 和焦点 F，横纵坐标差分别为 x 和 y−p，所以 PF²＝x²＋(y−p)²。')
  studyPart(b,'到准线的线段','从 P 竖直落到 H 得到最短距离。两点横坐标相同，PH＝y−(−p)＝y＋p。')
- const focus=cap(k,F[0],F[1],.278,orange,.11)
+ // Both studs seat on the front of the equal-length links. Offset the
+ // centre of each control by the backing disk's own depth.
+ const face=P[2]+a.geometry.parameters.radiusTop,seat=r=>face+.035+.39*r/2
+ const focus=cap(k,F[0],F[1],seat(.11),orange,.11)
  studyPart(focus,'焦点 F','焦点位于 (0，p)。点选它改变 p，准线也会相应移动，顶点始终在两者正中。')
  k.bind(focus,0,p===3?1:p+1)
- const marker=handle(k,'parabola-point',P[0],P[1],.291,x=>({1:x/scale}),blue)
+ const marker=handle(k,'parabola-point',P[0],P[1],seat(.129),x=>({1:x/scale}),blue)
  studyPart(marker,'抛物线上的点','拖动 P 改变横坐标 x，纵坐标随 x²/(4p) 改变。两段距离同步变化且保持相等。')
  studyDrawing(k.root,'垂足直角标记','PH 与准线在 H 处成直角。若斜着连到准线的其他点，所得线段会更长。',()=>{
   // Turn the square inward so that it fits even at x = ±4.
-  const [hx,hy]=H,end=hx+(x>0?-.157:.157)
-  disc(k,.064,.115,ink,[hx,hy,.177])
-  disc(k,.037,.013,snow,[hx,hy,.241])
-  outline(k,[[hx,hy+.157,.234],[end,hy+.157,.234],[end,hy,.234]],ink,.013)
-  k.rod([end,hy,.126],[end,hy,.234],.013,ink)
+  const [hx,hy]=H,side=x>0?-1:1,end=hx+side*.157
+  disc(k,.064,.018,ink,[hx,hy,face+.009])
+  disc(k,.037,.013,snow,[hx,hy,face+.0245])
+  const square=new T.Shape().moveTo(0,.144).lineTo(side*.144,.144)
+   .lineTo(side*.144,-.013).lineTo(side*.17,-.013).lineTo(side*.17,.17).lineTo(0,.17).closePath()
+  k.mesh(new T.ExtrudeGeometry(square,{depth:.026,bevelEnabled:false}),ink,[hx,hy,face])
+  k.rod([end,hy,.086+.045],[end,hy,face],.013,ink)
  })
  k.label('F (0, '+p+')',F,orange)
  k.label('y = −'+p,pos(-3.43,-p,.12),purple)
@@ -1202,6 +1245,7 @@ function arearate(k,[x,h],s){
  }else k.label('ΔA = '+fmt(increment),pos(x+h/2,rate/2,.154),orange)
 }
 function cavsphere(k,[r,f],s){
+ k.grounded=true
  k.view(.112,.346,.992)
  const {rho,z,slice}=calc.cavsphere(r,f)
  const a=1.435,u=a/r,base=-.738,h=a*f/100,plane=base+h,dx=1.854
@@ -1238,7 +1282,7 @@ function cavsphere(k,[r,f],s){
  const journal=new T.CylinderGeometry(.081,.108,.104,24)
  const cursorShape=new T.SphereGeometry(.062,16,10)
  k.box([2*(dx+a-.082),.064,.126],ink,[0,base-.132,0],cradle)
- k.cyl(.084,.133,.104,slate,[0,base-.052,0],cradle)
+ k.cyl(.033,.133,.104,slate,[0,base-.052,0],cradle)
  // A coincident radius and axis each occupy half of the same sleeve.
  const halfRod=(x,y,angle,color,horizontal)=>{
   const shape=new T.CylinderGeometry(.022,.022,a,10,1,false,angle,PI)
@@ -1303,14 +1347,18 @@ function cavsphere(k,[r,f],s){
    k.tick(t=>{const p=tau*t;cursor.position.set(x+(row?a:rho*u)*cos(p),plane,(row?a:rho*u)*sin(p))})
   }
  }
- studyPart(k.rod([0,base,0],[0,base+a,0],.034,slate),'截面高度尺','从两底面所在的平面量到顶部，整段高度为 R。两侧始终取相同的截面高度 z。')
- const ticks=new T.InstancedMesh(new T.CylinderGeometry(.011,.011,.162,12).rotateZ(-PI/2),k.mat(ink),11)
+ // The crossbars sit on a flat rail. Leave both ends visible past the
+ // handle and land its pin on the selected division, even at zero.
+ const front=.046,bar=.012
+ studyPart(k.box([.068,a,2*front],slate,[0,base+a/2,0]),'截面高度尺','从两底面所在的平面量到顶部，整段高度为 R。两侧始终取相同的截面高度 z。')
+ const ticks=new T.InstancedMesh(new T.BoxGeometry(.352,.024,bar),k.mat(ink),11)
  const shift=new T.Matrix4()
- for(let j=0;j<=10;j++)ticks.setMatrixAt(j,shift.makeTranslation(0,base+j*a/10,0))
+ for(let j=0;j<=10;j++)ticks.setMatrixAt(j,shift.makeTranslation(0,base+j*a/10,front+bar/2))
  k.root.add(ticks)
  studyPart(ticks,'高度等分刻度','从底到顶分成十格，每升高一格，截面相对高度就增加 10 个百分点。')
  const control=handle(k,'section-height',0,plane,.251,(_,yy)=>({1:100*(yy-base)/a}))
- k.rod([0,0,-.251],[0,0,-.056],.021,steel,control)
+ const back=control.children[0]
+ k.rod([0,0,front+bar-control.position.z],[0,0,back.position.z-back.geometry.parameters.height/2],.011,steel,control)
  studyPart(control,'截面高度','上下拖动标记，改变两侧截面的高度 z。对照圆面和圆环面积如何一起趋于零。')
  k.label('z = '+fmt(z)+' cm',[0,0,.072],orange,control)
  k.label('两边各 '+fmt(r*r-z*z)+'π cm²',[0,base-1.18,.156],teal)

@@ -242,44 +242,48 @@ function expo(k,[period,t],step){
  animate(k,u=>p.position.fromArray(point(ease(u)*(step===1?period:step===3?t:6))))
 }
 function logscale(k,[a,b],step){
+ k.grounded=true
  k.view(.061,.101,1.071)
  const x0=-3.061,pitch=3.061,X=v=>pitch*log10(v)
  const dark=paint(k,navy),goldM=paint(k,gold)
+ const railY=1.113,railZ=-.174,railR=.027,span=3.2215
  const frame=[k.soft([6.816,2.083,.273],dark,[0,0,-.29],undefined,.092)]
  for(const sign of [-1,1]){
-  frame.push(k.rod([x0-.168,sign*1.067,-.174],[-x0+.168,sign*1.067,-.174],.027,goldM))
-  frame.push(k.soft([6.598,.089,.103],gray,[0,sign*1.025,-.247],undefined,.018))
-  for(const side of [-1,1])frame.push(k.box([.095,.235,.24],steel,[side*3.269,sign*.987,-.164]))
+  frame.push(k.rod([-span,sign*railY,railZ],[span,sign*railY,railZ],railR,goldM))
+  frame.push(k.box([2*span,.015,.076],gray,[0,sign*1.049,-.29]))
+  for(const side of [-1,1])frame.push(k.box([.095,.133,.272],steel,[side*(span+.0475),sign*1.108,-.192]))
  }
  const fastener=new T.CylinderGeometry(.049,.049,.023,6).rotateX(PI/2)
  frame.push(copies(k.root,fastener,goldM,[0,1,2,3],(o,i)=>o.position.set(i%2?3.19:-3.19,i<2?.811:-.811,-.438)))
  studyPart(frame,'平移导轨与尺座','两把尺沿同一方向排列，滑尺移动时各段长度不变，才能把两段对数距离首尾相接。')
  const upper=named(k.group(),'slider')
- const tickShape=new T.CylinderGeometry(.014,.014,.286,10)
+ const tickShape=new T.BoxGeometry(1,.254,.004)
+ const surface=.0085+.166/2
  for(const sliding of [false,true]){
   const g=sliding?upper:k.group([x0,0,0]),sign=sliding?1:-1,N=sliding?10:100,width=X(N)
   if(sliding)studyPart(g,'上方滑尺','从 1 量到第二个因数 b，长度为 lg b 个对数单位。这段长度随滑尺一起移到新的起点。')
   else studyPart(g,'下方固定尺','固定尺从 1 排到 100。由 1 到 10 和由 10 到 100 距离相等，两段都表示乘以十。')
   for(const h of [.259,.674])k.box([width+.056,.085,.079],steel,[width/2,sign*h,-.114],g)
-  k.soft([width+.244,.747,.166],sliding?goldM:k.basic(cream),[width/2,sign*.473,.0085],g,.054)
+  k.soft([width+.356,.747,.166],sliding?goldM:k.basic(cream),[width/2,sign*.473,.0085],g,.054)
   const digits=[],ticks=[],marks=[],minor=[]
   for(let i=1;i<=N;i++){
    const x=X(i),major=i<11||i%10===0
    if(major){
-    const mark=k.mesh(tickShape,navy,[x,sign*.263,.092],g)
-    mark.scale.x=mark.scale.z=min(1,.46*(X(i+1)-x)/.014)
+    const mark=k.mesh(tickShape,navy,[x,sign*.287,surface+.002],g)
+    // A decade ends next to a tenth on the left and a unit on the right.
+    const spacing=i<=10?.1:1
+    mark.scale.x=min(.028,.64*(X(i+spacing)-x))
     marks.push(mark)
     if(i<=9&&i>=2)k.bind(mark,sliding?1:0,i)
    }else minor.push(i)
    if(major&&i!==70&&i!==90)digits.push([i,x,.594*sign,.094,i<9?.141:.091])
   }
-  if(minor.length)marks.push(copies(g,new T.CylinderGeometry(.008,.008,.14,8),k.basic(navy),minor,(o,i)=>{
-   const r=min(.008,.305*(X(i+1)-X(i)))
-   o.position.set(X(i),sign*.19,.092);o.scale.set(r/.008,1,r/.008)
+  if(minor.length)marks.push(copies(g,new T.BoxGeometry(1,.14,.004),k.basic(navy),minor,(o,i)=>{
+   o.position.set(X(i),sign*.23,surface+.002);o.scale.x=min(.016,.56*(X(i+1)-X(i)))
   }))
   for(let j=1;j<10;j++)for(let i=1;i<10;i++){
    const x=X(j+i*.1)
-   ticks.push([[x,sign*.12,.092],[x,sign*(i===5?.291:.218),.092]])
+   ticks.push([[x,sign*.16,surface+.002],[x,sign*(i===5?.317:.252),surface+.002]])
   }
   marks.push(segments(k,ticks,navy,.92,g),engraving(k,digits,navy,g))
   if(sliding)studyPart(marks,'滑尺刻度','在滑尺上找到 b。相邻整数的比值逐渐接近 1，越往右，相邻整数刻线越密。')
@@ -287,20 +291,36 @@ function logscale(k,[a,b],step){
  }
  const cursor=named(k.group(),'cursor')
  studyPart(cursor,'对齐游标','滑尺的 1 对准 a 后，让游标穿过上尺的 b。沿竖线向下读，固定尺对应的数就是 ab。')
- // The cut-out above the top scale straddles its drag knob, even when
- // both controls coincide at the start. The rail shoes stay on the rails.
- k.soft([.126,1.57,.02],k.mat(sky,.22),[0,0,.143],cursor,.009)
- const hairline=k.rod([0,-.445,.159],[0,.445,.159],.014,coral,cursor)
+ // Print the index on the underside of the glass, close to the graduations.
+ k.soft([.126,1.51,.02],k.mat(sky,.22),[0,0,.143],cursor,.004)
+ const hairline=k.box([.01,.89,.004],coral,[0,0,.131],cursor)
  const cursorDepth=.185
  for(const side of [-1,1]){
   const depth=side>0?.334:cursorDepth
-  k.box([.113,.062,depth+.126],dark,[0,side*1.056,(depth-.174)/2],cursor)
-  k.box([.113,.29,.025],steel,[0,side*.93,depth-.0445],cursor)
-  k.rod([0,side*.733,depth-.026],[0,side*.961,depth-.026],.014,coral,cursor)
-  jewel(k,[0,side*.961,depth],.105,coral,cursor)
+  // Extrude the whole shoe along X so the rail passes through an open bore.
+  const shape=new T.Shape(),hole=new T.Path(),front=depth-.057
+  shape.moveTo(-front,-.049);shape.lineTo(.226,-.049)
+  shape.lineTo(.226,.049);shape.lineTo(-front,.049);shape.closePath()
+  hole.absarc(-railZ,0,railR+.006,0,tau,true);shape.holes.push(hole)
+  const shoe=new T.ExtrudeGeometry(shape,{depth:.113,bevelEnabled:false,curveSegments:12}).rotateY(PI/2)
+  k.mesh(shoe,dark,[-.0565,side*railY,0],cursor)
+  const end=railY+.049
+  if(side>0){
+   // Leave the start button visible and pickable when the indices coincide.
+   const strap=new T.Shape(),window=new T.Path()
+   strap.moveTo(-.15,.755);strap.lineTo(.15,.755);strap.lineTo(.15,end);strap.lineTo(-.15,end);strap.closePath()
+   window.moveTo(-.121,.8);window.lineTo(-.121,1.034);window.lineTo(.121,1.034);window.lineTo(.121,.8);window.closePath()
+   strap.holes.push(window)
+   k.mesh(new T.ExtrudeGeometry(strap,{depth:.025,bevelEnabled:false}),steel,[0,0,front],cursor)
+   jewel(k,[0,railY,depth],.078,coral,cursor)
+  }else{
+   k.box([.113,end-.755,.025],steel,[0,-(end+.755)/2,depth-.0445],cursor)
+   k.box([.022,.101,.006],coral,[0,-.8055,depth-.029],cursor)
+   jewel(k,[0,-.961,depth],.105,coral,cursor)
+  }
  }
- k.box([.113,.038,.149],steel,[0,.775,.2275],cursor)
- k.soft([.15,.151,.088],goldM,[0,.89,.069],upper,.022)
+ k.box([.113,.034,.144],steel,[0,.772,.205],cursor)
+ k.soft([.15,.119,.16],goldM,[0,.906,.033],upper,.022)
  const pivot=jewel(k,[0,.917,.145],.096,teal,upper)
  studyPart(pivot,'滑尺起点','滑尺最左边的 1 对应 lg 1 = 0。把它与下尺的 a 对齐，滑尺就移动了 lg a 个对数单位。')
  k.dragXY(pivot,Object.assign(x=>({0:clamp(Math.round(10**((x-x0)/pitch)),2,9)}),{planeZ:pivot.position.z}))
@@ -322,7 +342,10 @@ function sinerule(k,[d,A],step){
  k.view(.081,.903,.936)
  const cot=deg=>1/tan(D*deg),cotSum=cot(A)+cot(60)
  const W=min(5.27,3.29*cotSum)*(.79+.21*(d-30)/50),H=W/cotSum
- const a=[-W/2,.342,H/2],b=[W/2,.342,H/2],c=[a[0]+H*cot(A),.342,-H/2]
+ // Keep the horizontal construction and its travelling point above the
+ // hardware. The two optical axes still meet the flag at the same height.
+ const plane=.638,deck=.342-plane,axis=deck+.1175
+ const a=[-W/2,plane,H/2],b=[W/2,plane,H/2],c=[a[0]+H*cot(A),plane,-H/2]
  const terrain=named(k.group(),'survey',{a,b,c,unit:W/d})
  studyPart(terrain,'测区底座','三点共用同一水平面，三条边按同一比例绘制。改变基线长度时，模型会自动调整显示比例。')
  const goldM=paint(k,gold),dark=paint(k,navy),grass=paint(k,'#79c96e',.07,.045)
@@ -369,7 +392,11 @@ function sinerule(k,[d,A],step){
  studyPart(k.rod(b,c,.029,dark,terrain),'观测线 BC','从 B 瞄向 C 的方向和 BA 成 60°。这条视线与 AC 相交，交点确定目标的位置。')
  k.bind(ac,1,next(A,30,75,5))
  const pad=new T.CylinderGeometry(.025,.033,.025,12),thirds=[0,1,2]
- const leg=new T.CylinderGeometry(.019,.019,hypot(.153*.64,.222),12)
+ const run=.153*.64,rise=.2025,tilt=atan2(run,rise)
+ // Cut both ends level after splaying the legs. The axis still passes
+ // through the centre of each pad and the underside of the tripod head.
+ const leg=new T.CylinderGeometry(.019,.019,hypot(run,rise),12)
+ leg.applyMatrix4(new T.Matrix4().makeShear(-run/rise,0,0,0,0,0))
  const brace=new T.CylinderGeometry(.009,.009,hypot(.153*.69,.025),10)
  const tripod=(g,shape,mat,radius,y,slope=0)=>copies(g,shape,mat,thirds,(o,i)=>{
   const q=i*tau/3
@@ -386,21 +413,21 @@ function sinerule(k,[d,A],step){
   else if(p===a)studyPart(angle,'观测角 A','在 A 站从 AB 转向 AC，量得夹角 '+A+'°。固定基线和角 B 后，改变这个角会移动两条视线的交点。')
   else studyPart(angle,'观测角 B','B 站以 BA 为起始方向，转向 BC 得到 60°。与这个角配对的边是 AC。')
   studyPart(g,'测点三脚架','三个支架的中心标明三角形的顶点。用这三个点连线，仪器和旗杆本身的高度不计入边长。')
-  tripod(g,leg,dark,.153*.68,-.159,atan2(.153*.64,.222))
-  tripod(g,pad,goldM,.153,-.271)
-  tripod(g,brace,dark,.153*.345,-.1515,atan2(.153*.69,.025))
-  k.cyl(.018,.018,.11,dark,[0,-.102,0],g)
-  k.cyl(.119,.12,.056,dark,[0,-.028,0],g)
-  k.cyl(.105,.112,.052,goldM,[0,.026,0],g)
+  tripod(g,leg,dark,.153-run/2,deck-.056-rise/2,tilt)
+  tripod(g,pad,goldM,.153,deck-.271)
+  tripod(g,brace,dark,.153*.345,deck-.1515,atan2(.153*.69,.025))
+  k.cyl(.018,.018,.101,dark,[0,deck-.1065,0],g)
+  k.cyl(.119,.12,.056,dark,[0,deck-.028,0],g)
+  k.cyl(.105,.112,.052,goldM,[0,deck+.026,0],g)
   if(target){
    studyPart([
-    k.cyl(.02,.026,.428,dark,[0,.234,0],g),
-    k.soft([.308,.164,.04],coral,[.138,.378,0],g,.018),
-    k.soft([.049,.163,.046],cream,[.058,.378,0],g,.011)
+    k.box([.042,.155,.042],dark,[0,deck+.1295,0],g),
+    k.soft([.231,.125,.04],coral,[.1855,axis,0],g,.012),
+    k.box([.049,.125,.04],cream,[.0455,axis,0],g)
    ],'对岸目标旗','两条观测线都指向旗杆所在的 C 点。计算水平距离时，取旗杆在测量平面上的位置。')
   }else{
    const q=(p===a?A:120)*D
-   const sight=k.group([0,.117,0],g);sight.rotation.y=q
+   const sight=k.group([0,axis,0],g);sight.rotation.y=q
    studyPart(sight,'测角仪镜筒','两台镜筒从不同位置瞄向同一目标。各自的瞄准方向与通向另一测站的方向围成一个底角。')
    k.soft([.269,.131,.14],goldM,O,sight,.022)
    for(const [x1,x2,r,m] of [[.1345,.213,.071,dark],[.213,.222,.052,aqua],

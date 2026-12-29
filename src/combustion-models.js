@@ -259,6 +259,7 @@ function followerGeometry(){
  return {tread,bore,pin,fork}
 }
 function valves(k,[rpm,cylinder],step){
+ k.grounded=true
  const m=finishes(k),{steel,graphite,blue,orange,navy,ivory,edge,gold,teal}=m
  const g=k.group([0,-.04,0]),base=.439,bottom=-1.618
  // The camera faces the section between two inlet/outlet branches.
@@ -315,7 +316,10 @@ function valves(k,[rpm,cylinder],step){
  const journal=turned([[.043,.7165],[.154,.7165],[.154,.7675],[.079,.7675],[.064,.783],[.064,1.026],[.043,1.026]])
  const ferrule=turned([[.179,-.045],[.214,-.045],[.222,-.035],[.222,.035],[.214,.045],[.179,.045]])
  const seatRadius=y=>.212-(y-.4105)*.091/.075
- const seat=turned([[seatRadius(base),base],[.218,base],[.218,.497],[.14,.497],[.14,.47],[seatRadius(.47),.47]])
+ const throatY=.4105+(.212-.14)*.075/.091
+ const seat=turned([[seatRadius(base),base],[.218,base],[.218,.497],[.14,.497],[.14,throatY]])
+ // Match the chords as well as the slope of the seat's sealing face.
+ const cone=new T.CylinderGeometry(.121,.212,.075,seat.parameters.segments)
  const coil=new T.CatmullRomCurve3(Array.from({length:91},(_,j)=>
   new T.Vector3(.121*cos(TAU*j/15),.405*j/90,.121*sin(TAU*j/15))))
  const springGeometry=new T.TubeGeometry(coil,182,.018,10)
@@ -339,10 +343,10 @@ function valves(k,[rpm,cylinder],step){
   const v=studyPart(k.group([x,0,0],g),intake?'进气门':'排气门',intake?
    '阀盘向下离开阀座时，新鲜混合气进入气缸。进气结束后关闭，避免压缩时气体回流。':
    '排气时阀盘被压下，活塞上行排出废气。做功时排气门关闭，让膨胀的燃气推动活塞。')
-  k.cyl(.034,.034,.891,steel,[0,.871,0],v)
-  k.cyl(.121,.212,.075,color,[0,.448,0],v)
-  k.cyl(.207,.203,.021,steel,[0,.404,0],v)
-  k.cyl(.142,.142,.058,graphite,[0,1.237,0],v)
+  k.cyl(.034,.034,.7225,steel,[0,.84675,0],v)
+  k.mesh(cone,color,[0,.448,0],v)
+  k.cyl(.207,.203,.017,steel,[0,.402,0],v)
+  k.cyl(.142,.142,.048,graphite,[0,1.232,0],v)
   k.cyl(.159,.149,.036,color,[0,1.274,0],v)
   const rollerY=camY-camBase-rollerR
   const roller=k.mesh(follower.tread,steel,[0,rollerY,0],v)
@@ -361,10 +365,10 @@ function valves(k,[rpm,cylinder],step){
    '蓝色凸轮在进气冲程压下进气门。曲轴转两圈，凸轮只转一圈，每个循环进气门开启一次。':
    '橙色凸轮在排气冲程压下排气门。它与进气凸轮转速相同，凸起朝向不同，控制各自开启的时机。')
   k.mesh(camGeometry,color,[0,0,-.108],cam)
-  m.disc(cam,0,0,0,.136,.293,graphite)
-  m.disc(cam,0,0,.143,.089,.045,steel,8)
-  m.disc(cam,0,0,.171,.051,.018,navy,6)
-  m.disc(cam,0,-.21,.122,.032,.02,ivory)
+  for(const side of [-1,1])m.disc(cam,0,0,side*.12725,.136,.0385,graphite)
+  m.disc(cam,0,0,.156,.089,.019,steel,8)
+  m.disc(cam,0,0,.17275,.051,.0145,navy,6)
+  m.disc(cam,0,-.21,.12,.032,.024,ivory)
   const points=[...track.slice(1).reverse(),[s*.487,.509,.079],[s*.403,.352,.245],[s*.613,-.064,.391],[s*.12,-.269,.36]]
   const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)))
   const beads=Array.from({length:9},()=>k.mesh(markerGeometry,intake?teal:orange,[0,0,0],g))
@@ -399,7 +403,7 @@ function valves(k,[rpm,cylinder],step){
    }
   })
   k.bind(cam,0,rpm>=4200?600:rpm+300)
-  batchAt(v)
+  batchAt(v);batchAt(cam)
  }
  k.label(cylinder+' 号缸 · '+phases(step),[0,-.258,.905],'#06b2b4',piston)
  k.label('凸轮轴 '+rpm/2+' r/min',[.526,1.677,.141],'#ef9c24',g)
@@ -435,7 +439,18 @@ function firing(k,[n,c],step){
  const inactive=[],lamps=[],unlit=k.basic('#2c93b8')
  const steel=k.mat('#b7cee1',1,.66,.27),navy=k.mat('#183960',1,.42,.26)
  const outline=k.mat('#7baace',.675)
- const socket=turned([[.027,-.074],[.065,-.074],[.065,-.016],[.082,-.009],[.082,0],[.027,0]])
+ const socket=new T.LatheGeometry([[.026,-.074],[.065,-.074],[.065,-.016],[.082,-.009],
+  [.082,0],[.026,0],[.026,-.074]].map(p=>new T.Vector2(...p)),64)
+ // A quarter turn must land on a vertex for the upright rails to meet the ring.
+ const rimGeometry=new T.TorusGeometry(.432,.023,12,112)
+ // Trim the glass to a circular foot on the socket. Preserve the overall
+ // lens height and keep the foot planted as the light pulses.
+ const dome=radius=>{
+  const angle=.84*PI
+  return new T.SphereGeometry(radius,32,20,0,TAU,0,angle)
+   .translate(0,-radius*cos(angle),0).scale(1,2/(1-cos(angle)),1).translate(0,-radius,0)
+ }
+ const lenses=[dome(.067),dome(.114)]
  for(const [i,unit] of model.drive.cycles.entries()){
   const chosen=current===i+1
   unit.gas.visible=true
@@ -443,9 +458,10 @@ function firing(k,[n,c],step){
   const post=studyPart(k.group([x,1.012,0],model.center),chosen?'做功缸标记':'其余三缸标记',
    chosen?('橙色圆环与上方的灯一起标出本步开始做功的 '+current+' 号缸。曲轴再转半圈，轮到 '+order[(step+1)%4]+' 号缸。'):
     '其余三缸分别在进气、压缩和排气。和做功缸一起下行的那只活塞正处于进气冲程。')
-  const rim=k.ring(.432,.023,chosen?'#f76617':'#698aab',[0,-.285,0],post)
-  const radius=chosen?.114:.067
-  const lens=k.ball(radius,chosen?k.basic('#fc8726'):unlit,[0,0,0],post)
+  const rim=k.mesh(rimGeometry,chosen?'#f76617':'#698aab',[0,-.285,0],post)
+  rim.rotation.x=-PI/2
+  const glass=lenses[Number(chosen)],radius=glass.parameters.radius
+  const lens=k.mesh(glass,chosen?k.basic('#fc8726'):unlit,[0,0,0],post)
   // The indicator is carried by the rear half of the ring, keeping the
   // front of the gas column open. The tip clears the crown at top centre.
   k.mesh(socket,navy,[0,-radius,0],post)

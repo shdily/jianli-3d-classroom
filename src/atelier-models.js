@@ -178,6 +178,7 @@ function markers(k,r,c){
  }
 }
 function weathercock(k,[i],s){
+ k.grounded=true
  // Seven equally spaced tracers wrap twice, so one is just before the
  // end of its path a moment before the first seventh of a half-cycle.
  k.frameTimes=[0,1/14-.0001]
@@ -185,22 +186,33 @@ function weathercock(k,[i],s){
  k.grounded=true
  const angle=(i-1)*PI/2
  const dir=(a,d,h)=>[sin(a)*d,h,-cos(a)*d]
+ // A multiple of four puts a vertex at the bottom of the bead.
+ function bead(r,t,y,m){
+  const o=k.mesh(new T.TorusGeometry(r,t,12,96),m,[0,y+t,0])
+  o.rotation.x=-PI/2
+  return o
+ }
  studyPart([
   k.cyl(2.361,2.401,.202,graphite,[0,-.941,0]),
   k.cyl(2.227,2.241,.062,iron,[0,-.809,0]),
-  k.ring(2.275,.023,brass,[0,-.817,0]),
-  k.ring(1.475,.022,cloud,[0,-.756,0])
+  bead(2.275,.023,-.84,brass),
+  bead(1.475,.022,-.778,cloud)
  ],'方位底盘','转动画面后，先在底盘上找北。北和南相对，东和西相对。要照着底盘认风向，画面上方不一定是北。')
  for(const j of range(16)){
   const b=j*tau/16
-  if(j%4)studyPart(k.rod(dir(b,1.571,-.751),dir(b,1.907,-.751),.027,cloud),'方位分格线','沿着圆盘从北数到东，中间有三道短线。它们把两个相邻的大方位之间的圆弧分成了四个相等的小格。')
+  if(j%4){
+   const mark=k.rod(dir(b,1.571,-.751),dir(b,1.907,-.751),.027,cloud)
+   mark.rotation.set(-PI/2,-b,0,'YXZ')
+   studyPart(mark,'方位分格线','沿着圆盘从北数到东，中间有三道短线。它们把两个相邻的大方位之间的圆弧分成了四个相等的小格。')
+  }
   else{
    const selected=j/4===i-1
    const g=k.group(dir(b,1.874,-.7135))
    studyPart(g,'四方位按钮','点选底盘上的一个圆钮，就能换一个来风方向。看哪个圆钮变亮，再找朝向它的金色箭头。')
    k.bind(g,0,j/4+1)
    k.cyl(.271,.29,.129,selected?brass:graphite,[0,0,0],g)
-   const digit=number(k,j/4+1,[0,.066,0],.257,ivory,g)
+   const digit=number(k,j/4+1,[0,.0645,0],.257,ivory,g)
+   Object.assign(digit.material,{polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
    digit.rotation.x=-PI/2
    studyPart(digit,'方位编号','圆钮上的 1、2、3、4 依次表示北、东、南、西。金色箭头对着 2 号，表示风从东边吹来。')
    k.label((j/4+1)+' '+winds[j/4],[0,.083,0],selected?amber:aqua,g)
@@ -217,14 +229,31 @@ function weathercock(k,[i],s){
  const vane=name(k.group([0,1.138,0]),'vane')
  vane.rotation.y=-angle
  k.bind(vane,0,next(i,1,4))
- studyPart([journal(k,.064,.124,.196,brass,[0,0,0],vane),
-  k.rod([0,0,.113],[0,0,.921],.05,graphite,vane),
-  k.rod([0,0,-.113],[0,0,-1.059],.05,graphite,vane)],
+ // The saddle follows eight facets of the brass sleeve. Its flat
+ // outer face carries the full end of the round bar.
+ const hubRadius=.124
+ const seat=range(9).map(j=>{
+  const a=(j-4)*tau/48
+  return new T.Vector2(hubRadius*sin(a),hubRadius*cos(a))
+ })
+ seat.push(new T.Vector2(.062,.174),new T.Vector2(-.062,.174))
+ const saddle=mergeVertices(new T.ExtrudeGeometry(new T.Shape(seat),{depth:.12,bevelEnabled:false})
+  .translate(0,0,-.06).rotateX(PI/2))
+ function arm(end){
+  const bar=new T.CylinderGeometry(.05,.05,Math.abs(end)-.174,24)
+   .rotateX(PI/2).translate(0,0,(Math.abs(end)+.174)/2)
+  const o=k.mesh(mergeGeometries([saddle,bar]),graphite,[0,0,0],vane)
+  if(end<0)o.rotation.y=PI
+  return o
+ }
+ studyPart([journal(k,.064,hubRadius,.196,brass,[0,0,0],vane),arm(.921),arm(-1.059)],
   '风向标横杆','横杆中间的圆套能绕竖轴转动。两端的箭头和尾片连在同一根横杆上，所以转到哪里都朝着相反的方向。')
  const nose=name(k.cyl(0,.286,.664,amber,[0,0,-1.391],vane),'nose')
  studyPart(nose,'迎风箭头','风向标转稳后，金色箭头指向风吹来的地方。箭头指东，说明风从东边吹来，这阵风就叫东风。')
  nose.rotation.x=-PI/2
- studyPart(k.soft([.108,.647,.69],red,[0,0,1.266],vane,.022),
+ const fin=new T.Shape([[.921,-.187],[1.254,-.3235],[1.555,-.3235],[1.611,-.2675],
+  [1.611,.2675],[1.555,.3235],[1.254,.3235],[.921,.187]].map(([z,y])=>new T.Vector2(-z,y)))
+ studyPart(k.mesh(new T.ExtrudeGeometry(fin,{depth:.108,bevelEnabled:false}).rotateY(PI/2),red,[-.054,0,0],vane),
   '宽尾片','风从侧面吹到宽大的红色尾片上，会推着尾片和横杆一起转。转稳后，尾片停在风吹去的一侧。')
  studyPart([-1,1].map(sign=>k.box([.009,.583,.11],ivory,[sign*.0585,0,1.474],vane)),
   '尾片标线','从侧面找红色尾片上的白条。白条跟着尾片换方向，能帮你认出下风的一端。白条在南边时，吹的是北风。')
@@ -528,16 +557,22 @@ function echo(k,[d],s){
 
 
 function pinhole(k,[a,b],s){
+ k.grounded=true
  k.view([-.333,-.306,-.436,-.414][s],[.196,.136,.294,.108][s],1.012)
  k.grounded=true
  // Use the same scale on all axes. The object and image are in parallel
  // planes; rays are drawn as single, unbroken straight segments.
  const unit=6.032/(a+b),hole=(a-b)*unit/2,H=8*unit,h=imageHeight(a,b)*unit
  const object=-3.016,screen=3.016
- const track=[k.soft([6.953,.217,1.126],graphite,[0,-1.416,0])]
+ const track=[k.soft([6.953,.217,1.126],graphite,[0,-1.416,0],undefined,.014)]
+ // Chamfer only the top corners. The flat end face seats the rail all
+ // the way down to the bed, including the lowest edge of its end cap.
+ const profile=new T.Shape([[-.0765,-.069],[.0765,-.069],[.0765,.051],
+  [.0585,.069],[-.0585,.069],[-.0765,.051]].map(p=>new T.Vector2(...p)))
+ const stop=new T.ExtrudeGeometry(profile,{depth:.089,bevelEnabled:false}).translate(0,0,-.0445).rotateY(PI/2)
  for(const z of [-.471,.471]){
   track.push(k.rod([-3.328,-1.2575,z],[3.328,-1.2575,z],.05,iron))
-  for(const sign of [-1,1])track.push(k.soft([.089,.138,.153],iron,[sign*3.3725,-1.2385,z],undefined,.018))
+  for(const sign of [-1,1])track.push(k.mesh(stop,iron,[sign*3.3725,-1.2385,z]))
  }
  studyPart(track,'光具座导轨','顺着导轨依次找亮箭头、小孔板和光屏。孔两边的距离都沿着导轨方向量。')
  for(const x of [object,hole,screen]){
@@ -549,15 +584,16 @@ function pinhole(k,[a,b],s){
  plate.moveTo(-.869,-1.143);plate.lineTo(.869,-1.143);plate.lineTo(.869,1.143);plate.lineTo(-.869,1.143);plate.closePath()
  const opening=new T.Path()
  opening.absarc(0,0,.071,0,tau,true);plate.holes.push(opening)
- const mask=name(k.mesh(new T.ExtrudeGeometry(plate,{depth:.054,bevelEnabled:false}),graphite,[hole-.027,0,0]),'aperture')
+ // A full arc uses twice curveSegments, matching both 48-sided rims.
+ const mask=name(k.mesh(new T.ExtrudeGeometry(plate,{depth:.054,curveSegments:24,bevelEnabled:false}),graphite,[hole-.027,0,0]),'aperture')
  studyPart(mask,'小孔遮光板','板挡住了大部分光。只有穿过中央小孔的光才能继续向前，到达光屏。')
  mask.rotation.y=PI/2
  for(const side of [-1,1])studyPart(journal(k,.071,.109,.016,brass,[hole+.035*side,0,0],undefined,true),
   '小孔边框','两圈标出同一个小孔的前后边缘。看两条光路在孔中交叉，各自仍沿直线前进。')
- const pane=name(k.group([screen,0,0]),'screen')
+ const pane=name(k.group([screen,0,0]),'screen'),face=.008
  studyPart(pane,'光屏边框','沿着屏框的竖边看像的上下方向。屏面与亮箭头所在的平面保持平行。')
  k.bind(pane,1,next(b,10,40,10))
- studyPart(k.box([.04,2.122,1.6],k.mat('#bce4e6',.391),[.028,0,0],pane),
+ studyPart(k.box([.04,2.122,1.6],k.mat('#bce4e6',.391),[face+.02,0,0],pane),
   '接像光屏','穿过小孔的光落在这块屏上。保持物体到孔的距离不变，屏离孔越远，像越大。')
  for(const sign of [-1,1]){
   k.soft([.118,2.122,.082],jade,[.018,0,sign*.841],pane,.013)
@@ -570,10 +606,10 @@ function pinhole(k,[a,b],s){
  for(const [len,sign,parent] of [[H,1,g],[h,-1,pane]]){
   // The image is a thin relief on the screen, not a second solid cone.
   const body=sign>0?k.rod([0,-len*.5,0],[0,len*.168,0],len*.065,jade,parent):
-   k.box([.016,len*.668,len*.13],jade,[0,len*.166,0],parent)
+   k.box([2*face,len*.668,len*.13],jade,[0,len*.166,0],parent)
   const triangle=new T.Shape([[-.175,-.168],[.175,-.168],[0,-.5]].map(([x,y])=>new T.Vector2(x*len,y*len)))
   const head=sign>0?k.cyl(0,len*.175,len*.332,brass,[0,len*.334,0],parent):
-   k.mesh(new T.ExtrudeGeometry(triangle,{depth:.016,bevelEnabled:false}).rotateY(PI/2),brass,[-.008,0,0],parent)
+   k.mesh(new T.ExtrudeGeometry(triangle,{depth:2*face,bevelEnabled:false}).rotateY(PI/2),brass,[-face,0,0],parent)
   studyPart([body,head],sign>0?'发光箭头':'屏上倒像',sign>0?
    '亮箭头高 8 厘米，尖端朝上。点击箭头改变它到孔的距离，观察像的大小。':
    '物体的上端成像在下方，下端成像在上方。把各点的像连起来，箭头就朝下了。')
@@ -586,7 +622,11 @@ function pinhole(k,[a,b],s){
   studyPart([ray,photon],j===1?'尖端光路':'底端光路',j===1?
    '从尖端出发的光斜向下穿过小孔，继续向下，照在光屏的下半部。':
    '从底端出发的光斜向上穿过小孔，继续向上，照在光屏的上半部。')
-  k.tick(t=>photon.position.fromArray(lerp(from,to,t)))
+  k.tick(t=>{
+   photon.position.fromArray(lerp(from,to,t))
+   // Flatten the moving spot against the image without crossing the glass.
+   photon.scale.x=Math.min(1,(screen+face-photon.position.x)/.06)
+  })
  }
  k.label('物高 8 cm',[object,H/2,0],amber)
  k.label('小孔',[hole,0,0],ivory)
@@ -1046,13 +1086,14 @@ function winch(k,[r,w],s){
 }
 
 function braking(k,[v,f],s){
+ k.grounded=true
  k.frameTimes=[0,1]
  k.view([.327,-.262,.14,.019][s],[.38,.261,.417,.206][s],1.057)
  k.grounded=true
  const d=stopDistance(v,f),origin=-2.703,unit=1.344,end=origin+d*unit
  const track=name(k.group(),'track')
  k.bind(track,1,next(f,2,5))
- studyPart(k.soft([6.937,.271,2.217],graphite,[0,-.731,0],track),
+ studyPart(k.soft([6.937,.271,2.217],graphite,[0,-.731,0],track,.045),
   '水平轨道底座','底座使轨道保持水平。滑块的重力与轨道对它的支持力沿竖直方向相互平衡。')
  studyPart(k.soft([6.736,.103,1.869],k.mat('#8e725d',1,.049,.778),[0,-.544,0],track),
   '粗糙接触面','点击轨道改变滑动摩擦力。保持初速度不变，比较滑块停下时离起点有多远。')
@@ -1060,7 +1101,11 @@ function braking(k,[v,f],s){
  for(const i of range(41)){
   const x=origin+i*unit/10
   marks.push([.021,.021,i%10?.128:.289,x,-.482,.726])
-  if(i%10===0)ticks.push(number(k,i/10,[x,-.731,1.11],.153,ivory,track))
+  if(i%10===0){
+   const digit=number(k,i/10,[x,-.731,1.1085],.153,ivory,track)
+   Object.assign(digit.material,{polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
+   ticks.push(digit)
+  }
  }
  const strip=graduations(k,marks,track)
  strip.material=k.mat(ivory)
@@ -1077,11 +1122,21 @@ function braking(k,[v,f],s){
  const block=name(k.group([origin,0,0]),'block')
  studyPart(block,'运动滑块','滑块质量固定为 1 千克。点击滑块改变初速度，保持摩擦力不变，试试初速度加倍时停距怎样变。')
  k.bind(block,0,next(v,2,4))
- k.soft([.817,.694,.826],jade,[0,-.136,0],block)
- const loop=new T.Shape([[-.43,-.4925],[.43,-.4925],[.43,.225],[-.43,.225]].map(p=>new T.Vector2(...p)))
- loop.holes.push(new T.Path([[-.413,-.483],[-.413,.211],[.413,.211],[.413,-.483]].map(p=>new T.Vector2(...p))))
+ const body=k.soft([.817,.694,.826],jade,[0,-.136,0],block)
+ // Read the straight section of the body's rounded sides. The strap
+ // uses those exact facets inside and offsets their normals outside.
+ const {position,normal}=body.geometry.attributes,section=new Map()
+ for(let i=0;i<position.count;i++){
+  if(Math.abs(normal.getX(i))>1e-6)continue
+  const x=-position.getZ(i),y=position.getY(i)
+  const outer=new T.Vector2(x-.017*normal.getZ(i),y+(y>0?.014:.0095)*normal.getY(i))
+  section.set(x+','+y,[new T.Vector2(x,y),outer])
+ }
+ const profile=[...section.values()].sort(([a],[b])=>a.angle()-b.angle())
+ const loop=new T.Shape(profile.map(pair=>pair[1]))
+ loop.holes.push(new T.Path(profile.map(pair=>pair[0]).reverse()))
  const shoe=new T.ExtrudeGeometry(loop,{bevelEnabled:false,depth:.097}).translate(0,0,-.0485).rotateY(PI/2)
- for(const sign of [-1,1])k.mesh(shoe,graphite,[sign*.215,0,0],block)
+ for(const sign of [-1,1])k.mesh(shoe,graphite,[sign*.215,body.position.y,0],block)
  studyPart(k.soft([.279,.056,.449],turquoise,[0,.239,0],block),
   '滑块中心标记','从上面看，标记中心正对滑块的中点。用它对准起点线和停止位置线，避免把滑块自身的长度算进去。')
  const arrow=name(k.arrow([0,.894,0],[1,.894,0],turquoise,.074,block),'speed')
@@ -1096,6 +1151,9 @@ function braking(k,[v,f],s){
   block.position.x=origin+unit*d*(2*t-t*t)
   arrow.visible=resist.visible=t<1
   arrow.scale.x=.352*v*(1-t)
+  // Preserve the arrowhead's aspect ratio as the speed tends to zero.
+  const width=Math.min(1,arrow.scale.x/.7)
+  for(const part of arrow.children)part.scale.set(width,1,width)
   label.text=t===1?'已停下':'速度 '+round(v*(1-t))+' m/s'
  })
 }

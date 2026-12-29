@@ -225,7 +225,8 @@ function projectile(k,[v,a],step){
  const s=min(5.7/range,3/peak),R=range*s,H=peak*s,y=-max(.77,H/2)
  const path=u=>[R*(u-.5),y+H*4*u*(1-u),0]
  k.view([-.23,.16,-.25,.03][step],[.28,.15,.34,.13][step],1.08)
- const floor=y-.206
+ const hoopR=.139,hoopTube=.009,guideY=.046,guideR=.012
+ const floor=y-(hoopR+hoopTube+guideY+guideR)
  const pitch=choose(k,k.group([0,floor,0]),0,cycle(v,12,28,2)),line=flatTint(k,ice,.81),marks=[]
  studyPart(pitch,'水平测距场','起点和落点的高度相同。沿地面刻线比较水平距离，刻度会随射程一起缩放。')
  k.soft([R+.84,.139,1.83],k.mat('#1c3535',.99,.39,.33),[0,-.07,0],pitch)
@@ -290,25 +291,27 @@ function projectile(k,[v,a],step){
  }
  studyPart(track,'已经飞过的弧线','这段弧线从起点延伸到球的当前位置。弧长记录路程，水平投影才对应水平位移。')
  const flashes=part('等时位置点','把飞行时间分成十六等份。相邻点之间的水平距离相等，靠近顶点时竖直间距变小。')
- const beads=[],dots=new T.InstancedMesh(new T.SphereGeometry(.032,32,22),k.basic(ivory),5)
+ // A point sprite at the centre of the opaque trail loses its core to
+ // depth testing. Give all sixteen intervals solid, raised endpoints.
+ const beads=[],dots=new T.InstancedMesh(new T.SphereGeometry(1,16,12),k.basic(ivory),17)
  for(let i=0;i<=16;i++){
-  const p=path(i/16)
+  const p=path(i/16),r=i%4===0?.064:i%2?.046:.053
   beads.push([p,i%2?amber:ivory,i%2?10:15])
-  if(i%4===0)dots.setMatrixAt(i/4,matrix.makeTranslation(...p))
+  dots.setMatrixAt(i,matrix.makeScale(r,r,r).setPosition(...p))
  }
  k.root.add(dots);flashes(dots)
  lights(k,beads,k.root,flashes)
  const ball=choose(k,k.group(),1,cycle(a,20,70,5))
  studyPart(ball,'飞行中的球','观察球心的运动。上升时竖直速度逐渐减小，到顶点时球仍有向前的水平速度。')
  k.mesh(new T.SphereGeometry(.141,44,32),enamel(k,'#ff9830',.25,.15),O,ball)
- const seam=k.mat(deep),hoops=new T.InstancedMesh(new T.TorusGeometry(.139,.009,8,56),seam,3)
+ const seam=k.mat(deep),hoops=new T.InstancedMesh(new T.TorusGeometry(hoopR,hoopTube,8,56),seam,3)
  for(let j=0;j<3;j++)hoops.setMatrixAt(j,matrix.makeRotationY(j*PI/3))
  ball.add(hoops)
  k.ring(.14,.01,seam,O,ball);k.glow(O,gold,1.03,ball)
  const shadow=part('球的地面投影','沿竖线找到球在地面上的投影。它匀速前进，上升和下降阶段各走完全程的一半。')
  const guide=shadow(k.group(O,pitch))
- k.rod([0,.046,-.831],[0,.046,.831],.012,k.basic(ice),guide)
- k.ring(.18,.012,k.basic(amber),[0,.046,0],guide)
+ k.rod([0,guideY,-.831],[0,guideY,.831],guideR,k.basic(ice),guide)
+ k.ring(.18,guideR,k.basic(amber),[0,guideY,0],guide)
  const vertical=segment(k,.01,flatTint(k,'#00977e',.95),k.root,shadow)
  const apex=k.label(step===2?'滞空 ≈ '+round(flight)+' s':'最高点 ≈ '+round(peak)+' m',path(.5),ice)
  const landing=k.label('水平射程 ≈ '+round(range)+' m',path(1))
@@ -330,7 +333,7 @@ function projectile(k,[v,a],step){
  k.tick(t=>{
   const p=path(t)
   ball.position.set(...p);guide.position.x=p[0]
-  vertical([p[0],floor+.046,0],p)
+  vertical([p[0],floor+guideY+guideR,0],[p[0],p[1]-hoopR-hoopTube,0])
   const index=Math.ceil(t*segments)
   // Several seeks may occur before the renderer consumes these ranges.
   // Retain pending restores, coalescing to one upload if rendering stalls.
@@ -676,9 +679,11 @@ function digitalEarth(k,r){
  material.map=map
  const planet=k.mesh(new T.SphereGeometry(r,112,72),material)
  planet.rotation.order='YXZ';planet.rotation.y=2.3
- studyPart([planet,lens(k,new T.SphereGeometry(1.035*r,80,56),'#17afff',.94)],
+ const shell=1.035*r
+ studyPart([planet,lens(k,new T.SphereGeometry(shell,80,56),'#17afff',.94)],
   '地球与经纬网','把地球看成球对称天体。经纬网帮助辨认方向，计算引力时用卫星到地心的距离。')
  k.glow(O,'#227bff',r*3.3)
+ return shell
 }
 // The last cross-section moves with the satellite. Restore the old column
 // before seeking in either direction, retaining one immutable index buffer.
@@ -716,12 +721,13 @@ function orbitTrail(k,R){
 function orbit(k,[r],step){
  const {speed,period}=calc.orbit(r),R=2.32,earth=R*6371/r
  k.view([.45,-.25,.14,.36][step],[1.04,1.12,1.02,1.12][step],.92)
- digitalEarth(k,earth)
+ const shell=digitalEarth(k,earth)
  const ticks=[],markers=[]
  for(let j=0;j<120;j++){
   const a=tau*j/120,u=[cos(a),0,sin(a)]
-  ticks.push([mul(u,R+.048),mul(u,R+(j%5?.096:.156))])
-  if(j%5===0)markers.push([mul(u,R),j%30?amber:ivory,j%30?8:17])
+  const tip=mul(u,R+(j%5?.096:.156))
+  ticks.push([mul(u,R+.048),tip])
+  if(j%5===0)markers.push([tip,j%30?amber:ivory,j%30?8:17])
  }
  const scale=part('轨道等分刻度','一周分成 120 个小格。匀速圆周运动中，卫星扫过相同格数所用的时间相等。')
  scale(ruling(k,ticks,'#26798d',.91));lights(k,markers,k.root,scale)
@@ -786,6 +792,8 @@ function orbit(k,[r],step){
  const trail=orbitTrail(k,R)
  const distance=part('地心到卫星的半径','从地心量到卫星是 '+r+' km。减去地球半径 6371 km，才是卫星离地面的高度。')
  const radius=distance(k.rod(O,[R,0,0],.012,k.basic(ivory,.82),radial))
+ // Keep the tangent shaft above both orbit tubes as it exits the bus.
+ const velocityY=.1,velocityTip=[R,velocityY,-1.3],gravityTip=[max(R-.98,shell+.025),0,0]
  if(step===0){
   // View the radius through the shaded sphere as a dashed construction.
   const dashed=[]
@@ -796,15 +804,15 @@ function orbit(k,[r],step){
   distance(helper,pin)
  }else{
   radius.material.opacity=.35
-  studyPart(k.arrow([R,.04,0],[R,.04,-1.3],enamel(k,'#20ffc2'),.036,radial),
+  studyPart(k.arrow([R,velocityY,0],velocityTip,enamel(k,'#20ffc2'),.036,radial),
    '切向速度','速度方向沿轨道切线，始终垂直于半径。卫星绕行时速度的大小不变，方向不断改变。')
-  studyPart(k.arrow([R,0,0],[R-min(.98,R-earth-.025),0,0],enamel(k,'#ff477a'),.038,radial),
+  studyPart(k.arrow([R,0,0],gravityTip,enamel(k,'#ff477a'),.038,radial),
    '地球引力方向','地球引力指向地心，为卫星提供向心加速度。箭头只表示方向，长度不表示力的大小。')
  }
  k.label(step===0?'地心':'地球',O,ice)
  k.label(step===0?'r = '+r+' km':step===3?'周期 ≈ '+round(period/60)+' min':'卫星',O,amber,sat)
- if(step===1)k.label('引力指向地心',[R-min(.98,R-earth-.025),0,0],red,radial)
- if(step===2)k.label('v ≈ '+round(speed)+' km/s',[R,.04,-1.3],ice,radial)
+ if(step===1)k.label('引力指向地心',gravityTip,red,radial)
+ if(step===2)k.label('v ≈ '+round(speed)+' km/s',velocityTip,ice,radial)
  k.tick(t=>{
   radial.rotation.y=tau*t
   trail(t)
@@ -888,6 +896,7 @@ function field(k,[q,r],step){
 function flow(k,[ratio,m],step){
  const {volumeRate,velocity}=calc.flow(ratio,m)
  const R=ratio*.614,W=4.95
+ k.grounded=true
  k.view([-.46,.18,.68,-.32][step],[.32,.18,.23,.25][step],1.052)
  const tube=choose(k,k.group(),0,cycle(ratio,.5,2,.25))
  const wall=.042,run=W-2*.195
@@ -909,6 +918,8 @@ function flow(k,[ratio,m],step){
   node.removeFromParent();k.root.add(pair)
   return pair
  }
+ // Two feet lift the pendant gauge clear of the bench.
+ base(paired(k.soft([.7,.23,1.35],'#425460',[2.328,-1.6615,0])))
  // A curved saddle bears on the end sleeve, leaving the bore unobstructed.
  const seat=new T.Shape(),arc=.48
  seat.absarc(0,0,R+.122,-PI/2-arc,-PI/2+arc,false)
@@ -929,11 +940,11 @@ function flow(k,[ratio,m],step){
  k.soft([.316,.087,.069],'#536471',[0,-.087,-.062],dial,.013)
  k.cyl(.341,.341,.11,'#20333a',O,dial).rotation.x=PI/2
  k.ring(.342,.032,'#a6bdb6',[0,0,.068],dial).rotation.x=0
- const tickPoint=(v,d)=>[d*cos((1.196-v*.348)*PI),d*sin((1.196-v*.348)*PI),.074]
+ const tickPoint=(v,d,z=.059)=>[d*cos((1.196-v*.348)*PI),d*sin((1.196-v*.348)*PI),z]
  const graduations=[]
  for(let j=0;j<=20;j++)graduations.push([tickPoint(1+j*.1,j%5?.251:.206),tickPoint(1+j*.1,.291)])
  ruling(k,graduations,ivory,.96,dial)
- k.rod([0,0,.068],tickPoint(m,.246),.019,'#fa7417',dial);k.ball(.038,peach,[0,0,.068],dial)
+ k.rod([0,0,.09],tickPoint(m,.246,.09),.019,'#fa7417',dial);k.ball(.038,peach,[0,0,.09],dial)
  choose(k,dial,1,cycle(m,1,3))
  const chrome=k.mat('#8cb8e8',1,.73,.19),shell=k.mat('#11335e',1,.52,.27)
  const tap=h=>[2.348,-.8*(R+h),.6*(R+h)]
@@ -956,7 +967,10 @@ function flow(k,[ratio,m],step){
   const collar=k.mesh(flange,shell,[x,0,0])
   collar.rotation.z=-side*PI/2;choose(k,collar,0,cycle(ratio,.5,2,.25))
   const finishes=[chrome,k.basic(color),chrome,flatTint(k,color,.85)]
-  port(collar,ruler(k,x+.043*side,R+.072,color))
+  // Straddle the support with the two nearest long ticks at maximum bore.
+  const marks=ruler(k,x+.043*side,R+.072,color)
+  marks.rotation.x=PI/12
+  port(collar,marks)
   for(const [i,[geometry,dx]] of bands.entries()){
    const band=k.mesh(geometry,finishes[i],[x+side*dx,0,0])
    band.rotation.y=PI/2
@@ -979,8 +993,11 @@ function flow(k,[ratio,m],step){
  const runners=[],rails=[],tracers=[],colors=[]
  for(const [r,n,c] of [[0,1,'#ffb432'],[.45,6,'#ffe06e'],[.71,9,'#28ffdb'],[.9,12,'#5a9aff']]){
   const hue=new T.Color(c).toArray()
+  // Centre each half-ring between the two edges of the profile plane.
+  const front=Math.ceil(n/2)
   for(let i=0;i<n;i++){
-   const y=R*r*cos(i*tau/n),z=R*r*sin(i*tau/n)
+   const angle=i<front?PI*(i+.5)/front:PI+PI*(i-front+.5)/(n-front)
+   const y=R*r*cos(angle),z=R*r*sin(angle)
    rails.push([[-W/2,y,z],[W/2,y,z]])
    colors.push(...hue,...hue)
    for(let j=0;j<3;j++){
@@ -1013,7 +1030,8 @@ function flow(k,[ratio,m],step){
    rim(k,R,.28,flatTint(k,'#ff947a',.84),.012)],
    '流速分布面','沿管径剖开分布面得到抛物线。管轴处的流速最大，截面平均流速为最大值的一半。')
   const speeds=part('各层流速','箭头长度表示同一截面上各处流速的相对大小。观察从管轴向两侧逐渐变短的箭头。')
-  const arrowColor=k.basic('#ff967f')
+  // The centre arrow shares the axial streamline. Keep its tracer visible.
+  const arrowColor=flatTint(k,'#ff967f',.62)
   for(let j=-3;j<=3;j++)speeds(k.arrow([.28,j/4*R,0],profile(j/4),arrowColor,.017))
  }else if(step===2){
   const cut=k.cyl(R,R,.019,k.mat(mint,.51),[.96,0,0]);cut.rotation.z=PI/2

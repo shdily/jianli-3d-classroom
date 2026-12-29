@@ -9,6 +9,7 @@ import {facePoint,lessonBack} from '../src/model-faces.js'
 
 const ids='mean lens magnets helix standing hydraulics bridge flux pendulum pixel stack bubble sinerule fence boyle projectile wave gaswork polarizer displacement regroup canopy magnitude parallax voxels arithmetic'.split(' ')
 ids.push(...'lever clock binary coaster inertia transformer grating thermometer screw winch equation heatcap melting spinmoment rolling xylophone place array speed scale mixture solute sine piston'.split(' '))
+ids.push(...'angle grid chance spring logic cyclotron emf weathercock pinhole braking system inverse valves mole molarity dynamicbalance logscale rimroll cavsphere'.split(' '))
 const restore=geometryCanvas()
 // Test contact against transformed vertices, independently of the box
 // approximation used by the renderer. Include the feet of instanced bases.
@@ -50,7 +51,7 @@ try{
  // A whole turning part or shaft can be lower than its initial pose.
  // Keep the plane below its swept path, including mid-rotation.
  for(const [id,params,steps] of [
-  ['station',[140,4],[0,2,3]],['crank',[50,180],[0,1,2,3]],
+  ['graticule',[30,45],[1]],['station',[140,4],[0,2,3]],['crank',[50,180],[0,1,2,3]],
   ['watch',[12,48],[0,3]],['doubletriangle',[7,4],[1]],['trapezoid',[2,8,5],[1]]
  ])for(const step of steps){
   const kit=makeKit()

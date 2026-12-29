@@ -470,10 +470,11 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  ]
  hourPipe[1].name='时轮管肩'
  // A continuous arbor connects the two parts of the compound wheel.
- disc(intermediate,.042,(.274+.121)/2-minuteZ,.153,steel,36)
- sleeve(intermediate,.042,.083,minuteZ+lowerEdge,hourZ-upperEdge,chrome).name='复合轮隔套'
- sleeve(pinion,.042,.076,hourZ+upperEdge,.28,chrome)
- disc(pinion,.041,.028,.01,cobalt,36)
+ const compoundArbor=disc(intermediate,.042,(.274+.121)/2-minuteZ,.153,steel,36)
+ const spacer=sleeve(intermediate,.042,.083,minuteZ+lowerEdge,hourZ-upperEdge,chrome)
+ spacer.name='复合轮隔套'
+ const pinionCollar=sleeve(pinion,.042,.076,hourZ+upperEdge,.28,chrome)
+ const pinionCap=disc(pinion,.041,.028,.01,cobalt,36)
  const minuteHand=part('分针与分轮',[0,0,.525],hands)
  const hourHand=part('时轮与时针',[0,0,.443],hands)
  function needle(node,len,w,material){
@@ -482,13 +483,15 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
   relief(node,outline,0,.027,gold,.009,[hole(0,0,node===hourHand?.059:.044)])
   relief(node,[[0,.127],[-w*.79,len*.65],[0,len*.938],[w*.79,len*.65]],.02725,.0055,material,.002)
   relief(node,[[0,.214],[-w*.44,len*.65],[0,len*.847],[w*.44,len*.65]],.0365,.005,lume,.002)
-  rim(node,node===hourHand?.052:.047,.119,0,.055,light,.008,48)
+  return rim(node,node===hourHand?.052:.047,.119,0,.055,light,.008,48)
  }
- needle(minuteHand,1.395,.072,cobalt)
- needle(hourHand,1.011,.108,navy)
- rim(minuteHand,.032,.078,.04475,.0345,navy,.004,44)
- rim(minuteHand,.031,.064,.067,.01,rose,.003,42)
- rim(minuteHand,.022,.037,.078,.012,chrome,.002,32)
+ const minuteHub=needle(minuteHand,1.395,.072,cobalt)
+ const hourHub=needle(hourHand,1.011,.108,navy)
+ const minuteRings=[
+  minuteHub,rim(minuteHand,.032,.078,.04475,.0345,navy,.004,44),
+  rim(minuteHand,.031,.064,.067,.01,rose,.003,42),
+  rim(minuteHand,.022,.037,.078,.012,chrome,.002,32)
+ ]
  const secondsHand=part('中央秒针',[0,0,.637],hands)
  piece(secondsHand,'秒针','以 12 点为零秒，细长的一端顺时针每秒前进 6°。短尾圆环用于平衡。')
  const red=alloy('#ff4430',.29,.19);red.emissive.setHex(0x760606)
@@ -496,7 +499,8 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  sweep.absarc(0,-.37,.074,P/2+halfNeck,5*P/2-halfNeck,false)
  for(const [x,y] of [[.022,.198],[.014,1.432],[0,1.556],[-.014,1.432],[-.022,.198]])sweep.lineTo(x,y)
  sweep.closePath()
- relief(secondsHand,sweep,0,.013,red,.002,[hole(0,-.37,.042)]).name='秒针与配重环'
+ const secondsBlade=relief(secondsHand,sweep,0,.013,red,.002,[hole(0,-.37,.042)])
+ secondsBlade.name='秒针与配重环'
  disc(secondsHand,.085,0,.038,red,44).name='秒针轴帽'
  rim(secondsHand,.033,.065,.0255,.013,gold,.003,44)
  disc(secondsHand,.032,.02925,.0205,jewel,32).name='秒针帽芯'
@@ -727,25 +731,69 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  if(!preview){
   // Classroom groups follow the working interfaces. Keep the exhibition's
   // part ledger and all original pivots, including the independent second staff.
-  studyPart(back,'透底后盖','翻到表背，透过压圈内的透明窗观察机芯。走时轮持续转动，摆轮往复摆动，两种运动都不能直接当作分针的转速。')
-  studyPart(body,'表壳与表链','从表耳沿链节找到折叠表扣。横向销轴让相邻链节能相对转动，表链便能顺着手腕弯曲，把刚性的表壳固定在腕上。')
+  // Use the existing assembly records for repeated hardware, keeping
+  // matching screws, pins and bearings together across the five bridges.
+  const details={
+   表耳:'看中壳上下两端成对伸出的支耳。表链的首节夹在两耳之间，横向的生耳两端插入衬套，让表链能绕连接处弯折。',
+   表链链节:'观察链节两端的中链耳和外链耳。一个链节的中链耳嵌进下一个链节的两耳之间，对齐的孔供销轴穿过。',
+   链节销轴:'沿表链宽度方向看每根横销。它穿过相邻链耳，两个链节能绕同一根销相对转动，连续的小转角使表链顺着手腕弯曲。',
+   条盒夹板:'沿夹板从固定螺孔找到另一端的轴承孔。这里支承发条盒中央的条轴，让盒轮和条轴能绕同一中心相对转动。',
+   摆夹板:'从摆轮上方的支臂找到摆轴的上支点。它和主夹板上的下支点共同确定摆轴的位置，摆轮围绕这条轴线往复转动。',
+   走时轮夹板:'这块支臂伸到金色走时传动轮中心，支承它的轴颈。与相邻夹板上的轴孔对照，两孔的间距决定两个走时轮的中心距。',
+   传动轮夹板:'这块夹板支承铜色走时从动轮。轮轴在端部轴承中转动，夹板自身固定，两个轮子啮合时轴心位置保持不变。',
+   擒纵轮夹板:'看细长支臂末端的小孔。它支承擒纵轮的轴颈，使轮齿沿固定的圆周路径依次经过擒纵叉的叉瓦。',
+   夹板螺钉:'观察一字槽头部和细长的螺杆。拧紧时螺钉头把夹板支脚压在主夹板上，旁边的光滑圆销负责定位。螺纹形状为示意。',
+   夹板定位销:'看螺钉旁没有螺纹的细圆柱。定位销插入偏离螺孔的定位孔，限制夹板在板面内转动，让支臂末端的轴承对准轮轴。',
+   轴承座圈:'金色座圈的外缘靠在夹板上，内孔容纳红色宝石。观察座圈的台阶，比较它与夹板孔和宝石外缘的配合位置。',
+   宝石轴承:'从轴向看红色宝石中央的细孔。轴颈在孔内转动，硬质孔壁配合适当润滑可以减少摩擦和磨损。',
+   轴颈:'这几段细圆柱是轮轴伸入宝石孔的端部。孔径略大于轴颈直径，让轮轴能转动，同时限制轴心的横向移动。'
+  }
+  root.traverse(o=>{
+   const key=o.userData.part
+   if(details[key])studyPart(o,key,details[key])
+   if(key==='表耳螺钉'||key==='表耳螺钉座')studyPart(o,'表耳紧固件','观察表耳盖上的螺钉和下方的座圈。螺钉头压住座圈，使表耳盖贴紧表耳座。表链转动所绕的横轴在它旁边。')
+  })
+  studyPart(back,'透底后盖','翻到表背看金属边框内侧的台阶。外侧止口与中壳配合，内侧承台托住主夹板，中心的开口留给透明背窗。')
+  studyPart(back.children.filter(o=>['背窗压圈','背窗垫圈','透底表镜'].includes(o.name)),'背窗与压圈','透明背窗嵌在垫圈内，金色压圈挡住窗片边缘。透过背窗，可以比较摆轮的往复摆动和走时轮的连续转动。')
+  studyPart(shell,'中壳','沿中壳的内壁找到前后的台阶。表圈和后盖从两侧装到这些台阶上，中央空腔容纳机芯和指针传动轮。')
+  studyPart(clasp,'折叠表扣','翻到表背，观察扣座两端的链耳。它们用销轴连接两侧末节，扣盖合上后使两段表链连成一圈。图中展示扣合状态。')
   studyPart(crown,'上链表冠','看表壳右侧带纹路的旋钮。上链时，转动表冠可经柄轴和上链机构卷紧发条储能。图中省略了柄轴内端的离合和换挡机构。')
+  studyPart(crown.getObjectByName('柄轴'),'柄轴','细轴从表冠中心伸向表壳内部，把表冠的转动传给上链或拨针机构。模型只画出了靠近表冠的一段。')
   studyPart(plate,'主夹板','沿镂空处的支臂找到轮轴下支点。主夹板固定两轴的间距，改变第一级齿数时，模型会调整两轮的节圆大小来维持啮合。')
   studyPart(box,'发条盒','从敞开的盒口看外缘齿圈。发条释放储存的弹性势能时带动盒轮，齿圈再把力矩传给走时轮系。模型省略了部分传动。')
-  studyPart([mainSpring,arbor],'发条与条轴','看发条盒内的螺旋带。条轴与盒壁相对转动使发条卷紧储能，发条放松时推动盒轮。这里仅展示卷绕位置。')
-  studyPart([rimMass,balanceStaff],'摆轮与摆轴','看金色轮缘和中心摆轴一起往复转动。轮缘的质量分布影响转动惯量，配合游丝的回复力矩决定振动周期。')
-  studyPart([spring,anchor],'游丝与外桩','沿细螺旋从内向外看，内端随摆轴转动，外端固定在外桩上。游丝变形产生回复力矩，使摆轮趋向平衡位置。')
+  studyPart(mainSpring,'发条','从发条盒中心向外追踪这条螺旋带。上链时它被卷紧，储存弹性势能，放松时带动盒轮。这里仅展示卷绕位置。')
+  studyPart(arbor,'条轴','条轴位于发条盒中心，连接发条内端。上链时，条轴和盒壁的相对转动改变发条的卷紧程度。')
+  studyPart(rimMass,'摆轮','看金色轮缘和三根轮辐一起往复转动。轮缘的质量分布影响转动惯量，配合游丝的回复力矩决定振动周期。')
+  studyPart(balanceStaff,'摆轴','摆轴穿过摆轮中心，随摆轮交替向两侧转动。游丝内端跟着摆轴偏转，外端固定，因此游丝会收紧和展开。')
+  studyPart(spring,'游丝','沿细螺旋从内向外看，内端随摆轴转动，外端固定在外桩上。游丝变形产生回复力矩，使摆轮趋向平衡位置。')
+  studyPart(anchor,'游丝外桩','看游丝最外端的小立柱。摆轮往复转动时，外桩保持不动，为游丝提供固定端。图中省略了细小的夹持件。')
   studyPart(star,'擒纵轮','观察轮缘上倾斜的齿尖。叉瓦交替锁住和释放轮齿，使轮子分步转动。动画只示意节奏，不能据此推算打点频率。')
   studyPart(lever,'擒纵叉','看叉臂上的两块红色叉瓦。叉臂来回摆动使两块叉瓦轮流接触擒纵轮，间歇地向摆轮传递能量。模型省略了冲击钉接触。')
-  studyPart([follower1,follower2],'走时轮系','看机芯上方相邻的两轮。外啮合使两轮反向转动，同一时间通过的齿数相同，齿数少的轮转得更快。这里只示意部分轮系。')
-  studyPart(face,'刻度圈与表圈','从十二点的双时标起，沿外圈数出六十小格。每小格占六度，分针走过一小格就是一分钟，秒针走过一小格就是一秒。')
+  studyPart(follower1,'走时传动轮','这只金色轮有 40 个齿。它每转一圈，就有 40 个齿依次经过与铜色轮的啮合处。这里仅展示走时轮系中的一对轮。')
+  studyPart(follower2,'走时从动轮','铜色轮只有 30 个齿。金色轮送过 40 个齿时，铜色轮反向转过一又三分之一圈。这对轮与指针之间的传动已省略。')
+  studyPart(face,'表圈','沿表盘外侧看逐层升高的金属圈。下部与中壳配合，上部承托表镜，在表盘与表镜之间留出三根指针的转动空间。')
+  studyPart([crystal,frame.getObjectByName('表镜承圈')],'表镜与承圈','透明表镜的边缘落在承圈上。侧看表镜与秒针轴帽之间的空隙，秒针转动时要从表镜下方通过。')
+  studyPart(frame.children.filter(o=>['分钟分度','五分钟分度','分度承圈'].includes(o.name)),'分钟刻度圈','沿外圈数出六十小格，金色长刻度每隔五格出现一次。每小格占六度，分针走过一小格就是一分钟，秒针走过一小格就是一秒。')
+  studyPart(frame.children.filter(o=>o.name==='立体时标'),'立体时标','先找十二点位置的双标记。相邻两个小时位置之间相隔 30°，对应外圈的五个分钟小格。')
   studyPart(dial,'珐琅表盘','看中心孔周围的一圈数字。相邻数字相隔 30°，分针转完一圈时，比较短针走过的角度与这段间隔，就能检验减速比。')
   studyPart([minute,route1],'分轮','中心的金色小轮是第一级输入轮。从正面看，它随长针顺时针转一圈，有 '+a+' 个齿通过与跨轮的啮合处。')
-  studyPart(minutePipe,'分轮管轴','沿长针下方的中空管轴看向分轮。管轴把分轮的转角原样传给长针，中央的秒针轴从孔中穿过，可以独立转动。')
+  studyPart(minutePipe[0],'分轮管轴','沿中空管轴看向分轮。管轴把分轮的转角原样传给长针，中央的秒针轴从孔中穿过，可以独立转动。')
+  studyPart(minutePipe[1],'分轮托肩','翻到分轮背面，找套在管轴外侧的薄环。它的端面托住分轮，限定分轮在管轴上的高度，使齿面与跨轮对齐。')
+  studyPart(minutePipe.slice(2),'分针承座','侧看管轴上端的台阶。宽肩从下方承托分针，细管穿入分针中心，管内的通孔留给独立转动的秒针轴。')
   studyPart([intermediate,route2],'跨轮','青色跨轮与分轮外啮合。分轮顺时针转一圈，跨轮逆时针转过 '+a+'/'+b+' 圈。保持分轮齿数不变，跨轮齿数越多，转角越小。')
+  studyPart(compoundArbor,'复合轮轴','沿跨轮中心的实心轴看向上层。青色跨轮和橙色小齿轮固定在这根轴上，跨轮转过多少角度，小齿轮就同向转过多少。')
+  studyPart(spacer,'复合轮隔套','看套在复合轮轴上的短圆筒。下端抵住跨轮，上端抵住跨轮齿轴的小齿轮，使两层轮齿分别对准分轮和时轮。')
   studyPart([pinion,route3],'跨轮齿轴','橙色小齿轮与青色跨轮固定在同一根轴上。两轮大小不同，转角却相同，因此第一级的输出转角直接传到第二级。')
+  studyPart(pinionCollar,'齿轴挡圈','银色挡圈贴着橙色小齿轮的上端面。它与下方的隔套分别位于轮片两侧，限制轮片沿复合轮轴上下移动。')
+  studyPart(pinionCap,'复合轮轴帽','找橙色小齿轮中心的蓝色圆帽。它盖住复合轮轴的上端，圆心标出两级传动共用的转轴位置。')
   studyPart([hour,route4],'时轮','看中心的金色大轮。跨轮齿轴的 12 齿带动时轮的 36 齿，转向再次反转，时轮只转过小齿轴转角的三分之一。')
-  studyPart(hourPipe,'时轮套管','看短针下方较宽的套管。它环绕分轮管轴，两管可相对转动，因此短针只跟随时轮，能和长针同轴而不同速。')
+  studyPart(hourPipe[0],'时轮套管','这段薄壁套管穿过时轮中心，内孔环绕分轮管轴。两管能相对转动，因此时针和分针可以同轴而不同速。')
+  studyPart(hourPipe.slice(1),'时轮管肩','看时轮上方加宽的管段。下端接着时轮套管，上端托住时针中心的座圈。分轮管轴从中间穿过，继续伸向更高的分针。')
+  studyPart(secondsStaff,'秒针轴','这根细轴从分轮管轴中央穿过，上端接到秒针轴帽。秒针每分钟转一圈，它的转速独立于时分针之间的两级传动。')
+  studyPart(secondsBlade,'秒针','看红色细针和短尾的配重环。细针每秒顺时针转过 6°，一分钟转完一圈。尾端的圆环用来平衡长针身。')
+  studyPart(secondsHand.children.filter(o=>o!==secondsBlade),'秒针轴帽','轴帽位于三根指针的最上层。下方的秒针轴接入轴帽，带着红色秒针转动，帽顶与透明表镜之间留有间隙。')
+  studyPart(minuteRings,'分针座圈','观察长针根部逐层收窄的圆环。下缘落在分针承座上，中心留有通道，让更细的秒针轴继续向上伸出。')
+  studyPart(hourHub,'时针座圈','短针根部的宽座圈落在时轮管肩上。内孔让分轮管轴穿过，长针转动时，短针仍能按自己的速度前进。')
   studyPart(minuteHand,'分针','长针装在分轮管轴上，每小时顺时针转一圈。改变两轮的齿数后，仍以长针回到起始刻度为准，比较短针的转角。')
   const degrees=120*a/b
   const angle=Number.isInteger(degrees)?' '+degrees:'约 '+degrees.toFixed(2)

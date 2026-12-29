@@ -595,17 +595,20 @@ function helix(k,[R,H],step){
   }
  }
  // Carry the upper landing from inside the well to clear the lower path.
- const pier=(R-lane)*s-.148,top=H*s/2-.115
+ const landingDepth=.088,seat=H*s/2-landingDepth
+ const pier=(R-lane)*s-.148,top=seat-.033
  supports.push(k.rod([pier,baseY-.026,-.245],[pier,top,-.245],.04,steel),
   k.rod([pier,top,-.245],[(R+.48)*s,top,-.245],.033,steel),
   k.rod([pier,top-.238,-.245],[(R+.3)*s,top,-.245],.023,steel))
- supports.push(copies(k.rod([0,baseY-.026,.263],[0,-H*s/2-.082,.263],.035,steel),
+ supports.push(copies(k.rod([0,baseY-.026,.263],[0,seat-H*s,.263],.035,steel),
   [-1,1].map(d=>[(R+d*.33)*s,0,0])))
  studyPart(supports,'步道梁柱','立柱绕轴等角度排列。沿同一侧依次比较柱高，每转过相同角度，步道升高相同的距离。')
  studyPart([...rails,ties],'内外护栏','两边扶手绕一周都升高 H，外侧的水平绕行距离更长。点选上方扶手可改变高差。')
  for(const t of [0,1]){
   const P=at(t),z=t?-.19:.19
-  const landing=k.soft([lane*s*2,.088,.38],metal,[P[0],P[1]-.043,z],undefined,.013)
+  // A square joint meets the entire end of the slab. Extend the sides
+  // past the rail centre lines so the last uprights have a full seat.
+  const landing=k.box([2*(lane*s+.02),landingDepth,.38],metal,[P[0],P[1]-landingDepth/2,z])
   studyPart([landing,k.rod([P[0]-.53*s,P[1],2*z],[P[0]+.53*s,P[1],2*z],.011,orange)],'起终点平台','两层平台与螺旋段相接的位置上下对齐。计算一周弧长时，只量两个接点之间的螺旋段。')
  }
  const x=(R+.92)*s
@@ -790,6 +793,7 @@ function eigen(k,[b,lambda],step){
 }
 
 function cyclotron(k,[sign,field],step){
+ k.grounded=true
  const {r,period}=calc.cyclotron(sign,field),R=1.59
  k.view([.35,.06,-.31,0][step],[.25,.08,.34,.015][step],1.05)
  const panel=k.cyl(2.12,2.16,.117,k.mat('#253639',1,.56,.35),[0,0,-.44])
@@ -800,18 +804,21 @@ function cyclotron(k,[sign,field],step){
  copies(rim,[[0,-.059,0],[0,.059,0]])
  k.cyl(1.876,1.914,.041,ink,[0,-.076,0],panel)
  studyPart(panel,'磁场调节盘','点选背板改变磁感应强度 B。在荷质比和速率不变时，B 加倍，轨道半径和周期都会减半。')
- const fieldArrows=k.arrow([0,0,-.382],[0,0,-.16],k.basic('#00ccad'),.015),locations=[]
+ // Keep the dial markings behind the moving charge and its rear sign.
+ // The radial arm passes below the full width of the force arrowhead.
+ const fieldZ=-.238,dialZ=-.19,armZ=-.104
+ const fieldArrows=k.arrow([0,0,-.382],[0,0,fieldZ],k.basic('#00ccad'),.015),locations=[]
  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
   if(i*i+j*j>6||(i===0&&j===0))continue
   locations.push([i*.642,j*.642,0])
  }
  for(const section of [...fieldArrows.children])copies(section,locations)
  studyPart(fieldArrows,'匀强磁场','平行箭头表示磁场处处相同，沿正 z 方向。从正 z 轴看向原点，磁场指向观察者。')
- const orbit=k.ring(R,.022,k.basic('#fdb038'))
+ const orbit=k.ring(R,.022,k.basic('#fdb038'),[0,0,dialZ])
  studyPart(orbit,'回旋轨道','速度垂直于磁场，粒子沿圆周匀速运动。画面随轨道半径缩放，比较半径时要看读数。')
  orbit.rotation.x=0
- studyPart(radialTicks(k,R+.064,-.076,80,'z'),'回旋角刻度','整圈分成 80 份，转过 20 格需四分之一周期。动画每步一周，实际周期为 2πm/(|q|B)。')
- studyPart(tip(k,O,stone,.049),'回旋中心','圆心位于坐标原点，粒子从正 x 轴一侧出发，所受磁力始终朝向这个中心。')
+ studyPart(radialTicks(k,R+.064,dialZ,80,'z'),'回旋角刻度','整圈分成 80 份，转过 20 格需四分之一周期。动画每步一周，实际周期为 2πm/(|q|B)。')
+ studyPart([tip(k,O,stone,.049),k.rod([0,0,armZ-.014],[0,0,0],.024,metal)],'回旋中心','圆心位于坐标原点，粒子从正 x 轴一侧出发，所受磁力始终朝向这个中心。')
  const g=k.group(),col=sign>0?coral:jade
  const particle=tip(k,[R,0,0],col,.139,g)
  const polarity=k.basic(ink)
@@ -821,12 +828,12 @@ function cyclotron(k,[sign,field],step){
   [[0,-.0325,-.147],[0,.0325,-.147],[0,-.0325,.147],[0,.0325,.147]])
  studyPart(particle,'带电粒子','点选粒子切换电荷符号。从正 z 轴看向原点，正电荷顺时针转，负电荷逆时针转。')
  bind(k,particle,0,-sign)
- studyPart(k.rod([0,0,-.042],[R,0,-.042],.014,k.basic(stone),g),'回旋半径','圆心到粒子的距离满足 r＝mv/(|q|B)。只改变电荷符号时，轨道半径保持不变。')
+ studyPart(k.rod([0,0,armZ],[R,0,armZ],.014,k.basic(stone),g),'回旋半径','圆心到粒子的距离满足 r＝mv/(|q|B)。只改变电荷符号时，轨道半径保持不变。')
  studyPart(k.arrow([R,0,0],[R,-sign*.964,0],k.basic('#ffbf41'),.026,g),'切向速度','速度沿切线，始终垂直于磁场。在轨道正 x 端，正电荷向负 y 运动，负电荷向正 y 运动。')
  studyPart(k.arrow([R,0,0],[.647,0,0],k.basic('#f75277'),.028,g),'洛伦兹力','磁力 q(v×B) 指向圆心，提供向心力。它与速度垂直，对粒子不做功，因此速率不变。')
  k.label(sign>0?'正电荷':'负电荷',[R,0,0],col,g)
  k.label(step===3?'周期 ≈ '+round(period*1e6)+' μs':'r '+fmt(r)+' m',O,orange)
- k.label('磁场 +z',[-1.284,.642,-.16],jade)
+ k.label('磁场 +z',[-1.284,.642,fieldZ],jade)
  k.tick(t=>{
   g.rotation.z=-sign*turn*t
   particle.rotation.z=-g.rotation.z

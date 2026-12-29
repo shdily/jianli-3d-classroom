@@ -5,11 +5,14 @@ import {Matrix4,MathUtils} from 'three'
 // retain both extremes along every occupied line of sight.
 const samples=new WeakMap()
 const bins=40
+// Sampling is synchronous. Only the compact slice is retained per part.
+let scratch
 function surface(item){
  const cached=samples.get(item)
  if(cached)return cached
  const stride=bins*bins,scale=bins/item.diameter
- const points=new Float64Array(6*stride*3).fill(NaN)
+ const points=scratch??=new Float64Array(6*stride*3)
+ points.fill(NaN)
  const bin=v=>MathUtils.clamp(Math.floor(v*scale+bins/2),0,bins-1)
  function keep(slot,axis,x,y,z,value){
   for(let i=slot*6;i<=slot*6+3;i+=3){

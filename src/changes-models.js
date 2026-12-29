@@ -316,28 +316,48 @@ function molecule(k,g,index,size,sphere,seat){
   ball.scale.setScalar(r)
   // Mount the central atom, or both atoms of O₂, on the rotating support.
   if(!p[0]||index===2)k.rod([p[0],seat/size,0],[p[0],p[1]-r+.003,0],.03,silver,o)
+  return ball
+ }
+ // Cut each open end against the actual faceted atom, including both
+ // offset rods in a double bond. The weighted centre lies in the free gap.
+ const bond=(a,b,r,c,offset=0)=>{
+  const axis=b.position.clone().sub(a.position),gap=axis.length()-a.scale.x-b.scale.x
+  const center=a.position.clone().lerp(b.position,a.scale.x/(a.scale.x+b.scale.x))
+  center.y+=offset
+  const sides=12,shape=new T.CylinderGeometry(r,r,gap,sides,1,true,PI/sides)
+  const link=k.mesh(shape,c,center,o)
+  link.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize())
+  link.updateWorldMatrix(true,false)
+  const pts=shape.attributes.position,ray=new T.Raycaster()
+  for(const [end,atom] of [b,a].entries()){
+   atom.updateWorldMatrix(true,false)
+   ray.ray.direction.set(0,end?-1:1,0).transformDirection(link.matrixWorld)
+   for(let j=0;j<=sides;j++){
+    const i=end*(sides+1)+j
+    ray.ray.origin.fromBufferAttribute(pts,i).setY(0).applyMatrix4(link.matrixWorld)
+    const [hit]=ray.intersectObject(atom,false)
+    pts.setY(i,link.worldToLocal(hit.point).y)
+   }
+  }
  }
  if(index===1)element([0,0,0],.572,grape)
  if(index===2){
-  for(const s of [-1,1]){
-   k.rod([-.47,s*.067,0],[.47,s*.067,0],.04,steel,o)
-   element([s*.493,0,0],.388,red)
-  }
+  const [a,b]=[-1,1].map(s=>element([s*.493,0,0],.388,red))
+  for(const y of [-.067,.067])bond(a,b,.04,steel,y)
  }
  if(index===3){
   const angle=104.5*PI/360
-  element([0,.114,0],.422,red)
+  const oxygen=element([0,.114,0],.422,red)
   for(const s of [-1,1]){
    const p=[s*.787*sin(angle),.114-.787*cos(angle),0]
-   k.rod([0,.114,0],p,.071,steel,o)
-   element(p,.262,pearl)
+   bond(oxygen,element(p,.262,pearl),.071,steel)
   }
  }
  if(index===4){
-  element([0,0,0],.356,ink)
+  const carbon=element([0,0,0],.356,ink)
   for(const s of [-1,1]){
-   for(const y of [-.081,.081])k.rod([0,y,0],[s*.78,y,0],.04,silver,o)
-   element([s*.78,0,0],.34,red)
+   const oxygen=element([s*.78,0,0],.34,red)
+   for(const y of [-.081,.081])bond(carbon,oxygen,.04,silver,y)
   }
  }
  return o
@@ -353,7 +373,7 @@ function mole(k,[n,i],step){
  studyPart(stand,'实体托座','托座上只展示一个选定的实体。先看清计数对象，再到右侧计数塔读取它的物质的量。')
  ax(k,stand,[0,0,0],1.209,.127,navy,1.289,66)
  ring(k,stand,[0,.069,0],1.201,.038,cyan)
- ax(k,stand,[0,.07375,0],1.104,.0205,silver,1.104,66)
+ const platter=ax(k,stand,[0,.07375,0],1.104,.0205,silver,1.104,66)
  for(const side of [-1,1]){
   const x=side*.687
   ax(k,stand,[x,-.622,-.694],.089,1.117,steel,.073,20)
@@ -421,7 +441,7 @@ function mole(k,[n,i],step){
  if(step===0||step===3)k.label(step===0?'点选实体':'共 '+(entities[i-1][2]*n)+' mol 原子',[-2.012,-1.298,.948],navy)
  k.view([-.164,.29,-.229,.105][step],[.26,.326,.184,.256][step],1.071)
  k.tick(t=>{
-  zoom.rotation.y=.651*sin(t*turn)
+  platter.rotation.y=zoom.rotation.y=.651*sin(t*turn)
   discs.forEach((o,j)=>o.rotation.y=.427*sin(turn*t-j*.417))
  })
 }
@@ -461,17 +481,24 @@ function molarity(k,[n,V],step){
  bar.userData.concentration=n/V
  const tick=new T.TorusGeometry(.397,.014,8,48)
  for(let j=0;j<=6;j++)k.mesh(tick,steel,[0,.127+.413*j,0],measure).rotation.x=PI/2
- const rim=ring(k,measure,[0,.127+h,0],.321,.035,gold)
+ const rim=turned(k,measure,[0,.127+h,0],[
+  [.312,-.023],[.343,-.023],[.356,-.01],[.356,.01],[.343,.023],[.312,.023],[.312,-.023]
+ ],gold,36)
  studyPart(bar,'每升浓度柱','用蔗糖的毫摩尔数除以溶液总升数，就得到紫柱所表示的浓度。保持蔗糖总量不变，溶液体积加倍，柱高就减半。')
  studyPart(rim,'浓度指示环','金环的中心与紫柱顶端等高。看它落在相邻灰环之间的什么位置，例如正好在中间就比下方灰环高 0.5 mmol/L。')
  k.label(V+' L 溶液',[-.641,.043,.789],azure,level)
  k.label(n+' mmol 蔗糖',[-.692,-.063,.806],grape,area)
  k.label((n%V&&100*n%V?'≈ ':'')+fmt(n/V)+' mmol/L',[0,.127+h,.346],grape,measure)
  k.view([-.296,.241,-.164,.113][step],[.215,.301,.143,.26][step],1.061)
+ // Alternate near and far arcs. At one litre there is less vertical
+ // travel, so keep the near markers lower to preserve the sight line.
+ const lift=n===1?0:V===1?.37:.27
  k.tick(t=>dots.forEach((o,i)=>{
-  const a=i*turn/n+.776*t
-  o.position.set(.766*cos(a),.185+(2.667*V/5-.37)*(.5+.462*sin(i*2.557+t*turn)),.766*sin(a))
-  o.rotation.y=a
+  const side=i%2?1:-1,count=side>0?Math.floor(n/2):Math.ceil(n/2)
+  const a=(Math.floor(i/2)-(count-1)/2)*.76+.12*sin(t*turn+i*2.417)
+  const u=.5+side*lift+(.46-lift)*sin(t*turn+i*2.557)
+  o.position.set(.766*sin(a),.185+(level.position.y-.37)*u,-side*.766*cos(a))
+  o.rotation.y=-side*a
  }))
 }
 
@@ -481,7 +508,7 @@ function dynamicbalance(k,[a,b],step){
  const rates=instantaneousRates(a,b),streams=[]
  const counter=new T.LatheGeometry([[.052,-.073],[.396,-.073],[.415,-.052],[.397,.056],
   [.38,.073],[.052,.073],[.052,-.073]].map(p=>new T.Vector2(...p)),32)
- const stop=new T.LatheGeometry([[.051,-.011],[.068,-.011],[.068,.011],[.051,.011],[.051,-.011]].map(p=>new T.Vector2(...p)),16)
+ const stop=new T.LatheGeometry([[.051,-.011],[.068,-.011],[.068,.011],[.051,.011],[.051,-.011]].map(p=>new T.Vector2(...p)),36)
  const lineBand=new T.TorusGeometry(.408,.012,8,36),slot=new T.TorusGeometry(.397,.018,8,36)
  const faint=k.mat(silver,.55),light=new T.SphereGeometry(.089,16,12)
  for(const [s,count,name,color,index] of [[-1,a,'A',azure,0],[1,b,'B',red,1]]){
@@ -504,9 +531,9 @@ function dynamicbalance(k,[a,b],step){
    }else{
     studyPart(disk,name+' 浓度空位','空环不计入当前浓度。合拢后点选空环，可以把 '+name+' 的浓度调高到这一档。')
     k.mesh(slot,faint,[0,0,0],disk).rotation.x=PI/2
-    k.rod([0,0,-.05],[0,0,-.387],.012,steel,disk)
+    k.rod([0,0,-.051],[0,0,-.387],.012,steel,disk)
    }
-   k.mesh(stop,steel,[0,j<count?-.084:-.024,0],disk)
+   k.mesh(stop,steel,[0,j<count?-.084:-.023,0],disk)
    k.bind?.(disk,index,j+1)
   }
   orb(k,g,[0,3.071,0],.111,color)
@@ -547,6 +574,8 @@ function dynamicbalance(k,[a,b],step){
  k.view([-.21,.13,-.099,.066][step],[.199,.09,.168,.114][step],1.134)
  k.tick(t=>streams.forEach(([path,pulses])=>pulses.forEach((o,i)=>{
   path.getPoint(.018+.852*((i/pulses.length+t*2)%1),o.position)
+  // The luminous markers travel in front of the rail and its arrow stem.
+  o.position.z+=.15
  })))
 }
 

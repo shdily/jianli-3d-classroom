@@ -364,6 +364,7 @@ function plotter(k,bounds){
  return {xy,s,read,back}
 }
 function system(k,[sum,diff],step){
+ k.grounded=true
  k.view(0,0,1.02)
  const [x,y]=systemPoint(sum,diff),{xy,read}=plotter(k,[-2,9,-1,8])
  const a=xy(max(-2,sum-8),min(8,sum+2))
@@ -388,30 +389,38 @@ function system(k,[sum,diff],step){
    ring(k,on(tip,front+.032),.055,.014,paint,g)
   }
   k.dragXY(g,Object.assign((u,v)=>drag(...read(u,v)),{planeZ:front}))
+  return {g,surface:front+.042}
  }
- line(a,b,teal,'sum',(u,v)=>({0:clamp(round(u+v),4,8)}))
- k.label('x + y = '+sum,mix(a,b,.108),teal)
+ const sumRail=line(a,b,teal,'sum',(u,v)=>({0:clamp(round(u+v),4,8)}))
+ k.label('x + y = '+sum,on(mix(a,b,.108),sumRail.surface),teal)
  const p=xy(x,y,.181)
  if(step===0){
-  k.label('和保持不变',mix(a,b,.79),navy)
+  k.label('和保持不变',on(mix(a,b,.79),sumRail.surface),navy)
  }else{
-  line(c,d,orange,'difference',(u,v)=>({1:clamp(2*round((u-v)/2),-2,2)}))
-  k.label('x − y = '+diff,mix(c,d,.918),orange)
+  const frontRail=line(c,d,orange,'difference',(u,v)=>({1:clamp(2*round((u-v)/2),-2,2)}))
+  k.label('x − y = '+diff,on(mix(c,d,.918),frontRail.surface),orange)
   if(step>=2){
    const guide=end=>{
     // Start outside the pulsing halo at its largest radius.
     const length=hypot(end[0]-p[0],end[1]-p[1])
     const start=mix(p,end,.23/length)
-    const parts=dotted(k,on(start,.17),on(end,.17),.012,navy,undefined,max(1,round((length-.23)/.14)))
-    parts.push(axisDisc(k,on(end,.045),.019,.253,steel),
+    const count=max(1,round((length-.27)/.14)),stop=mix(end,p,.04/length)
+    const parts=Array.from({length:count},(_,i)=>{
+     const at=u=>on(mix(start,stop,u/(count-.43)),.17)
+     return k.rod(at(i),at(i+.57),.012,navy)
+    })
+    // Span the top of the axis and the back of the brass cap.
+    parts.push(axisDisc(k,on(end,.04975),.019,.2155,steel),
      axisDisc(k,on(end,.17),.04,.025,boss))
     return parts
    }
    studyPart(guide(xy(x,0)),'横坐标引线','沿竖直虚线把交点投到横轴上。上下移动不会改变横坐标，落点的读数就是 x。')
    if(step===3)studyPart(guide(xy(0,y)),'纵坐标引线','沿水平虚线把交点投到纵轴上。左右移动不会改变纵坐标，落点的读数就是 y。')
   }
-  // The dial sits between the front guide (z <= .151) and the moving
-  // reading light (z >= .207), clear of both for every pair of slopes.
+  // A short boss carries the dial on the front rail without joining
+  // the two independently adjustable rails at their crossing.
+  const top=frontRail.surface,seat=p[2]-.011
+  name(axisDisc(k,on(p,(top+seat)/2),.052,seat-top,steel,frontRail.g),'dial-seat')
   const cross=name(k.group(p),'intersection',{x,y})
   ring(k,O,.116,.012,satin(k,navy),cross)
   axisDisc(k,O,.104,.022,satin(k,ruby,.155),cross)
@@ -423,7 +432,7 @@ function system(k,[sum,diff],step){
   }
   readIntersection.planeZ=cross.position.z
   k.dragXY(cross,readIntersection)
-  k.label(step===3?'('+x+', '+y+')':step===2?'x = '+x:'交点',p,ruby)
+  k.label(step===3?'('+x+', '+y+')':step===2?'x = '+x:'交点',on(p,p[2]+.017),ruby)
  }
  const bead=k.ball(.063,satin(k,brass))
  studyPart(bead,'读数光点',[
@@ -473,6 +482,7 @@ function similar(k,[a,b,n],step){
  const A=a*unit,B=b*unit,offset=.853,span=A*(1+n)+offset
  const top=n*B/2,low=-top
  function vertex(anchor,i,j,z=0){return [anchor+A*i,low+B*j,z]}
+ const rest=.012,thickness=.031
  let square
  const rim=satin(k,slate),border=satin(k,white),pin=satin(k,brass)
  function triangle(anchor,scale,small){
@@ -481,32 +491,36 @@ function similar(k,[a,b,n],step){
   const holder=name(k.group(),small?'original':'enlarged',{points,unit})
   if(small)studyPart(holder,'原三角形','左边的直角三角形给出原来的两条直角边。用它作标准，比较右边对应的边长和面积。')
   else studyPart(holder,'相似三角形','右边两条直角边按同一个倍数变化。倍数是 1 时，左右两个三角形完全一样大。')
-  const surface=points.map(v=>on(v,-.02))
+  // Recess the perimeter hardware below the tile bed. The tiles keep
+  // their full mathematical footprint throughout the lift.
+  const tiled=!small&&step>=2,z=tiled?rest-thickness:-.02
+  const frame=tiled?z-.063:0
+  const surface=points.map(v=>on(v,z))
   const face=flat(k,surface,k.basic(small?'#c2efdf':'#e6f3e9'),holder)
-  backing(k,surface,.074,.018,rim,holder)
+  backing(k,surface,z-frame+.094,.018,rim,holder)
   // The comparison board is gridded in units of the original side lengths.
   if(!small)k.bind(face,2,next(n,1,3))
   for(const [u,v,color,idx] of [[p,q,orange,0],[p,r,teal,1],[q,r,navy,2]]){
-   const line=k.rod(u,v,.044,satin(k,color),holder)
+   const line=k.rod(on(u,frame),on(v,frame),.044,satin(k,color),holder)
    k.bind(line,idx,next([a,b,n][idx],[2,2,1][idx],[6,5,3][idx]))
-   const back=k.rod(on(u,-.11),on(v,-.11),.036,slate,holder)
+   const back=k.rod(on(u,frame-.11),on(v,frame-.11),.036,slate,holder)
    studyPart([line,back],['对应底边','对应竖边','对应斜边'][idx],[
     '比较两个三角形的水平直角边。用右图底边长除以左图底边长，得到从左图到右图的放大倍数。',
     '两条竖直的直角边也是一对对应边。检查它们的长度比是否和两条底边的长度比相同。',
     '两个直角所对的边互相对应。两条直角边同时变为原来的几倍，斜边也变为原来的几倍。'
    ][idx])
-   if(step>0&&!small)for(let i=1;i<n;i++)studyPart(knob(k,mix(u,v,i/n),.056,color,holder),'对应边分点','分点把右图的每条边分成等长的小段，每段都和左图的对应边一样长。数段数就能读出倍数。')
+   if(step>0&&!small)for(let i=1;i<n;i++)studyPart(knob(k,on(mix(u,v,i/n),frame),.056,color,holder),'对应边分点','分点把右图的每条边分成等长的小段，每段都和左图的对应边一样长。数段数就能读出倍数。')
   }
   for(const point of points){
-   studyPart([axisDisc(k,on(point,-.049),.062,.202,pin,holder),
-    axisDisc(k,on(point,-.157),.045,.016,navy,holder),
-    ring(k,on(point,.046),.062,.014,navy,holder)],'三角形顶点','先把左右两图的直角顶点配对，再沿对应边找出另外两对顶点。对应顶点处的角一样大。')
+   studyPart([axisDisc(k,on(point,frame-.049),.062,.202,pin,holder),
+    axisDisc(k,on(point,frame-.158),.045,.016,navy,holder),
+    ring(k,on(point,frame+.046),.062,.014,navy,holder)],'三角形顶点','先把左右两图的直角顶点配对，再沿对应边找出另外两对顶点。对应顶点处的角一样大。')
   }
-  const size=min(.184,A*.302,B*.302)
-  const mark=studyPart(k.group(O,holder),'直角标记','两幅图的底边和竖边都垂直。计算每个三角形的面积时，可以把这两条边分别当作底和高。')
+  const size=min(.184,A*.302,B*.302),inset=tiled?.022:.045,u=size-.015,v=size+.015
+  const path=new T.Shape([[inset,u],[u,u],[u,inset],[v,inset],[v,v],[inset,v]].map(a=>new T.Vector2(...a)))
+  const mark=k.mesh(new T.ExtrudeGeometry(path,{depth:.01,bevelEnabled:false}),navy,on(p,tiled?rest:z),holder)
+  studyPart(mark,'直角标记','两幅图的底边和竖边都垂直。计算每个三角形的面积时，可以把这两条边分别当作底和高。')
   if(!small)square=mark
-  k.rod(add(p,[0,size,.049]),add(p,[size,size,.049]),.015,navy,mark)
-  k.rod(add(p,[size,0,.049]),add(p,[size,size,.049]),.015,navy,mark)
   return points
  }
  const [p,q,r]=triangle(-span/2,1,true)
@@ -530,23 +544,27 @@ function similar(k,[a,b,n],step){
      if(reversed)studyPart(tile,'倒置拼片','倒置的小三角形转半圈就能和原三角形重合。数面积时也要把这些拼片算进去。')
      else studyPart(tile,'正向拼片','这些小三角形与左图大小和方向都相同。把右图所有方向的拼片数相加，就是面积的倍数。')
      flat(k,tri,k.basic(reversed?'#ffcb7e':'#70d8c9'),tile)
-     const borderPoints=backing(k,tri,.031,.011,rim,tile).map(v=>on(v,.004))
+     const borderPoints=backing(k,tri,thickness,.011,rim,tile).map(v=>on(v,.008))
      for(let v=0;v<3;v++)k.rod(borderPoints[v],borderPoints[(v+1)%3],.008,border,tile)
     }
-    tile.position.fromArray(on(l,.012))
+    tile.position.fromArray(on(l,rest))
     tiles.push(tile)
     k.bind(tile,2,next(n,1,3))
    }
   }
  }
  if(step<=1){
-  k.label(a+' cm',mix(p,q,.51),orange)
-  k.label(a*n+' cm',mix(P,Q,.51),orange)
-  k.label(b+' cm',mix(p,r,.52),teal)
-  k.label(b*n+' cm',mix(P,R,.52),teal)
+  k.label(a+' cm',on(mix(p,q,.51),.044),orange)
+  k.label(a*n+' cm',on(mix(P,Q,.51),.044),orange)
+  k.label(b+' cm',on(mix(p,r,.52),.044),teal)
+  k.label(b*n+' cm',on(mix(P,R,.52),.044),teal)
  }else{
-  k.label(a*b/2+' cm²',mix(mix(p,q,.39),r,.32),teal)
-  k.label(a*b*n*n/2+' cm²',mix(mix(P,Q,.39),R,.32),orange)
+  k.label(a*b/2+' cm²',on(mix(mix(p,q,.39),r,.32),-.02),teal)
+  // Both marks follow their supporting faces, even during a lift. The
+  // area pointer is in the first cell, above its diagonal for n=2,3.
+  tiles[0].children[0].add(square)
+  square.position.set(0,0,0)
+  k.label(a*b*n*n/2+' cm²',[n*A*.39*.68,n*B*.32,0],orange,tiles[n===1?0:1].children[0])
  }
  const probe=[p,P].map(()=>k.ball(.064,satin(k,ruby,.21)))
  studyPart(probe,'对应边光点','两个光点从对应顶点一起出发，到达另一对顶点时也同步。比较它们走过的路程，检查边长的倍数。')
@@ -558,16 +576,21 @@ function similar(k,[a,b,n],step){
   }
   for(let i=0;i<tiles.length;i++){
    const selected=min(tiles.length-1,Math.floor(t*tiles.length))===i
-   tiles[i].position.z=.012+(step===3&&selected?.127*sin(PI*(t*tiles.length-i)):0)
-   if(i===0)square.position.z=tiles[i].position.z-.012
+   tiles[i].position.z=rest+(step===3&&selected?.127*sin(PI*(t*tiles.length-i))**2:0)
    tiles[i].children[0].material.color.set(selected&&step===3?'#ffc04a':tiles[i].userData.reversed?'#ffcb7e':'#70d8c9')
   }
  }
  animate(0);k.tick(animate)
 }
 function inverse(k,[area,x],step){
+ k.grounded=true
  k.view(0,0,1.016)
- const both=step===3,y=area/x,limit=max(5,area)+.39
+ const both=step===3,y=area/x
+ // At x=1 the upper left foot is level with y=area. Reserve .14 scene
+ // units for the arrowhead (.096), the foot (.032) and a small gutter.
+ const heightAtEdge=both?2*area:area+.75
+ const margin=max(.39,.14*heightAtEdge/(3.704-(both?2:1)*.14))
+ const limit=max(5,area)+margin
  const xmin=both?-limit:-.75,xmax=both?limit:max(7.19,limit)
  const {xy,s,read,back}=plotter(k,[xmin,xmax,both?-limit:-.75,limit])
  // Tie the visible corner fasteners to a pair of rear mounting rails.
@@ -584,18 +607,24 @@ function inverse(k,[area,x],step){
  const origin=xy(0,0),base=xy(x,0),p=xy(x,y),end=xy(0,y)
  const rectangle=name(flat(k,[origin,base,p,end],k.basic(jade,.325)),'rectangle',{x,y,s})
  studyPart(rectangle,'定面积矩形','以原点和动点作对角顶点，长方形面积是 x 与 y 的乘积。固定面积后，底变长，高就要缩短。')
- // Small collars carry the four edges clear of the coordinate axes.
+ const dragX=(u,v)=>({1:clamp(round(read(u,v)[0]),1,5)})
+ // Three feet sit on the axes. Only the free corner reaches the board.
  for(const v of [origin,base,p,end]){
-  axisDisc(k,on(v,-.054),.032,.102,metal,rectangle)
-  axisDisc(k,on(v,.011),.041,.03,cap,rectangle)
+  const foot=v===p?-.103:-.058,shoulder=-.024
+  axisDisc(k,on(v,(foot+shoulder)/2),.032,shoulder-foot,metal,rectangle)
+  const collar=axisDisc(k,on(v,.001),.041,.05,cap,rectangle)
+  if(v===base)k.dragXY(collar,dragX)
  }
- const width=k.rod(origin,base,.03,satin(k,orange))
- const height=k.rod(base,p,.03,satin(k,teal))
- studyPart([width,k.rod(end,p,.018,teal)],'矩形的底','底边从原点伸到动点正下方，它的长度是正数 x。左右拖动底边，可以改变 x。')
- studyPart([height,k.rod(end,origin,.025,navy)],'矩形的高','高等于面积除以底，也就是 y。面积固定时，如果底变成两倍，高就缩短到一半。')
+ const edge=(a,b,r,m)=>{
+  const trim=.041/hypot(b[0]-a[0],b[1]-a[1])
+  return k.rod(mix(a,b,trim),mix(b,a,trim),r,m)
+ }
+ const width=edge(origin,base,.024,satin(k,orange))
+ const height=edge(base,p,.024,satin(k,teal))
+ studyPart([width,edge(end,p,.018,teal)],'矩形的底','底边从原点伸到动点正下方，它的长度是正数 x。左右拖动底边，可以改变 x。')
+ studyPart([height,edge(end,origin,.024,navy)],'矩形的高','高等于面积除以底，也就是 y。面积固定时，如果底变成两倍，高就缩短到一半。')
  k.bind(rectangle,0,next(area,2,12,2))
  k.bind(height,0,next(area,2,12,2))
- const dragX=(u,v)=>({1:clamp(round(read(u,v)[0]),1,5)})
  k.dragXY(width,dragX)
  if(step>=2){
   // A logarithmic sample distribution resolves both asymptotic ends of each branch.
@@ -639,9 +668,9 @@ function inverse(k,[area,x],step){
  for(const angle of [PI/4,-3*PI/4])k.mesh(support,cap,O,marker).rotation.z=angle
  studyPart(marker,'矩形右上顶点','这个顶点的横坐标是底，纵坐标是高。左右拖动它，观察两个坐标的乘积是否保持不变。')
  k.dragXY(marker,Object.assign((u,v)=>dragX(u,v),{planeZ:marker.position.z}))
- k.label('x = '+x,base,orange)
- k.label('y '+(Number.isInteger(y*100)?'=':'≈')+' '+Number(y.toFixed(2)),p,teal)
- if(both)k.label('第三象限',xy(-Math.sqrt(area),-Math.sqrt(area),.045),orange)
+ k.label('x = '+x,on(base,.026),orange)
+ k.label('y '+(Number.isInteger(y*100)?'=':'≈')+' '+Number(y.toFixed(2)),on(p,marker.position.z+radius),teal)
+ if(both)k.label('第三象限',xy(-Math.sqrt(area),-Math.sqrt(area),.092),orange)
  const dot=k.ball(.051,satin(k,brass))
  studyPart(dot,'跟踪光点',step===0?'光点沿矩形的边走一圈，经过横轴上的底和竖直的高。求面积只需把这两条边的长度相乘。':step===1?'光点沿右边上下移动，标出底边到顶点的距离。把这个高度乘底，检查面积是否正确。':'光点沿第一象限的曲线往返。每到一处，把对应的横坐标和纵坐标相乘，结果都一样。')
  const other=both?k.ball(.051,satin(k,brass)):null
@@ -694,10 +723,24 @@ function tangent(k,[r,angle],step){
  studyPart(dotted(k,[0,0,-.081],rightLine,.009,slate,body,11),'零度方向','从圆心水平向右的虚线给出转角的起点。沿逆时针方向量到半径 OP，得到点 P 的位置角。')
  if(q>0)studyPart(k.tube(Array.from({length:57},(_,i)=>point(.36*R,q*i/56,-.076)),.014,goldM,body),'半径转角弧','弧线从零度方向扫到半径 OP。拖动 P 会改变这个角，半径与切线的夹角始终是直角。')
  // All construction rods lie in one plane, clear of the graduated rim.
- const rail=p=>on(p,.09)
+ const railZ=.09,rail=p=>on(p,railZ)
+ // Fit low domed buttons on the rods. Their pick origins are independent
+ // of the visible crown, so the original drag plane remains unchanged.
+ const button=(pos,seat,r,color,onRim=false)=>{
+  const g=k.group(pos),rise=seat-pos[2],top=rise+.011
+  if(onRim){
+   // The ten-sided torus has a flat crest between 72° and 108°.
+   const crest=.043*sin(2*PI/5),bottom=2*railZ-seat
+   axisDisc(k,[0,0,(crest+bottom)/2-pos[2]],.026,bottom-crest,edge,g)
+  }
+  axisDisc(k,[0,0,rise+.0055],r,.011,edge,g)
+  const cap=new T.SphereGeometry(r*.87,32,10,0,tau,0,PI/2).rotateX(PI/2)
+  k.mesh(cap.scale(1,1,.024/(r*.87)),satin(k,color,.155),[0,0,top],g)
+  return g
+ }
  studyPart(name(k.rod(rail(O),rail(P),.039,satin(k,orange)),'OP'),'半径 OP','从圆心 O 连到圆周上的 P。过 P 作垂直于 OP 的直线，就得到圆在 P 处的切线。')
  for(let j=1;j<r;j++){
-  const pos=on(mul(normal,j*s),.125)
+  const pos=on(mul(normal,j*s),.141)
   studyPart(k.rod(add(pos,mul(unit,-.047)),add(pos,mul(unit,.047)),.012,navy),'半径分度线','分度线把半径分成每段 1 cm 的小段。从圆心数到圆周，就能读出半径有多少厘米。')
  }
  const A=add(P,mul(unit,-L*s)),B=add(P,mul(unit,L*s))
@@ -706,31 +749,36 @@ function tangent(k,[r,angle],step){
   const line=name(k.rod(rail(A),rail(B),.033,edge),'tangent',{A,B})
   studyPart(line,'过 P 的切线','这条直线经过 P 并垂直于 OP。圆心到直线的距离恰好是半径，直线与圆只有一个公共点。')
   k.bind(line,1,next(angle,0,345,5))
-  const u=mul(unit,.16),v=mul(normal,-.16),M=on(P,.133)
-  studyPart([k.rod(add(M,u),add(add(M,u),v),.016,teal),
-   k.rod(add(M,v),add(add(M,u),v),.016,teal)],'切点直角标记','小方角标在 P 处。它标明半径 OP 与切线垂直，拖动切点后这两条线仍然垂直。')
+  // The two arms have different diameters. Seat each end of the square
+  // independently, leaving the comparison secant clear below the elbow.
+  const mark=k.group(on(P,.129))
+  mark.rotation.z=q
+  k.box([.176,.032,.019],teal,[-.088,.16,.0095],mark)
+  k.box([.032,.144,.019],teal,[-.16,.072,.0095],mark)
+  k.box([.026,.032,.006],teal,[-.013,.16,-.003],mark)
+  studyPart(mark,'切点直角标记','小方角标在 P 处。它标明半径 OP 与切线垂直，拖动切点后这两条线仍然垂直。')
   if(step<3){
    studyPart(name(flat(k,[O,P,Q].map(rail),k.basic(gold,.31)),'right-triangle'),'直角三角形 OPQ','OP 和 PQ 是两条直角边。用勾股定理可得 OQ²＝OP²＋PQ²，因而 OQ 比半径长。')
    studyPart(name(k.rod(rail(O),rail(Q),.023,satin(k,ruby)),'OQ'),'斜边 OQ','OQ 连接圆心与切线上另一个点。直角三角形的斜边长于直角边 OP，所以 Q 在圆外。')
-   studyPart(knob(k,rail(Q),.088,ruby),'切线上一点 Q','从切点 P 沿切线走 2 cm 到达 Q。比较 OQ 和 OP 的长度，看看哪个点离圆心更远。')
-   k.label('Q',Q,ruby)
+   studyPart(button(rail(Q),.123,.088,ruby),'切线上一点 Q','从切点 P 沿切线走 2 cm 到达 Q。比较 OQ 和 OP 的长度，看看哪个点离圆心更远。')
+   k.label('Q',on(Q,.158),ruby)
   }else{
    // The comparison line goes through P. Its other intersection S follows from |P+t·w|²=R².
    const alpha=.412,dir=add(mul(unit,cos(alpha)),mul(normal,-sin(alpha)))
    const S=add(P,mul(dir,2*R*sin(alpha))),F=mix(P,S,.5)
    const start=add(P,mul(dir,-.341)),end=add(S,mul(dir,.322))
    studyPart(name(k.rod(rail(start),rail(end),.025,satin(k,ruby)),'secant',{S,F,start,end}),'过 P 的割线','这条直线也经过 P，但与 OP 不垂直。它穿过圆内，又从另一点穿出，和圆有两个公共点。')
-   studyPart(knob(k,rail(S),.081,ruby),'第二交点','沿割线从 P 向圆内走，再次到达圆周的位置就是第二交点。它到圆心的距离也等于半径。')
+   studyPart(button(rail(S),.115,.081,ruby,true),'第二交点','沿割线从 P 向圆内走，再次到达圆周的位置就是第二交点。它到圆心的距离也等于半径。')
    const foot=dotted(k,rail(O),rail(F),.013,navy,undefined,11)
    foot.push(axisDisc(k,rail(F),.066,.081,goldM))
    studyPart(foot,'圆心到割线的垂线','从圆心向割线作垂线，垂足在两个交点的正中间。虚线段短于半径，说明这条直线穿过圆内。')
-   k.label('第二交点',S,ruby)
+   k.label('第二交点',on(S,.15),ruby)
    other=[start,end]
   }
  }
  studyPart([axisDisc(k,[0,0,-.051],.097,.36,edge),axisDisc(k,[0,0,.136],.061,.023,goldM),
   axisDisc(k,[0,0,-.235],.125,.022,edge),axisDisc(k,[0,0,-.25],.062,.019,goldM)],'圆心 O','圆心是半径的起点。判断一条直线与圆的位置关系时，从这里量到直线的垂直距离。')
- const pin=name(knob(k,on(P,.044),.119,gold),'contact')
+ const pin=name(button(on(P,.044),.129,.119,gold,true),'contact')
  studyPart(pin,'切点 P','拖动 P 可以换一个相切的位置。半径的末端和切线在这里相遇，P 始终留在圆周上。')
  const readContact=(x,y)=>{
   if(hypot(x,y)<1e-8)return {1:angle}
@@ -739,8 +787,8 @@ function tangent(k,[r,angle],step){
  }
  readContact.planeZ=pin.position.z
  k.dragXY(pin,readContact)
- k.label('O',O,navy)
- k.label('P · '+angle+'°',P,orange)
+ k.label('O',on(O,.1475),navy)
+ k.label('P · '+angle+'°',on(P,.164),orange)
  const dot=k.ball(.047,satin(k,jade))
  studyPart(dot,'作图光点',[
   '光点沿半径从圆心到圆周往返。观察它的终点 P，下一步的切线就经过这里。',

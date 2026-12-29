@@ -162,11 +162,14 @@ function parallax(k,[q],step){
  studyPart(stations,'半年观测站位','两点是同一颗地球相隔半年的位置，分居轨道直径两端。')
  studyPart(sights,'两次观测视线','两条线分别从基线两端指向同一颗近星，夹角等于周年视差的两倍。')
  studyPart(baseline,'观测基线','两段虚线连起两次站位，全长约 2 AU。计算周年视差时取半条基线。')
- const bisector=repeat(k,new T.CylinderGeometry(.012,.012,.58*(starY-h)/11,12),slate,
-  Array.from({length:11},(_,i)=>[[0,lerp(h,starY,(i+.29)/11),0]]),k.root)
+ // Centre a dash on the angle's foot. The phase change at either end
+ // stays inside the Sun and the target as the distance changes.
+ const arcR=.61,pitch=(starY-h)/11,foot=10-Math.floor(arcR/pitch)
+ const bisector=repeat(k,new T.CylinderGeometry(.012,.012,.58*pitch,12),slate,
+  Array.from({length:11},(_,i)=>[[0,starY-arcR+(i-foot)*pitch,0]]),k.root)
  studyPart(bisector,'日星距离线','从太阳连到近星的虚线垂直平分基线，也平分两次视线的夹角。')
  const angle=Math.atan2(r,starY-h)
- const arc=k.tube(Array.from({length:16},(_,i)=>[.61*sin(angle*i/15),starY-.61*cos(angle*i/15),0]),step===1?.041:.023,red)
+ const arc=k.tube(Array.from({length:16},(_,i)=>[arcR*sin(angle*i/15),starY-arcR*cos(angle*i/15),0]),step===1?.041:.023,red)
  studyPart(arc,'周年视差角','弧线标出半条基线在近星处所张的角 p。图中角度放大，计算取毫角秒读数。')
  sparkles(k,[[-2.44,1.04,-.91],[-1.65,1.56,-.7,.053],[1.88,1.24,-1.33],[2.73,.73,-.57,.048]])
  const beam=named(k.rod([0,0,0],[0,1,0],.012,k.basic(azure,.7)),'sightline')
@@ -287,7 +290,12 @@ function transit(k,[ratio,offset],step){
  studyPart(planet,'遮光行星','点选改变行星半径。当行星投影完全进入星盘时，遮光比例为行星与恒星半径比的平方。')
  k.bind(planet,0,cycle(ratio,5,20,5))
  k.bind(field,1,cycle(offset,0,60,20))
- studyPart(dash(k,[x+point(0)*R,b*R,.023],[x+point(1)*R,b*R,.023],23,slate),'行星投影轨迹','虚线表示行星中心在天球上的投影轨迹。轨迹越靠近星心，横穿的弦就越长。')
+ // With an even count the offset indicator sits in the central gap.
+ // There is one fewer gap than dashes, including both travel limits.
+ const count=20,pitch=R*(point(1)-point(0))/(count-.42)
+ const track=repeat(k,new T.CylinderGeometry(.012,.012,.58*pitch,12),slate,
+  Array.from({length:count},(_,i)=>[[x+(i-(count-1)/2)*pitch,b*R,.023],PI/2]),k.root)
+ studyPart(track,'行星投影轨迹','虚线表示行星中心在天球上的投影轨迹。轨迹越靠近星心，横穿的弦就越长。')
  const offsetMark=[k.ball(.036,red,[x,0,.02])]
  if(b>0)offsetMark.push(k.rod([x,0,.025],[x,b*R,.025],.019,red))
  studyPart(offsetMark,'星心与偏移量','从星心到轨迹的垂直距离除以恒星半径，就是偏移比。穿过星心时距离为零。')
@@ -315,11 +323,14 @@ function binarystars(k,[a,t],step){
  const R=.817*a,rA=R/3,rB=R*2/3
  const sizeA=.416,sizeB=.283,base=-.54
  const plate=dial(k,3.24,-.32,undefined,.22)
+ // Flat-backed index tabs sit entirely on the annulus, between its
+ // inner bevel and the blue ring, clear of the outermost stellar halo.
+ const tab=new T.Shape().moveTo(0,0).lineTo(.052,-.054).lineTo(.052,.054).closePath()
+ const indexShape=new T.ExtrudeGeometry(tab,{depth:.018,bevelEnabled:false})
  for(let i=0;i<4;i++){
   const angle=i*PI/2
-  const index=k.cyl(.062,0,.119,gold,polar(2.89,angle,.01),plate)
-  index.rotation.set(0,-angle,-PI/2,'YXZ')
-  index.scale.x=.32
+  const index=k.mesh(indexShape,gold,polar(2.90,angle),plate)
+  index.rotation.set(-PI/2,-angle,0,'YXZ')
  }
  studyPart(plate,'公转方位盘','用盘沿刻度比较一年转过的角度。四个金色尖标相隔四分之一圈。周期越长，同样时间转过的角度越小。')
  batchRigidParts({root:plate},plate)

@@ -159,6 +159,24 @@ function sphere(k,r,pos,sun,day,night,grid=false,geometry){
  }
  return body
 }
+// At both lesson scales the innermost chord clears the surface and the
+// outermost wire fits under the atmosphere, including between its vertices.
+function lessonGlobe(k,r,pos,sun,day,night){
+ const gridR=r*1.006,stroke=r*.0037
+ const equator=new T.TorusGeometry(gridR,stroke,8,96)
+ const circles=new Map([[r+.005,equator]])
+ const grid={...k,meridianGeometry:equator,
+  ring:(radius,t,m,[,y],parent)=>{
+   const scale=gridR/Math.hypot(radius,y)
+   if(!circles.has(radius))circles.set(radius,new T.TorusGeometry(radius*scale,stroke,8,96))
+   const line=k.mesh(circles.get(radius),m,[0,y*scale,0],parent)
+   line.rotation.x=-PI/2
+   return line
+  },
+  ball:(radius,m,p,parent)=>k.mesh(new T.SphereGeometry(radius,48,32),m,p,parent)
+ }
+ return sphere(grid,r,pos,sun,day,night,true)
+}
 function earth(k,[hour],step){
  const center=[-.54,0,0],radius=1.58
  // The graticule and procedural cloud texture rotate as a single body.
@@ -166,47 +184,57 @@ function earth(k,[hour],step){
  // illumination into body coordinates to keep the same geographic marker.
  const y=hour/24*tau-PI
  const globe=k.group(center)
- const body=sphere(k,radius,center,[cos(y),0,sin(y)],'#35c6c8','#112043',true)
+ const body=lessonGlobe(k,radius,center,[cos(y),0,sin(y)],'#35c6c8','#112043')
  body.rotation.y=y
  body.name='earth-surface'
  part(body,'地表与经纬网','经纬网随地球一起转动。沿着赤道找同一个地点，看它怎样从亮面转到暗面。')
  k.bind?.(body,0,(hour+1)%24)
  k.view([.32,.08,.0,.17][step],[.23,.18,1.09,.45][step],1.06)
- const border=k.ring(1.6,step===1?.032:.013,k.basic(yellow),[0,0,0],globe)
+ const border=k.ring(1.63,step===1?.018:.012,k.basic(yellow),[0,0,0],globe)
  border.rotation.set(0,PI/2,0)
  border.name='earth-terminator'
  part(border,'晨昏线','太阳光平行入射时，这条分界圈所在平面垂直于光线。')
  part(k.rod([0,-1.86,0],[0,1.84,0],.024,gold,globe),'自转轴','保持太阳照射方向不变，地球绕这根假想轴自西向东转动。')
  part(k.ball(.069,mint,[0,1.86,0],globe),'北极方向','这个小球标出地轴的北端。从北极上空向下看，地球逆时针自转。')
- const trace=arc(35,t=>[1.78*cos(t*2.5-.8),0,-1.78*sin(t*2.5-.8)])
+ // Put the moving arrow on a southern parallel, clear of the equatorial pin.
+ const track=a=>[1.98*cos(a),-.59,-1.98*sin(a)]
+ const start=-2.93,end=-1.06
+ const trace=arc(32,t=>track(start+(end-start)*t))
  const eastward=node=>part(node,'自转方向','箭头和沿弧线移动的小点表示地球自西向东转。跟着这个方向找下一小时的位置。')
  eastward(k.tube(trace,.018,k.basic(yellow),globe))
  const turn=eastward(beacon(k,trace[0],gold,globe,.042))
- k.tick(t=>{const a=2.2*t-.8;turn.position.set(1.78*cos(a),0,-1.78*sin(a))})
- eastward(k.arrow(trace[31],trace[35],gold,.04,globe))
+ k.tick(t=>turn.position.set(...track(start+(end-start-.05)*t)))
+ const tangent=new T.Vector3(-sin(end),0,-cos(end))
+ const head=eastward(k.cyl(0,.098,.245,gold,trace.at(-1),globe))
+ head.position.addScaledVector(tangent,.245/2)
+ head.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),tangent)
  const sunlight=node=>part(node,'太阳光','光线从同一侧平行射来，受光的一面是昼半球。')
  for(const j of [-1,0,1]){
-  const a=[3.32,j*.88,0],b=[1.23-.23*j*j,j*.88,0]
+  const a=[3.32,j*.88,0],b=[j?1:1.52,j*.88,0]
   sunlight(k.arrow(a,b,k.basic(yellow),.02))
   const pulse=sunlight(beacon(k,a,gold,k.root,.038))
   k.tick(t=>pulse.position.x=a[0]+(b[0]-a[0])*(t*2%1))
  }
- const marker=[1.66*cos(y),0,-1.66*sin(y)]
+ const pin=1.75,tip=1.94,dotR=.086
+ const marker=[pin*cos(y),0,-pin*sin(y)]
  const observation=node=>part(node,'地面观测点','金色标记在赤道上，转到背面时还能看到空心圈。这里的当地太阳时为 '+hour+' 时，正值'+daylight(hour)+'。')
- const dot=observation(k.ball(.103,k.basic('#ffb513'),[1.66,0,0],body))
+ const dot=observation(k.ball(dotR,k.basic('#ffb513'),[pin,0,0],body))
  dot.name='earth-marker'
  k.glow([0,0,0],gold,.8,dot)
  // Keep a hollow locator visible when the chosen meridian is on the far
  // side. The solid dot still disappears behind the globe.
- const locator=k.mesh(new T.CircleGeometry(.103,40),new T.ShaderMaterial({
+ const locator=k.mesh(new T.CircleGeometry(dotR,40),new T.ShaderMaterial({
   vertexShader:`varying vec2 u;void main(){u=uv*2.-1.;vec4 origin=modelViewMatrix*vec4(0.,0.,0.,1.);gl_Position=projectionMatrix*(origin+vec4(position,0.));}`,
   fragmentShader:`varying vec2 u;void main(){if(length(u)<.78) discard; gl_FragColor=vec4(1.,.8,.27,.85);}`,
   depthTest:false,depthWrite:false,transparent:true
  }),marker,globe)
  locator.renderOrder=3
  observation(locator)
- observation(k.rod(marker,marker.map(x=>x*1.16),.013,gold,globe))
- k.label(hour+' 时 · '+daylight(hour),marker.map(x=>x*1.16),yellow,globe)
+ // At sunrise and sunset the pin seats on the terminator itself.
+ const base=hour===6||hour===18?1.63+border.geometry.parameters.tube:radius*1.016
+ const top=marker.map(x=>x*tip/pin)
+ observation(k.rod(marker.map(x=>x*base/pin),top,.013,gold,globe))
+ k.label(hour+' 时 · '+daylight(hour),top,yellow,globe)
  if(step===0||step===3)k.label('阳光',[2.7,.88,0])
  if(step===1)k.label('晨昏线',[0,1.08,1.18],yellow,globe)
  if(step===2)k.label('自西向东',trace[25],pale,globe)
@@ -214,48 +242,66 @@ function earth(k,[hour],step){
  if(step===0||step===1)k.label('昼半球',[1.08,.47,.98],ivory,globe)
 }
 function moon(k,[i],step){
- const a=(i-1)*tau/8,R=1.55,x=-1.28
+ const sector=tau/8,a=(i-1)*sector,R=1.55,x=-1.28
  k.view([.25,0,.03,0][step],[.84,1.04,1.47,1.38][step],1.09)
  const pos=[x+R*cos(a),0,-R*sin(a)]
- part(k.ring(R,.015,k.basic('#70d8ff',.84),[x,0,0]),'月球轨道','八个站位代表月球相对地球的不同方向。')
- const ticks=arc(64,t=>t*tau).slice(0,-1).map((a,n)=>[[x+(R+.106)*cos(a),0,-(R+.106)*sin(a)],[n%8?.047:.122,.012,.013],[0,a,0]])
- part(batch(k,new T.BoxGeometry(),k.basic('#67a2ff',.76),ticks),'轨道刻度','长刻线把轨道分成八段。每向前走一段，地球到月球的方向就转过 45°。')
- part(k.ring(.292,.012,k.basic(yellow),pos),'当前位置圈','圆圈标出月球在轨道上的第 '+i+' 个代表位置。对照小窗，此时看到的是'+phases[i-1]+'。')
+ const ringR=.396,stationR=.064
+ const orbit=part(k.group([x,0,0]),'月球轨道','八个站位代表月球相对地球的不同方向。')
+ orbit.rotation.x=-PI/2
+ // Cut both ends of each sector by chord distance. The two sectors next
+ // to the selected Moon need the wider clearance of its position ring.
+ const trim=d=>2*Math.asin(d/(2*R))
+ const small=trim(stationR+.035),large=trim(ringR+.056)
+ const rail=k.basic('#70d8ff',.84)
+ const spans=(span,starts)=>batch(k,new T.TorusGeometry(R,.015,8,14,span),rail,
+  starts.map(b=>[[0,0,0],1,[0,0,b]]),orbit)
+ spans(sector-2*small,Array.from({length:6},(_,n)=>a+(n+1)*sector+small))
+ spans(sector-small-large,[a+large,a-sector+small])
+ const ticks=[]
+ for(let n=3;n<=61;n++){
+  const b=a+n*tau/64,d=R+(n%8?.106:.16)
+  ticks.push([[x+d*cos(b),0,-d*sin(b)],[n%8?.047:.122,.012,.013],[0,b,0]])
+ }
+ part(batch(k,new T.BoxGeometry(),k.basic('#67a2ff',.76),ticks),'轨道刻度','长刻线和当前位置圈把轨道分成八段。每向前走一段，地球到月球的方向就转过 45°。')
+ part(k.ring(ringR,.012,k.basic(yellow),pos),'当前位置圈','圆圈标出月球在轨道上的第 '+i+' 个代表位置。对照小窗，此时看到的是'+phases[i-1]+'。')
  k.glow(pos,'#ffbb55',.81)
  const pickMaterial=k.basic(ivory,0)
  pickMaterial.visible=false
  for(let n=0;n<8;n++){
   const angle=n*tau/8
   if(n!==i-1){
-   const station=part(k.ball(.064,ivory,[x+R*cos(angle),0,-R*sin(angle)]),'月相站位','沿轨道点选不同的圆点，比较月球朝向地球的一面有多少被阳光照亮。')
+   const station=part(k.ball(stationR,ivory,[x+R*cos(angle),0,-R*sin(angle)]),'月相站位','沿轨道点选不同的圆点，比较月球朝向地球的一面有多少被阳光照亮。')
    k.bind?.(station,0,n+1)
    // Expand the picking target without enlarging the orbit symbols.
    const hit=k.mesh(station.geometry,pickMaterial,[0,0,0],station)
-   hit.scale.setScalar(.165/.064)
+   hit.scale.setScalar(.165/stationR)
   }
  }
- const earth=part(sphere(k,.51,[x,0,0],[1,0,0],'#3bced5','#0f2740',true),'地球','侧边圆盘展示地球观察者看见的月相。')
- const moonBody=sphere(k,.24,pos,[1,0,0],'#ffebb5','#483e44',false,earth.geometry)
+ const earth=part(lessonGlobe(k,.51,[x,0,0],[1,0,0],'#3bced5','#0f2740'),'地球','侧边圆盘展示地球观察者看见的月相。')
+ // Local +Z faces Earth at every station. The inset and the lunar surface
+ // therefore sample the same terrain under the same world-space sunlight.
+ const moonBody=sphere(k,.24,pos,[sin(a),0,-cos(a)],'#ffebb5','#483e44',false,earth.geometry)
+ moonBody.rotation.y=a-PI/2
  part(moonBody,'月球','太阳始终照亮约半个月球，地球观察者看到其中的比例随站位改变。')
  k.bind?.(moonBody,0,i%8+1)
  k.label('地球',[x,0,0],pale)
  k.label('月球',pos,ivory)
  if(step===1||step===2){
-  const from=xyz([x,0,0],pos,.36),to=xyz([x,0,0],pos,.82)
+  const from=xyz([x,0,0],pos,.38),to=xyz([x,0,0],pos,1-(ringR+.074)/R)
   part(k.arrow(from,to,k.basic(mint),.025),'地球观测方向','从地球沿着箭头看向月球。只有朝向地球的那一面会出现在月相小窗里。')
  }
  const sunlight=node=>part(node,'太阳光','平行箭头指示阳光照来的方向。月球绕地球转动时，朝向太阳的半球始终明亮。')
  for(const j of [-1,0,1]){
-  const f=[1.19,0,j*1.2],b=[.57,0,j*1.2]
+  const f=[1.19,0,j*1.2],b=[j?.57:.76,0,j*1.2]
   sunlight(k.arrow(f,b,gold,.019))
   const p=sunlight(beacon(k,f,gold,k.root,.03))
-  k.tick(t=>p.position.x=1.19-.62*(t*4%1))
+  k.tick(t=>p.position.x=f[0]+(b[0]-f[0])*(t*4%1))
  }
  k.label('阳光',[1,0,-1.2],yellow)
  // Sun in the Earth observer's local tangent frame. Display as a circular
  // orthographic inset, independent of the orbit camera perspective.
  const inset=k.mesh(new T.CircleGeometry(.948,112),new T.ShaderMaterial({
-  uniforms:{sun:{value:new T.Vector3(sin(a),0,-cos(a))}},
+  uniforms:{sun:moonBody.material.uniforms.lightDir},
   vertexShader:`varying vec2 u;void main(){u=uv*2.-1.;vec4 origin=modelViewMatrix*vec4(0.,0.,0.,1.);gl_Position=projectionMatrix*(origin+vec4(position,0.));}`,
   fragmentShader:terrainNoise+`varying vec2 u;uniform vec3 sun;void main(){
    vec3 n=vec3(u,sqrt(max(0.,1.-dot(u,u))));
@@ -363,11 +409,35 @@ function speed(k,[v,seconds],step){
  label(step===0?v+' m':v*seconds+' m',[L+length*range,.53,-s],pale)
 }
 
+// The two beam ends share one rim at the interface. At a mirror it folds
+// upwards along the bisector. Only the last short section changes shape.
+function opticalBeam(k,a,b,width,material,incoming,transmit,rim=width){
+ const axis=new T.Vector3(...b).sub(new T.Vector3(...a)),length=axis.length()
+ const geometry=new T.CylinderGeometry(width,width,length,12,2,true)
+ const beam=k.mesh(geometry,material,xyz(a,b,.5))
+ beam.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize())
+ const inverse=beam.quaternion.clone().invert(),sign=incoming?1:-1
+ const shoulder=width*Math.max(1,Math.abs(axis.x/axis.y),transmit?0:Math.abs(axis.y/axis.x))+.002
+ const p=geometry.attributes.position,v=new T.Vector3()
+ const seam=rim/width
+ for(let j=0;j<p.count;j++){
+  if(p.getY(j)===0)p.setY(j,sign*(length/2-shoulder))
+  else if(p.getY(j)*sign>0){
+   const x=p.getX(j)*seam
+   v.set(transmit?-x:-sign*Math.max(0,x),transmit?0:Math.max(0,-x),p.getZ(j)*seam)
+   v.applyQuaternion(inverse)
+   p.setXYZ(j,v.x,sign*length/2+v.y,v.z)
+  }
+ }
+ return beam
+}
+
 function optics(k,[angle],step,transmit=false){
  const {view,rod,arrow,label,mat,basic}=k
  k.grounded=true
  const i=rad(angle),r=transmit?rad(bend(angle)):i
  const y=transmit?0:-1.02,o=[0,y,0],height=transmit?1.81:2.55
+ const markZ=-.116,scaleZ=-.17
  const rayLength=Math.min(height/cos(i),2.98/sin(i))
  const a=[-rayLength*sin(i),y+rayLength*cos(i),0]
  const b=transmit?[1.78*Math.tan(r),y-1.78,0]:[-a[0],a[1],0]
@@ -376,65 +446,88 @@ function optics(k,[angle],step,transmit=false){
   part(k.box([6.05,1.91,1.74],shell('#008ffe',.32,.86),[0,-.955,0]),'水体','光从空气斜射入水，在界面处向法线偏折。')
   const bottom=node=>part(node,'水槽底座','底座托住水槽。沿着水中的折射光向下看，可以分清槽底和光线进入水中的位置。')
   const surface=node=>part(node,'水面边界','四条边围出空气和水的分界面。折射光从这个面上的入射点开始。')
-  bottom(k.soft([6.17,.1,1.85],mat('#0a2351',1,.66,.18),[0,-1.96,0],k.root,.034))
+  bottom(k.soft([6.24,.1,1.93],mat('#0a2351',1,.66,.18),[0,-1.96,0],k.root,.032))
   const lip=mat('#7dd3ff',.4,.1,.17)
-  for(const x of [-3.025,3.025])for(const z of [-.87,.87]){
-   bottom(rod([x,-1.91,z],[x,.014,z],.032,lip))
-   surface(k.box([.075,.052,.069],mint,[x,.008,z]))
+  const X=3.056,Z=.901,post=.024,cap=.029
+  for(const x of [-X,X])for(const z of [-Z,Z]){
+   bottom(k.box([2*post,1.91-.026,2*post],lip,[x,-.968,z]))
+   surface(k.box([2*cap,.052,2*cap],mint,[x,0,z]))
   }
-  for(const z of [-.87,.87])bottom(rod([-3.025,-1.91,z],[3.025,-1.91,z],.019,basic('#0085ff')))
-  for(const z of [-.87,.87])surface(rod([-3.025,0,z],[3.025,0,z],.017,mint))
-  for(const x of [-3.025,3.025])surface(rod([x,0,-.87],[x,0,.87],.017,mint))
+  for(const z of [-Z,Z]){
+   bottom(rod([post-X,-1.891,z],[X-post,-1.891,z],.019,basic('#0085ff')))
+   surface(rod([cap-X,0,z],[X-cap,0,z],.017,mint))
+  }
+  for(const x of [-X,X])surface(rod([x,0,cap-Z],[x,0,Z-cap],.017,mint))
   if(step===2){
    const l=Math.min(1.78/cos(i),2.96/sin(i))
-   dash(k,o,[l*sin(i),-l*cos(i),0],12,.01,gold,k.root,
+   const projected=d=>[d*sin(i),-d*cos(i),-.152]
+   dash(k,projected(.07),projected(l),12,.01,gold,k.root,
     node=>part(node,'入射光延长线','虚线沿入射光的原方向延伸。比较两条线，水中实际的折射光更靠近法线。'))
   }
  }else{
   const mount=node=>part(node,'镜座与边框','镜座固定平面镜，边框沿着镜面延伸。读入射角和反射角时，都要从法线量起。')
-  mount(k.soft([6.18,.19,1.63],shade,[0,y-.169,0],k.root,.033))
+  mount(k.soft([6.24,.19,1.72],shade,[0,y-.169,0],k.root,.025))
   part(k.box([6.07,.074,1.55],mat('#c0eefa',1,.76,.14),[0,y-.037,0]),'平面镜','镜面垂直于法线。入射光与反射光位于法线两侧。')
-  for(const z of [-.8,.8])mount(rod([-3.08,y-.083,z],[3.08,y-.083,z],.027,gold))
+  for(const z of [-.802,.802])mount(rod([-3.085,y-.047,z],[3.085,y-.047,z],.027,gold))
   // Side retainers sit below the optical plane, even at grazing incidence.
-  for(const x of [-3.06,3.06])mount(k.box([.05,.068,1.58],shade,[x,y-.054,0]))
+  for(const x of [-3.06,3.06])mount(k.box([.05,.068,1.55],shade,[x,y-.04,0]))
   for(const x of [-2.74,2.74])for(const z of [-.6,.6]){
-   mount(rod([x,y-.264,z],[x,y-.339,z],.109,slate))
+   mount(rod([x,y-.264,z],[x,y-.284,z],.109,slate))
    mount(rod([x,y-.284,z],[x,y-.303,z],.114,gold))
+   mount(rod([x,y-.303,z],[x,y-.339,z],.109,slate))
   }
  }
  const plane=transmit?'水面':'镜面'
- dash(k,[0,transmit?-1.9:y,0],[0,1.93,0],transmit?19:14,.014,ivory,k.root,
-  node=>part(node,'法线','过入射点作一条垂直于'+plane+'的直线。用它作为量角的起始方向。'))
- // Thin luminous rays sit on a graduated scale in the plane of incidence.
+ // Keep the markings behind the moving bead. A dash straddles the start
+ // of each angle arc on both halves of the protractor.
+ const dashes=[]
+ for(let j=0;j<(transmit?10:15);j++){
+  const d=j*.19+.05
+  dashes.push([[0,y+d,markZ],[.014,.1,.014]])
+  if(transmit)dashes.push([[0,y-d,markZ],[.014,.1,.014]])
+ }
+ part(batch(k,new T.CylinderGeometry(1,1,1,12),basic(ivory,.75),dashes),
+  '法线','过入射点作一条垂直于'+plane+'的直线。用它作为量角的起始方向。')
  const ticks=[],scale=node=>part(node,'角度刻度','从法线开始数，每小格是 5°。')
  for(const dir of transmit?[1,-1]:[1]){
-  const f=t=>[1.43*sin(t),y+dir*1.43*cos(t),-.114]
-  const limit=PI/2
-  if(dir>0)scale(k.mesh(new T.TorusGeometry(1.43,.008,6,transmit?144:72,transmit?tau:PI),basic('#8cccff',.56),[0,y,-.114]))
+  const f=t=>[1.43*sin(t),y+dir*1.43*cos(t),scaleZ]
+  if(dir>0)scale(k.mesh(new T.TorusGeometry(1.43,.008,6,transmit?144:72,transmit?tau:PI),basic('#8cccff',.56),[0,y,scaleZ]))
   for(let j=-17;j<=17;j++)ticks.push([f(rad(5*j)),[.009,j%3?.06:.138,.014],[0,0,-dir*rad(5*j)]])
  }
  scale(batch(k,new T.BoxGeometry(),basic('#abe2ff',.95),ticks))
  const incoming=node=>part(node,'入射光','从光源到达界面。入射角从法线量起，本次为 '+angle+'°。')
  const outgoing=node=>part(node,transmit?'折射光':'反射光',transmit?'从空气进入水中，折射角约为 '+round(bend(angle))+'°。':'与法线的夹角等于入射角，为 '+angle+'°。')
- incoming(rod(a,o,.062,basic('#ffa11c',.164)));outgoing(rod(o,b,.062,basic('#11fff6',.133)))
- incoming(rod(a,o,.024,basic(yellow)))
- outgoing(rod(o,b,.025,basic(pale,step<2?.68:1)))
- incoming(arrow(xyz(a,o,.33),xyz(a,o,.51),basic(yellow),.034))
- outgoing(arrow(xyz(o,b,.55),xyz(o,b,.76),basic(pale),.034))
- if(step>=1)part(k.tube(arc(32,t=>[-.79*sin(t*i),y+.79*cos(t*i),0]),.023,gold),
+ incoming(opticalBeam(k,a,o,.062,basic('#ffa11c',.164),true,transmit))
+ outgoing(opticalBeam(k,o,b,.062,basic('#11fff6',.133),false,transmit))
+ incoming(opticalBeam(k,a,o,.024,basic(yellow),true,transmit))
+ outgoing(opticalBeam(k,o,b,.025,basic(pale,step<2?.68:1),false,transmit,.024))
+ const outLength=Math.hypot(b[0],b[1]-y)
+ incoming(arrow(xyz(o,a,1.3/rayLength),xyz(o,a,.95/rayLength),basic(yellow),.034))
+ outgoing(arrow(xyz(o,b,.95/outLength),xyz(o,b,1.3/outLength),basic(pale),.034))
+ if(step>=1)part(k.tube(arc(32,t=>[-.79*sin(t*i),y+.79*cos(t*i),markZ]),.023,gold),
   '入射角','从法线转向入射光，弧线标出的角是 '+angle+'°。入射光与'+plane+'的夹角则为 '+(90-angle)+'°。')
- if(step>=2)part(k.tube(arc(32,t=>[.79*sin(t*r),y+(transmit?-.79:.79)*cos(t*r),0]),.023,mint),
+ if(step>=2)part(k.tube(arc(32,t=>[.79*sin(t*r),y+(transmit?-.79:.79)*cos(t*r),markZ]),.023,mint),
   transmit?'折射角':'反射角',transmit?'从水下的法线量到折射光，这段弧对应的角比入射角小。':'两段弧的半径相同、长度相等。入射光与反射光的夹角为 '+2*angle+'°。')
- if(step===0)for(const [a,b] of [[[0,y+.22,0],[.22,y+.22,0]],[[.22,y+.22,0],[.22,y,0]]])
+ if(step===0)for(const [a,b] of [[[0,y+.22,markZ],[.22,y+.22,markZ]],[[.22,y+.22,markZ],[.22,y,markZ]]])
   part(rod(a,b,.012,ivory),'直角标记','小方角标出法线与'+plane+'成 90°。改变入射光方向，这个直角仍然不变。')
- part(beacon(k,o,yellow,k.root,.066),'入射点','入射光和'+plane+'相交在这里。法线通过这一点，量角时也以此为顶点。')
- const pt=part(beacon(k,a,ivory),'光路示踪点','亮点沿入射光到达'+plane+'后，再沿'+(transmit?'折射光进入水中':'反射光离开镜面')+'。移动快慢只为方便观察。')
+ let lower
+ function spot(pos,color,radius,moving=false){
+  if(transmit)return beacon(k,pos,color,k.root,radius)
+  const g=k.group(pos),m=basic(ivory)
+  k.mesh(new T.SphereGeometry(radius,32,11,0,tau,0,PI/2),m,[0,0,0],g)
+  if(moving)lower=k.mesh(new T.SphereGeometry(radius,32,11,0,tau,PI/2,PI/2),m,[0,0,0],g)
+  k.glow([0,0,0],color,radius*8,g)
+  return g
+ }
+ part(spot(o,yellow,.066),'入射点','入射光和'+plane+'相交在这里。法线通过这一点，量角时也以此为顶点。')
+ const pt=part(spot(a,ivory,.085,true),'光路示踪点','亮点沿入射光到达'+plane+'后，再沿'+(transmit?'折射光进入水中':'反射光离开镜面')+'。移动快慢只为方便观察。')
  k.tick(t=>{
-  const u=t*2%1,l=rayLength/(rayLength+Math.hypot(b[0],b[1]-y))
+  const u=t*2%1,l=rayLength/(rayLength+outLength)
   pt.position.set(...(u<l?xyz(a,o,u/l):xyz(o,b,(u-l)/(1-l))))
+  if(lower)lower.scale.y=Math.min(1,Math.max(0,pt.position.y-y)/.085)
  })
- label(step===0?'入射光':angle+'°',xyz(a,o,.26),yellow)
- label(step<2?transmit?'折射光':'反射光':transmit?'≈ '+round(bend(angle))+'°':angle+'°',xyz(o,b,.74),pale)
+ label(step===0?'入射光':angle+'°',xyz(o,a,Math.max(.74,1.61/rayLength)),yellow)
+ label(step<2?transmit?'折射光':'反射光':transmit?'≈ '+round(bend(angle))+'°':angle+'°',xyz(o,b,Math.max(.74,1.61/outLength)),pale)
  label('法线',[0,1.8,0],ivory)
  if(step===0)label(transmit?'水面':'平面镜',[-2.24,y,.73],ivory)
 }
@@ -557,7 +650,7 @@ function buoyancy(k,[rho],step){
  const {box,soft,rod,basic,mat,label,view}=k
  k.grounded=true
  const d=rho/1000,H=1.75,low=-d*H,high=low+H,center=(low+high)/2
- view([.4,.035,.18,0][step],[.29,.02,.21,.014][step],.94)
+ view([.4,.47,.52,0][step],[.29,.045,.21,.014][step],.94)
  const base=node=>part(node,'水槽底座','方块底面与槽底之间留有水。方块自由漂浮，槽底没有直接支撑它。')
  // A flat ledge supports the four feet outside the water. The inset
  // light strip fills the gap between the plates instead of crossing them.
@@ -606,34 +699,44 @@ function buoyancy(k,[rho],step){
  frame(batch(k,new T.CylinderGeometry(.029,.029,1,12),post,posts))
  frame(batch(k,new RoundedBoxGeometry(2*joint,2*joint,2*joint,2,.0025),socket,joints))
  for(const z of [-Z,Z]){
-  frame(rod([cap-X,.51,z],[X-cap,.51,z],.016,ivory))
-  part(rod([joint-X,0,z],[X-joint,0,z],.021,basic(pale,.88)),'水面基准线','前后两条线标出静止的水面。方块位于水面以下的体积就是排开水的体积。')
+  // Keep the front rails translucent across the calibrated face.
+  frame(rod([cap-X,.51,z],[X-cap,.51,z],.016,z>0?basic(ivory,.24):ivory))
+  const datum=part(k.group(),'水面基准线','前后两条线标出静止的水面。方块位于水面以下的体积就是排开水的体积。')
+  const end=X-joint,segments=z>0?[[-end,-1.66,.88],[-1.66,1.66,.15],[1.66,end,.88]]:[[-end,end,.88]]
+  for(const [a,b,alpha] of segments)rod([a,0,z],[b,0,z],.021,basic(pale,alpha),datum)
  }
+ // The water cavity leaves .001 at the front. Apply flush, flat marks
+ // within that clearance instead of embedding cylindrical bars in both solids.
+ const ticks=[]
  for(let i=1;i<20;i++){
-  const y=low+H*i/20
-  part(rod([-1.29,y,.804],[i%2?-1.2:-1.11,y,.804],.009,shade),'方块高度刻度',
-   '方块从底到顶共 20 格，每格占总体积的 5%。从底面数到水面，浸入了 '+rho/50+' 格。')
+  const y=low+H*i/20,level=i===rho/50,w=level?.32:i%2?.10:.19
+  ticks.push([[-1.27+w/2,y,.80035],[w,level?.038:.019,.0007]])
  }
+ part(batch(k,new T.BoxGeometry(),basic(shade),ticks),'方块高度刻度',
+  '方块从底到顶共 20 格，每格占总体积的 5%。最长的刻线对准水面，从底面数到这里是 '+rho/50+' 格。')
  if(step===1||step===2){
   // Uniform cross-section means center of buoyancy and gravity lie
-  // along a common vertical. Offset display arrows only in depth.
-  part(k.arrow([0,center,.925],[0,center-.97,.925],peach,.039),'方块的重力','重力竖直向下。方块密度均匀，重心在整个方块的几何中心。')
-  part(k.arrow([0,low*.5,1.135],[0,low*.5+.97,1.135],mint,.039),'水的浮力','浮力竖直向上，通过浸入部分的几何中心。静止漂浮时，两支等长箭头表示力的大小相等。')
-  label('重力',[0,center-.97,.925],peach)
-  label('浮力',[0,low*.5+.97,1.135],pale)
+  // along a common vertical. Leave a channel between the two display
+  // arrows for the expanding ripple and view the shafts obliquely.
+  const g=[0,center-.97,.884],f=[0,low*.5+.97,1.151]
+  part(k.arrow([0,center,g[2]],g,peach,.031),'方块的重力','重力竖直向下。方块密度均匀，重心在整个方块的几何中心。')
+  part(k.arrow([0,low*.5,f[2]],f,mint,.031),'水的浮力','浮力竖直向上，通过浸入部分的几何中心。静止漂浮时，两支等长箭头表示力的大小相等。')
+  label('重力',g,peach)
+  label('浮力',f,pale)
  }else{
   label('露出 '+(100-rho/10)+'%',[.62,high*.51,.8],yellow)
   label('浸入 '+(rho/10)+'%',[-.8,low*.5,.8],pale)
  }
- label('水面',[2.29,0,1.26],ivory)
+ const level=label('水面',[2.29,0,Z],ivory)
+ level.reading=[-1.3,-.94].flatMap(x=>[low,high].map(y=>new T.Vector3(x,y,.8007)))
  // Round the corners outside the block instead of clipping through them.
  const loop=new T.CurvePath()
- const corners=[[1.23,.73],[-1.23,.73],[-1.23,-.73],[1.23,-.73]]
+ const corners=[[1.23,.767],[-1.23,.767],[-1.23,-.767],[1.23,-.767]]
  const outline=corners.flatMap(([x,z],i)=>arc(6,t=>new T.Vector3(x+.18*cos((i+t)*PI/2),0,z+.18*sin((i+t)*PI/2))))
  for(let i=0;i<outline.length;i++)loop.add(new T.LineCurve3(outline[i],outline[(i+1)%outline.length]))
  const ripple=k.mesh(new T.TubeGeometry(loop,128,.013,6,true),basic(pale,.5),[0,.018,0])
  ripple.userData.helper=true
- k.tick(t=>{const f=t*2%1;ripple.scale.set(1+.14*f,1,1+.18*f);ripple.material.opacity=.73*(1-f)})
+ k.tick(t=>{const f=t*2%1;ripple.scale.set(1+.14*f,1,1+.105*f);ripple.material.opacity=.73*(1-f)})
 }
 // In external wires positive test charges go from the left (+) terminal to
 // the right (−) terminal. Deliberately do not depict individual electrons.

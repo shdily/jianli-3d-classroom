@@ -451,9 +451,11 @@ function mean(k,v,step){
  const origin=(i,j)=>[(i-1)*1.825,base+(j+.5)*unit,0]
  const palette=[blue,orange,mint],colors=palette.map(c=>paint(k,c,.121))
  const platform=paint(k,navy),gilt=paint(k,brass,.123,.433)
+ // Stack the deck and the three keys below the zero line. This leaves
+ // the counting ball its full radius even at the start of each ascent.
  studyPart([
-  k.soft([6.181,.211,1.708],platform,[0,base-.154,0],undefined,.098),
-  k.soft([6.026,.047,1.587],gilt,[0,base-.045,0],undefined,.022)
+  k.soft([6.181,.211,1.708],platform,[0,base-.2085,0],undefined,.054),
+  k.soft([6.026,.047,1.587],gilt,[0,base-.0795,0],undefined,.022)
  ],'共用底座','三座塔从同样高的地方往上搭。只要比较塔顶的位置，就知道哪座塔的层数多。')
  const cubes=new RoundedBoxGeometry(1.214,unit,1.067,1,.018)
  const edged=new RoundedBoxGeometry(1.214,unit-.017,1.067,1,.018)
@@ -464,7 +466,7 @@ function mean(k,v,step){
   studyPart(plate,'原层数牌','把三块牌上的数字相加，就得到移平前的总层数。小片搬到别处时，牌上仍记着每座塔原来的层数。')
   studyPart(k.soft([1.407,.056,1.276],palette[i],[0,-.028,0],plate,.024),
    '塔底调节板','合拢后，点塔底的彩色板，给这座塔加一层，另外两座不变。加到 9 层再点一次，这座塔就回到 1 层。')
-  badge(k,n,[0,-.158,.86],.406,.27,palette[i],plate)
+  badge(k,n,[0,-.158,.901],.406,.27,palette[i],plate)
   k.bind(plate,i,next(n,1,9))
   if(step<2)k.label(n+' 层',[0,n*unit*3,.253],palette[i],plate)
   else k.label('原 '+n+' 层',[0,-.013,.831],palette[i],plate)
@@ -506,7 +508,7 @@ function mean(k,v,step){
  const scaleMarks=[]
  for(let i=0;i<=9;i++){
   const y=base+i*.389
-  scaleMarks.push(k.rod([i?-2.878:-2.957,y,-.28],[-3.022,y,-.28],.012,slate))
+  scaleMarks.push(k.rod([i?-2.878:-2.949,y,-.28],[-3.022,y,-.28],.012,slate))
  }
  const profile=[[.026,-.041],[.029,-.0445],[.045,-.0445],[.048,-.041],
   [.048,.041],[.045,.0445],[.029,.0445],[.026,.041],[.026,-.041]].map(p=>new T.Vector2(...p))
@@ -517,8 +519,8 @@ function mean(k,v,step){
  ])
  for(const sign of [-1,1]){
   const x=sign*2.861
-  studyPart([k.cyl(.086,.108,.088,platform,[x,base+.0225,-.28]),
-   k.rod([x,base,-.28],[x,base+9*.389+.083,-.28],.022,slate),
+  studyPart([k.cyl(.086,.108,.088,platform,[x,base-.012,-.28]),
+   k.rod([x,base+.032,-.28],[x,base+9*.389+.065,-.28],.022,slate),
    k.cyl(.043,.043,.036,gilt,[x,base+9*.389+.083,-.28])],
    '标尺立杆','两根立杆分立在三座塔的两侧，左边的杆上有刻度。移平时它们托住水平框的两端，让三座塔都能对照同一个高度。')
   // End the link inside each wall, clear of the shaft and the bore.
@@ -556,20 +558,21 @@ function mean(k,v,step){
 
 // A continuous board hit target is projected live onto z=0 for clicks and drags.
 function grid(k,[column,row],step){
+ k.grounded=true
  k.view(0,.002,1.032)
  const dx=.824,dy=.693,X=x=>(x-4)*dx+.207,Y=y=>(y-3)*dy+.204
- const p=[X(column),Y(row),.276]
+ const p=[X(column),Y(row),.297]
  const board=name(k.group(),'board',{dx,dy,x1:X(1),y1:Y(1)})
  studyPart(board,'定位底板','正对底板看，下边排着列号，左边排着行号。先找左下角的第一列第一行。')
  const deep=paint(k,navy),inner=paint(k,'#285874'),tealM=paint(k,mint)
- k.soft([6.766,4.202,.243],deep,[0,0,-.242],board,.112)
+ k.soft([6.766,4.202,.203],deep,[0,0,-.262],board,.05)
  k.soft([6.652,4.102,.107],k.basic('#cee9e9'),[0,0,-.107],board,.05)
- const corner=cap(k,[-3.223,-1.927,-.06],.05,slate,board)
- repeatAt(corner,[[-3.223,1.927,-.06],[3.223,-1.927,-.06],[3.223,1.927,-.06]])
+ const corner=cap(k,[-3.223,-1.927,-.032],.05,slate,board)
+ repeatAt(corner,[[-3.223,1.927,-.032],[3.223,-1.927,-.032],[3.223,1.927,-.032]])
  // Continuous key seats and rear reinforcement share the board assembly.
  trim(k,board,slate,[
-  [X(4),Y(1)-.611,-.047,dx*7-.22,.329,.026],
-  [X(1)-.699,Y(3),-.047,.378,dy*5-.18,.026],
+  [X(4),Y(1)-.611,-.047,dx*7-.22,.329,.013],
+  [X(1)-.699,Y(3),-.0465,.378,dy*5-.18,.014],
   ...[-1,1].flatMap(sign=>[
    [0,sign*1.846,-.3935,6.45,.123,.06],
    [sign*3.067,0,-.3935,.125,3.567,.06]
@@ -580,7 +583,7 @@ function grid(k,[column,row],step){
  studyPart(area,'站点网格','七列和五行合起来有 35 个位置。点击或拖到网格中的另一个位置，看看哪一个数变了。')
  k.soft([dx*7,dy*5,.031],deep,[X(4),Y(3),-.038],area,.013)
  const panel=new RoundedBoxGeometry(.762,.633,.045,1,.023)
- const halo=new T.TorusGeometry(.111,.016,6,24),locator=new T.CylinderGeometry(.052,.052,.03,16).rotateX(PI/2)
+ const halo=new T.TorusGeometry(.111,.016,8,24),locator=new T.CylinderGeometry(.052,.052,.03,16).rotateX(PI/2)
  const light=k.basic(ice),spot=k.basic(sky)
  const labels=[]
  for(let i=1;i<=7;i++){
@@ -611,20 +614,20 @@ function grid(k,[column,row],step){
  const pod=name(k.group(p,area),'probe',{column,row})
  studyPart(pod,'探测器','探测器停在第 '+column+' 列第 '+row+' 行。横着移动只改变列号，竖着移动只改变行号。')
  const window=paint(k,'#093e6c',.133,.45)
- k.soft([.39,.297,.191],paint(k,snow),O,pod,.084)
- k.soft([.263,.199,.031],deep,[0,.004,-.099],pod,.014)
- trim(k,pod,slate,[-1,0,1].map(i=>[0,.004+i*.046,-.12,.176,.019,.011]))
- k.soft([.301,.17,.061],window,[0,.019,.085],pod,.025)
+ k.soft([.39,.297,.191],paint(k,snow),O,pod,.046)
+ k.soft([.263,.191,.022],deep,[0,.004,-.1065],pod,.01)
+ trim(k,pod,slate,[-1,0,1].map(i=>[0,.004+i*.046,-.123,.176,.019,.011]))
+ k.soft([.292,.152,.047],window,[0,.019,.119],pod,.021)
  for(const sign of [-1,1]){
-  k.rod([sign*.164,0,0],[sign*.31,0,0],.022,orange,pod)
-  k.soft([.108,.241,.063],gold,[sign*.299,0,0],pod,.025)
-  k.ball(.034,spot,[.066*sign,.029,.128],pod)
-  k.cyl(.043,.062,.081,navy,[sign*.091,-.166,0],pod)
-  k.cyl(.04,.047,.013,slate,[sign*.091,-.213,0],pod)
+  k.rod([sign*.195,0,0],[sign*.245,0,0],.018,orange,pod)
+  k.soft([.108,.241,.063],gold,[sign*.299,0,0],pod,.012)
+  disk(k,.034,.011,spot,[.066*sign,.029,.148],pod,20)
+  k.cyl(.043,.062,.071,navy,[sign*.091,-.184,0],pod)
+  k.cyl(.04,.047,.013,slate,[sign*.091,-.226,0],pod)
  }
  trim(k,pod,orange,[-1,1].flatMap(side=>[-1,1].flatMap(face=>
   [-1,1].map(i=>[side*.299,i*.041,face*.0335,.073,.011,.004]))))
- k.rod([0,.127,0],[.036,.223,0],.013,snow,pod)
+ k.rod([.036,.1485,0],[.036,.199,0],.013,snow,pod)
  k.ball(.037,coral,[.036,.236,0],pod)
  k.dragXY(area,(x,y)=>({0:clamp(round((x-X(1))/dx)+1,1,7),1:clamp(round((y-Y(1))/dy)+1,1,5)}))
  k.label('第 '+column+' 列',[X(column),Y(1)-.606,.066],orange)
@@ -637,11 +640,12 @@ function grid(k,[column,row],step){
  k.tick(t=>{
   pod.position.z=p[2]+.084*sin(PI*t)
   const u=step>=2?min(1,t*2):t
-  if(step===0||step>=2&&t<.5)dot.position.set(p[0],Y(1)-.34+(p[1]-Y(1)+.34)*ease(u),.586)
-  else dot.position.set(X(1)-.387+(p[0]-X(1)+.387)*ease(step===1?t:2*t-1),p[1],.586)
+  if(step===0||step>=2&&t<.5)dot.position.set(p[0],Y(1)-.34+(p[1]-Y(1)+.34)*ease(u),.605)
+  else dot.position.set(X(1)-.387+(p[0]-X(1)+.387)*ease(step===1?t:2*t-1),p[1],.605)
  })
 }
 function chance(k,[n],step){
+ k.grounded=true
  k.view(0,.029,1.003)
  const side=.561,x=i=>-3.062+i*side,y=i=>-1.683+i*side
  const base=paint(k,navy),tile=paint(k,'#daf0ee'),orangeM=paint(k,orange)
@@ -705,9 +709,32 @@ function chance(k,[n],step){
  }
  const count=favorable(n)
  const plaque=badge(k,step===3?count+'/36':n,[2.147,-.814,.054],2.102,.693,step===3?teal:navy)
- // Seat the readout on a bracket fixed to the rear of the table.
- k.soft([2.985,.303,.092],base,[-.559,0,-.421],plaque,.036)
- trim(k,plaque,slate,[-1,1].map(sign=>[sign*.782,0,-.211,.184,.213,.328]))
+ // Bolt the arm to the back of the right-hand rib. The two spacers
+ // carry the readout and the uprights support the dice shelf above it.
+ name(k.soft([2.769,.303,.092],base,[-.451,0,-.483],plaque,.01),'dice-arm')
+ disk(k,.04,.024,brass,[-1.687,0,-.541],plaque,24)
+ trim(k,plaque,slate,[-1,1].flatMap(sign=>[
+  [sign*.782,0,-.242,.184,.213,.39],
+  [sign*.782,.249,-.483,.141,.195,.064]
+ ]))
+ const shelfTop=.4305
+ name(k.soft([2.096,.084,.708],base,[0,shelfTop-.042,-.18],plaque,.014),'dice-shelf')
+ // All pairs use the same two poses. Cut each stand's upper flange
+ // parallel to the underside of the die, between the four pip sites.
+ for(const [i,die] of samples[0].children.entries()){
+  const up=new T.Vector3(0,1,0).applyQuaternion(die.quaternion)
+  const pt=new T.Vector3(i?.125:-.125,-.4415,-.125).applyQuaternion(die.quaternion)
+   .add(die.position).sub(plaque.position)
+  const h=pt.y-shelfTop
+  const profile=[[0,0],[.095,0],[.095,.024],[.079,.04],[.045,.04],[.045,h-.048],
+   [.068,h-.036],[.068,h],[0,h]].map(p=>new T.Vector2(...p))
+  const seat=new T.LatheGeometry(profile,32),v=seat.attributes.position
+  for(let j=0;j<v.count;j++)if(v.getY(j)>h/2){
+   v.setY(j,v.getY(j)-(up.x*v.getX(j)+up.z*v.getZ(j))/up.y)
+  }
+  seat.computeVertexNormals()
+  name(k.mesh(seat,brass,[pt.x,shelfTop,pt.z],plaque),'dice-stand')
+ }
  studyPart(plaque,
   step===3?'概率分数牌':'目标点数和',step===3?'分子 '+count+' 是符合条件的有序数对个数，分母 36 是两枚骰子所有等可能结果的个数。':'牌上的 '+n+' 是要找的点数和。数一数全表有多少格得到这个和，就知道有几种符合条件的结果。')
  k.label('蓝骰 · 列',[x(3),y(0),.062],blue,frame)

@@ -263,7 +263,9 @@ function ear(k,[n],s){
  }
  const membrane=k.group(stations[1],nodes[1])
  membrane.rotation.y=tilt
- k.ring(rim,.023,ivory,[0,0,0],membrane).rotation.set(0,PI/2,0)
+ const annulus=k.ring(rim,.023,ivory,[0,0,0],membrane)
+ annulus.rotation.set(0,PI/2,0)
+ part(annulus,'鼓膜边缘','浅色圆环标出鼓膜与外耳道相接的边缘。观察鼓膜振动时，模型中的边缘固定，中央来回移动。')
  // Scaling about the rim varies only the depth of this shallow cone.
  const drum=k.group([0,0,0],membrane),depth=.076
  const cone=new T.ConeGeometry(rim,depth,64,1,true).rotateZ(-PI/2).translate(depth/2,0,0)
@@ -274,17 +276,41 @@ function ear(k,[n],s){
  batch(k,spokes,k.mat('#f4b573',1,.02,.51),radii,drum)
  const bones=k.group([0,0,0],nodes[2]),bone=k.mat('#eebf7b',1,.13,.26)
  const atDrum=d=>[stations[1][0]+ct*(depth+d),stations[1][1],-st*(depth+d)]
- k.tube([atDrum(.061),[-1.345,.41,-.029],[-1.28,.53,0],[-1.17,.82,0]],.059,bone,bones)
- specks(k,[[atDrum(.038),[.043,.064,.05],[0,tilt,0]]],bone,bones)
- k.ball(.162,bone,[-1.17,.82,0],bones)
- k.tube([[-1.03,.79,0],[-.825,.74,0],[-.67,.4,0],[-.42,.34,0]],.107,bone,bones)
- k.ball(.161,bone,[-.878,.71,0],bones)
- egg(k,[-1.265,.564,0],[.108,.188,.119],bone,bones).rotation.z=-.295
- egg(k,[-.692,.439,0],[.143,.117,.109],bone,bones).rotation.z=-.324
- for(const v of [-1,1])k.tube([[-.44,.34,0],[-.283,.34+v*.119,v*.029],[-.151,.34+v*.137,v*.013],[-.076,.34+v*.131,0]],.039,bone,bones)
+ // TubeGeometry samples by arc length. Narrow the open rings into their
+ // seats and use the same curve parameter as the ridges on the spiral.
+ function profile(tube,radius){
+  const {position,normal,uv}=tube.geometry.attributes
+  const {path,radialSegments,radius:r}=tube.geometry.parameters
+  const p=new T.Vector3(),v=new T.Vector3()
+  for(let i=0;i<position.count;i+=radialSegments+1){
+   const delta=radius(path.getUtoTmapping(uv.getX(i)))-r
+   for(let j=i;j<=i+radialSegments;j++){
+    p.fromBufferAttribute(position,j).addScaledVector(v.fromBufferAttribute(normal,j),delta)
+    position.setXYZ(j,p.x,p.y,p.z)
+   }
+  }
+  tube.geometry.computeVertexNormals()
+ }
+ const handle=k.tube([atDrum(.061),[-1.345,.41,-.029],[-1.28,.53,0],[-1.17,.82,0]],.059,bone,bones)
+ profile(handle,t=>.059-.022*Math.max(0,1-7*t))
+ const tip=specks(k,[[atDrum(.051),[.055,.066,.062],[0,tilt,0]]],bone,bones)
+ const malleusHead=k.ball(.162,bone,[-1.17,.82,0],bones)
+ const knuckle=[-.42,.34,0]
+ const incus=k.tube([[-1.076,.8,0],[-.825,.74,0],[-.67,.4,0],knuckle],.107,bone,bones)
+ profile(incus,t=>.107-.058*Math.max(0,3*t-2))
+ const incusBody=k.ball(.161,bone,[-.878,.71,0],bones)
+ const neck=egg(k,[-1.265,.564,0],[.108,.188,.119],bone,bones)
+ neck.rotation.z=-.295
+ const limb=egg(k,[-.692,.439,0],[.143,.117,.109],bone,bones)
+ limb.rotation.z=-.324
+ studyPart([handle,tip,malleusHead,neck],'锤骨','锤骨的细柄连着鼓膜，圆头与砧骨相接。鼓膜振动时，锤骨把振动传给砧骨。')
+ studyPart([incus,incusBody,limb],'砧骨','砧骨位于听小骨链的中间。沿着弯曲的骨突，从靠近锤骨的粗端找到连接镫骨的细端。')
+ const stirrup=[specks(k,[[knuckle,.06]],bone,bones)]
+ for(const v of [-1,1])stirrup.push(k.tube([knuckle,[-.283,.34+v*.119,v*.029],[-.151,.34+v*.137,v*.013],[-.07,.34+v*.131,0]],.039,bone,bones))
  // The stirrup's thin oval footplate seats inside the fixed window.
  const plate=k.cyl(.19,.19,.042,bone,[-.062,.34,0],bones)
  plate.rotation.z=-PI/2;plate.scale.z=.53
+ studyPart([...stirrup,plate],'镫骨','镫骨的两条细腿连着一块椭圆形底板。砧骨带动镫骨时，底板在卵圆窗处来回运动。')
  const coil=arc(116,t=>{
   const r=1.052-.92*t,a=PI*.88-5*PI*t
   return [1.202+r*cos(a),-.048+r*sin(a),-.24+.72*t]
@@ -296,21 +322,16 @@ function ear(k,[n],s){
  lining.side=T.DoubleSide
  const inlet=k.mesh(new T.CylinderGeometry(.224,.212,.119,40,1,true),lining,[-.0015,.34,0],cochlea)
  inlet.rotation.z=PI/2;inlet.scale.z=.61
+ studyPart([socket,inlet],'卵圆窗','浅绿色椭圆环标出卵圆窗的位置。镫骨底板嵌在这里，振动时带动内耳液体运动。')
  const chamber=k.mesh(new T.SphereGeometry(1,24,12),tones[3],[.094,.34,-.012],cochlea)
  chamber.scale.set(.109,.235,.17)
- k.tube([[.079,.34,-.04],[.169,.33,-.14],coil[0]],.123,tones[3],cochlea)
+ k.tube([[.079,.34,-.04],[.169,.33,-.14],coil[0]],.098,tones[3],cochlea)
  const spiral=k.tube(coil,.154,luminous(k,tones[3],.15,.18),cochlea)
  const front=t=>.144-.05*t**5
- const surface=spiral.geometry.attributes,p=new T.Vector3(),normal=new T.Vector3()
- for(let i=0;i<surface.position.count;i++){
-  const shrink=.144-front(surface.uv.getX(i))
-  p.fromBufferAttribute(surface.position,i).addScaledVector(normal.fromBufferAttribute(surface.normal,i),-shrink)
-  surface.position.setXYZ(i,p.x,p.y,p.z)
- }
- spiral.geometry.computeVertexNormals()
- const edge=coil.map(([x,y,z],i)=>[x,y,z+front(i/116)])
+ profile(spiral,t=>front(t)+.01)
+ const edge=coil.map(([x,y,z],i)=>[x,y,z+front(i/116)-.022*Math.max(0,1-Math.min(i,116-i)/3)])
  k.tube(edge,.024,'#94edbf',cochlea)
- specks(k,[[coil.at(-1),.107]],spiral.material,cochlea)
+ batch(k,new T.SphereGeometry(1,16,10),spiral.material,[[coil[0],.165],[coil.at(-1),.112]],cochlea)
  const ridges=[]
  for(let i=1;i<114;i+=2){
   const [x,y,z]=coil[i]
@@ -324,13 +345,13 @@ function ear(k,[n],s){
  // proximal ends floating in space on a rear view.
  const bundle=[1.14,.15,-.37]
  k.tube([coil[93], [1.2,.15,.046],bundle],.082,tones[4],nodes[4])
- egg(k,bundle,[.109,.164,.107],tones[4],nodes[4])
+ egg(k,bundle,[.109,.184,.119],tones[4],nodes[4])
  const nerve=[[1.14,.15,-.37],[1.97,-.07,-.52],[2.39,-.352,-.19],[3.31,-.799,0]]
  const tips=[]
  for(let j=-2;j<=2;j++){
   const strand=nerve.map(([x,y,z],i)=>[x,y+j*(i?.08:.068),z+j*.016])
   k.tube(strand,.029,luminous(k,tones[4]),nodes[4])
-  tips.push([strand.at(-1),.029])
+  tips.push([strand.at(-1),.033])
  }
  specks(k,tips,k.mat(tones[4]),nodes[4])
  for(let i=0;i<3;i++){
@@ -361,25 +382,35 @@ function elbow(k,[deg],s){
  const elbow=k.group([0,Y,0]),forearm=k.group([0,0,0],elbow)
  forearm.rotation.z=a
  forearm.name='forearm'
- forearm.userData.assembly={name:'前臂与腕部',note:'腕部绕肘关节画弧，肘到腕的距离不随屈肘角改变。'}
+ part(forearm,'前臂骨','靠近肘部有弯钩的是尺骨，靠近腕部较宽的是桡骨。屈肘时，两根骨一起绕肘转动。')
  const bone=k.mat('#f0c68b',1,.08,.37),tendon=k.mat('#ffd49f',1,.13,.42)
  const humerus=part(k.group([0,0,0],elbow),'上臂骨','上臂保持不动。比较前臂转过的角度和两段骨之间的夹角。')
  k.rod([-2.58,0,0],[-.117,0,0],.147,bone,humerus)
  egg(k,[-2.56,0,0],[.239,.297,.233],bone,humerus)
  const joint=part(k.group([0,0,0],elbow),'肘关节','模型把肘看作铰链的转轴。以伸直为 0°，转过的角度和两段骨之间的夹角相加为 180°。')
- const cartilage=k.mat('#ffe9be',1,.04,.41)
+ const cartilage=k.mat('#ffe9be',1,.04,.41),surfaces=[]
  // Keep the articular surfaces on the fixed hinge. The curved end of the
  // ulna and the rounded radial head sweep just outside them in separate planes.
  egg(k,[-.127,0,0],[.184,.157,.176],bone,humerus)
- k.rod([0,0,-.204],[0,0,.204],.159,ink,joint)
+ part(k.rod([0,0,-.204],[0,0,.204],.159,ink,joint),'肘关节转轴','深色短轴标出模型里前臂转动的中心。拖动腕部时，短轴和上臂一起保持不动。')
  for(const z of [-.14,.14]){
-  k.mesh(new T.CylinderGeometry(.189,.189,.119,32),cartilage,[0,0,z],joint).rotation.x=PI/2
+  const surface=k.mesh(new T.CylinderGeometry(.189,.189,.119,32),cartilage,[0,0,z],joint)
+  surface.rotation.x=PI/2
+  surfaces.push(surface)
   const head=k.mesh(new T.SphereGeometry(1,20,12),bone,[0,0,z*1.39],humerus)
   head.scale.set(.166,.166,.051)
  }
- const hinge=.257,ulnaZ=-.144
- k.tube(arc(17,t=>[hinge*sin(1.274*t),-hinge*cos(1.274*t),ulnaZ]),.063,bone,forearm)
- k.rod([.243,-.079,ulnaZ],[2.27,-.062,-.135],.079,bone,forearm)
+ studyPart(surfaces,'肘关节面','两段浅色圆柱面简化表示上臂骨与尺骨、桡骨相接的关节面。屈伸时，两根前臂骨靠近肘部的一端沿这些面转动。')
+ // Turn the hook into the shaft inside the wider proximal end. Both
+ // tangents meet the next segment before its cut edge can show.
+ const hinge=.257,ulnaZ=-.144,turn=.86
+ const hook=arc(10,t=>new T.Vector3(hinge*sin(turn*t),-hinge*cos(turn*t),ulnaZ))
+ const elbowEnd=hook.at(-1),shaftStart=new T.Vector3(.342,-.079,ulnaZ)
+ const blend=new T.CubicBezierCurve3(elbowEnd,
+  elbowEnd.clone().add(new T.Vector3(.076*cos(turn),.076*sin(turn),0)),
+  new T.Vector3(.266,-.079,ulnaZ),shaftStart)
+ k.tube([...hook,...blend.getPoints(7).slice(1)],.063,bone,forearm)
+ k.rod([.305,-.079,ulnaZ],[2.27,-.062,-.135],.079,bone,forearm)
  k.rod([.279,.078,.142],[2.27,.076,.135],.078,bone,forearm)
  // Wider radius at the wrist and a broader ulna at the elbow.
  const ends=new T.SphereGeometry(1,16,10)
@@ -387,12 +418,13 @@ function elbow(k,[deg],s){
   [[0,-hinge,ulnaZ],[.071,.065,.079]],
   [[.305,-.079,ulnaZ],[.112,.098,.086]],
   [[.276,.078,.142],[.088,.109,.098]],
-  [[.458,.124,.153],[.105,.074,.08]],
+  [[.458,.134,.158],[.105,.084,.088]],
   [[2.26,-.062,-.135],[.138,.105,.091]],
   [[2.241,.076,.135],[.158,.149,.114]]
  ],forearm)
  const wrist=k.ball(.191,luminous(k,mint),[2.38,0,0],forearm)
  wrist.name='wrist'
+ part(wrist,'腕部标记','绿球标出腕部位置。合拢后拖动它，观察腕部绕肘画出的弧线，肘到腕的距离保持不变。')
  const drag=(x,y)=>({0:clamp(Math.round(Math.atan2(Math.max(0,y-Y),x)*36/PI)*5,0,120)})
  k.dragXY?.(wrist,drag);k.dragXY?.(forearm,drag)
  // Re-use one meridian on the entire spindle, including the rear face.
@@ -411,19 +443,22 @@ function elbow(k,[deg],s){
   if(s===type)measure(k,[end,start].map(([x,y])=>[x,y,.55]),{parent:elbow})
   const sign=type===1?1:-1
   k.tube([[-2.551,.203*sign,.114*sign],start,u.clone().lerp(v,.21).toArray()],.052,tendon,assembly)
-  k.rod(u.clone().lerp(v,.82),end,.054,tendon,assembly)
-  return base
+  const distal=k.rod(u.clone().lerp(v,.82),end,.054,tendon,assembly)
+  return {base,distal}
  }
  const follow=p=>from(p).applyQuaternion(forearm.quaternion).toArray()
  const attachment=follow([.458,.161,.171]),bend=sin(a/2)
  const end=[-.66-.314*bend,.524+.166*bend,.18]
  const flexor=muscle([-2.407,.345,.179],end,.25+.115*bend,coral,1)
- k.rod(end,attachment,.048,tendon,flexor.parent)
+ const bendSeat=specks(k,[[end,.062]],tendon,flexor.base.parent)
+ const pull=k.rod(end,attachment,.048,tendon,flexor.base.parent)
+ studyPart([flexor.distal,bendSeat,pull],'肱二头肌腱','沿红色肌腹靠近肘部的一端，能看到肌腱跨过肘关节连到桡骨。肌肉收缩时，肌腱把拉力传给桡骨，帮助屈肘。')
  const exit=[-.46+.208*bend,-.47,-.157]
  const extensor=muscle([-2.412,-.361,-.169],exit,.282-.062*bend,cyan,2)
  const tail=[exit,[-.18,-.372,ulnaZ],[0,-.329,ulnaZ]]
  if(a)tail.push(...arc(Math.max(1,Math.ceil(a*10)),t=>[.329*sin(a*t),-.329*cos(a*t),ulnaZ]).slice(1))
- const wrapped=k.tube(tail,.042,tendon,extensor.parent)
+ const wrapped=k.tube(tail,.042,tendon,extensor.base.parent)
+ studyPart([extensor.distal,wrapped],'肱三头肌腱','这条肌腱绕过肘后方，连到尺骨弯钩状的鹰嘴。主动伸肘时，它把肱三头肌的拉力传给尺骨。')
  // Seat both open rims of the wrap. The broader insertion turns with the
  // olecranon while the bend at the muscle end stays on the upper arm.
  batch(k,ends,tendon,[
@@ -438,8 +473,8 @@ function elbow(k,[deg],s){
  if(s===3)k.tube(arc(51,t=>[.79*cos(a+(PI-a)*t),.79*sin(a+(PI-a)*t),.41]),.022,luminous(k,mint),angles)
  if(s===0)measure(k,[[-2.56,0,.57],[0,0,.57],[2.38*cos(a),2.38*sin(a),.57]],{parent:elbow})
  if(s===3)trace(k,t=>[.79*cos(a+(PI-a)*t),.79*sin(a+(PI-a)*t),.55],{parent:elbow,color:mint})
- k.label('肱二头肌',[0,.24,0],coral,flexor)
- k.label('肱三头肌',[0,-.24,0],cyan,extensor)
+ k.label('肱二头肌',[0,.24,0],coral,flexor.base)
+ k.label('肱三头肌',[0,-.24,0],cyan,extensor.base)
  k.label('腕部 · 可拖动',[0,0,0],mint,wrist)
  k.label('屈肘 '+deg+'°',[0,0,.25],gold,joint)
 }
@@ -567,7 +602,7 @@ function isotopes(k,[n],step){
  focus.userData.helper=true
  focus.rotation.x=-.91
  k.tick(t=>center.rotation.y=(step+t)*PI/2)
- const positions=[],seats=[],board=part(k.group(),'核内粒子计数板','上排数质子，下排数中子。这两排球和左侧球团表示同一个原子核。')
+ const positions=[],seats=[],rows=[[],[]],board=part(k.group(),'核内粒子计数板','上排八个凹槽放质子计数珠，下排十个凹槽放中子计数珠。计数板和左侧球团表示同一个原子核。')
  const counter=new T.SphereGeometry(.141,18,12)
  const counterMats=[luminous(k,coral,.28),luminous(k,cyan,.28),k.mat('#698389',.25)]
  // Each row shares a rail on the reverse. The lower half of each counter
@@ -584,9 +619,12 @@ function isotopes(k,[n],step){
    seats.push([[x,y,-.013]])
    const shown=line?j<n:true
    const o=k.mesh(counter,counterMats[shown?line:2],[x,y,.083],board)
+   rows[line].push(o)
    if(line&&j>=7)k.bind?.(o,0,j+1)
   }
  }
+ studyPart(rows[0],'质子计数珠','上排八颗红珠对应氧原子核里的八个质子。换选另一种氧同位素，红珠的数目保持不变。')
+ studyPart(rows[1],'中子计数珠','下排只数蓝珠，当前有 '+n+' 颗。合拢后点选下排最后三个位置，可以把中子数分别调到 8、9 或 10。')
  batch(k,new T.BoxGeometry(),k.mat(ink,1,.32,.39),positions,board)
  batch(k,new T.TorusGeometry(.115,.013,6,28),k.mat('#628e91'),seats,board)
  const menu=part(k.group(),'同位素选择键','从左到右依次为氧 16、氧 17、氧 18。')
@@ -619,10 +657,12 @@ function ions(k,[z],s){
    const x=-3.03+.551*i
    const tile=k.group([x,y,0])
    tile.name=row?'electron':'proton'
-   part(tile,row?'电子':'质子',row?'本课所选粒子都有 10 个电子，每个电子带一个单位的负电荷。':'当前粒子有 '+z+' 个质子，每个质子带一个单位的正电荷。')
+   const paired=i<Math.min(z,10)
+   if(paired)part(tile,row?'电子':'质子',row?'每个蓝球代表一个电子。沿配对线向上看，一个电子的负电荷恰好抵消一个质子的正电荷。':'每个红球代表一个质子。沿配对线向下看，一个质子的正电荷恰好抵消一个电子的负电荷。')
+   else part(tile,row?'多出的负电荷':'多出的正电荷',row?'金环圈出电荷相抵后多出的 '+(10-z)+' 个电子。每个电子贡献一个单位的负电荷。':'金环圈出电荷相抵后多出的 '+(z-10)+' 个质子。每个质子贡献一个单位的正电荷。')
    k.mesh(charge,material,[0,0,0],tile)
    batch(k,signs[row],symbol,[[[0,0,.205]],[[0,0,-.205],1,[0,PI,0]]],tile)
-   if(i<Math.min(z,10)){
+   if(paired){
     if(!row)positive.push([[x,.339,-.084],[.082,1.04,.071]])
    }else{
     const r=k.mesh(ring,luminous(k,gold),[0,0,0],tile)
@@ -832,14 +872,15 @@ function carbon(k,[i],s){
     if(end>h)links.push([h,end])
    }
   }
-  const radii=[]
+  const radii=[],adjacentLayer=[]
   for(let j=0;j<points.length;j++){
    const selected=layer===0&&depth[j]<2
    const m=selected?(j===0?core:light):atom
    const ball=k.mesh(selected?inner:outer,m,points[j],net)
    radii.push(ball.geometry.parameters.radius)
    ball.name=selected?j?'near-carbon':'focus-carbon':'outer-carbon'
-   if(!selected)part(ball,'其余碳原子','外围只画出晶体的一小段，边缘的原子仍可与图外的碳原子相连。')
+   if(layer)adjacentLayer.push(ball)
+   else if(!selected)part(ball,'其余碳原子','外围只画出晶体的一小段，边缘的原子仍可与图外的碳原子相连。')
    else if(j)part(ball,'相邻碳原子',diamond?'四个直接相连的邻居位于正四面体的四个顶点。':'三个直接相连的邻居和中心碳原子位于同一层。')
    else part(ball,'中心碳原子','金色标明计数的起点，切换模型可比较与它直接相连的碳原子个数。')
    ball.userData.layer=layer
@@ -849,7 +890,8 @@ function carbon(k,[i],s){
    const bond=k.mesh(shaft(on?.069:.048,radii[u],radii[v]),on?core:metal,points[u].clone().lerp(points[v],.5),net)
    bond.quaternion.setFromUnitVectors(axis,points[v].clone().sub(points[u]).normalize())
    bond.name=on?'focus-bond':'bond'
-   part(bond,on?'中心碳的化学键':'其余化学键',diamond?'这些键沿不同的空间方向延伸，形成三维网络。':'图中的连线表示层内连接，相邻两层之间没有画这样的键。')
+   if(layer)adjacentLayer.push(bond)
+   else part(bond,on?'中心碳的化学键':'其余化学键',diamond?'这些键沿不同的空间方向延伸，形成三维网络。':'图中的连线表示层内连接，相邻两层之间没有画这样的键。')
    if(on){
     // The cursor's outer torus extends 1.52 radii from its centre.
     const ends=[radii[u]+.17,length-radii[v]-.17].map(distance=>points[u].clone().lerp(points[v],distance/length).toArray())
@@ -859,7 +901,10 @@ function carbon(k,[i],s){
   if(!layer){
    k.label('中心碳',[...points[0].toArray()],gold)
    k.label((diamond?'4 个邻居':'3 个层内邻居'),points[1],mint)
-  }else k.label('相邻碳层',points[2],'#84c3c5')
+  }else{
+   studyPart(adjacentLayer,'相邻碳层','这些碳原子在另一层连成六角网。合拢后转到侧面，找到金色中心碳所在的那一层，只数同层内与它直接相连的碳原子。')
+   k.label('相邻碳层',points[2],'#84c3c5')
+  }
  }
  k.tick(t=>core.emissiveIntensity=.22+.244*sin(PI*t)**2)
 }
