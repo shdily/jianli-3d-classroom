@@ -1,6 +1,8 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit} from '../primitives.js'
 import {named,rad,workshop} from '../instrument-parts.js'
+import {batch} from '../element-tools.js'
 
 const lengths=[0,50,64,81,96,99,100],angles=[-5,-10,-20,-30,-35,5,10,20,30,35]
 const masses=[50,100,200],gravity=[9.8,4.9,2.45,19.6],targets=[1,5,10,20]
@@ -122,7 +124,7 @@ function timer(group,light,period,target){
 function create(values){
  const {left,right,target,acceleration}=measure(values)
  const k=makeKit(),{root}=k
- const {group,mesh,box,soft,mat,basic,shape,text,ring,cyl,bolt,pack,steel,chrome,gold,rubber,marine,white}=workshop(k)
+ const {group,mesh,box,soft,mat,basic,shape,text,ring,cyl,pack,steel,chrome,gold,rubber,marine,white}=workshop(k)
  const tag=(node,slot)=>{node.userData.slot=slot;return node}
  const navy=mat('#123650',1,.44,.29),slate=mat('#224965',1,.46,.33),screen=mat('#091b29',1,.05,.46)
  const warm=mat('#f66b20',1,.32,.23),cool=mat('#00a595',1,.32,.21)
@@ -140,7 +142,12 @@ function create(values){
   cyl('z',.055,.012,steel,[x,y,z-.006],parent,.055,18)
   cyl('z',.037,.018,ink,[x,y,z-.021],parent,.037,6)
  }
- named(soft([8.16,.50,1.90],navy,[0,deck-.31,0],frame,.085),'底座')
+ function bolt([x,y,z],parent,r){
+  cyl('z',r*1.26,.012,steel,[x,y,z],parent,r*1.26,24)
+  cyl('z',r,.027,chrome,[x,y,z+.0195],parent,r*.88,18)
+  cyl('z',r*.48,.003,ink,[x,y,z+.0345],parent,r*.48,6)
+ }
+ named(soft([8.16,.50,1.90],navy,[0,deck-.31,0],frame,.06),'底座')
  named(soft([8.04,.06,1.82],marine,[0,deck-.03,0],frame,.029),'台面')
  named(soft([8.07,.638,.76],navy,[0,top+.319,-.268],frame,.073),'横梁')
  for(const s of sides){
@@ -176,12 +183,21 @@ function create(values){
  text(target+' 次',.704,.251,[0,0,.055],goal)
  const captions=[left.length?'左 '+cm(left.length):'挂左摆',right.length?'右 '+cm(right.length):'挂右摆',
   '左摆 '+left.start+'°','右摆 '+right.start+'°',right.mass+' g','g '+acceleration,target+' 次']
+ // Shared key shells and screens, with one slot-specific picking volume
+ // per key. The separately printed captions retain their original sizes.
+ const shells=[],screens=[],pick=mat('#ffffff')
+ pick.visible=false
  for(const [i,caption] of captions.entries()){
-  const plate=tag(named(group([(i-3)*1.128,deck-.308,.95]),slots[i].name),i)
-  soft([1.055,.416,.056],i<5?(i===0||i===2?warm:cool):slate,[0,0,.028],plate,.028)
-  soft([1.015,.371,.022],screen,[0,0,.067],plate,.011)
+  const x=(i-3)*1.128,y=deck-.308
+  const plate=tag(named(group([x,y,.95]),slots[i].name),i)
+  const paint=i<5?(i===0||i===2?warm:cool):slate
+  shells.push([[x,y,.978],1,paint.color])
+  screens.push([[x,y,1.017],1])
+  box([1.055,.416,.078],pick,[0,0,.039],plate)
   text(caption,.92,.221,[0,0,.082],plate)
  }
+ batch(k,'按键边框',new RoundedBoxGeometry(1.055,.416,.056,2,.028),shells,root,mat('#ffffff',1,.32,.23)).raycast=()=>{}
+ batch(k,'按键面板',new RoundedBoxGeometry(1.015,.371,.022,2,.011),screens,root,screen).raycast=()=>{}
  function side(i,m){
   const x=i?span:-span,tone=i?cool:warm,light=i?aqua:amber,title=i?'右':'左'
   const r=m.length*unit,track=r+.32,max=Math.abs(m.start)
@@ -258,15 +274,20 @@ function create(values){
   mark(track,0,.026,.154,.004,white)
   pack(dial)
   const arm=tag(named(group([x,pivot,depth]),title+'摆'),i)
-  bush('z',.059,.132,.119,navy,[0,0,.0205],arm,40)
+  const neck=.305,drop=.132
+  const hub=bush('z',.059,drop,.119,navy,[0,0,.0205],arm,40)
+  // Machine a flat on the underside of the turning hub. Its local +Z
+  // faces down once the bush is mounted on the horizontal spindle.
+  const rim=hub.geometry.attributes.position
+  for(let j=0;j<rim.count;j++)if(rim.getZ(j)>.12)rim.setZ(j,drop)
+  hub.geometry.computeVertexNormals()
   ring('z',.107,.013,chrome,[0,0,.093],arm,36)
   cyl('z',.080,.037,gold,[0,0,.0985],arm,.071,6)
   bolt([0,0,.123],arm,.044)
-  const neck=.305,drop=.132
   named(cyl('y',.023,r-drop-neck,ink,[0,-(r+drop-neck)/2,0],arm),title+'摆线')
   // The inscribed radius of a 24-sided bore must clear the round cord.
   const bore=.0231/Math.cos(Math.PI/24)
-  bush('y',bore,.041,.052,tone,[0,-.158,0],arm)
+  bush('y',bore,.038,.052,tone,[0,-.158,0],arm)
   bush('y',bore,.034,.042,gold,[0,-.205,0],arm)
   bush('y',bore,.031,.042,tone,[0,-.247,0],arm)
   const bob=tag(named(group([0,-r,0],arm),title+'球'),i?4:0)
@@ -278,10 +299,10 @@ function create(values){
   for(const from of [cut,Math.PI-latitude]){
    mesh(new T.SphereGeometry(radius,48,16,0,Math.PI*2,from,latitude-cut),tone,[0,0,0],bob)
   }
-  cyl('y',rimAt(cap),neck-cap,chrome,[0,(cap+neck)/2,0],bob,.043,32)
+  cyl('y',rimAt(cap),neck-cap,chrome,[0,(cap+neck)/2,0],bob,.043,48)
   bush('y',bore,.043,.045,steel,[0,neck+.0225,0],bob)
   bush('y',bore,.033,.023,gold,[0,neck+.0565,0],bob)
-  cyl('y',.054,.012,steel,[0,-cap-.006,0],bob,rimAt(cap),32)
+  cyl('y',.054,.012,steel,[0,-cap-.006,0],bob,rimAt(cap),48)
   cyl('y',.036,.008,ink,[0,-cap-.016,0],bob,.036,6)
   bush('y',rimAt(half),.257,2*half,navy,[0,0,0],bob,48)
   ring('y',.263,.006,chrome,[0,0,0],bob,48)

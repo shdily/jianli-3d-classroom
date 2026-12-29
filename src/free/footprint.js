@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {makeKit} from '../primitives.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {makeKit,texture} from '../primitives.js'
 import {named,rad,workshop} from '../instrument-parts.js'
 
 const blocks=[null,[12,8,5],[16,10,5],[20,10,5],[20,12,8]]
@@ -110,7 +111,7 @@ function frame(k,p,v,d){
  const stops=loads.map((m,i)=>{
   const mark=control(named(group([X(i),-.193,0],track),'质量档'+i),3,i)
   soft([.699,.196,.038],i===v[3]?marine:dark,[0,0,.019],mark,.014)
-  box([.027,.053,.018],i===v[3]?amber:blue,[0,.132,.009],mark)
+  box([.027,.0575,.018],i===v[3]?amber:blue,[0,.12675,.009],mark)
   text(String(m),.545,.183,[0,0,.041],mark,i===v[3]?'#ffdb78':'#c8eeff')
   return new T.Vector3(X(i),track.position.y,1.503)
  })
@@ -118,9 +119,11 @@ function frame(k,p,v,d){
  handle.userData.slide=true
  soft([.491,.208,.218],amber,[0,0,0],handle,.044)
  for(const i of [-1,0,1])box([.021,.138,.011],dark,[i*.087,0,.1145],handle)
+ pack(handle)
  soft([1.87,.325,.047],dark,[2.73,-.107,.0235],track,.021)
  text('附加质量 / kg',1.68,.226,[2.73,-.107,.052],track,'#ffe1a0')
- for(const x of [1.662,3.794])cyl('z',.034,.017,cyan,[x,-.107,.0085],track)
+ for(const x of [1.725,3.794])cyl('z',.034,.017,cyan,[x,-.107,.0085],track)
+ pack(track)
  pack(stand)
  return stops
 }
@@ -150,7 +153,8 @@ function loadCell(k,p,v,d,patches){
  for(let j=-10;j<=10;j++){
   box([.009,2.92,.008],j%5?blue:marine,[mid+j*cm,deck+10*cm,-1.074],back)
  }
- for(const x of [-3.871,.081])for(const y of [2.297,-1.511])bolt([x,y,-1.111],back,.055)
+ // Keep the washers on the flat backboard outside both ruler outlines.
+ for(const x of [-3.871,.081])for(const y of [2.308,-1.54])bolt([x,y,-1.111],back,.036)
  // The height scale reads from the plate, including the feet if fitted.
  const ruler=control(named(group([.033,0,-1.117]),'高度尺'),1)
  soft([.414,3.642,.063],dark,[0,.404,.0315],ruler,.023)
@@ -221,13 +225,21 @@ function loadCell(k,p,v,d,patches){
   // One rolled-edge section per denomination. The raised band follows
   // the outer wall, and each next mass seats on the inset top boss.
   const turned=section=>new T.LatheGeometry(section.map(q=>new T.Vector2(...q)),48)
-  const diskGeometry=turned([[0,-.0455],[.318,-.0455],[.337,-.032],[.337,.033],[.324,.0455],[0,.0455]])
+  // The silver lip and the brass edge share a continuous turned profile.
+  // Keep the top boss separate so each mass still has its own bearing face.
+  const profile=[[0,-.0455],[.318,-.0455],[.337,-.032],[.337,-.024],
+   [.343,-.02],[.343,-.016],[.337,-.012],[.337,.033],[.324,.0455],[0,.0455]]
+  const diskGeometry=turned(profile),tint=gold.clone(),colors=[]
+  tint.vertexColors=true;tint.color.set(0xffffff)
+  for(let i=0;i<diskGeometry.attributes.position.count;i++){
+   const j=i%profile.length
+   colors.push(...(j===4||j===5?chrome:gold).color.toArray())
+  }
+  diskGeometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   const boss=new T.CylinderGeometry(.308,.308,.011,48)
-  const band=turned([[.337,-.024],[.343,-.02],[.343,-.016],[.337,-.012],[.337,-.024]])
   for(let j=0;j<v[3];j++){
-   const disk=named(mesh(diskGeometry,gold,[0,j*.102+.0455,0],massSet),'砝码'+j)
+   const disk=named(mesh(diskGeometry,tint,[0,j*.102+.0455,0],massSet),'砝码'+j)
    mesh(boss,brass,[0,.051,0],disk)
-   mesh(band,chrome,[0,0,0],disk)
   }
  }
  if(v[3])text(fmt(d.load)+' kg',.518,.148,[0,v[3]*.102+.004,0],massSet,'#582b0a',-Math.PI/2)
@@ -274,8 +286,11 @@ function indicator(k,p,v,d){
   tick.rotation.z=a
   if(major)text(fmt(n),.342,.208,polar(.687,a,.177),meter,'#143044')
  }
- const mark=named(box([.149,.052,.013],red,polar(.949,radians(d.limit),.181),meter),'限值红标')
+ // Sit the limit marker on the outer margin of the dial. A short
+ // raised tongue points over the ticks without entering the needle sweep.
+ const mark=named(box([.078,.052,.0255],red,polar(1,radians(d.limit),.17475),meter),'限值红标')
  mark.rotation.z=radians(d.limit)
+ box([.087,.052,.013],red,[-.0825,0,.00625],mark)
  const pointer=named(group([0,0,.197],meter),'压强表针')
  const hand=new T.Shape([new T.Vector2(-.135,-.049),new T.Vector2(-.135,.049),new T.Vector2(.867,0)])
  shape(hand,.016,p.orange,[0,0,0],pointer,0)
@@ -349,6 +364,40 @@ function planView(k,p,d,patches){
  }
 }
 
+// Combine only fixed labels sharing the same parent. Each printed quad
+// keeps its original location and picking area, including the back face.
+function printScales(kit){
+ const sheets=new Map()
+ for(const label of kit.readouts??[]){
+  if(!sheets.has(label.parent))sheets.set(label.parent,[])
+  sheets.get(label.parent).push(label)
+ }
+ for(const [parent,labels] of sheets){
+  if(labels.length<2||!labels[0].material.map.image.getContext('2d').drawImage)continue
+  const pad=4,images=labels.map(o=>o.material.map.image)
+  const width=Math.max(...images.map(o=>o.width))+2*pad
+  const height=images.reduce((h,o)=>h+o.height+2*pad,0)
+  const map=texture(width,height,ctx=>{
+   let y=pad
+   for(const [i,o] of labels.entries()){
+    const image=images[i],uv=o.geometry.attributes.uv
+    ctx.drawImage(image,pad,y)
+    for(let j=0;j<uv.count;j++){
+     uv.setXY(j,(pad+image.width*uv.getX(j))/width,1-(y+image.height*(1-uv.getY(j)))/height)
+    }
+    o.updateMatrix();o.geometry.applyMatrix4(o.matrix)
+    y+=image.height+2*pad
+   }
+  })
+  const material=labels[0].material.clone()
+  material.map=map
+  kit.mesh(mergeGeometries(labels.map(o=>o.geometry)),material,[0,0,0],parent)
+  for(const o of labels){
+   o.removeFromParent()
+   o.geometry.dispose();o.material.map.dispose();o.material.dispose()
+  }
+ }
+}
 const smooth=t=>{const x=T.MathUtils.clamp(t,0,1);return x*x*(3-2*x)}
 function create(values){
  const data=measure(values),kit=makeKit(),k=workshop(kit)
@@ -364,6 +413,7 @@ function create(values){
  const move=loadCell(k,paint,values,data,patches)
  const read=indicator(k,paint,values,data)
  const scan=planView(k,paint,data,patches)
+ printScales(kit)
  const {duration}=data
  function update(time){
   const t=duration?time/duration:0

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {makeKit} from '../primitives.js'
-import {named,rad,tau,workshop} from '../instrument-parts.js'
+import {batchFixed,named,rad,tau,workshop} from '../instrument-parts.js'
 
 const masses=[0,50,100,150,200],radii=[.3,.4,.5,.6,.8],speeds=[0,.5,1,1.5,2,2.5,3]
 const angles=[90,180,270,360,720],intervals=[0,.1,.2,.4,.5]
@@ -101,6 +101,7 @@ function makeOrbit(p,paint,data,parent,scope=false){
  }
  pack(scale)
  const axis=control(named(group([0,0,0],parent),tag('轴座')),1)
+ p.fixed.push(scale,axis)
  const hub=scope?.028:axisY-deck
  if(!scope){
   cyl('y',.188,.046,steel,[0,.023,0],axis)
@@ -129,7 +130,10 @@ function makeOrbit(p,paint,data,parent,scope=false){
   const carrier=control(named(group([0,0,0],arm),'转动绳座'),1)
   const race=bush(.116,.149,.012,40)
   for(const side of [-1,1])mesh(race,steel,[0,.044*side,0],carrier)
-  const sleeve=bush(.023,.032,.036,24).rotateZ(-Math.PI/2)
+  // Seat two opposing flats on the races. A polygon vertex at each
+  // contact used to leave daylight to either side of the centre line.
+  const sleeve=bush(.023,.032/Math.cos(Math.PI/24),.036,24)
+   .rotateY(Math.PI/24).rotateZ(-Math.PI/2)
   named(mesh(sleeve,chrome,[.155,0,0],carrier),'轴端绳眼')
   named(mesh(puckEye(),chrome,[-puckRadius-.036,0,0],puck),'滑块绳眼')
   named(cyl('y',.143,.027,chrome,[0,-.1285,0],puck),'滑块气垫')
@@ -222,6 +226,7 @@ function makeBase(p,paint,values){
  text('半径  '+slots[1].options[values[1]],1.45,.282,[0,0,.061],tag,'#ffdc80')
  for(const x of [-3.673,3.863])cyl('z',.044,.008,ice,[x,-.084,.004],drive,.044,16)
  drive.updateWorldMatrix(true,false)
+ p.fixed.push(stand,drive)
  return radii.map(r=>new T.Vector3(X(r),0,.128).applyMatrix4(drive.matrixWorld))
 }
 
@@ -237,6 +242,7 @@ function makeTable(p,paint,data){
   box([.013,.044,.056],j%4?paint.grid:paint.amber,polar(2.4535,a,-.048),table).rotation.y=a
  }
  pack(table)
+ p.fixed.push(...table.children)
  return makeOrbit(p,paint,data,table)
 }
 
@@ -250,8 +256,8 @@ function makeScope(p,paint,data){
   const mount=named(group([x,top-scope.position.y,-.157],scope),'俯视盘支腿'+side)
   soft([.341,.079,.148],steel,[0,.0395,0],mount,.025)
   named(soft([.202,2.353,.098],marine,[0,1.2555,0],mount,.026),'俯视盘立柱'+side)
-  soft([.081,2.118,.01],paint.trim,[0,1.19,-.054],mount,.005)
-  cyl('z',.064,.013,chrome,[0,2.289,-.0555],mount)
+  named(soft([.081,2.083,.01],paint.trim,[0,1.1725,-.054],mount,.005),'立柱饰条'+side)
+  named(cyl('z',.064,.013,chrome,[0,2.289,-.0555],mount),'立柱顶钮'+side)
  }
  named(cyl('z',1.622,.083,paint.navy,[0,0,-.0665],scope,1.657,144),'俯视盘背盖')
  for(let j=-4;j<=4;j++)
@@ -271,6 +277,7 @@ function makeScope(p,paint,data){
   text(angle+'°',.337,.198,[x,y,.024],scope,'#d7ebff')
  }
  pack(scope)
+ p.fixed.push(...scope.children)
  const face=group([0,0,.019],scope)
  face.rotation.x=Math.PI/2
  face.scale.setScalar(.518)
@@ -282,6 +289,7 @@ function makeScope(p,paint,data){
 function makeKeypad(p,paint,selected){
  const {group,soft,shape,cyl,text,steel,marine}=p
  const tray=control(named(group([2.45,top,1.228]),'俯视质量选择'),0)
+ p.fixed.push(tray)
  soft([2.856,.081,1.793],marine,[0,.0405,0],tray,.039)
  soft([2.767,.032,1.707],paint.ink,[0,.097,0],tray,.016)
  const glyph=new T.Shape([[-.53,-.024],[-.2,-.024],[-.2,-.09],[-.04,0],[-.2,.09],[-.2,.024],[-.53,.024]]
@@ -309,21 +317,37 @@ function degreeMeter(p,paint,panel){
  soft([2.664,.69,.05],paint.ink,[0,0,.025],meter,.024)
  text('转角',.694,.315,[-.858,0,.056],meter,'#d7eeff')
  sleeve('z',.038,.067,.014,paint.amber,[1.044,.173,.057],meter)
+ p.fixed.push(...meter.children)
  const codes=[63,6,91,79,102,109,125,7,127,111]
+ const lit=named(new T.InstancedMesh(new T.BoxGeometry(),paint.amber,21),'转角亮段')
+ lit.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ lit.frustumCulled=false;lit.userData.helper=true;lit.raycast=()=>{}
+ meter.add(lit)
  const bars=[-.108,.284,.676].map((x,j)=>{
   const digit=named(group([x,0,.05],meter),'角度数位'+j)
-  return [[0,1],[1,.5],[1,-.5],[0,-1],[-1,-.5],[-1,.5],[0,0]].map(([i,k])=>
-   box(i?[.043,.182,.014]:[.192,.043,.014],paint.amber,[i*.124,k*.232,.007],digit))
+  digit.updateMatrix()
+  return [[0,1],[1,.5],[1,-.5],[0,-1],[-1,-.5],[-1,.5],[0,0]].map(([i,k])=>{
+   const scale=i?[.043,.182,.014]:[.192,.043,.014]
+   const bar=box(scale,paint.amber,[i*.124,k*.232,.007],digit)
+   bar.layers.set(1);bar.userData.batchSource=true
+   const matrix=new T.Matrix4().makeScale(...scale).setPosition(bar.position).premultiply(digit.matrix)
+   return {bar,matrix}
+  })
  })
  return theta=>{
   const degrees=Math.round(theta/rad)
   if(degrees===meter.userData.degrees)return
   meter.userData.degrees=degrees
   const s=String(degrees).padStart(3)
+  lit.count=0
   for(const [j,segments] of bars.entries()){
    const mask=s[j]===' '?0:codes[s[j]]
-   for(const [k,part] of segments.entries())part.visible=!!(mask&(1<<k))
+   for(const [k,{bar,matrix}] of segments.entries()){
+    bar.visible=!!(mask&(1<<k))
+    if(bar.visible)lit.setMatrixAt(lit.count++,matrix)
+   }
   }
+  lit.instanceMatrix.needsUpdate=true
  }
 }
 
@@ -332,6 +356,7 @@ function makePanel(p,paint,values,data){
  const {navy,ink,trim,amber,coral,mint}=paint
  const panel=named(group([2.439,.705,-.251]),'测量控制箱')
  const body=group([0,0,0],panel)
+ p.fixed.push(body)
  for(const x of [-1.11,1.11]){
   soft([.45,.086,.677],marine,[x,-2.012,-.217],body,.039)
   cyl('y',.119,.14,steel,[x,-1.899,-.217],body)
@@ -354,6 +379,7 @@ function makePanel(p,paint,values,data){
   [2,.679,mint,'周期',data.time?fmt(data.period)+' s':'—']
  ]){
   const display=control(named(group([x,.664,0],panel),label+'表'),slot)
+  p.fixed.push(display)
   soft([1.302,.491,.038],ink,[0,0,.019],display,.018)
   box([.044,.314,.01],color,[-.565,0,.043],display)
   text(label,.513,.179,[0,.111,.043],display,'#b3cede')
@@ -366,6 +392,7 @@ function makePanel(p,paint,values,data){
   [4,-1.425,'频闪 s',intervals.map(dt=>dt||'关')]
  ]){
   const row=control(named(group([-.985,y,0],panel),slots[slot].name),slot)
+  p.fixed.push(row)
   soft([.696,.385,.032],navy,[0,0,.016],row,.016)
   text(label,.615,.198,[0,0,.037],row,slot===2?'#67ffe2':'#f0f9ff')
   const pitch=1.937/options.length
@@ -382,7 +409,7 @@ function makePanel(p,paint,values,data){
 
 function create(values){
  const data=measure(values),duration=data.time*slow
- const k=makeKit(),p=workshop(k),{mat,basic}=p
+ const k=makeKit(),p={...workshop(k),fixed:[]},{mat,basic}=p
  const paint={
   navy:mat('#143457',1,.29,.34),trim:mat('#166375',1,.35,.3),
   orange:mat('#ff8029',1,.14,.29),ink:basic('#071d32'),grid:basic('#547998'),
@@ -393,6 +420,7 @@ function create(values){
  const table=makeTable(p,paint,data),scope=makeScope(p,paint,data)
  const display=makePanel(p,paint,values,data)
  makeKeypad(p,paint,values[0])
+ batchFixed(k.root,p.fixed,'转台固定件')
  function update(seconds){
   const now=T.MathUtils.clamp(seconds/slow,0,data.time)
   const theta=duration&&seconds>=duration?data.angle:now*data.omega

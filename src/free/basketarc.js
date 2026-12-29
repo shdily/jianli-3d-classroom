@@ -145,6 +145,7 @@ function base(p,c,values){
  soft([.346,.209,.244],c.orange,[0,0,0],handle,.046)
  soft([.335,.192,.025],c.amber,[0,0,.1345],handle,.012)
  for(const x of [-.078,0,.078])box([.023,.114,.01],c.navy,[x,0,.152],handle)
+ pack(handle)
  return stops
 }
 
@@ -205,6 +206,19 @@ function board(p,c,data){
   return [[0,1],[1,.5],[1,-.5],[0,-1],[-1,-.5],[-1,.5],[0,0]].map(([u,v])=>
    box(u?[.042,.142,.014]:[.186,.038,.014],c.amber,[u*.121,v*.187,.007],digit))
  })
+ // Retain the individual segments for picking and inspection. Only lit
+ // segments enter the display batch, in the meter's local frame.
+ const display=new T.InstancedMesh(new T.BoxGeometry(),c.amber,22)
+ display.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ display.userData.helper=true;display.raycast=()=>{};display.frustumCulled=false
+ meter.add(display)
+ const lamps=[dots,...digits.flat()].map(node=>{
+  const {width,height,depth}=node.geometry.parameters
+  const centre=node.position.clone()
+  if(node.parent!==meter)centre.add(node.parent.position)
+  node.layers.set(1);node.userData.batchSource=true
+  return [node,new T.Matrix4().makeScale(width,height,depth).setPosition(centre)]
+ })
  const codes=[63,6,91,79,102,109,125,7,127,111]
  return t=>{
   const ticks=data.v?Math.round(t*100):null
@@ -215,6 +229,9 @@ function board(p,c,data){
    const mask=ticks===null?64:codes[Math.floor(ticks/10**(2-i))%10]
    row.forEach((node,j)=>node.visible=!!(mask&(1<<j)))
   }
+  display.count=0
+  for(const [lamp,pose] of lamps)if(lamp.visible)display.setMatrixAt(display.count++,pose)
+  display.instanceMatrix.needsUpdate=true
  }
 }
 
@@ -267,9 +284,10 @@ function launcher(p,c,{h,angle}){
  // its tail to carry a narrow index pointing at the outer graduation.
  const pointer=new T.Shape().moveTo(-.648,-.043).lineTo(-.707,0).lineTo(-.648,.043).closePath()
  named(shape(pointer,.053,c.amber,[0,0,plane],barrel,0),'仰角指针')
- for(const x of [-.476,-.415,-.354])ring('x',.117,.012,chrome,[x,0,0],tube,32)
+ // Match the 48 barrel facets at the inner edge of each reinforcing ring.
+ for(const x of [-.486,-.425,-.364])ring('x',.128,.012,chrome,[x,0,0],tube,48)
  named(cyl('x',.137,.026,gold,[-.111,0,0],tube),'出手托口')
- soft([.149,.054,.022],c.amber,[-.22,0,.117],tube,.01)
+ soft([.149,.054,.022],c.amber,[-.22,0,.127],tube,.01)
  pack(tube)
  pack(barrel)
 }
@@ -294,7 +312,8 @@ function basket(p,c,{d,H},rod){
   box([.055,.032,.651],marine,[.327,.243+side*.448,-.3095],bracket)
   box([.055,.864,.018],chrome,[.327,.243,-.3095+side*.3265],bracket)
  }
- box([.102,.132,.152],c.navy,[.253,0,-.065],bracket)
+ const R=unit*opening+.016,seat=R+.016
+ named(box([.304-seat,.132,.152],c.navy,[(seat+.304)/2,0,-.065],bracket),'篮圈连接座')
  for(const y of [-.038,.038])bolt([.25,y,.011],bracket,.017)
  const rim=control(named(group([0,0,0],bracket),'篮圈'),4)
  const hoop=(r,tube,material,drop,parent)=>{
@@ -302,7 +321,6 @@ function basket(p,c,{d,H},rod){
   arc.rotation.x=-Math.PI/2
   return arc
  }
- const R=unit*opening+.016
  named(hoop(R,.016,red,0,rim),'后半篮圈')
  const net=named(group([0,0,0],rim),'编织篮网')
  const layers=[[R,.016],[.153,.108],[.125,.208],[.121,.331]]
@@ -360,17 +378,23 @@ function flight(p,c,{u,w,h,time,peakTime,peak,cross,hit}){
  const shadow=named(mesh(new T.CircleGeometry(r,36),shadowMat,[origin,deck,plane]),'落点投影')
  shadow.rotation.x=-Math.PI/2
  const track=named(group(),'球心轨迹')
- // A narrow ribbon follows the analytic parabola. Only completed segments
- // are exposed. The sub-segment remainder is smaller than the ball.
+ // The last pair moves continuously with the ball. Restore the preceding
+ // pair when crossing a sample boundary in either playback direction.
  const N=384,xyz=new Float32Array((N+1)*6),indices=[]
+ const positions=new T.BufferAttribute(xyz,3).setUsage(T.DynamicDrawUsage)
+ function pair(i,t){
+  const v=w-g*t,n=.012/Math.hypot(u,v),x=X(u*t),y=Y(height(t))
+  positions.setXYZ(i*2,x-n*v,y+n*u,.108)
+  positions.setXYZ(i*2+1,x+n*v,y-n*u,.108)
+ }
  for(let i=0;i<=N;i++){
-  const t=i/N*time,v=w-g*t,n=.012/Math.hypot(u,v)
-  const x=X(u*t),y=Y(height(t)),j=2*i
-  xyz.set([x-n*v,y+n*u,.108,x+n*v,y-n*u,.108],i*6)
+  pair(i,i/N*time)
+  const j=2*i
   if(i<N)indices.push(j,j+1,j+2,j+2,j+1,j+3)
  }
+ let last=0
  const path=new T.BufferGeometry()
- path.setAttribute('position',new T.BufferAttribute(xyz,3))
+ path.setAttribute('position',positions)
  path.setIndex(indices)
  named(mesh(path,basic('#3aeada'),[0,0,0],track),'已飞弧线')
  const marks=named(new T.InstancedMesh(new T.CircleGeometry(.024,16),c.white,Math.floor(10*time)+1),'等时白点')
@@ -393,7 +417,11 @@ function flight(p,c,{u,w,h,time,peakTime,peak,cross,hit}){
   shadow.position.x=ball.position.x
   shadow.scale.setScalar(1+.137*y)
   shadowMat.opacity=.51/(1+.56*y)
-  path.setDrawRange(0,6*Math.floor(N*t/time+1e-10))
+  const end=Math.min(N,Math.ceil(N*t/time))
+  if(last&&last!==end)pair(last,last/N*time)
+  if(end)pair(end,t)
+  last=end;positions.needsUpdate=true
+  path.setDrawRange(0,6*end)
   marks.count=Math.floor(t*10+1e-10)+1
   top.visible=t>=peakTime-1e-12
   if(pass)pass.visible=t>=cross-1e-12

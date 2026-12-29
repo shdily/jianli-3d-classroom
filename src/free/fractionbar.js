@@ -2,6 +2,7 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit} from '../primitives.js'
 import {named,workshop} from '../instrument-parts.js'
+import {batchRigidParts} from '../batches.js'
 
 const denominators=[2,3,4,5,6],counts=[0,1,2,3,4,5,6],colors=['橙','蓝']
 const slots=[
@@ -67,6 +68,30 @@ function ease(t,start,end){
  const u=T.MathUtils.clamp((t-start)/(end-start),0,1)
  return u*u*(3-2*u)
 }
+// Keys in one row have coplanar legends. Print them on a single clear
+// overlay, leaving the key bodies to resolve individual clicks.
+function legends(parts,row,keys,w,h,z){
+ const first=keys[0][0].position,last=keys.at(-1)[0].position,width=last.x-first.x+w
+ const print=parts.face(width,h,(ctx,W,H)=>{
+  ctx.font='700 '+Math.floor(.81*H)+'px -apple-system, BlinkMacSystemFont, Arial, sans-serif'
+  ctx.textAlign='center';ctx.textBaseline='middle'
+  for(const [key,label,color] of keys){
+   ctx.fillStyle=color
+   ctx.fillText(label,(key.position.x-first.x+w/2)*W/width,H*.53,w*W/width*.98)
+  }
+ },[(first.x+last.x)/2,first.y,first.z+z],row,0,0,0,420)
+ if(print)print.raycast=()=>{}
+}
+function batchKeys(row){
+ batchRigidParts({root:row},row)
+ const sources=[]
+ row.traverse(o=>{if(o.userData.batchSource)sources.push(o)})
+ // The studio picks layer 1 directly. A single-layer ray should still
+ // resolve the exact key and value rather than the combined draw.
+ row.raycast=(ray,hits)=>{
+  if(!ray.layers.isEnabled(1))for(const key of sources)key.raycast(ray,hits)
+ }
+}
 function makeFrame(parts,paint,values){
  const {group,soft,box,cyl,mat,marine,steel,rubber,text,pack}=parts
  const {navy,ink,gold}=paint,frame=group()
@@ -94,14 +119,16 @@ function makeFrame(parts,paint,values){
   cyl('z',.032,.009,navy,[x,y,.0275],frame,.032,6)
  }
  for(const x of [-3.779,3.779])cyl('y',.073,.022,steel,[x,deck+.011,.553],frame,.073,6)
- const tones=['#ffbf6d','#ffbf6d','#92ddff','#92ddff','#ffed97']
+ const tones=['#ffbf6d','#ffbf6d','#92ddff','#92ddff','#ffed97'],row=group(),titles=[]
  for(const [i,{name,options}] of slots.entries()){
-  const key=control(named(group([(i-2)*1.703,deck-.2515,.8885]),name),i)
+  const key=control(named(group([(i-2)*1.703,deck-.2515,.8885],row),name),i)
   soft([1.613,.391,.071],marine,[0,0,.0355],key,.03)
   soft([1.549,.342,.022],ink,[0,0,.082],key,.011)
   const label=i===4?options[values[i]]:colors[Math.floor(i/2)]+' '+(i%2?options[values[i]]:'1/'+denominators[values[i]])
-  text(label,1.32,.253,[0,0,.096],key,tones[i])
+  titles.push([key,label,tones[i]])
  }
+ legends(parts,row,titles,1.32,.253,.096)
+ batchKeys(row)
  const teal=mat('#295473')
  for(const [i,name] of slots[4].options.entries()){
   const g=control(named(group([-3.324+1.22*i,2.017,0]),name),4,i)
@@ -113,12 +140,14 @@ function makeFrame(parts,paint,values){
 }
 
 function makeControls(parts,paint,values){
- const {group,box,cyl,soft,text,steel,marine,pack}=parts
+ const {group,box,mesh,soft,text,steel,marine,pack}=parts
  const {face,ink,navy}=paint
  const stops=counts.map(i=>new T.Vector3(knobX(i),knobY,.219))
+ const buttonFace=new T.CylinderGeometry(.193,.202,.091,48)
  for(const [index,color] of colors.entries()){
   const slot=2*index,y=index?-1.654:-1.049
   const row=named(group([0,y,0]),color+'条控制区')
+  const sizes=[],quantities=[]
   soft([7.949,.547,.091],navy,[0,0,.0455],row,.043)
   const key=control(named(group([-3.503,0,.091],row),color+'条选块'),slot)
   soft([.763,.418,.054],face[index],[0,0,.027],key,.026)
@@ -127,8 +156,9 @@ function makeControls(parts,paint,values){
    const button=control(named(group([-2.73+.557*i,0,.091],row),color+'分母'+d),slot,i)
    const selected=i===values[slot]
    soft([.497,.397,.075],selected?face[index]:ink,[0,0,.0375],button,.031)
-   text('1/'+d,.383,.235,[0,0,.078],button,selected?'#102941':'#f0fcff')
+   sizes.push([button,'1/'+d,selected?'#102941':'#f0fcff'])
   }
+  legends(parts,row,sizes,.383,.235,.078)
   box([.027,.352,.009],marine,[-.117,0,.0955],row)
   const title=control(named(group([.151,0,.091],row),color+'块数键'),slot+1)
   box([.315,.381,.026],navy,[0,0,.013],title)
@@ -143,11 +173,13 @@ function makeControls(parts,paint,values){
   for(const i of counts){
    const g=control(named(group([knobX(i),index?0:-.118,.091],row),color+'数量'+i),slot+1,i)
    const selected=i===values[slot+1]
-   if(index)cyl('z',.202,.091,selected?face[1]:ink,[0,0,.0455],g,.193)
+   if(index)mesh(buttonFace,selected?face[1]:ink,[0,0,.0455],g).rotation.x=Math.PI/2
    else soft([.386,.21,.04],selected?face[0]:ink,[0,0,.02],g,.018)
-   text(String(i),.316,index?.257:.22,[0,0,index?.096:.043],g,selected?'#102941':'#e7f9ff')
+   quantities.push([g,String(i),selected?'#102941':'#e7f9ff'])
   }
+  legends(parts,row,quantities,.316,index?.257:.22,index?.096:.043)
   pack(row)
+  batchKeys(row)
  }
  return stops
 }
@@ -169,6 +201,7 @@ function makeRuler(parts,paint,data,cell){
  // One fine cell is the same physical length under either row. Keep
  // the long integer marks visible even when the shared grid is dense.
  const grid=group([0,0,0],scale)
+ const medal=new T.CylinderGeometry(.142,.142,.021,48)
  // A continuous magnetic bed supports the landed blocks even between
  // divisions. The two short end clips hold the raised ruler to the bed.
  // Allow a full row to land before it slides to zero. Only the bed and
@@ -192,11 +225,14 @@ function makeRuler(parts,paint,data,cell){
   }
   named(box([whole?.041:.013,whole?.463:.381,.01],whole?gold:ice,[x,y,.056],scale),'尺格'+i)
   if(whole){
-   named(cyl('z',.142,.021,gold,[x,y,.0715],scale),'整数'+i/cells)
+   named(parts.mesh(medal,gold,[x,y,.0715],scale),'整数'+i/cells).rotation.x=Math.PI/2
    text(String(i/cells),.229,.228,[x,y,.09],scale,'#092743')
   }
  }
  pack(grid)
+ // The named ticks still define each exact cell. Their instance matrices
+ // never change during the run, so collect them just once on the ruler.
+ batchRigidParts({root:scale},scale)
  const result=control(named(group(),'结果标线'),4)
  if(total){
   const a=left+cell*(join?0:Math.min(orange,blue)),b=left+cell*(join?total:Math.max(orange,blue))
@@ -244,14 +280,40 @@ function create(values){
     ctx.fillStyle='#092743';ctx.textAlign='center';ctx.textBaseline='middle'
     ctx.fillText('1',W/2,H*.255,W*.98)
     ctx.fillText(String(d),W/2,H*.775,W*.98)
-   },[0,0,.211],piece,0,0,0,420)
+   },[0,0,.215],piece,0,0,0,420)
    pieces.push(piece)
   }
+  // The five layers use one draw each for the whole row. They share the
+  // same translation per block, including on a rewind during the drop.
+  const display=count>1?control(group(),2*index+1):null
+  const layers=display?pieces[0].children.map((part,i)=>{
+   const copies=new T.InstancedMesh(part.geometry,part.material,count)
+   copies.instanceMatrix.setUsage(T.DynamicDrawUsage)
+   display.add(copies)
+   for(const piece of pieces){
+    const src=piece.children[i]
+    src.layers.set(1);src.userData.batchSource=true
+   }
+   part.updateMatrix()
+   return {copies,local:part.matrix}
+  }):[]
+  const translation=new T.Matrix4()
+  let landed=false
   return (x,position,z,t)=>{
    row.position.set(x,position,.008+z)
+   if(display)display.position.copy(row.position)
+   const settled=t>=.125+.015*(count-1)
+   if(landed&&settled)return
+   landed=settled
    for(const [j,piece] of pieces.entries()){
     const drop=1-ease(t,.015*j,.125+.015*j)
     piece.position.set(width*(j+.5)+pieceGap*j*drop,0,.43*drop)
+    piece.updateMatrix()
+    for(const {copies,local} of layers)copies.setMatrixAt(j,translation.multiplyMatrices(piece.matrix,local))
+   }
+   for(const {copies} of layers){
+    copies.instanceMatrix.needsUpdate=true
+    copies.boundingBox=copies.boundingSphere=null
    }
   }
  }

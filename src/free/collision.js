@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {makeKit,texture} from '../primitives.js'
+import {batchRigidParts} from '../batches.js'
 
 const masses=[.5,1,1.5,2]
 const velocities=[0,.2,.4,.8,-.2,-.4,-.8]
@@ -99,7 +100,7 @@ function springGeometry(left,right){
 }
 
 function create(values){
- const k=makeKit(),{root,group,mat,basic,soft,box,cyl,rod,ring,mesh,arrow}=k
+ const k=makeKit(),{root,group,mat,basic,soft,box,cyl,ring,mesh,arrow}=k
  const motion=collision(values)
  const ink=mat('#142541',1,.32,.29),navy=mat('#254567',1,.34,.27)
  const steel=mat('#b7d5e9',1,.68,.24),silver=mat('#e3eff5',1,.48,.26)
@@ -141,7 +142,7 @@ function create(values){
   soft([7.8,.085,.03],navy,[0,-1.28,.71*s],root,.009)
   soft([.16,.19,1.36],navy,[3.85*s,-.755,0],root,.036).name='端挡'+s
   for(const z of [-.48,.48]){
-   disk(.066,.018,brass,[3.85*s,-.65,z],root,'y')
+   disk(.066,.018,brass,[3.85*s,-.651,z],root,'y')
    disk(.142,.16,steel,[3.38*s,-1.54,z],root,'y')
    disk(.208,.054,brass,[3.38*s,-1.647,z],root,'y')
    disk(.218,.078,rubber,[3.38*s,-1.713,z],root,'y')
@@ -165,7 +166,8 @@ function create(values){
  soft([.63,.276,.064],brass,[0,-.1505,0],pointer,.024).name='质心滑座'
  label('质心',.47,.223,[0,-.155,.035],'#132c4a',pointer)
 
- let coil
+ let coil,rib
+ const pad=mat('#976ce7',1,.05,.43),hook=mat('#0cb79f')
  function bumper(i,parent){
   const type=values[2+i],g=group([0,-.18,0],parent)
   g.name='bumper-'+i
@@ -181,15 +183,14 @@ function create(values){
    barrel(.16,.929,nose,silver)
   }else if(type===1){
    barrel(.14,.657,.91,ink)
-   const pad=mat('#976ce7',1,.05,.43)
-   const rib=new T.LatheGeometry([[.14,-.023],[.163,-.023],[.17,-.016],[.17,.016],
+   rib??=new T.LatheGeometry([[.14,-.023],[.163,-.023],[.17,-.016],[.17,.016],
     [.163,.023],[.14,.023],[.14,-.023]].map(p=>new T.Vector2(...p)),32).rotateZ(Math.PI/2)
    for(let j=0;j<4;j++)mesh(rib,pad,[.69+j*.062,0,0],g).name='缓冲环肋'
    barrel(.18,.91,nose,pad)
   }else{
    barrel(.085,.657,.815,steel)
    barrel(.178,.815,.878,ink)
-   barrel(.192,.878,.932,mat('#0cb79f'))
+   barrel(.192,.878,.932,hook)
    barrel(.188,.932,nose,rubber)
   }
  }
@@ -220,7 +221,7 @@ function create(values){
   g.name='cart-'+i
   g.userData.slot=i
   soft([1.21,.101,.74],navy,[0,-.4075,0],g,.03).name='车底架'
-  soft([1.22,.36,.836],side,[0,-.177,0],g,.064)
+  soft([1.22,.36,.836],side,[0,-.177,0],g,.022).name='车体'
   soft([1.17,.056,.788],steel,[0,.031,0],g,.021)
   soft([.88,.035,.63],navy,[0,.0765,0],g,.015)
   label(motion.mass[i]+' kg',.83,.258,[0,-.164,.421],'#ffffff',g)
@@ -230,30 +231,36 @@ function create(values){
     mesh(bearing,navy,[x,-.525,.288*s],g).name='轮轴座'
     const wheel=group([x,-.525,.5*s],g)
     wheel.name='wheel'
-    wheels.push(wheel)
-    disk(radius,.133,rubber,[0,0,0],wheel).name='滚轮外圈'
+    // The rubber is rotationally symmetric. Keep its tessellation aligned
+    // to the rail while the hub and its painted index rotate with travel.
+    const tire=disk(radius,.133,rubber,[0,0,0],wheel)
+    tire.name='滚轮外圈'
+    wheels.push({wheel,tire})
     disk(.158,.027,steel,[0,0,.08*s],wheel)
-    disk(.108,.026,navy,[0,0,.1065*s],wheel)
+    disk(.139,.026,navy,[0,0,.1065*s],wheel).name='轮毂面'
     disk(.052,.03,brass,[0,0,.1345*s],wheel)
-    rod([0,.07,.116*s],[0,.136,.116*s],.016,ivory,wheel)
+    box([.024,.068,.013],ivory,[0,.095,.126*s],wheel).name='滚动标线'
    }
   }
   for(const s of [-1,1]){
-   disk(.032,.014,silver,[s*.518,-.168,.42],g)
+   disk(.032,.014,silver,[s*.518,-.168,.425],g)
    disk(.046,.023,brass,[s*.501,.0705,0],g,'y')
   }
   for(let j=0;j<values[i];j++){
    const y=.094+j*.167
    soft([.85,.154,.61],brass,[0,y+.077,0],g,.028).name='weight'
    soft([.784,.013,.546],ink,[0,y+.1605,0],g,.006)
-   for(const x of [-.32,.32])box([.05,.145,.012],navy,[x,y+.077,.306],g)
+   for(const x of [-.32,.32])box([.05,.096,.012],navy,[x,y+.077,.311],g).name='配重标线'
   }
   bumper(i,g)
   const initial=indicator(i,motion.u[i],g)
   const final=indicator(i,motion.v[i],g)
   return (x,post)=>{
    g.position.x=x
-   for(const wheel of wheels)wheel.rotation.z=-x/radius
+   for(const {wheel,tire} of wheels){
+    wheel.rotation.z=-x/radius
+    tire.rotation.y=x/radius
+   }
    initial.visible=!post
    final.visible=post
   }
@@ -269,7 +276,10 @@ function create(values){
   contact.position.x=x[0]+nose
  }
  update(0)
- return {root,update,duration:motion.duration}
+ // Keep the original per-cart picking tree. Museum flushes after selecting
+ // the visible side of a comparison, including a previously hidden cart.
+ batchRigidParts(k,root)
+ return {root,update,flush:k.flush,duration:motion.duration}
 }
 
 export const lab={

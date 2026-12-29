@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {makeKit} from '../primitives.js'
-import {named,workshop} from '../instrument-parts.js'
+import {batchFixed,named,workshop} from '../instrument-parts.js'
 
 // Use centimetres for exact comparisons at the two detection thresholds.
 const media=['未接通','空气','水','氦气'],speeds=[0,340,1500,1000]
@@ -86,6 +86,7 @@ function makeConsole(p,paint,values){
  }
  for(let i=-12;i<=12;i++)box([.074,.4,.01],ink,[i*.134,-1.78,-1.345],base)
  pack(base)
+ p.fixed.push(base)
 
  // Each fascia opens the matching selector. The range lever protrudes
  // farther than the keys so its centre is also reachable straight down.
@@ -100,6 +101,7 @@ function makeConsole(p,paint,values){
   soft([1.751,.353,.038],ink,[0,0,.079],button,.017)
   box([.06,.226,.011],color,[-.768,0,.1035],button)
   text(caption,1.431,.233,[.057,0,.103],button)
+  p.fixed.push(button)
  }
  const drive=control(named(group([0,-2.012,front]),'近靶调节轨'),1)
  const label=control(named(group([-2.768,0,.034],drive),slots[1].name),1)
@@ -119,7 +121,8 @@ function makeConsole(p,paint,values){
   box([.027,.19,.009],ink,[x,0,.1485],handle)
   box([.027,.01,.159],ink,[x,.168,0],handle)
  }
- pack(drive)
+ pack(drive);pack(handle)
+ p.fixed.push(drive)
  return stops
 }
 
@@ -166,26 +169,33 @@ function makeTrack(p,paint,data){
  }
  pack(ruler)
  pack(track)
+ // The metre scale and each sliding target retain local meshes so
+ // individual sight lines can be tested in their own coordinate frames.
+ p.fixed.push(...track.children.filter(o=>o!==ruler))
 
  const head=control(named(group([origin,axis,.13]),'收发探头'),0)
  named(soft([.475,.06,.473],black,[-.182,-.51,0],head,.029),'探头底脚')
- saddle(p,head,-.26,.044,-.48,.47,48,3)
- saddle(p,head,-.152,.04,-.48,.47,48,3)
+ // Match the 96 facets of the illuminated sleeve, including the
+ // underside of the barrel that bears on the two saddles.
+ saddle(p,head,-.26,.044,-.48,.47,96,6)
+ saddle(p,head,-.152,.04,-.48,.47,96,6)
  for(const s of [-1,1])cyl('y',.028,.019,chrome,[-.061,-.4705,s*.169],head,.028,6)
- cyl('x',.47,.293,navy,[-.2705,0,0],head)
- cyl('x',.441,.108,steel,[-.471,0,0],head,.47)
+ named(cyl('x',.47,.293,navy,[-.2705,0,0],head,.47,96),'探头筒体')
+ cyl('x',.441,.108,steel,[-.471,0,0],head,.47,96)
  cyl('x',.314,.046,rim,[-.548,0,0],head,.35)
  cyl('x',.074,.054,chrome,[-.598,0,0],head,.087)
- cyl('x',.044,.034,black,[-.642,0,0],head)
- named(p.line([[-.659,0,0],[-.723,-.035,0],[-.740,-.197,0],[-.691,-.306,.033],
-  [-.571,-.414,.078],[-.554,-.487,.078]],.025,p.rubber,head),'探头引线')
+ named(cyl('x',.044,.034,black,[-.642,0,0],head),'探头出线口')
+ // Straight terminal runs put the complete cable end on each socket.
+ named(p.line([[-.659,0,0],[-.675,0,0],[-.691,0,0],[-.729,-.042,0],[-.740,-.197,0],
+  [-.691,-.306,.033],[-.571,-.414,.078],[-.554,-.453,.078],[-.554,-.47,.078],
+  [-.554,-.487,.078]],.025,p.rubber,head),'探头引线')
  cyl('y',.054,.055,chrome,[-.554,-.5525,.078],head)
- cyl('y',.041,.038,black,[-.554,-.506,.078],head)
+ named(cyl('y',.041,.038,black,[-.554,-.506,.078],head),'底座进线口')
  cyl('x',.428,.056,black,[-.096,0,0],head)
  sleeve('x',.39,.46,.068,chrome,[-.034,0,0],head)
  cyl('x',.387,.068,ink,[-.034,0,0],head)
  for(const r of [.153,.255,.335])ring('x',r,.009,grid,[.009,0,0],head)
- sleeve('x',.47,.48,.048,data.c?cyan:grid,[-.205,0,0],head)
+ named(sleeve('x',.47,.48,.048,data.c?cyan:grid,[-.205,0,0],head),'探头指示环')
  for(let i=0;i<12;i++){
   if(i===6)continue
   const a=i*Math.PI/6
@@ -193,6 +203,7 @@ function makeTrack(p,paint,data){
   rib.rotation.x=a
  }
  pack(head)
+ p.fixed.push(head)
  if(!data.c)return
 
  // Register the pointer on the reflecting plane. Its tip meets the top
@@ -228,19 +239,23 @@ function makeClock(p,paint,screen,data){
  const {group,soft,box,cyl,text,pack}=p
  const {ink,grid,ice,cyan}=paint
  const module=named(group([3.09,0,0],screen),'计时与接收')
- soft([1.237,1.752,.04],ink,[0,0,.02],module,.018)
+ const face=.04
+ p.fixed.push(soft([1.237,1.752,face],ink,[0,0,face/2],module,.018))
  text('时间  ms',1.01,.218,[0,.62,.048],module,'#b1e7ff')
  const glyphs=[63,6,91,79,102,109,125,7,127,111]
- const digits=[-.379,-.029,.375].map((x,j)=>{
-  const digit=named(group([x,.215,.05],module),'数码位'+j)
-  return [[0,1],[1,.5],[1,-.5],[0,-1],[-1,-.5],[-1,.5],[0,0]].map(([u,v])=>
-   box(u?[.036,.14,.009]:[.157,.036,.009],ice,[.105*u,.18*v,0],digit))
- })
- cyl('z',.026,.008,ice,[.17,.035,.05],module)
- box([.959,.013,.01],grid,[0,-.135,.05],module)
- const receiver=control(named(group([0,-.34,.05],module),'接收指示'),3)
+ // Store the 21 seats once. Only lit segments occupy entries in the
+ // instance buffer, and every digit bears on the front of the panel.
+ const display=named(new T.InstancedMesh(new T.BoxGeometry(),ice,21),'计时数码管')
+ display.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ module.add(display)
+ const segments=[[0,1],[1,.5],[1,-.5],[0,-1],[-1,-.5],[-1,.5],[0,0]]
+ const digits=[-.379,-.029,.375].map(x=>segments.map(([u,v])=>
+  new T.Matrix4().makeScale(u?.036:.157,u?.14:.036,.009).setPosition(x+.105*u,.215+.18*v,face+.0045)))
+ p.fixed.push(cyl('z',.026,.008,ice,[.17,.035,face+.004],module),
+  box([.959,.013,.01],grid,[0,-.135,face+.005],module))
+ const receiver=control(named(group([0,-.34,face+.007],module),'接收指示'),3)
  text('接收',.573,.22,[.095,0,.004],receiver)
- cyl('z',.072,.014,grid,[-.327,0,0],receiver)
+ p.fixed.push(cyl('z',.072,.014,grid,[-.327,0,0],receiver))
  const light=named(cyl('z',.061,.008,cyan,[-.327,0,.011],receiver),'接收灯')
  text(data.c?ms(data.gate)+' 开启':'未接通',1.039,.202,[0,-.651,.05],module,'#b6def2')
  pack(module)
@@ -249,10 +264,14 @@ function makeClock(p,paint,screen,data){
   const tenths=Math.round(time*10)
   if(module.userData.tenths===tenths)return
   module.userData.tenths=tenths
+  let count=0
   for(const [i,segments] of digits.entries()){
    const mask=data.c?glyphs[Math.floor(tenths/10**(2-i))%10]:64
-   for(const [j,segment] of segments.entries())segment.visible=!!(mask&1<<j)
+   for(const [j,segment] of segments.entries())if(mask&1<<j)display.setMatrixAt(count++,segment)
   }
+  display.count=count
+  display.boundingSphere=null
+  display.instanceMatrix.needsUpdate=true
  }
 }
 
@@ -266,14 +285,33 @@ function envelope(p,row,name,color,width){
   if(i)for(const k of [4*i-4,4*i-2])index.push(k,k+4,k+1,k+1,k+4,k+5)
  }
  const geometry=new T.BufferGeometry()
- geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ const vertices=new T.Float32BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage)
+ geometry.setAttribute('position',vertices)
  geometry.setIndex(index)
+ geometry.computeBoundingSphere()
  // A bright rim keeps the trace legible even for 1 ms pulses.
  const rgb=[],bright=color.color.clone(),dim=bright.clone().multiplyScalar(.38)
  for(let i=0;i<=n;i++)rgb.push(...dim.toArray(),...dim.toArray(),...bright.toArray(),...bright.toArray())
  geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
- const stroke=named(p.mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),[0,0,0],row),name)
- return ratio=>geometry.setDrawRange(0,Math.floor(n*T.MathUtils.clamp(ratio+1e-10,0,1))*12)
+ named(p.mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),[0,0,0],row),name)
+ // Clip the leading strip at the scan line. Restore its original end
+ // before any later seek, including a jump backwards within this strip.
+ let partial=0
+ return ratio=>{
+  const u=T.MathUtils.clamp(ratio,0,1),step=Math.max(0,Math.ceil(n*u-1e-10))
+  if(partial)for(let j=12*partial;j<12*partial+12;j++)vertices.array[j]=positions[j]
+  const previous=partial
+  partial=step>n*u+1e-10?step:0
+  if(partial){
+   const x=width*u,y=.288*Math.sin(Math.PI*u),i=4*partial
+   vertices.setX(i,x)
+   vertices.setXY(i+1,x,y)
+   vertices.setXY(i+2,x,y)
+   vertices.setXY(i+3,x,y+.026)
+  }
+  if(previous||partial)vertices.needsUpdate=true
+  geometry.setDrawRange(0,step*12)
+ }
 }
 
 function makeScope(p,paint,data){
@@ -321,7 +359,7 @@ function makeScope(p,paint,data){
   const enabled=!!c&&i<=starts.length
   const row=control(named(group([left,y,.071],screen),label+'通道'),[2,1,4][i])
   text(label,.512,.23,[-.44,.155,0],row,enabled?['#43ffdf','#ffca54','#ff86b1'][i]:'#7493a8')
-  box([screenWidth,.01,.005],grid,[screenWidth/2,0,0],row)
+  p.fixed.push(box([screenWidth,.01,.005],grid,[screenWidth/2,0,0],row))
   if(!enabled)continue
   const start=i===0?0:starts[i-1]
   const signal=group([start*d,0,.011],row)
@@ -333,10 +371,11 @@ function makeScope(p,paint,data){
   })
  }
  const scan=named(group([left,.09,.112],screen),'扫描光标')
- box([.016,1.393,.009],ice,[0,0,0],scan)
+ box([.016,1.3725,.009],ice,[0,-.01025,0],scan)
  box([.068,.04,.009],ice,[0,.696,0],scan)
  scan.visible=!!c
- pack(frame)
+ pack(frame);pack(scan)
+ p.fixed.push(frame)
  const clock=makeClock(p,paint,screen,data)
  return time=>{
   screen.userData.time=time
@@ -356,6 +395,9 @@ function makePacket(p,data,lane,color){
  const tint=color.color
  const shell=cyl('x',.094,1,basic(tint,.36),[0,0,0],packet,.094,24)
  const core=cyl('x',.037,1,basic(tint,.78),[0,0,0],packet,.037,16)
+ // Front and back of each unlit, uniform tint blend identically in
+ // either order. Keep both faces, but submit each cylinder only once.
+ shell.material.forceSinglePass=core.material.forceSinglePass=true
  // The discs illustrate motion within a pulse, not carrier wavelength.
  const length=c*width/10,divisions=Math.max(2,Math.ceil(length*scale/.132))
  const count=Math.min(divisions+1,Math.ceil(range*scale/.069)+2)
@@ -397,6 +439,7 @@ function makePacket(p,data,lane,color){
 function create(values){
  const data=measure(values),duration=data.c?8:0
  const k=makeKit(),p=workshop(k),{mat,basic}=p
+ p.fixed=[]
  const paint={
   navy:mat('#163353',1,.38,.27),rim:mat('#146b7d',1,.38,.32),ink:basic('#071a2e'),
   grid:basic('#53748e'),muted:basic('#254359'),shade:basic('#502836'),
@@ -407,6 +450,7 @@ function create(values){
  const stops=makeConsole(p,paint,values)
  makeTrack(p,paint,data)
  const screen=makeScope(p,paint,data)
+ batchFixed(k.root,p.fixed,'回声测距台固定件')
  const packets=data.c?[paint.cyan,paint.amber,paint.pink].slice(0,1+data.targets.length)
   .map((color,i)=>makePacket(p,data,i,color)):[]
  function update(seconds){

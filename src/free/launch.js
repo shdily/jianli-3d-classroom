@@ -120,6 +120,18 @@ function create(values){
   text(String(i/10),.418,.177,[x,2.513,.144],frame)
  }
  pack(frame)
+ // Keep individually named divisions on the picking layer. Their visible
+ // faces share a single unit box, including the horizontal and clock scales.
+ const divisions=frame.children.filter(o=>o.name&&o.isMesh&&o.material===ice)
+ const scale=new T.InstancedMesh(new T.BoxGeometry(),ice,divisions.length)
+ const stamp=new T.Matrix4()
+ divisions.forEach((o,i)=>{
+  const {width,height,depth}=o.geometry.parameters
+  scale.setMatrixAt(i,stamp.makeScale(width,height,depth).setPosition(o.position))
+  o.layers.set(1);o.userData.batchSource=true
+ })
+ scale.raycast=()=>{};scale.userData.helper=true
+ frame.add(scale)
  const labels=[h?'高 '+h+' m':'支架空位',v?v+' m/s':'抛球器空位',
   delay===null?'无对照球':delay?'晚 '+delay+' s':'同步下落',target?'靶 '+target+' m':'无目标带',step?'闪 '+step+' s':'频闪关']
  for(const [i,label] of labels.entries()){
@@ -195,10 +207,28 @@ function create(values){
  // tangent is the exact trajectory, linearly parameterized in time.
  const arc=new T.QuadraticBezierCurve3(new T.Vector3(origin,Y(h),-.184),
   new T.Vector3(X(range/2),Y(h),-.184),new T.Vector3(X(range),rest,-.184))
+ // Both tubes use elapsed time for their cross-sections. The analytic
+ // tangent avoids a small tilt at the horizontal release point.
+ arc.getPointAt=arc.getPoint
+ arc.getTangentAt=(u,out=new T.Vector3())=>out.set(range,-2*h*u,0).normalize()
  const segments=120,sides=8
  const tube=(r,m)=>mesh(new T.TubeGeometry(arc,segments,r,sides,false),m,[0,0,0],guide)
  named(tube(.011,basic('#966637')),'预测线')
  const trail=named(tube(.022,orange),'平抛轨迹')
+ const {position,normal}=trail.geometry.attributes,centre=new T.Vector3(),tangent=new T.Vector3()
+ position.setUsage(T.DynamicDrawUsage);normal.setUsage(T.DynamicDrawUsage)
+ let last=0
+ function section(i,u){
+  arc.getPoint(u,centre);arc.getTangentAt(u,tangent)
+  // The first ring is immutable. Rotate its radial directions in the
+  // plotting plane so every end ring stays normal to the instantaneous v.
+  for(let j=0;j<=sides;j++){
+   const k=i*(sides+1)+j,s=normal.getY(j),nz=normal.getZ(j)
+   const nx=-s*tangent.y,ny=s*tangent.x
+   normal.setXYZ(k,nx,ny,nz)
+   position.setXYZ(k,centre.x+.022*nx,centre.y+.022*ny,centre.z+.022*nz)
+  }
+ }
  const marks=[]
  if(step)for(let i=0;i*step<=time+1e-9;i++){
   const p=arc.getPoint(Math.min(1,i*step/time))
@@ -207,6 +237,19 @@ function create(values){
   cyl('z',.045,.008,ice,[0,0,.008],dot,.045,24)
   marks.push(dot)
  }
+ // The two concentric faces light up in the same order on every seek.
+ const flashes=marks.length?[0,1].map(j=>{
+  const source=marks[0].children[j],row=new T.InstancedMesh(source.geometry,source.material,marks.length)
+  marks.forEach((dot,i)=>{
+   const face=dot.children[j]
+   face.layers.set(1);face.userData.batchSource=true
+   face.updateMatrix()
+   row.setMatrixAt(i,stamp.makeTranslation(...dot.position.toArray()).multiply(face.matrix))
+  })
+  row.computeBoundingSphere();row.userData.helper=true;row.raycast=()=>{}
+  guide.add(row)
+  return row
+ }):[]
  const drop=other?tag(named(box([.022,1,.012],teal,[reference,0,-.179]),'竖落轨迹'),2):null
  const level=delay===0?tag(named(group([0,0,-.214]),'等高线'),2):null
  const dashStrip=(x,count)=>{
@@ -220,17 +263,21 @@ function create(values){
  box([.044,.009,.5095],orange,[0,.0045,.41475],indicator)
  box([.043,.0245,.009],orange,[0,-.01225,.665],indicator)
  box([.043,.121,.009],orange,[0,-.085,.665],indicator)
+ pack(indicator)
  function update(t){
   const now=T.MathUtils.clamp(t,0,duration)/slow,flight=Math.min(time,now)
   main.position.set(X(v*flight),Y(Math.max(0,h-g*flight**2/2)),0)
   extend(length-.086*Math.min(1,now/.04))
   cursor.position.x=clock(now)
-  // TubeGeometry samples equal arc lengths, so obtain the fraction from
-  // the geometric length, not directly from the elapsed time.
-  const lengths=arc.getLengths()
-  const j=Math.min(lengths.length-1,Math.round((lengths.length-1)*flight/time))
-  trail.geometry.setDrawRange(0,Math.round(segments*lengths[j]/lengths.at(-1))*sides*6)
-  marks.forEach((m,i)=>{m.visible=i*step<=flight+1e-9})
+  const u=flight/time,next=Math.ceil(segments*u)
+  if(last&&last!==next)section(last,last/segments)
+  if(next)section(next,u)
+  last=next
+  position.needsUpdate=normal.needsUpdate=true
+  trail.geometry.setDrawRange(0,next*sides*6)
+  const lit=step?Math.min(marks.length,Math.floor((flight+1e-9)/step)+1):0
+  marks.forEach((m,i)=>{m.visible=i<lit})
+  for(const row of flashes)row.count=lit
   indicator.position.x=main.position.x
   if(other){
    const age=T.MathUtils.clamp(now-delay,0,time),distance=unit*g*age**2/2

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit,texture} from '../primitives.js'
 
 // All calculations use SI units. The 1× and 10× examples use the P6101B
@@ -158,6 +159,27 @@ function create(values){
   const o=cyl(r,r,d,m,[x,y,z],g);o.rotation.x=Math.PI/2
   return o
  }
+ // The dial ticks and painted resistor bands have a common finish. Keep
+ // the metal caps separate, and keep each combined mesh on its own control.
+ function painted(parent,items,name){
+  const finish=items[0].material.clone()
+  finish.vertexColors=true
+  finish.color.set(0xffffff)
+  const shapes=items.map(o=>{
+   o.updateMatrix()
+   const g=o.geometry.clone().applyMatrix4(o.matrix)
+   const tint=new T.BufferAttribute(new Float32Array(3*g.attributes.position.count),3)
+   for(let i=0;i<tint.count;i++)o.material.color.toArray(tint.array,3*i)
+   o.removeFromParent()
+   return g.setAttribute('color',tint)
+  })
+  mesh(mergeGeometries(shapes),finish,[0,0,0],parent).name=name
+ }
+ function copies(parent,geometry,paint,points){
+  const batch=new T.InstancedMesh(geometry,paint,points.length),matrix=new T.Matrix4()
+  points.forEach((p,i)=>batch.setMatrixAt(i,matrix.makeTranslation(...p)))
+  parent.add(batch)
+ }
  function panelText(g,pos,w,h,label,color){
   if(typeof document==='undefined')return
   const m=basic('#ffffff')
@@ -203,7 +225,8 @@ function create(values){
  const vents=[]
  for(const side of [-1,1]){
   soft([.48,.85,.54],steel,[side*2.99,-1.035,-.94],root,.07)
-  for(const y of [-.33,1.91])front(side*3.44,y,-1.432,.064,.024,steel,root)
+  copies(root,new T.CylinderGeometry(.064,.064,.024,32).rotateX(Math.PI/2),steel,
+   [-.33,1.91].map(y=>[side*3.44,y,-1.432]))
   for(let i=0;i<10;i++){
    const x=side*(1.03+.209*i)
    // Fold each louvre out from the rear face, leaving a side opening.
@@ -215,28 +238,32 @@ function create(values){
  for(const index of [4,5]){
   const dial=control(index===4?'时基旋钮':'游标旋钮',index,[2.96,index===4?1.48:.52,-.38])
   panelText(dial,[0,.486,.003],.96,.137,index===4?'每格时间':'游标位置',index===4?teal:gold)
-  front(0,0,.048,.344,.096,ink,dial)
+  const ticks=[front(0,0,.048,.344,.096,ink,dial)]
+  const tick=new T.CylinderGeometry(.025,.025,.026,24).rotateX(Math.PI/2)
   front(0,0,.156,.281,.12,steel,dial)
   front(0,0,.229,.246,.026,dark,dial)
   const max=slots[index].options.length-1
   for(let i=0;i<=max;i++){
    const a=(i/max-.5)*Math.PI*1.4,x=Math.sin(a),y=Math.cos(a)
-   front(.386*x,.386*y,.013,.025,.026,i===values[index]?aqua:ink,dial)
+   ticks.push(mesh(tick,i===values[index]?aqua:ink,[.386*x,.386*y,.013],dial))
    if(i===values[index]){
     const pointer=box([.042,.217,.015],index===4?glow:lamp,[.1085*x,.1085*y,.2495],dial)
     pointer.rotation.z=-a
    }
   }
+  painted(dial,ticks,'档位刻度')
  }
  // Low board. Component terminals end on the copper pads. The coaxial
  // socket's sleeve returns through the common plane, below the signal tracks.
  soft([7.83,.22,2.96],ink,[0,-1.81,0],root,.068)
  soft([7.86,.24,2.94],blue,[0,-1.58,0],root,.072).name='线路板'
+ const feet=[]
  for(const x of [-3.41,3.41])for(const z of [-1.17,1.17]){
-  cyl(.193,.184,.12,dark,[x,-1.98,z])
+  feet.push([x,-1.98,z])
   cyl(.079,.079,.022,steel,[x,-1.449,z])
   box([.108,.006,.019],dark,[x,-1.435,z])
  }
+ copies(root,new T.CylinderGeometry(.193,.184,.12,48),dark,feet)
  const Z=.48,tracks=group()
  tracks.name='铜箔'
  // Cut each pad and its .048-wide trace from a single copper outline.
@@ -250,18 +277,18 @@ function create(values){
  const input=pad(-1.82,Math.PI)
  input.lineTo(-2.41,Z+.024).lineTo(-2.44,Z+.054).lineTo(-2.536,Z+.054)
   .lineTo(-2.536,Z-.054).lineTo(-2.44,Z-.054).lineTo(-2.41,Z-.024)
- foil(input)
  const output=pad(-.18,0)
  output.lineTo(.136,Z-.024).lineTo(.136,-.014).lineTo(.184,-.014).lineTo(.184,Z-.024)
- foil(pad(.6,Math.PI,.144,output))
- box([2.718,.01,.048],brass,[1.495,-1.455,-.038],tracks)
- foil(pad(2.83,-Math.PI/2,.231).lineTo(2.806,-.014).lineTo(2.854,-.014))
+ const bridge=new T.Shape()
+ bridge.moveTo(.136,-.014).lineTo(.136,-.062).lineTo(2.854,-.062).lineTo(2.854,-.014)
+ foil([input,pad(.6,Math.PI,.144,output),bridge,
+  pad(2.83,-Math.PI/2,.231).lineTo(2.806,-.014).lineTo(2.854,-.014),
+  pad(1.22,Math.PI/2).lineTo(1.244,1.11).lineTo(1.196,1.11)])
  const ground=new T.Shape()
  ground.moveTo(-3.014,1.11).lineTo(-3.014,.96).lineTo(-3.044,.93).lineTo(-3.044,.849)
   .lineTo(-2.936,.849).lineTo(-2.936,.93).lineTo(-2.966,.96).lineTo(-2.966,1.11)
  foil(ground)
  box([4.258,.01,.048],brass,[-.885,-1.455,1.134],tracks)
- foil(pad(1.22,Math.PI/2).lineTo(1.244,1.11).lineTo(1.196,1.11))
  const xx=[-2.99,-1,.91,2.83]
  for(const [i,x] of xx.entries()){
   // The upper PCB and the lower tray have different front edges. Seat
@@ -283,7 +310,8 @@ function create(values){
  front(.261,0,.659,.152,.028,steel,gen)
  const a=values[0]*Math.PI/3
  box([.03,.135,.012],ink,[.261+.0675*Math.sin(a),.0675*Math.cos(a),.679],gen).rotation.z=-a
- for(let i=0;i<3;i++)front(-.334+i*.111,.061,.547,.034,.024,values[0]?lamp:blue,gen)
+ copies(gen,new T.CylinderGeometry(.034,.034,.024,24).rotateX(Math.PI/2),values[0]?lamp:blue,
+  [0,1,2].map(i=>[-.334+i*.111,.061,.547]))
  box([.35,.079,.016],values[0]?glow:dark,[-.22,-.091,.543],gen)
  const res=control('串联电阻',1,[-1,-1.46,Z]),cap=control('输出电容',2,[.91,-1.46,Z])
  for(const [g,d,slot] of [[res,.82,1],[cap,.31,2]])for(const sign of [-1,1]){
@@ -298,12 +326,16 @@ function create(values){
  }
  if(values[1]){
   const bands=['#71300d','#131921',['','#bf2520','#fd832d','#ffd620','#16904c'][values[1]],brass]
-  const body=(x,d,r,m)=>{cyl(r,r,d,m,[x,.48,0],res).rotation.z=Math.PI/2}
+  const paint=[]
+  const body=(x,d,r,m)=>{const o=cyl(r,r,d,m,[x,.48,0],res);o.rotation.z=Math.PI/2;return o}
   let left=-.497
   for(const [i,right] of [-.338,-.176,-.014,.273].entries()){
-   body((left+right)/2,right-left,.177,pearl)
-   body(right+.036,.072,.18,bands[i]);left=right+.072
+   paint.push(body((left+right)/2,right-left,.177,pearl))
+   const stripe=body(right+.036,.072,.18,bands[i])
+   if(bands[i]!==brass)paint.push(stripe)
+   left=right+.072
   }
+  painted(res,paint,'电阻色环与瓷芯')
   body((left+.497)/2,.497-left,.177,pearl)
  }
  if(values[2]){

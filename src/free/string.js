@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {makeKit,texture} from '../primitives.js'
 import {workshop,named,tau} from '../instrument-parts.js'
+import {batchRigidParts} from '../batches.js'
 
 const lengths=[60,80,90,100,120],densities=[0,1,2,4,5,8],forces=[5,10,16,20,40,64]
 const modes=[1,2,3,4,5,6],peaks=[.5,1,1.5,2,3],phases=[0,30,45,60,90,150,180,270]
@@ -165,6 +166,12 @@ function create(values){
   rear.rotation.y=Math.PI
   for(const y of [-1.929,-1.251])screw(0,y,0,rear)
  }
+ // The rounded panels are non-indexed. Supply the identity index so
+ // pack can combine fixed pieces of the same finish without smoothing
+ // bevels or losing the named bearing faces used for alignment.
+ base.traverse(o=>{
+  if(o.isMesh&&!o.name&&!o.geometry.index)o.geometry.setIndex(Array.from({length:o.geometry.attributes.position.count},(_,i)=>i))
+ })
  pack(base)
  // The flared mouth leads to a short throat. The enlarged wire end
  // seats behind the shoulder, so tension cannot pull it out of the jaw.
@@ -183,7 +190,11 @@ function create(values){
   // Bring the zero and full-length index marks from the jaw planes out
   // to the ruler without projecting any metal into the vibrating span.
   box([.119,.021,.0165],silver,at(.073,-.98,.31075),jaw)
-  box([.025,.028,.033],s<0?aqua:warm,at(.0125,-.98,.3355),jaw)
+  const color=s<0?aqua:warm
+  box([.025,.028,.033],color,at(.0125,-.98,.3355),jaw)
+  // Turn the reading edge down in front of the guide lip. The inner
+  // side of this mark remains in the actual clamping plane.
+  box([.025,.046,.02],color,at(.0125,-1.017,.342),jaw)
   soft([.363,.698,.378],silver,at(.342,-.569),jaw,.044)
   soft([.248,.61,.038],enamel,at(.342,-.55,.208),jaw,.016)
   for(const y of [-.742,-.346])screw(s*.342,y,.227,jaw)
@@ -215,12 +226,16 @@ function create(values){
   box([.032,.09,.008],s<0?aqua:warm,at(.342+.053*s*Math.sin(theta),.053*Math.cos(theta),.289),jaw).rotation.z=-theta
   pack(jaw)
  }
+ const controls=group(),white=basic(ice)
+ const turned=(r,h,front=r)=>new T.CylinderGeometry(front,r,h,36).rotateX(Math.PI/2)
+ const foot=turned(.31,.054),rim=turned(.278,.028),body=turned(.254,.17,.23)
  for(const [i,{name,options}] of slots.entries()){
-  const knob=select(named(group([(i-3)*1.018,-1.455,1.267]),name+'旋钮'),i)
-  const highlight=basic(hues[i])
-  cyl('z',.31,.054,rubber,[0,0,.027],knob,.31,36)
-  cyl('z',.278,.028,highlight,[0,0,.068],knob,.278,36)
-  cyl('z',.254,.17,chrome,[0,0,.167],knob,.23,36)
+  const knob=select(named(group([(i-3)*1.018,-1.455,1.267],controls),name+'旋钮'),i)
+  const highlight=hues[i]===ice?white:hues[i]===cyan?aqua:warm
+  mesh(foot,rubber,[0,0,.027],knob)
+  mesh(rim,highlight,[0,0,.068],knob)
+  mesh(body,chrome,[0,0,.167],knob)
+  // Keep a physical picking face on every knob as well as its label.
   cyl('z',.204,.026,dark,[0,0,.265],knob,.204,36)
   for(const j of options.keys()){
    const a=(j/(options.length-1)-.5)*Math.PI*1.37,x=Math.sin(a),y=Math.cos(a)
@@ -234,8 +249,8 @@ function create(values){
    g.fillStyle=hues[i];g.textAlign='center';g.font='bold 38px sans-serif'
    g.fillText(label,w/2,38)
   })
-  pack(knob)
  }
+ batchRigidParts(kit,controls)
  select(display('刻度尺',root,[0,-.75,.364],7.53,.34,(g,w,h)=>{
   g.fillStyle=navy;g.fillRect(0,0,w,h)
   g.font='bold 32px sans-serif';g.fillStyle=ice;g.textAlign='center'

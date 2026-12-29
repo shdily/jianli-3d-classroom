@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {makeKit} from '../primitives.js'
+import {makeKit,texture} from '../primitives.js'
 import {named,rad,workshop} from '../instrument-parts.js'
 
 const sources=[10,15,20,25,30,35,40,45,50,55,60],turns=[-10,-5,0,5,10]
@@ -62,6 +62,86 @@ function control(node,slot,value){
  return node
 }
 
+// Each setup rebuilds the fixed bench. Preserve its original objects for
+// picking and measure the transforms once, before creating the moving spot.
+function packBench(root,labels){
+ const finishes=new Map()
+ root.updateMatrixWorld(true)
+ root.traverse(o=>{
+  if(!o.isMesh||o.material.transparent||o.material.map)return
+  // Keep individually probed surfaces (the bore, shaft, mirror, etc.)
+  // directly raycastable on layer zero as well as through the full scene.
+  if(o.name&&!/^(方位刻|角刻|法线段)/.test(o.name))return
+  for(let p=o;p;p=p.parent)if(p.userData.assembly)return
+  if(!finishes.has(o.material))finishes.set(o.material,new Map())
+  const shapes=finishes.get(o.material),g=o.geometry
+  const key=g.type==='CylinderGeometry'?JSON.stringify(g.parameters):g.uuid
+  if(!shapes.has(key))shapes.set(key,[])
+  shapes.get(key).push(o)
+ })
+ function attach(batch,sources){
+  for(const o of sources){o.layers.set(1);o.userData.batchSource=true}
+  named(batch,'反射台固定件').userData.helper=true
+  // A camera-only ray must identify the actual switch, not the batch.
+  batch.raycast=(ray,hits)=>{
+   if(!ray.layers.isEnabled(1))for(const o of sources)o.raycast(ray,hits)
+  }
+  root.add(batch)
+ }
+ // Keep all 53 original text planes as individual hit targets. Their
+ // printed faces share an atlas at the same pixel density as the originals.
+ if(labels?.length){
+  const width=1536,gutter=12
+  let x=gutter,y=gutter,row=0
+  const cells=labels.map(label=>{
+   const image=label.material.map.image,{width:w,height:h}=image
+   if(x+w+gutter>width){x=gutter;y+=row+2*gutter;row=0}
+   const cell={label,image,x,y,w,h}
+   x+=w+2*gutter
+   row=Math.max(h,row)
+   return cell
+  })
+  const height=y+row+gutter,paint=labels[0].material.clone()
+  paint.map=texture(width,height,ctx=>{
+   for(const {image,x,y} of cells)ctx.drawImage?.(image,x,y)
+  })
+  paint.map.anisotropy=4
+  const pieces=cells.map(({label,x,y,w,h})=>{
+   const uv=label.geometry.attributes.uv
+   for(let i=0;i<uv.count;i++)uv.setXY(i,(x+w*uv.getX(i))/width,1-(y+h*(1-uv.getY(i)))/height)
+   label.material.map.dispose()
+   label.material.dispose()
+   label.material=paint
+   return label.geometry.clone().applyMatrix4(label.matrixWorld)
+  })
+  attach(new T.Mesh(mergeGeometries(pieces),paint),labels)
+  pieces.forEach(g=>g.dispose())
+ }
+ for(const [material,shapes] of finishes){
+  const rest=[]
+  for(const sources of shapes.values()){
+   const geometry=sources[0].geometry
+   if(sources.length<3||geometry.attributes.position.count<96){
+    rest.push(...sources)
+    continue
+   }
+   // Rounded keys and cylindrical stops have many vertices per copy.
+   const batch=new T.InstancedMesh(geometry,material,sources.length)
+   sources.forEach((o,i)=>batch.setMatrixAt(i,o.matrixWorld))
+   attach(batch,sources)
+  }
+  if(rest.length<2)continue
+  const pieces=rest.map(o=>{
+   const g=o.geometry.clone().applyMatrix4(o.matrixWorld)
+   if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i))
+   return g
+  })
+  const merged=mergeGeometries(pieces)
+  pieces.forEach(g=>g.dispose())
+  if(merged)attach(new T.Mesh(merged,material),rest)
+ }
+}
+
 function makeBackplate(k,frame,navy){
  const depth=.37,corner=.093,width=8.446,height=4.708,bore=.164
  const board=named(k.soft([width,height,depth],navy,[0,deck+height/2,back-depth/2],frame,corner),'背板')
@@ -90,7 +170,7 @@ function makeBackplate(k,frame,navy){
 }
 
 function makeControls(k,paints,state,values){
- const {group,soft,cyl,text,box,bolt,chrome,rubber,marine,pack}=k
+ const {group,soft,cyl,text,box,bolt,chrome,rubber,marine}=k
  const {navy,dark,amber,aqua,blue,paper,orange,red}=paints
  const {light,source,turn,target,half,error}=state
  const frame=named(group(),'机座')
@@ -152,14 +232,13 @@ function makeControls(k,paints,state,values){
  grip.userData.slide=true
  soft([.317,.283,.124],orange,[0,0,-.026],grip,.044)
  for(const dy of [-.049,0,.049])box([.186,.019,.009],amber,[0,dy,.0405],grip)
- pack(frame)
  return stops
 }
 
 // The outer scale is fixed to the panel. Only the inner scale and its
 // dashed normal turn with the mirror, whose reflecting face passes through O.
 function makeScales(k,paints,table,state){
- const {group,shape,mesh,box,soft,cyl,text,bolt,basic,mat,marine,steel,chrome,gold,pack}=k
+ const {group,shape,mesh,box,soft,cyl,text,bolt,basic,mat,marine,steel,chrome,gold}=k
  const {navy,dark,amber,aqua,blue,paper,orange}=paints
  const {light,source,turn,target,half,incidence}=state
  function band(inner,outer,from,to,material,z,parent){
@@ -181,8 +260,8 @@ function makeScales(k,paints,table,state){
  }
  const fixed=named(group(undefined,table),'方位尺')
  rim(3.406,4.072,-16,96,dark,back,.051,fixed)
- band(4.036,4.062,-15.75,95.75,blue,-.164,fixed)
- band(3.442,screenR,-15.5,95.5,blue,-.163,fixed)
+ rim(4.036,4.062,-15.75,95.75,blue,-.167,.003,fixed)
+ named(rim(3.442,screenR,-15.5,95.5,blue,-.167,.004,fixed),'靶带滑轨')
  for(let a=-15;a<=95;a+=5){
   const major=a%10===0
   const tick=mark('方位刻'+a,major?3.706:3.683,a,-.159,.021,major?.144:.098,.016,major?paper:blue,fixed)
@@ -204,12 +283,11 @@ function makeScales(k,paints,table,state){
  }
  mark('靶心线',3.518,target,-.1265,.045,.178,.027,dark,zone)
  named(group(polar(screenR,target),zone),'靶心')
- pack(fixed)
 
  const guide=control(named(group(undefined,table),'灯轨'),1)
  rim(2.616,2.954,-65,-5,dark,back,.066,guide)
- band(2.675,2.72,-64,-6,blue,-.15,guide)
- band(2.851,2.896,-64,-6,blue,-.15,guide)
+ rim(2.675,2.72,-64,-6,blue,-.152,.002,guide)
+ rim(2.851,2.896,-64,-6,blue,-.152,.002,guide)
  for(const [j,n] of sources.entries()){
   const key=control(named(group(polar(2.787,-n,-.152),guide),'灯轨位'+j),1,j)
   cyl('z',.073,.043,steel,[0,0,.0215],key)
@@ -219,25 +297,26 @@ function makeScales(k,paints,table,state){
  // light pass through its marked location at normal incidence.
  const lamp=control(named(group(polar(lampR,source,0),table),'光源头'),1)
  lamp.rotation.z=-source*rad
- soft([.298,.446,.044],marine,[0,.386,-.08],lamp,.021)
+ named(soft([.298,.446,.044],marine,[0,.386,-.08],lamp,.021),'灯头滑座')
  named(soft([.305,.383,.184],orange,[0,.2905,.034],lamp,.043),'灯壳')
  soft([.341,.104,.188],navy,[0,.534,.036],lamp,.035)
  soft([.305,.063,.184],orange,[0,.6175,.034],lamp,.028)
  for(let j=0;j<3;j++)box([.186,.029,.012],gold,[0,.22+.066*j,.132],lamp)
- cyl('y',.105,.052,steel,[0,.073,.034],lamp)
- cyl('y',.094,.047,light?amber:dark,[0,.0235,.034],lamp)
+ // Taper the ferrule into the flat land between the housing's fillets.
+ named(cyl('y',.105,.052,steel,[0,.073,.034],lamp,.047),'灯头接环')
+ named(cyl('y',.094,.047,light?amber:dark,[0,.0235,.034],lamp),'出光口')
  named(group(polar(lampR,source),table),'光源点')
- pack(guide)
 
  const rotor=control(named(group(undefined,table),'量角尺'),2)
  rotor.rotation.z=-turn*rad
  named(rim(1.581,2.208,-90,90,dark,back,.079,rotor),'角尺底')
- band(1.604,1.63,-90,90,blue,-.135,rotor)
- band(2.152,2.185,-90,90,blue,-.135,rotor)
+ // Stop the inner trim short of the two yoke tabs.
+ named(rim(1.604,1.63,-87,87,blue,-.139,.004,rotor),'角尺内缘')
+ rim(2.152,2.185,-90,90,blue,-.139,.004,rotor)
  for(let a=-90;a<=90;a+=5){
   const major=a%15===0,isRay=light&&Math.abs(a)===incidence
   const tint=isRay?(a<0?amber:a>0?aqua:paper):major?paper:blue
-  mark('角刻'+a,major?1.766:1.721,a,-.122,major?.028:.019,major?.2:.11,.021,tint,rotor)
+  mark('角刻'+a,major?1.766:1.721,a,-.1285,major?.028:.019,major?.2:.11,.021,tint,rotor)
   if(major)text(String(Math.abs(a)),.226,.192,polar(2.008,a,-.104),rotor,'#f1fcff',0,0,turn*rad)
  }
  for(let j=0;j<10;j++){
@@ -266,7 +345,6 @@ function makeScales(k,paints,table,state){
   bolt([0,side*.155,-.098],cap,.037).rotation.y=Math.PI
   cyl('z',.025,.012,chrome,[side*1.614,.021,-.087],rotor,.025,16)
  }
- pack(cap)
  const mirror=named(group(undefined,rotor),'平面镜')
  named(cyl('z',.292,.163,marine,[0,0,-.0115],mirror),'镜轴座')
  named(soft([3.032,.17,.314],marine,[0,-.159,.227],mirror,.033),'镜托')
@@ -278,7 +356,6 @@ function makeScales(k,paints,table,state){
   soft([.164,.137,.058],mat('#173e5e'),[side*1.167,-.157,.413],mirror,.028)
  }
  named(group([0,0,beamZ],mirror),'入射点')
- pack(rotor)
 }
 
 function makePath(k,paints,table,state){
@@ -337,6 +414,7 @@ function create(values){
  const stops=makeControls(k,paints,state,values)
  const table=named(k.group([ox,oy,0]),'光学台')
  makeScales(k,paints,table,state)
+ packBench(root,kit.readouts)
  const update=makePath(k,paints,table,state)
  update(0)
  return {root,duration:state.duration,stops,update}

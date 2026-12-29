@@ -110,24 +110,24 @@ function create(values){
  const tag=(o,i)=>{o.userData.slot=i;return o}
  const frameGroup=named(group(),'槽架')
  const tank=group([-.55,0,0],frameGroup)
- const rim=1.91,mid=(floor+rim)/2,wallH=rim-floor
+ const rim=1.91,lo=floor+.06,hi=rim-.117/2,mid=(lo+hi)/2,wallH=hi-lo
  const width=volume/50*cm
  const sides=[-1,1]
 
  // Four selector plates run along the front edge of the instrument.
- soft([7.84,.71,3.79],navy,[0,floor-.355,0],frameGroup,.12)
- soft([7.7,.062,3.67],ocean,[0,floor+.005,0],frameGroup,.03)
+ soft([7.84,.648,3.79],navy,[0,floor-.386,0],frameGroup,.078)
+ soft([7.7,.062,3.67],ocean,[0,floor-.031,0],frameGroup,.03)
  for(const s of sides)for(const t of sides){
   cyl('y',.225,.125,rubber,[s*3.43,floor-.7725,t*1.49],frameGroup)
  }
  const captions=[liquid?.name||'加液体',block?.name||'选浮块',volume+' cm³','+'+count*50+' g']
  const accents=[liquid?.color,block?.color,'#8bcde0','#f8bb5c']
  for(const [i,label] of captions.entries()){
-  const plate=tag(named(group([(i-1.5)*1.84,-1.805,1.90]),slots[i].name),i)
+  const plate=tag(named(group([(i-1.5)*1.84,-1.805,1.931]),slots[i].name),i)
   soft([1.72,.479,.072],ocean,[0,0,0],plate,.036)
-  soft([1.674,.425,.034],navy,[0,0,.051],plate,.017)
-  soft([.072,.27,.017],accents[i]||white,[-.706,0,.076],plate,.008)
-  text(label,1.19,.293,[.047,0,.07],plate)
+  soft([1.674,.425,.034],navy,[0,0,.053],plate,.017)
+  soft([.072,.27,.017],accents[i]||white,[-.706,0,.0785],plate,.008)
+  text(label,1.19,.293,[.047,0,.072],plate)
  }
 
  // The tank has four clear panes, a metal edge and a perforated support.
@@ -143,17 +143,23 @@ function create(values){
    mesh(flat,m,[0,y,-r/2],post).rotation.y=-Math.PI/2
   }
  }
- const lo=floor+.066+.117/2,hi=rim-.117/2,cuffH=.13
+ // A continuous ring leaves the bore open. Both panes and the corner
+ // fittings seat between the rings, with no glass buried in the frame.
+ const rectangle=(x,z)=>[[-x,-z],[x,-z],[x,z],[-x,z]].map(p=>new T.Vector2(...p))
+ const border=new T.Shape(rectangle(W/2+.162,D/2+.162))
+ border.holes.push(new T.Path(rectangle(W/2,D/2)))
+ const rail=new T.ExtrudeGeometry(border,{depth:1,bevelEnabled:false})
+ rail.rotateX(-Math.PI/2)
+ for(const [name,y,h] of [['槽底围框',floor,lo-floor],['槽口围框',hi,.117]]){
+  named(mesh(rail,ocean,[0,y,0],tank),name).scale.y=h
+  for(const s of sides)box([W+.19,.024,.014],chrome,[0,y+h/2,s*(D/2+.169)],tank)
+ }
+ const cuffH=.13
  const shaft=cornerSection(.061,hi-lo-2*cuffH,chrome)
  const cuff=cornerSection(.094,cuffH,navy)
  for(const s of sides){
   named(box([W,wallH,.047],glass,[0,mid,s*(D/2+.0235)],tank),s>0?'前槽壁':'后槽壁')
   box([.047,wallH,D+.094],glass,[s*(W/2+.0235),mid,0],tank)
-  for(const y of [rim,floor+.066]){
-   soft([W+.28,.117,.131],ocean,[0,y,s*(D/2+.062)],tank,.043)
-   soft([.131,.117,D+.052],ocean,[s*(W/2+.062),y,0],tank,.043)
-   box([W+.19,.024,.014],chrome,[0,y+.012,s*(D/2+.135)],tank)
-  }
   for(const t of sides){
    const x=s*(W/2+.047),z=t*(D/2+.047)
    const post=group([x,0,z],tank)
@@ -164,7 +170,7 @@ function create(values){
   }
  }
  for(const s of sides){
-  box([5.9,.051,.159],ocean,[0,floor+.0615,s*1.296],tank)
+  box([5.9,.087,.159],ocean,[0,floor+.0435,s*1.296],tank)
   // The perimeter ties both ends of the slats to the bearing rails.
   // Leave the centre slots open, with no lip above the landing plane.
   box([5.9,.073,.08],ocean,[0,grate-.0365,s*(D/2-.055)],tank)
@@ -173,10 +179,10 @@ function create(values){
  for(let i=-9;i<=9;i++)box([.17,.073,D-.19],pale,[i*.316,grate-.0365,0],tank)
  // Half-centimetre divisions above the grate. The moving pointer is
  // connected to the free surface, not the block's centre.
- soft([.415,3.14,.04],navy,[-2.762,grate+1.47,1.687],tank,.02)
+ soft([.415,3.14,.06],navy,[-2.762,grate+1.47,1.677],tank,.02)
  for(let j=0;j<=30;j++){
   const major=j%5===0
-  box([major?.218:.10,.016,.008],white,[-2.56-(major?.109:.05),grate+j*.10,1.712],tank)
+  box([major?.218:.10,.016,.008],white,[-2.56-(major?.109:.05),grate+j*.10,1.711],tank)
   if(j%10===0)text(String(j/2),.19,.177,[-2.869,grate+j*.10,1.72],tank)
  }
  // A rail along the ruler's right edge bridges the pane and the slider.
@@ -191,28 +197,28 @@ function create(values){
  // Live force meters share one scale and one zero. The lower numeric
  // readouts in the surrounding studio report equilibrium only.
  const gauge=group([3.283,0,1.278],frameGroup)
- soft([1.027,3.46,.476],navy,[0,.28,0],gauge,.094)
+ soft([1.027,3.337,.446],navy,[0,.3415,-.015],gauge,.059)
  // A flanged foot and rear service panel stay behind the force scales.
- soft([1.102,.123,.611],ocean,[0,floor+.0975,0],gauge,.028)
+ soft([1.102,.123,.611],ocean,[0,floor+.0615,0],gauge,.028)
  box([.836,3.027,.035],ocean,[0,.317,-.2555],gauge)
- box([.704,2.881,.019],navy,[0,.317,-.2825],gauge)
+ box([.682,2.881,.019],navy,[0,.317,-.2825],gauge)
  for(const x of [-.381,.381])for(const y of [-1.148,1.782])
   bolt([x,y,-.279],gauge,.026).rotation.y=Math.PI
- soft([.931,3.33,.048],ocean,[0,.28,.232],gauge,.024)
- soft([.883,3.264,.036],rubber,[0,.28,.273],gauge,.018)
+ soft([.931,3.248,.048],ocean,[0,.321,.232],gauge,.024)
+ soft([.883,3.189,.036],rubber,[0,.3175,.274],gauge,.018)
  const unit=.162,zero=-.82
  for(let i=0;i<=15;i++){
   const y=zero+i*unit
-  box([i%5?.059:.154,.017,.007],pale,[0,y,.30],gauge)
+  box([i%5?.059:.154,.017,.007],pale,[0,y,.2955],gauge)
   if(i%5===0)text(String(i),.207,.153,[0,y+.084,.307],gauge)
  }
  const bars=sides.map(s=>{
   const x=s*.27,color=s<0?aqua:coral
-  soft([.18,15*unit,.027],navy,[x,zero+7.5*unit,.303],gauge,.013)
+  soft([.18,15*unit,.027],navy,[x,zero+7.5*unit,.3055],gauge,.013)
   text(s<0?'浮力':'重力',.399,.229,[x,-1.063,.326],gauge,s<0?'#63ffeb':'#ffa07c')
   return named(box([.166,1,.018],color,[x,zero,.328],gauge),s<0?'浮力柱':'重力柱')
  })
- text('N',.22,.195,[0,-1.211,.32],gauge)
+ text('N',.18,.16,[0,-1.176,.32],gauge)
  pack(frameGroup)
 
  // The central surface patch disappears as the block breaks through.
@@ -233,7 +239,9 @@ function create(values){
     ctx.fillRect(0,0,w,h)
    })
   }
-  const glint=basic('#e1ffff',.35)
+  side.forceSinglePass=top.forceSinglePass=true
+  const strips=[],ends=[],edges=[]
+  const tile=(w,d,x,z)=>new T.Shape(rectangle(w/2,d/2).map(p=>p.add(new T.Vector2(x,-z))))
   // Pick liquid on the rear pane and outer surface. Leave the front pane
   // and centre clear for the immersed block and its ballast indicators.
   for(const s of sides){
@@ -241,20 +249,18 @@ function create(values){
    if(s<0)tag(pane,0)
    mesh(new T.PlaneGeometry(D,1),side,[s*W/2,.5,0],walls).rotation.y=Math.PI/2
    // Keep the front highlights beside the block, clear of its indicators.
-   if(s<0||!block)box([W,.018,.016],glint,[0,0,s*(D/2-.01)],surface)
-   if(block)box([(W-width)/2,.018,.016],glint,[s*(W+width)/4,0,D/2-.01],surface)
-   box([.016,.018,D],glint,[s*(W/2-.01),0,0],surface)
+   if(s<0||!block)strips.push(tile(W-.036,.016,0,s*(D/2-.01)))
+   if(block)strips.push(tile((W-width)/2-.018,.016,s*((W+width)/4-.009),D/2-.01))
+   strips.push(tile(.016,D-.004,s*(W/2-.01),0))
+   ends.push(tile(W,(D-B)/2,0,s*(D+B)/4))
+   edges.push(tile((W-width)/2,B,s*(W+width)/4,0))
   }
-  function patch(w,d,x,z){
-   const tile=mesh(new T.PlaneGeometry(w,d),top,[x,0,z],surface)
-   tile.rotation.x=-Math.PI/2
-   return tile
-  }
-  for(const s of sides){
-   patch(W,(D-B)/2,0,s*(D+B)/4)
-   tag(patch((W-width)/2,B,s*(W+width)/4,0),0)
-  }
-  lid=patch(width,B,0,0)
+  const borderLight=new T.ExtrudeGeometry(strips,{depth:.018,bevelEnabled:false})
+  mesh(borderLight.rotateX(-Math.PI/2),basic('#e1ffff',.35),[0,-.009,0],surface)
+  const patch=tiles=>mesh(new T.ShapeGeometry(tiles).rotateX(-Math.PI/2),top,[0,0,0],surface)
+  patch(ends)
+  tag(patch(edges),0)
+  lid=named(patch(tile(width,B,0,0)),'浮块上方液面')
  }
 
  const body=named(group([-.55,0,0]),'密封浮块')
@@ -275,12 +281,18 @@ function create(values){
    })
   }
   const hull=tag(named(group(undefined,body),'块体'),1)
-  box([width-.642,H,B],skin,[0,H/2,0],hull)
+  // Recess the volume label below the upper face so the free surface
+  // can close over the entire block at the instant of full immersion.
+  const inset=.004,core=width-.642,trim=new T.Shape(rectangle(core/2,B/2))
+  trim.holes.push(new T.Path(rectangle(1.211/2,.459/2)))
+  box([core,H-inset,B],skin,[0,(H-inset)/2,0],hull)
+  const cover=new T.ExtrudeGeometry(trim,{depth:inset,bevelEnabled:false})
+  mesh(cover.rotateX(-Math.PI/2),skin,[0,H-inset,0],hull)
   const whiteLine=basic('#efffff')
   // Leave the ballast window clear, including when a row of lights is
   // exactly at the free surface. Both draft scales still meet the line.
-  const dialWidth=1.211,segment=(width-dialWidth)/2-.01
-  box([width,.028,.003],whiteLine,[0,0,-B/2-.008],waterline)
+  const dialWidth=1.211,span=width+.007,segment=(span-dialWidth)/2-.01
+  box([span,.028,.003],whiteLine,[0,0,-B/2-.008],waterline)
   for(const s of sides){
    const x=s*(width/2-.197)
    box([.248,H,B],navy,[x,H/2,0],hull)
@@ -288,22 +300,26 @@ function create(values){
    // Read the same draft from either pane. The moving white line is
    // in front of both engraved scales, including at exact divisions.
    for(let i=1;i<=9;i++)for(const face of sides)
-    box([i%2?.09:.211,.019,.003],white,[x,i/10,face*(B/2+.003)],body)
-   box([segment,.028,.003],whiteLine,[s*(width-segment)/2,0,B/2+.008],waterline)
-   box([.003,.028,B+.016],whiteLine,[s*(width/2+.002),0,0],waterline)
+    box([i%2?.09:.211,.019,.0045],white,[x,i/10,face*(B/2+.00225)],body)
+   box([segment,.028,.003],whiteLine,[s*(span-segment)/2,0,B/2+.008],waterline)
+   box([.003,.028,B+.013],whiteLine,[s*(width/2+.002),0,0],waterline)
   }
-  const size=tag(named(group([0,H,0],body),'体积铭牌'),2)
+  const size=tag(named(group([0,H-inset,0],body),'体积铭牌'),2)
   size.scale.y=.25
-  soft([1.211,.011,.459],navy,[0,.006,0],size,.005)
+  soft([1.211,.011,.459],navy,[0,.0055,0],size,.005)
   text(volume+' cm³',1.056,.29,[0,.015,0],size,'#fff8ed',-Math.PI/2)
   const dials=tag(named(group([0,.5,B/2],body),'配重指示窗'),3)
   dials.scale.z=.1
   soft([dialWidth,.655,.022],navy,[0,0,.011],dials,.011)
+  const lamp=new T.CylinderGeometry(.12,.12,.012,32)
+  const lens=new T.CylinderGeometry(.076,.076,.01,28)
   for(let i=0;i<8;i++){
    const x=(i%4-1.5)*.28,y=i<4?-.151:.151
-   cyl('z',.12,.012,i<count?gold:ocean,[x,y,.028],dials)
-   if(i<count)cyl('z',.076,.01,'#ffcf69',[x,y,.039],dials)
+   mesh(lamp,i<count?gold:ocean,[x,y,.028],dials).rotation.x=Math.PI/2
+   if(i<count)mesh(lens,'#ffcf69',[x,y,.039],dials).rotation.x=Math.PI/2
   }
+  pack(waterline)
+  pack(hull)
   pack(body)
  }
  function update(t){
@@ -314,6 +330,7 @@ function create(values){
   if(lid)lid.visible=f===1||!block
   waterline.visible=f>0&&f<1
   waterline.position.y=f*H
+  waterline.scale.y=waterline.visible?Math.min(1,f*H/.014,(1-f)*H/.014):1
   bars.forEach((bar,i)=>{
    const n=force(i?mass:f*capacity)
    bar.visible=n>0

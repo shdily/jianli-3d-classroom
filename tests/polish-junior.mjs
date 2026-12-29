@@ -52,7 +52,17 @@ try{
  for(const d of [1,2,3,4])for(const side of [0,1])run(odometer,[d,7,2,side,0],(get,t)=>{
   const wheel=get('滚轮'),hub=pos(get('轮心')),road=box(get('路面')),r=wheel.scale.x
   const cursor=box(get('读尺针')),rail=box(get('指针导轨'))
-  near(cursor.min.z,rail.max.z)
+  // The shoe surrounds the rail. Check its inner walls and the two
+  // supporting chamfers where they meet the upper corners of the rail.
+  const shoe=get('读尺针').children.find(o=>o.geometry?.parameters?.shapes?.holes?.length)
+  const center=rail.getCenter(new T.Vector3())
+  for(const x of [hub.x-.09,hub.x+.09]){
+   const inside=[x,center.y,center.z]
+   near(rail.min.z-hit(shoe,inside,[0,0,-1]).z,.001)
+   near(hit(shoe,inside,[0,0,1]).z-rail.max.z,.001)
+   near(rail.min.y-hit(shoe,inside,[0,-1,0]).y,.001)
+   for(const z of [rail.min.z,rail.max.z])near(hit(shoe,[x,center.y,z],[0,1,0]).y,rail.max.y)
+  }
   assert.ok(cursor.max.y>rail.max.y&&cursor.min.y<rail.min.y)
   assert.ok(cursor.min.x>rail.min.x&&cursor.max.x<rail.max.x)
   near(pos(get('读尺针')).x,hub.x)

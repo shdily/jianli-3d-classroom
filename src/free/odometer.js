@@ -58,6 +58,28 @@ function control(o,slot,value){
  return o
 }
 
+// The painted strips and LED segments never move relative to their parent.
+// Keep the named picking meshes on layer 1 and draw their colours together.
+function lightBoxes(parent,boxes,name,dynamic=false){
+ const batch=named(new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),boxes.length),name)
+ const size=new T.Vector3(),local=new T.Matrix4()
+ parent.updateWorldMatrix(true,true)
+ const inverse=parent.matrixWorld.clone().invert()
+ boxes.forEach((box,i)=>{
+  const {width,height,depth}=box.geometry.parameters
+  local.multiplyMatrices(inverse,box.matrixWorld).scale(size.set(width,height,depth))
+  batch.setMatrixAt(i,local)
+  batch.setColorAt(i,box.material.color)
+  box.layers.set(1)
+  box.userData.batchSource=true
+ })
+ if(dynamic)batch.instanceColor.setUsage(T.DynamicDrawUsage)
+ batch.raycast=()=>{}
+ batch.userData.helper=true
+ parent.add(batch)
+ return batch
+}
+
 function makeRoad(k,p,state,values){
  const {group,mesh,soft,box,cyl,bolt,pack,text,marine,chrome,steel,rubber}=k
  const {navy,face,gray,ice,mint,amber,pink}=p
@@ -90,12 +112,12 @@ function makeRoad(k,p,state,values){
  // A movable window on the same increasing number line. Leave enough
  // room at both ends for the largest wheel after two complete turns.
  const center=start+60*sign
- const markers=[],marks=control(named(group(),'路面分格'),4)
+ const markers=[],ticks=[],marks=control(named(group(),'路面分格'),4)
  for(let n=center-75;n<=center+75;n++){
   const x=(n-center)*unit,major=n%10===0,mid=n%5===0
   const h=major?.171:mid?.123:.069
   const tick=box([mid?.019:.011,h,.01],mid?ice:chrome,[x,deck-.348-h/2,.859],marks)
-  if(mid)named(tick,'尺刻'+n)
+  if(mid)ticks.push(named(tick,'尺刻'+n))
   if(major)text(String(n),.437,.195,[x,deck-.653,.864],marks)
   if(n%step===0){
    const mark=named(group([x,deck,0],marks),'标线'+n)
@@ -107,6 +129,8 @@ function makeRoad(k,p,state,values){
   }
  }
  pack(marks)
+ lightBoxes(marks,ticks,'路尺长刻度')
+ const stripes=lightBoxes(marks,markers.flatMap(m=>[m.stripe,m.lip]),'路面与侧边标线',true)
  const origin=control(named(group([(start-center)*unit,deck,0]),'出发线'),2)
  box([.037,.015,.248],pink,[0,.0075,-.214],origin)
  box([.037,.066,.011],pink,[0,-.552,.8595],origin)
@@ -139,10 +163,16 @@ function makeRoad(k,p,state,values){
   // Seeking to an exact crossing can land a few floating-point units
   // short. Snap only that roundoff, never the two-decimal display.
   const tolerance=4*Number.EPSILON*Math.max(start,position)
-  for(const {n,stripe,lip} of markers){
+  for(let i=0;i<markers.length;i++){
+   const {n,stripe,lip}=markers[i]
    const passed=(n-start)*sign>0&&(n-position)*sign<=tolerance
    if(passed)count++
-   stripe.material=lip.material=passed?amber:mint
+   const color=passed?amber:mint
+   if(stripe.material===color)continue
+   stripe.material=lip.material=color
+   stripes.setColorAt(2*i,color.color)
+   stripes.setColorAt(2*i+1,color.color)
+   stripes.instanceColor.needsUpdate=true
   }
   return count
  }
@@ -168,12 +198,21 @@ function digits(k,p,parent,name,x,y,length,size,color,decimals=0){
   figures.push(bars)
  }
  if(decimals)cyl('z',.059,.017,color,[(length/2-decimals)*.748,-.474,.0085],bank)
+ const display=lightBoxes(bank,figures.flat(),name+'灯段',true)
+ let last
  return value=>{
-  const str=String(Math.round(value*10**decimals)).padStart(decimals+1,'0').padStart(length,' ')
+  const str=value===null?null:String(Math.round(value*10**decimals)).padStart(decimals+1,'0').padStart(length,' ')
+  if(str===last)return
   figures.forEach((bars,i)=>{
-   const bits=value===null?64:segments[str[i]]
-   bars.forEach((bar,j)=>{bar.material=(bits&(1<<j))?color:p.unlit})
+   if(str!==null&&str[i]===last?.[i])return
+   const bits=str===null?64:segments[str[i]]
+   bars.forEach((bar,j)=>{
+    bar.material=(bits&(1<<j))?color:p.unlit
+    display.setColorAt(7*i+j,bar.material.color)
+   })
   })
+  display.instanceColor.needsUpdate=true
+  last=str
  }
 }
 
@@ -233,17 +272,37 @@ function dashboard(k,p,state,values){
  return {zoom,distance,stripes}
 }
 
-// Both rotors use the same unit wheel, including the index stroke on
-// the rubber. Only the lower tyre contacts the deck and sets the scale.
-function makeWheel(k,p,parent,radius,large){
+// One tyre section eliminates hidden end faces between tread and shoulders.
+// Halfway around each rim facet the bore must still touch that flat facet.
+const treadFaces=192
+function tyreGeometry(){
+ const profile=[[.765,-.247],[.976,-.247],[1,-.19],[1,.19],[.976,.247],[.765,.247],[.765,-.247]]
+ const geo=new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),treadFaces)
+ const points=geo.attributes.position,factor=Math.cos(tau/treadFaces)
+ for(let i=1;i<treadFaces;i+=2)for(const j of [0,5,6]){
+  const at=i*profile.length+j
+  points.setX(at,points.getX(at)*factor)
+  points.setZ(at,points.getZ(at)*factor)
+ }
+ return geo.rotateX(Math.PI/2)
+}
+function indexGeometry(){
+ // Follow exactly two shoulder facets. Raise the paint only along the
+ // axle, keeping the running radius unchanged even at the stroke edges.
+ const section=[[.95,.247],[.976,.247],[1,.19],[1,.204],[.976,.261],[.95,.261]].map(p=>new T.Vector2(...p))
+ const arc=tau/treadFaces
+ const geo=new T.LatheGeometry([...section,section[0]],2,-arc,2*arc)
+ const indices=[...geo.index.array],last=2*(section.length+1)
+ for(const [a,b,c] of T.ShapeUtils.triangulateShape(section,[]))indices.push(a,b,c,last+a,last+c,last+b)
+ geo.setIndex(indices)
+ return geo.rotateX(Math.PI/2)
+}
+function makeWheel(k,p,parent,radius){
  const {group,cyl,ring,sleeve,mesh,shape,pack,marine,mint,steel,chrome,rubber}=k
- const wheel=control(named(group([0,0,0],parent),large?'放大轮':'滚轮'),0)
+ const wheel=control(named(group([0,0,0],parent),'滚轮'),0)
  wheel.scale.setScalar(radius)
- const tag=large?'放大':'车轮'
- named(sleeve('z',.765,1,.38,rubber,[0,0,0],wheel),tag+'轮胎')
+ named(mesh(tyreGeometry(),rubber,[0,0,0],wheel),'车轮轮胎')
  for(const side of sides){
-  const shoulder=sleeve('z',.765,1,.057,rubber,[0,0,side*.2185],wheel,.976)
-  if(side<0)shoulder.rotation.y=Math.PI
   if(side<0)ring('z',.927,.012,p.gray,[0,0,-.259],wheel,72)
   else mesh(new T.TorusGeometry(.927,.012,8,72,tau-.18),p.gray,[0,0,.259],wheel).rotation.z=-Math.PI/2+.09
   // A flat, bevelled fastening land supports the heads on either face.
@@ -264,13 +323,10 @@ function makeWheel(k,p,parent,radius,large){
  }
  shape(spokes[0],.277,p.orange,[0,0,0],wheel,0)
  shape(spokes.slice(1),.277,mint,[0,0,0],wheel,0)
- // Carry the index over the sloped shoulder, inside the rolling radius.
- const dash=new T.Shape([[.247,-.95],[.247,-.976],[.19,-.999],[.201,-.999],
-  [.262,-.977],[.262,-.95]].map(v=>new T.Vector2(...v)))
- shape(dash,.066,p.orange,[0,0,0],wheel,0).rotation.y=-Math.PI/2
- named(cyl('z',.092,.0815,p.orange,[0,-.858,.28775],wheel),large?'放大橙点':'轮上橙点')
+ mesh(indexGeometry(),p.orange,[0,0,0],wheel)
+ named(cyl('z',.092,.0815,p.orange,[0,-.858,.28775],wheel),'轮上橙点')
  cyl('z',.039,.014,p.ice,[0,-.858,.3355],wheel)
- named(group([0,-1,0],wheel),tag+'胎面点')
+ named(group([0,-1,0],wheel),'车轮胎面点')
  pack(wheel)
  return wheel
 }
@@ -286,9 +342,15 @@ function mechanism(k,p,state,panel){
   for(const side of sides)bolt([side*.141,y,-.387],carriage,.031)
  }
  const center=named(group([0,deck+r,hubZ],carriage),'轮心')
- const wheel=makeWheel(k,p,center,r,false)
+ const wheel=makeWheel(k,p,center,r)
  const inset=named(group([0,0,.408],panel.zoom),'放大轴心')
- const enlarged=makeWheel(k,p,inset,.827,true)
+ // The magnifier shares all vertex buffers with the working wheel.
+ const enlarged=named(wheel.clone(),'放大轮')
+ enlarged.scale.setScalar(.827)
+ enlarged.getObjectByName('车轮轮胎').name='放大轮胎'
+ enlarged.getObjectByName('轮上橙点').name='放大橙点'
+ enlarged.getObjectByName('车轮胎面点').name='放大胎面点'
+ inset.add(enlarged)
  for(const [hub,radius,back,label] of [[center,r,-.393-hubZ,'车轮'],[inset,.827,-.301,'放大']]){
   const edge=.312*radius
   named(cyl('z',.111*radius,edge-back,steel,[0,0,(edge+back)/2],hub),label+'轴')

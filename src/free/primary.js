@@ -37,6 +37,34 @@ function solve(values){
  }
 }
 
+// Every load, plaque and pad moves rigidly with the beam. Keep the logical
+// slot hierarchy for hit testing, including the two printed faces.
+function batchSlots(beam){
+ const groups=new Map()
+ beam.updateWorldMatrix(true,true)
+ const inverse=beam.matrixWorld.clone().invert(),matrix=new T.Matrix4()
+ for(const slot of beam.children)if(Number.isInteger(slot.userData.slot))slot.traverse(o=>{
+  if(!o.isMesh)return
+  const key=o.geometry.uuid+o.material.uuid
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(o)
+ })
+ for(const pieces of groups.values()){
+  if(pieces.length<2)continue
+  const copies=named(new T.InstancedMesh(pieces[0].geometry,pieces[0].material,pieces.length),'格位阵列')
+  pieces.forEach((piece,i)=>{
+   copies.setMatrixAt(i,matrix.multiplyMatrices(inverse,piece.matrixWorld))
+   piece.layers.set(1);piece.userData.batchSource=true
+  })
+  // A normal workshop ray already visits layer 1. For a layer-0-only
+  // ray delegate each intersection to the corresponding slot mesh.
+  copies.raycast=(ray,hits)=>{
+   if(!ray.layers.isEnabled(1))for(const piece of pieces)piece.raycast(ray,hits)
+  }
+  beam.add(copies)
+ }
+}
+
 function create(values){
  const k=makeKit(),{root}=k
  const {group,box,soft,mat,cyl,shape,text,bolt,gold,rubber,pack,mesh}=workshop(k)
@@ -63,18 +91,27 @@ function create(values){
  const seat=y+support.boundingBox.min.y
  const bearings=new T.InstancedMesh(support,jade,4)
  base.add(bearings)
+ // A shallow socket keeps the screw below the journal rim. The solid
+ // section still runs from the tyre past the middle of the bearing.
+ const shoulder=.4381,headScale=.4
+ const journalEnd=new T.LatheGeometry([[0,.395],[journal,.395],[journal,.474],
+  [.084,.474],[.084,shoulder],[0,shoulder]].map(p=>new T.Vector2(...p)),48)
  let index=0
  for(const s of sides){
   for(const z of [-.71,.71]){
    cyl('y',.17,.10,rubber,[s*3.28,deck-.33,z],base)
-   bolt([s*3.46,deck,z],base,.054,'y')
+   bolt([s*3.46,deck+.006,z],base,.054,'y')
   }
   soft([.53,seat-deck,1.052],jade,[s*x,(deck+seat)/2,0],base,.045)
-  cyl('z',r,.79,rubber,[s*x,y,0],base).name='stop-'+s
+  // Align a tyre vertex with the beam normal at the limiting angle.
+  const stop=named(cyl('z',r,.79,rubber,[s*x,y,0],base),'stop-'+s)
+  stop.rotation.order='ZXY';stop.rotation.z=-s*angle
   for(const end of sides){
    bearings.setMatrixAt(index++,new T.Matrix4().makeTranslation(s*x,y,end*.435))
-   cyl('z',journal,.079,maple,[s*x,y,end*.4345],base)
-   bolt([s*x,y,end*.48],base,.059).rotation.y=end<0?Math.PI:0
+   mesh(journalEnd,maple,[s*x,y,0],base).rotation.x=end*Math.PI/2
+   const screw=bolt([s*x,y,end*(shoulder+.006*headScale)],base,.059)
+   screw.rotation.y=end<0?Math.PI:0
+   screw.scale.z=headScale
   }
  }
 
@@ -131,11 +168,20 @@ function create(values){
   }
  }
 
+ const prints=new Map()
+ function stamp(label,w,h,p,parent,color,rx=0,ry=0){
+  const key=label+color
+  if(!prints.has(key))prints.set(key,text(label,w,h,p,parent,color,rx,ry))
+  else if(prints.get(key)){
+   const copy=prints.get(key).clone()
+   copy.position.set(...p);copy.rotation.set(rx,ry,0);parent.add(copy)
+  }
+ }
  function block(slot,y,h,m,label){
   const piece=named(group([0,y,0],slot),'load')
   soft([.72,h,.71],m,[0,h/2,0],piece,.055)
   for(const s of sides){
-   text(label,.54,.222,[0,h/2,s*.357],piece,m===yellow?'#552d10':'#fffaf1',0,s<0?Math.PI:0)
+   stamp(label,.54,.222,[0,h/2,s*.357],piece,m===yellow?'#552d10':'#fffaf1',0,s<0?Math.PI:0)
   }
   return piece
  }
@@ -146,11 +192,11 @@ function create(values){
   soft([.89,.07,.92],side,[0,.235,0],slot,.035)
   for(const s of sides){
    soft([.82,.316,.044],side,[0,0,.582*s],slot,.022)
-   text(String(Math.abs(mark)),.28,.317,[0,0,.606*s],slot,mark<0?'#472710':'#ffffff',0,s<0?Math.PI:0)
+   stamp(String(Math.abs(mark)),.28,.317,[0,0,.606*s],slot,mark<0?'#472710':'#ffffff',0,s<0?Math.PI:0)
   }
   const id=values[i]
   if(!id){
-   text('＋',.55,.53,[0,.272,0],slot,mark<0?'#623412':'#edfffa',-Math.PI/2)
+   stamp('＋',.55,.53,[0,.272,0],slot,mark<0?'#623412':'#edfffa',-Math.PI/2)
   }else if(id<=3){
    for(let j=0;j<id;j++)block(slot,.27+j*.30,.30,yellow,'100 g')
   }else if(id===4){
@@ -164,6 +210,7 @@ function create(values){
  }
  pack(base)
  pack(beam)
+ batchSlots(beam)
 
  const {delta,inertia}=measure(values)
  // Constant initial torque in slow motion, then a perfectly inelastic stop.

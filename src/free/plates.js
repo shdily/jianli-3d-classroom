@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {makeKit} from '../primitives.js'
-import {named,workshop} from '../instrument-parts.js'
+import {batchFixed,named,workshop} from '../instrument-parts.js'
 
 const areas=[0,100,200,300,400],gaps=[1,2,3,4],supplies=[0,3,6,9,12],media=[1,2,3,4]
 const slots=[
@@ -63,7 +63,7 @@ function control(o,name,slot,value){
  return o
 }
 function frame(parts){
- const {group,box,soft,cyl,mat,marine,ink,steel,rubber,pack}=parts
+ const {group,box,soft,cyl,mat,marine,ink,steel,rubber}=parts
  const body=group(),navy=mat('#143756')
  named(soft([8.56,4.926,.196],navy,[0,0,back-.098],body,.09),'底座')
  named(soft([4.21,3.764,.022],ink,[cx,.374,back+.011],body,.011),'观察窗')
@@ -86,10 +86,10 @@ function frame(parts){
   soft([w-.14,4.37,.033],ink,[x,0,.3435],body,.016)
   box([w-.291,.019,.008],marine,[x,i<0?-1.261:-1.288,panel+.004],body)
  }
- pack(body)
+ return body
 }
 
-function controls(parts,values){
+function controls(parts,values,fixed){
  const {group,soft,box,cyl,text,shape,basic,steel,marine,ink,brass,gold,chrome,red,blue,pack}=parts
  const yellow=basic('#ffd35b'),ice=basic('#e4ffff'),aqua=basic('#61ffda')
  // The set point is independent of the moving plates. Dragging during
@@ -113,10 +113,11 @@ function controls(parts,values){
  for(const s of [-1,1])box([.298,.048,.055],marine,[0,s*.063,-.1235],slider)
  named(soft([.427,.279,.192],yellow,[0,0,0],slider,.044),'握把')
  for(const x of [-.09,0,.09])box([.032,.145,.015],ink,[x,0,.1035],slider)
- pack(slider);pack(drive)
+ pack(slider);fixed.push(drive)
  for(const index of [0,3]){
   const area=index===0
   const bank=control(group([area?right:left,-1.909,panel]),slots[index].name,index)
+  fixed.push(bank)
   box([area?1.91:1.496,.406,.004],ink,[0,0,.002],bank)
   text(area?'面积 / cm²':'介质 εᵣ',area?1.633:1.39,.235,[0,.412,.004],bank)
   for(let j=0;j<4;j++){
@@ -140,7 +141,7 @@ function controls(parts,values){
  const marker=named(group([0,0,.32],dial),'调压指针')
  marker.rotation.z=-angle(values[2])
  shape(new T.Shape([new T.Vector2(-.058,.043),new T.Vector2(.058,.043),new T.Vector2(0,.291)]),.012,yellow,[0,0,.006],marker,0)
- pack(dial)
+ fixed.push(dial)
  const power=control(group([left,0,panel]),slots[4].name,4,1-values[4])
  const knives=[]
  for(const positive of [true,false]){
@@ -167,7 +168,9 @@ function controls(parts,values){
   text(s,.839,.261,[.085,0,.006],label)
   return label
  })
- pack(power)
+ // Only the fixed terminals share the enclosure batch. Both blades and
+ // the three mutually exclusive indicators must stay independent.
+ fixed.push(...power.children.filter(o=>o.isMesh))
  return {stops,animateSwitch(t,m){
   const turn=m.area&&values[4]?fraction(t-1):0
   for(const blade of knives)blade.rotation.z=.373*turn
@@ -323,15 +326,33 @@ function capacitor(parts){
  skin.setDrawRange(12,24)
  const dielectric=control(mesh(skin,basic('#12ddcf',.23),[0,0,0],middle),'电介质',3)
  const field=control(group([0,0,front-.136],middle),'电场',3),amber=basic('#ffda5e')
+ // Keep the individual arrows as named picking targets. Render all seven
+ // shafts and all seven tips with the same two dynamic instance buffers.
+ const bank=(geo,name)=>{
+  const row=named(new T.InstancedMesh(geo,amber,7),name)
+  row.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  field.add(row)
+  return row
+ }
+ const shafts=bank(new T.CylinderGeometry(1,1,1,16),'场线列')
+ const heads=bank(new T.CylinderGeometry(0,1,1,24),'箭头列')
  const lines=Array.from({length:7},(_,j)=>{
-  const stem=named(cyl('x',1,1,amber,[0,0,0],field,1,16),'场线'+j)
-  const cone=named(cyl('x',1,1,amber,[0,0,0],field,0,24),'箭头'+j)
+  const stem=named(mesh(shafts.geometry,amber,[0,0,0],field),'场线'+j)
+  const cone=named(mesh(heads.geometry,amber,[0,0,0],field),'箭头'+j)
+  for(const o of [stem,cone]){
+   o.rotation.z=-Math.PI/2
+   o.layers.set(1)
+   o.userData.batchSource=true
+  }
   return (width,h,r)=>{
    const y=h*(j-3)/7,len=.153+1.74*r,end=width/2-.066
    stem.scale.set(r,2*end-len,r)
    stem.position.set(-len/2,y,0)
    cone.scale.set(2.54*r,len,2.54*r)
    cone.position.set(end-len/2,y,0)
+   stem.updateMatrix();cone.updateMatrix()
+   shafts.setMatrixAt(j,stem.matrix)
+   heads.setMatrixAt(j,cone.matrix)
   }
  })
  return m=>{
@@ -344,13 +365,18 @@ function capacitor(parts){
   field.visible=m.field>0
   const radius=.009+.033*Math.sqrt(m.field/12)
   for(const draw of lines)draw(width,h,radius)
+  for(const row of [shafts,heads]){
+   row.instanceMatrix.needsUpdate=true
+   row.computeBoundingSphere()
+  }
  }
 }
 
 function create(values){
  const k=makeKit(),parts=workshop(k),{root}=k
- frame(parts)
- const {stops,animateSwitch}=controls(parts,values)
+ const fixed=[frame(parts)]
+ const {stops,animateSwitch}=controls(parts,values,fixed)
+ batchFixed(root,fixed,'电容器固定件')
  const display=monitor(parts),move=values[0]&&capacitor(parts)
  function update(t){
   const m=measure(values,t)

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {named,rad,tau,workshop} from '../instrument-parts.js'
 
@@ -67,8 +68,40 @@ function select(object,slot,value){
  return object
 }
 
+// Consolidate stationary metalwork across the stands, panel and knobs.
+// Leave the slide and guide available for direct contact probes. The
+// moving wheel and pointer are attached separately from this fixed set.
+function fixedParts(k){
+ const buckets=new Map()
+ k.root.updateMatrixWorld(true)
+ function visit(o){
+  if(o.name==='转角指针'||o.name==='倾角滑轨'||o.name==='测距导轨')return
+  if(o.isMesh&&!o.material.transparent&&!o.material.map){
+   if(!buckets.has(o.material))buckets.set(o.material,[])
+   buckets.get(o.material).push(o)
+  }
+  o.children.forEach(visit)
+ }
+ visit(k.root)
+ for(const [paint,nodes] of buckets){
+  if(nodes.length<2)continue
+  const parts=nodes.map(o=>{
+   const g=o.geometry.clone().applyMatrix4(o.matrixWorld)
+   if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i))
+   o.layers.set(1);o.userData.batchSource=true
+   return g
+  })
+  const batch=named(k.mesh(mergeGeometries(parts),paint),'滚落实验台固定件')
+  batch.userData.helper=true
+  batch.raycast=(ray,hits)=>{
+   if(!ray.layers.isEnabled(1))for(const node of nodes)node.raycast(ray,hits)
+  }
+  parts.forEach(g=>g.dispose())
+ }
+}
+
 function frame(p){
- const {group,soft,shape,box,cyl,steel,marine,chrome,dark,trim,black,rubber,bolt,pack}=p
+ const {group,soft,shape,box,cyl,steel,marine,chrome,dark,trim,black,rubber,bolt}=p
  const base=named(group(),'调平底座')
  const section=new T.Shape([[-baseZ,deck],[-1.15,-2.36],[1.36,-2.36],[1.36,deck]]
   .map(([u,v])=>new T.Vector2(u,v)))
@@ -94,13 +127,12 @@ function frame(p){
   bolt([0,0,0],rear,.053)
  }
  box([7.752,.009,.023],trim,[0,deck+.0045,.727],base)
- pack(base)
 }
 
 // The controls follow the sloping face of the plinth. Project the centres
 // of the actual grip, not its angle marks, when changing camera or detent.
 function controls(p,values){
- const {group,soft,box,cyl,text,steel,chrome,navy,ink,trim,warm,gold,light,pack}=p
+ const {group,soft,box,cyl,text,steel,chrome,navy,ink,trim,warm,gold,light}=p
  const panel=named(group([0,-2.02,.97]),'调节面板')
  panel.rotation.x=-Math.atan2(.36,.68)
  soft([8.06,.72,.028],navy,[0,0,.014],panel,.013)
@@ -122,7 +154,6 @@ function controls(p,values){
   soft([.697,.486,.029],ink,[.303,0,.0145],control,.012)
   text(label,.475,.182,[.303,.107,.033],control,'#aacbde')
   text(choices[i],.653,.213,[.303,-.095,.033],control,'#a0fff3')
-  pack(control)
  }
  const rail=select(named(group([0,.072,.028],panel),'倾角滑轨'),angleSlot)
  const xFor=i=>(i-2.5)*.409
@@ -155,7 +186,7 @@ function controls(p,values){
 
 // Pins sit below the bed. Both supports stay vertical as the ramp tilts.
 function supports(p,q,span){
- const {group,mesh,soft,cyl,bolt,steel,chrome,navy,trim,warm,ink,pack}=p
+ const {group,mesh,soft,cyl,bolt,steel,chrome,navy,trim,warm,ink}=p
  const stand=named(group(),'倾角支架')
  const sin=Math.sin(q.theta),cos=Math.cos(q.theta)
  // A flat land meets the clamped part. Both fork eyes and both fixed
@@ -197,7 +228,6 @@ function supports(p,q,span){
    named(mesh(eye,steel,[0,height,z],mount),'滚道铰耳').rotation.z=-q.theta
   }
  }
- pack(stand)
 }
 
 // A transverse profile in track (z,y) coordinates, extruded along the slope.
@@ -209,7 +239,7 @@ function slidePart(p,profile,span,material,centre,parent){
 }
 
 function incline(p,q,unit){
- const {group,soft,box,cyl,text,steel,black,chrome,navy,trim,light,warm,pack}=p
+ const {group,soft,box,cyl,text,steel,black,chrome,navy,trim,light,warm}=p
  const span=q.length*unit,half=span/2,width=span+.61
  const rail=select(named(group([centreX,finishY+half*Math.sin(q.theta),courseZ]),'滚道'),4)
  rail.rotation.z=-q.theta
@@ -217,10 +247,10 @@ function incline(p,q,unit){
  named(box([width,.056,1.1],trim,[0,-.028,0],rail),'接触面')
  soft([width,.184,1.128],navy,[0,-.148,0],rail,.027)
  for(const side of [-1,1]){
-  if(side>0)named(slidePart(p,[
-   [.499,-.24],[.513,-.24],[.513,-.249],[.521,-.249],
-   [.521,-.259],[.491,-.259],[.491,-.249],[.499,-.249]
-  ],width-.041,steel,[0,-.247,.506],rail),'测距导轨')
+  if(side>0){
+   const neck=named(box([width-.041,.009,.014],steel,[0,-.2445,.506],rail),'测距导轨')
+   named(box([width-.041,.01,.03],steel,[0,-.0095,0],neck),'导轨压条')
+  }
   else box([width-.041,.014,.03],steel,[0,-.247,-.506],rail)
   box([width-.022,.006,.039],chrome,[0,.003,side*.496],rail)
   for(const end of [-1,1]){
@@ -245,13 +275,12 @@ function incline(p,q,unit){
    text(i/10+'',.282,.139,[x,-.127,-.569],rail,'#d0f3fc',0,Math.PI)
   }
  }
- pack(rail)
  return rail
 }
 
 function roller(p,q,unit,rail){
  if(!q.shape)return ()=>{}
- const {group,mesh,cyl,sleeve,box,ring,steel,ink,warm,light,orange,navy,mint,chrome,shape}=p
+ const {group,mesh,cyl,sleeve,box,ring,steel,ink,warm,light,orange,navy,mint,chrome,shape,pack}=p
  const radius=q.radius*unit
  const runner=select(named(group([0,0,0],rail),'滚动位置'),1)
  const body=select(named(group([0,radius,0],runner),'滚动物体'),0)
@@ -260,17 +289,26 @@ function roller(p,q,unit,rail){
  named(shape(arrow,.011,warm,[0,.002,.598],runner,0),'接触点指针')
  // Two inward lips ride on the T flange. The shoe clears the neck on both
  // sides and the underside of the flange, keeping the pointer on its guide.
- named(slidePart(p,[
-  [.483,-.242],[.496,-.242],[.496,-.249],[.489,-.249],[.489,-.261],
-  [.523,-.261],[.523,-.249],[.516,-.249],[.516,-.242],[.53,-.242],
+ const shoe=named(slidePart(p,[
+  [.483,-.249],[.489,-.249],[.489,-.261],
+  [.523,-.261],[.523,-.249],[.53,-.249],
   [.53,-.254],[.584,-.254],[.584,-.268],[.483,-.268]
  ],.058,chrome,[0,-.26,.5375],runner),'测距滑靴')
+ // The shoe is extruded along the track, so its local x spans the flange.
+ for(const [lo,hi] of [[.483,.496],[.516,.53]]){
+  named(box([hi-lo,.007,.058],chrome,[(lo+hi)/2-shoe.position.z,.0145,0],shoe),'滑靴压爪')
+ }
  named(box([.014,.33,.0085],steel,[0,-.095,.58825],runner),'测距指针臂')
+ let align
  if(q.shape<=2){
   const hoop=q.shape===2,depth=hoop?.79:1.08
   const drum=hoop?sleeve('z',.808,1,depth,mint,[0,0,0],body)
    :cyl('z',1,depth,orange,[0,0,0],body,1,96)
   named(drum,shapes[q.shape])
+  // The unmarked tread is axisymmetric. Keep a generator at the exact
+  // contact line while the hubs, index and sidewall markings rotate.
+  drum.rotation.order='ZXY'
+  align=angle=>{drum.rotation.z=angle}
   for(const sign of [-1,1]){
    const face=depth/2,side=group([0,0,sign*face],body)
    side.rotation.y=sign<0?Math.PI:0
@@ -300,6 +338,7 @@ function roller(p,q,unit,rail){
     box([.028,.084,.012],hoop?ink:navy,[.902*Math.sin(a),.902*Math.cos(a),.006],side).rotation.z=-a
    }
   }
+  pack(body)
  }else{
   // Paint along meridians rather than placing a raised band on the tread.
   // The shell's front cutaway stays entirely off the circle of contact.
@@ -308,9 +347,10 @@ function roller(p,q,unit,rail){
   const surface=hollow?mint:orange
   const bands=[surface,navy,warm,light]
   const triangles=bands.map(()=>[]),ids=geo.getIndex().array
+  const sectors=[[0,20,0],[20,28,1],[28,66,0],[66,68,1],[68,76,2],[76,78,1],[78,96,0]]
   for(let row=0,start=0;row<48;row++){
    const step=(!hollow&&row===0)||row===47?3:6
-   for(const [from,to,i] of [[0,20,0],[20,28,1],[28,66,0],[66,68,1],[68,76,2],[76,78,1],[78,96,0]]){
+   for(const [from,to,i] of sectors){
     const stripe=to===76&&row>=10&&row<15?3:i
     triangles[stripe].push(...ids.subarray(start+from*step,start+to*step))
    }
@@ -324,8 +364,33 @@ function roller(p,q,unit,rail){
   }
   const shell=named(mesh(geo,bands,[0,0,0],body),shapes[q.shape])
   shell.rotation.x=Math.PI/2
+  // The cut shell also needs a true equator. Resample one point on this
+  // circle at the instantaneous tangent, without shifting any stripe edge.
+  const equator=97*Math.round(48*(Math.PI/2-cut)/(Math.PI-cut))
+  const {position,normal}=geo.attributes
+  function station(j,a){
+   const x=-Math.cos(a),z=Math.sin(a)
+   position.setXYZ(equator+j,x,0,z)
+   normal.setXYZ(equator+j,x,0,z)
+  }
+  for(let j=0;j<=96;j++)station(j,tau*j/96)
+  for(const attr of [position,normal])attr.setUsage(T.DynamicDrawUsage)
+  let previous=1
+  align=angle=>{
+   station(previous,tau*previous/96)
+   const phi=(angle+Math.PI/2)%tau,s=phi*96/tau
+   const [lo,hi]=sectors.find(([a,b])=>s>=a&&s<b)
+   const j=Math.min(hi-1,Math.max(lo+1,Math.round(s)))
+   if(s-lo>1e-8&&hi-s>1e-8)station(j,phi)
+   previous=j
+   for(const attr of [position,normal]){
+    attr.clearUpdateRanges()
+    attr.addUpdateRange(3*equator,3*97)
+    attr.needsUpdate=true
+   }
+  }
   if(hollow){
-   const inside=new T.SphereGeometry(.958,72,36,0,tau,cut,Math.PI-cut)
+   const inside=new T.SphereGeometry(.958,96,36,0,tau,cut,Math.PI-cut)
    const liner=navy.clone()
    liner.side=T.BackSide
    mesh(inside,liner,[0,0,0],body).rotation.x=Math.PI/2
@@ -336,11 +401,12 @@ function roller(p,q,unit,rail){
  return state=>{
   runner.position.x=(state.distance-q.length/2)*unit
   body.rotation.z=-state.angle
+  align(state.angle)
  }
 }
 
 function instrument(p,q){
- const {group,soft,cyl,box,text,bolt,steel,chrome,ink,navy,light,warm,trim,pack}=p
+ const {group,soft,cyl,box,text,bolt,steel,chrome,ink,navy,light,warm,trim}=p
  const rack=named(group(),'仪表架')
  const dialX=3.35
  const stem=group([.145,deck,-1.013],rack)
@@ -386,7 +452,6 @@ function instrument(p,q){
  soft([1.202,.682,.047],navy,[0,0,.0235],limit,.023)
  text('静摩擦因数下限',1.1,.168,[0,.143,.05],limit,'#b6dee7')
  text(q.shape?'≈ '+fmt(q.minimum,4):'—',.963,.247,[0,-.097,.05],limit,'#ffdd76')
- pack(rack);pack(display);pack(gauge)
  return meters(p,q,display,gauge,needle)
 }
 
@@ -454,7 +519,9 @@ function create(values){
  frame(p)
  const stops=controls(p,values)
  const unit=Math.min(3,5.5/q.length),rail=incline(p,q,unit)
- const position=roller(p,q,unit,rail),read=instrument(p,q)
+ const read=instrument(p,q)
+ fixedParts(k)
+ const position=roller(p,q,unit,rail)
  const duration=q.time*slow
  let previous
  function update(elapsed){

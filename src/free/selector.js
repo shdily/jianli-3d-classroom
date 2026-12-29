@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {makeKit} from '../primitives.js'
-import {named,workshop} from '../instrument-parts.js'
+import {batchFixed,named,workshop} from '../instrument-parts.js'
 
 const charges=[0,1,-1],speeds=[20,30,40,50,60,70,80,90,100]
 const electric=[0,100,200,300,400,500,600],magnetic=[0,2,4,6,8,10],widths=[1,3,6,10]
@@ -98,11 +98,12 @@ export const lab={
 
 const scale=.05,left=-3,right=3,axis=.55,back=-.36,depth=.098
 
-function consolePanel(p,values,control){
+function consolePanel(p,values,control,fixed){
  const {box,soft,cyl,text,pack,steel,marine,ink,mat,basic}=p
  const orange=mat('#ff8b22'),ice=basic('#f7fcff')
  const panel=(slot,x,width,lift=0)=>{
   const g=control(slot,slots[slot].name,[x,-1.815,back])
+  fixed.push(g)
   soft([width,1.05,.313+lift],marine,[0,0,(.313+lift)/2],g,.068)
   soft([width-.084,.966,.065],ink,[0,0,.3455+lift],g,.032)
   return g
@@ -144,14 +145,14 @@ function consolePanel(p,values,control){
  for(const s of [-1,1])box([.199,.036,.065],marine,[0,s*.079,trackZ-gripZ-.0325],grip)
  soft([.306,.395,.222],orange,[0,0,0],grip,.048)
  for(const x of [-.068,0,.068])box([.022,.219,.014],ice,[x,0,.118],grip)
- pack(grip);pack(speed)
+ pack(grip)
  return stops
 }
 
 const top=axis+gap*scale,bottom=axis-gap*scale
 const X=x=>left+scale*x,Y=y=>axis+scale*y
 const amber='#ffbb38',mint='#5bffd9'
-function chamber(p,beam,control){
+function chamber(p,beam,control,fixed){
  const {group,box,soft,cyl,ring,shape,text,mat,basic,ink,steel,marine,rubber,pack}=p
  const base=group(),navy=mat('#183952',1,.36,.35)
  named(soft([8.62,4.93,.364],navy,[0,0,back-.29],base,.116),'底座')
@@ -176,7 +177,7 @@ function chamber(p,beam,control){
   box([.015,h,.007],line,[x,bottom+h/2,back+.0115],base)
   if(i%4===0)text(String(i*5),.41,.192,[x+(i===0?.104:i===24?-.19:0),bottom+.207,back+.02],base,'#b8d3e6')
  }
- pack(base)
+ fixed.push(base)
  const e=control(2,'电场区',[0,axis,back+.05])
  const sign=basic('#fff8de'),off=mat('#53748c')
  for(const side of [-1,1]){
@@ -198,7 +199,7 @@ function chamber(p,beam,control){
    [0,-.276],[-.099,-.117],[-.019,-.117]].map(pt=>new T.Vector2(...pt)))
   for(let i=-2;i<=2;i++)for(const y of [-.677,.677])shape(arrow,.012,red,[i,y,0],e,0)
  }
- pack(e)
+ fixed.push(e)
  if(beam.B){
   const b=control(3,'磁场区',[0,axis,back+.047]),teal=basic('#34a3b6')
   for(let i=0;i<6;i++)for(const y of [-.959,-.433,.433,.959]){
@@ -210,7 +211,7 @@ function chamber(p,beam,control){
  }
 }
 
-function source(p,beam,control){
+function source(p,beam,control,fixed){
  const {box,soft,cyl,mesh,face,text,pack,mat,basic,white,marine,steel,gold,ink}=p
  const x=-3.616,blue=mat('#193952'),hot=basic(beam.q>0?amber:mint)
  const g=control(0,slots[0].name,[x,axis,depth])
@@ -262,6 +263,7 @@ function source(p,beam,control){
   if(sign>0)box([.038,.198,.011],color,[0,0,.1695],key)
  }
  const meter=named(p.group([x,-.648,back]),'飞行计时器')
+ fixed.push(controls,meter)
  soft([1.093,1.147,.356],marine,[0,0,.178],meter,.052)
  soft([1.014,1.064,.064],ink,[0,0,.388],meter,.029)
  text('时间 / μs',.896,.241,[0,.314,.424],meter)
@@ -286,8 +288,8 @@ function source(p,beam,control){
  }
 }
 
-function windowScale(p,beam,control){
- const {box,soft,shape,text,basic,marine,steel,ink,pack}=p
+function windowScale(p,beam,control,fixed){
+ const {box,soft,shape,text,basic,marine,steel,ink}=p
  const frame=control(4,slots[4].name,[3.686,axis,back])
  soft([.97,3.565,.454],marine,[0,0,.227],frame,.049)
  soft([.891,3.489,.038],ink,[0,0,.473],frame,.019)
@@ -310,13 +312,14 @@ function windowScale(p,beam,control){
   for(let i=0;i<3;i++)box([.112,.022,.013],light,[.088,y+(i-1)*.066,.6745],gate)
   for(const dy of [-.354,.354])box([.025,.108,.31],steel,[.1885,y+dy,.192],gate)
  }
- // A moving shoe supports the indicator just outside the beam aperture.
+ // Keep the slide rail on the scale's own visible layer. Contact probes
+ // enter through the scale branch without visiting the root batches.
+ fixed.push(...frame.children,...gate.children)
  box([.052,3.24,.025],steel,[-.412,0,.5045],frame)
  const flag=new T.Shape([[0,0],[.161,.085],[.161,-.085]].map(pt=>new T.Vector2(...pt)))
  const pointer=named(shape(flag,.048,basic(beam.q>0?amber:mint),[.204,0,.583],gate,0),'偏移指针')
  box([.049,.04,.042],marine,[.07,0,-.045],pointer)
  pointer.visible=!!beam.q
- pack(frame);pack(gate)
  return pointer
 }
 
@@ -366,9 +369,10 @@ function create(values){
   g.userData.slot=slot
   return g
  }
- const stops=consolePanel(p,values,control)
- chamber(p,beam,control)
- const timer=source(p,beam,control),pointer=windowScale(p,beam,control)
+ const fixed=[],stops=consolePanel(p,values,control,fixed)
+ chamber(p,beam,control,fixed)
+ const timer=source(p,beam,control,fixed),pointer=windowScale(p,beam,control,fixed)
+ batchFixed(root,fixed,'选择器固定件')
  if(!beam.q){
   timer(0)
   return {root,duration,stops,update(){}}

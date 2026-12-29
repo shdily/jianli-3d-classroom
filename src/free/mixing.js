@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {named,workshop} from '../instrument-parts.js'
 
@@ -92,8 +93,40 @@ function control(obj,slot,value){
  return obj
 }
 
+// Collect only stationary fittings. The physical keys stay on the picking
+// layer, including those whose chrome ticks share a single rendered mesh.
+function fixtures(k){
+ const groups=new Map()
+ function fixed(parent){
+  parent.traverse(o=>{
+   if(o.name||!o.isMesh||o.isInstancedMesh||o.material.transparent||o.material.map)return
+   if(!groups.has(o.material))groups.set(o.material,[])
+   groups.get(o.material).push(o)
+  })
+ }
+ function bake(){
+  k.root.updateMatrixWorld(true)
+  for(const [material,sources] of groups){
+   if(sources.length<2)continue
+   const parts=sources.map(o=>{
+    const g=o.geometry.clone().applyMatrix4(o.matrixWorld)
+    if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i))
+    o.layers.set(1);o.userData.batchSource=true
+    return g
+   })
+   const batch=named(k.mesh(mergeGeometries(parts),material),'混温台固定件')
+   batch.userData.helper=true
+   batch.raycast=(ray,hits)=>{
+    if(!ray.layers.isEnabled(1))for(const o of sources)o.raycast(ray,hits)
+   }
+   parts.forEach(g=>g.dispose())
+  }
+ }
+ return {fixed,bake}
+}
+
 function consoleBase(p,colors,order){
- const {group,soft,cyl,box,bolt,steel,marine,black,rubber,text,basic,pack}=p
+ const {group,soft,cyl,box,bolt,steel,marine,black,rubber,text,basic,fixed,pack}=p
  const {shell,ink,amber}=colors
  const base=named(group(),'注水底座')
  named(soft([8.36,.644,2.08],shell,[0,deck-.322,0],base,.069),'底座外壳')
@@ -108,10 +141,15 @@ function consoleBase(p,colors,order){
   }
  }
  soft([3.91,.46,.054],marine,[0,deck-.319,-1.067],base,.024)
- for(let j=0;j<16;j++)box([.201,.183,.01],basic(tint(10+80*j/15)),[(j-7.5)*.216,deck-.319,-1.099],base)
+ const strip=named(new T.InstancedMesh(new T.BoxGeometry(.201,.183,.01),basic('#ffffff'),16),'温度色标')
+ base.add(strip)
+ for(let j=0;j<strip.count;j++){
+  strip.setMatrixAt(j,new T.Matrix4().makeTranslation((j-7.5)*.216,deck-.319,-1.099))
+  strip.setColorAt(j,tint(10+80*j/15))
+ }
  text('凉',.263,.234,[1.826,deck-.319,-1.1],base,'#e2f8ff',0,Math.PI)
  text('热',.263,.234,[-1.826,deck-.319,-1.1],base,'#ffe2c2',0,Math.PI)
- pack(base)
+ fixed(base)
  const selector=control(named(group([0,-2.043,1.04]),slots[4].name),4)
  soft([4.002,.548,.04],ink,[0,-.109,.02],selector,.019)
  named(soft([3.516,.073,.063],steel,[0,0,.0715],selector,.018),'顺序导轨')
@@ -122,40 +160,57 @@ function consoleBase(p,colors,order){
   text(s,1.073,.228,[0,0,.034],key,i===order?'#ffdd73':'#f4faff')
   return new T.Vector3(x,selector.position.y,1.215)
  })
+ fixed(selector)
  const knob=control(named(group(stops[order].toArray()),'顺序手柄'),4)
  knob.userData.slide=true
  soft([.46,.186,.144],amber,[0,0,0],knob,.044)
  for(const x of [-.094,0,.094])box([.028,.121,.008],ink,[x,0,.076],knob)
+ pack(knob)
  return stops
 }
 
 // Three independently lit digits, with a fixed decimal place for °C.
 function digits(p,g,isTemp){
  const {group,box,cyl,basic}=p
- const panel=named(group([-.36,-.479,.432],g),isTemp?'杯温数字':'杯量数字')
+ const panel=named(group([-.36,-.479,.423],g),isTemp?'杯温数字':'杯量数字')
  const light=basic(isTemp?'#ffcf7c':'#85f3ff')
  const masks=[63,6,91,79,102,109,125,7,127,111]
  const dot=cyl('z',.027,.014,light,[.148,-.181,0],panel,.027,16)
  const rows=[-.328,-.019,.328].map((x,i)=>{
   const digit=named(group([x,0,0],panel),'数位'+i)
-  return [[0,1],[1,.5],[1,-.5],[0,-1],[-1,-.5],[-1,.5],[0,0]].map(([a,b])=>
-   box(a?[.044,.149,.014]:[.169,.043,.014],light,[a*.107,b*.204,0],digit))
+  digit.updateMatrix()
+  return [[0,1],[1,.5],[1,-.5],[0,-1],[-1,-.5],[-1,.5],[0,0]].map(([a,b])=>{
+   const bar=box([1,1,1],light,[a*.107,b*.204,0],digit)
+   bar.scale.fromArray(a?[.044,.149,.014]:[.169,.043,.014])
+   bar.layers.set(1);bar.userData.batchSource=true
+   bar.updateMatrix()
+   return {bar,matrix:new T.Matrix4().multiplyMatrices(digit.matrix,bar.matrix)}
+  })
  })
+ const lit=named(new T.InstancedMesh(rows[0][0].bar.geometry,light,21),'发光笔段')
+ lit.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ lit.userData.helper=true;lit.raycast=()=>{};lit.frustumCulled=false
+ panel.add(lit)
  return value=>{
   const s=value===null?'—':value.toFixed(isTemp?1:0)
   if(panel.userData.value===s)return
   panel.userData.value=s
   const digits=s.replace('.','').padStart(3,' ')
   dot.visible=isTemp&&value!==null
+  lit.count=0
   for(const [i,row] of rows.entries()){
    const mask=value===null?64:digits[i]===' '?0:masks[Number(digits[i])]
-   for(const [j,bar] of row.entries())bar.visible=!!(mask&1<<j)
+   for(const [j,{bar,matrix}] of row.entries()){
+    bar.visible=!!(mask&1<<j)
+    if(bar.visible)lit.setMatrixAt(lit.count++,matrix)
+   }
   }
+  lit.instanceMatrix.needsUpdate=true
  }
 }
 
 function column(p,colors,side,values){
- const {box,soft,cyl,group,steel,marine,black,chrome,bolt,text,pack,basic}=p
+ const {box,soft,cyl,group,steel,marine,black,chrome,bolt,text,fixed,basic,shape}=p
  const {shell,ink,scale}=colors
  const meter=side>0,letter=meter?'乙':'甲',slot=meter?2:0
  const tower=named(group([side*3.077,0,0]),letter+'仪表架')
@@ -186,18 +241,28 @@ function column(p,colors,side,values){
  text(meter?'杯温':'入杯量',.926,.287,[-.36,.19,.422],tower)
  text(meter?'℃':'mL',.779,.296,[-.36,-1.117,.422],tower,meter?'#ffd897':'#8beaff')
  const meterX=.667,lo=-1.289,h=1.54
- soft([.133,h+.098,.032],scale,[meterX,lo+h/2,.432],tower,.016)
- const badge=meter?basic('#ff9c58'):basic('#12dce5')
- const bulb=named(cyl('z',.105,.021,badge,[meterX,lo-.097,.459],tower),'指示柱底灯')
- const bar=named(box([.085,1,.021],badge,[meterX,lo,.459],tower),meter?'温度计液柱':'水量指示柱')
+ // The round lamp and its backing both end at a chord on the zero line.
+ const half=.0425,drop=Math.sqrt(.105**2-half**2)
+ function foot(w){
+  const a=Math.atan2(w,drop),s=new T.Shape()
+  s.absarc(0,-drop,Math.hypot(w,drop),Math.PI/2+a,2.5*Math.PI-a)
+  return s
+ }
+ const track=foot(.0665)
+ track.absarc(0,h-.0175,.0665,0,Math.PI)
+ track.closePath()
+ named(shape(track,.032,scale,[meterX,lo,.432],tower,0),'指示柱背板')
  const count=meter?10:12
  for(let i=0;i<=count;i++){
   const mark=lo+i*h/count,major=i%(count/2)===0
   box([major?.104:.054,.019,.014],chrome,[major?.525:.55,mark,.423],tower)
   if(major)text(String(i*(meter?10:50)),.347,.177,[.292,mark,.426],tower)
  }
+ fixed(tower)
+ const badge=meter?basic('#ff9c58'):basic('#12dce5')
+ const bulb=named(shape(foot(half),.021,badge,[meterX,lo,.4585],tower,0),'指示柱底灯')
+ const bar=named(box([2*half,1,.021],badge,[meterX,lo,.4585],tower),meter?'温度计液柱':'水量指示柱')
  const display=digits(p,tower,meter)
- pack(tower)
  return v=>{
   display(v)
   const height=h*(v??0)/(meter?100:600)
@@ -230,7 +295,7 @@ function scaleGeometry(){
 // while its valve is shut. The moving tail clears the disk from below.
 const bore=.247,outlet=.264
 function reservoir(p,colors,side,temp,scaleGeo){
- const {group,box,cyl,sleeve,ring,shape,basic,mat,steel,chrome,marine,bolt,text,pack,mesh}=p
+ const {group,box,cyl,sleeve,ring,shape,basic,mat,steel,chrome,marine,bolt,text,fixed,mesh}=p
  const {shell,glass,ink}=colors
  const slot=side<0?0:2,id=side<0?'甲':'乙'
  const unitGroup=control(named(group([side*offset,0,0]),id+'瓶'),slot)
@@ -255,7 +320,7 @@ function reservoir(p,colors,side,temp,scaleGeo){
  const brace=new T.Shape([[.57,0],[1.036,0],[1.036,-.47],[.98,-.47],[.57,-.063]]
   .map(([x,y])=>new T.Vector2(side*x,y)))
  for(const z of [-.23,.23]){
-  shape(brace,.074,marine,[0,bottom-.136,z],unitGroup,0)
+  named(shape(brace,.074,marine,[0,bottom-.136,z],unitGroup,0),id+(z<0?'后':'前')+'瓶托加强板')
   box([.058,.47,.125],shell,[side*1.065,bottom-.371,z],unitGroup)
   for(const y of [.16,.464])bolt([side*1.001,y,z+Math.sign(z)*.043],unitGroup,.026)
    .rotation.y=z<0?Math.PI:0
@@ -272,13 +337,9 @@ function reservoir(p,colors,side,temp,scaleGeo){
  ring('y',.569,.025,basic(color),[0,.188,0],lid)
  text(id,.599,.444,[0,.197,0],lid,'#f1ffff',-Math.PI/2)
  for(const x of [-.322,.322])for(const z of [-.57,.57])bolt([x,.169,z],lid,.035,'y')
- const liquid=mat(color,.76,.08,.18)
- const water=named(mesh(new T.CylinderGeometry(r,r,1,96,1,true),liquid,[0,0,0],unitGroup),id+'余水')
- const surface=named(mesh(new T.CircleGeometry(r,96),basic(color),[0,0,0],unitGroup),id+'液面')
- surface.rotation.x=-Math.PI/2
  // Seat the backing between the lower collar and the underside of the cap.
  const strip=named(group([0,bottom,stripZ],unitGroup),id+'水量尺')
- mesh(scaleGeo,ink,[0,collarH,0],strip)
+ named(mesh(scaleGeo,ink,[0,collarH,0],strip),id+'水量尺背板')
  for(let i=1;i<=6;i++){
   const key=control(named(group([0,i*stroke/6,0],strip),id+'刻线'+i),slot,i)
   box([.128,.022,.018],chrome,[-.202,0,.017],key)
@@ -295,6 +356,11 @@ function reservoir(p,colors,side,temp,scaleGeo){
  named(sleeve('y',bore,.396,.118,steel,[0,.485,0],unitGroup),id+'阀座')
  named(sleeve('y',bore,.304,.162,chrome,[0,.345,0],unitGroup),id+'出水嘴')
  ring('y',.304,.02,marine,[0,outlet+.022,0],unitGroup)
+ fixed(unitGroup)
+ const liquid=mat(color,.76,.08,.18)
+ const water=named(mesh(new T.CylinderGeometry(r,r,1,96,1,true),liquid,[0,0,0],unitGroup),id+'余水')
+ const surface=named(mesh(new T.CircleGeometry(r,96),basic(color),[0,0,0],unitGroup),id+'液面')
+ surface.rotation.x=-Math.PI/2
  const disk=steel.clone()
  disk.side=T.DoubleSide
  const valve=named(mesh(new T.CircleGeometry(bore-.002,80),disk,[0,bottom,0],unitGroup),id+'阀片')
@@ -302,7 +368,6 @@ function reservoir(p,colors,side,temp,scaleGeo){
  const led=named(cyl('z',.049,.021,basic('#4dffbf'),[0,.485,.4065],unitGroup),'阀灯'+id)
  const jet=named(cyl('y',1,1,mat(color,.87,.06,.19),[0,0,0],unitGroup,1,32),id+'水柱')
  const pulse=named(ring('y',.148,.012,basic('#e1fcff',.82),[0,0,0],unitGroup),'水纹'+id)
- pack(unitGroup)
  return (left,flight,lead,tail,surfaceY,time)=>{
   const height=stroke*left/300
   water.visible=surface.visible=height>1e-7
@@ -323,13 +388,14 @@ function reservoir(p,colors,side,temp,scaleGeo){
   pulse.visible=jet.visible&&lead===1&&surfaceY>floor+.005
   const phase=(time*2.1)%1
   pulse.position.y=surfaceY+.004
-  pulse.scale.setScalar((radius+.035+.163*phase)/.148)
+  const spread=(radius+.035+.163*phase)/.148
+  pulse.scale.set(spread,spread,.004/.012)
   pulse.material.opacity=.76*(1-phase)
  }
 }
 
 function receiver(p,colors){
- const {group,box,cyl,mat,basic,steel,chrome,marine,pack,shape,mesh}=p
+ const {group,box,cyl,mat,basic,steel,chrome,marine,fixed,shape,mesh}=p
  const {glass,edge,shell}=colors
  const cup=named(group(),'混合杯')
  const x=W/2+wall,z=D/2+wall
@@ -353,6 +419,7 @@ function receiver(p,colors){
    box([length,.02,.009],shell,[sign*(W/2-length/2),level(50*i),D/2+wall+.0045],cup)
   }
  }
+ fixed(cup)
  // Keep only the four side walls. The sensing plate is already flush
  // with the floor and the separate surface below closes the top.
  const skin=new T.BoxGeometry(W-.002,1,D-.002)
@@ -362,7 +429,6 @@ function receiver(p,colors){
  const water=named(mesh(skin,mat('#1e9adb',.8,.08,.19),[0,0,0],cup),'混合水')
  const surface=named(mesh(new T.PlaneGeometry(W-.002,D-.002),basic('#1e9adb'),[0,0,0],cup),'杯中液面')
  surface.rotation.x=-Math.PI/2
- pack(cup)
  return (volume,temp)=>{
   const y=level(volume),height=y-floor
   water.visible=surface.visible=volume>1e-7
@@ -378,7 +444,7 @@ function receiver(p,colors){
 
 function create(values){
  const {duration,ta,tb}=measure(values)
- const k=makeKit(),{root}=k,p=workshop(k)
+ const k=makeKit(),{root}=k,p={...workshop(k),...fixtures(k)}
  const colors={
   shell:p.mat('#183759',1,.27,.28),ink:p.basic('#0c243b'),scale:p.basic('#397397'),
   amber:p.basic('#ffd266'),glass:p.mat('#7fd8ee',.095,.1,.17),edge:p.mat('#55c9dc',.85,.31,.24)
@@ -387,6 +453,7 @@ function create(values){
  const volume=column(p,colors,-1,values),temperature=column(p,colors,1,values)
  const scaleGeo=scaleGeometry()
  const A=reservoir(p,colors,-1,ta,scaleGeo),B=reservoir(p,colors,1,tb,scaleGeo),cup=receiver(p,colors)
+ p.bake()
  function update(seconds){
   const time=Math.max(0,Math.min(duration,seconds))
   const s=root.userData.state=sample(values,time)

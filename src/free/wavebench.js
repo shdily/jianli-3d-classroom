@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
-import {makeKit} from '../primitives.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {makeKit,texture} from '../primitives.js'
 import {named,workshop} from '../instrument-parts.js'
 
 const ends=['未连接','固定端','自由端','无反射']
@@ -63,6 +64,63 @@ function control(obj,slot,value){
  obj.userData.slot=slot
  if(value!==undefined)obj.userData.value=value
  return obj
+}
+
+// All legends are fixed in this layout. Keep the same pixel density as
+// workshop.text, with a gutter around each label for mipmapped views.
+function legends(p){
+ const labels=[],width=2048,pad=12
+ const paper=new T.MeshBasicMaterial({transparent:true,depthWrite:false,toneMapped:false})
+ let x=pad,y=pad,row=0
+ p.text=(text,w,h,pos,parent,color)=>{
+  if(typeof document==='undefined')return
+  const W=Math.ceil(420*w),H=Math.ceil(420*h)
+  if(x+W+pad>width){x=pad;y+=row+2*pad;row=0}
+  const plane=p.mesh(new T.PlaneGeometry(w,h),paper,pos,parent)
+  labels.push({text,color,x,y,W,H,uv:plane.geometry.attributes.uv})
+  row=Math.max(row,H);x+=W+2*pad
+  return plane
+ }
+ return ()=>{
+  if(!labels.length)return
+  const height=y+row+pad
+  paper.map=texture(width,height,ctx=>{
+   ctx.textAlign='center';ctx.textBaseline='middle'
+   for(const {text,color,x,y,W,H,uv} of labels){
+    ctx.font='700 '+Math.floor(.81*H)+'px -apple-system, BlinkMacSystemFont, Arial, sans-serif'
+    ctx.fillStyle=color;ctx.fillText(text,x+W/2,y+H*.53,W*.98)
+    for(let i=0;i<uv.count;i++)uv.setXY(i,(x+W*uv.getX(i))/width,1-(y+H*(1-uv.getY(i)))/height)
+   }
+  })
+  paper.map.anisotropy=4
+ }
+}
+
+// The original key and detent meshes remain in their local frames for
+// picking. Only the fixed panel gets baked, before the moving parts exist.
+function bakePanel(k){
+ const groups=new Map()
+ k.root.updateMatrixWorld(true)
+ k.root.traverse(o=>{
+  if(!o.isMesh)return
+  if(!groups.has(o.material))groups.set(o.material,[])
+  groups.get(o.material).push(o)
+ })
+ for(const [material,sources] of groups){
+  if(sources.length<2)continue
+  const parts=sources.map(o=>{
+   const part=o.geometry.clone().applyMatrix4(o.matrixWorld)
+   if(!part.index)part.setIndex(Array.from({length:part.attributes.position.count},(_,i)=>i))
+   o.layers.set(1);o.userData.batchSource=true
+   return part
+  })
+  const batch=named(k.mesh(mergeGeometries(parts),material),'示波台固定件')
+  batch.userData.helper=true
+  batch.raycast=(ray,hits)=>{
+   if(!ray.layers.isEnabled(1))for(const o of sources)o.raycast(ray,hits)
+  }
+  for(const part of parts)part.dispose()
+ }
 }
 
 function chassis(p,c){
@@ -223,17 +281,20 @@ function strand(p,name,material,segments,radius,closeEnds=false){
   line.visible=last>0
   geometry.setDrawRange(0,last*6*sides)
   for(let i=0;i<=last;i++)y[i]=sample(i===last?fraction:i/segments)
-  let stretch=1
+  // Use a centred derivative even at the terminal section. At a free
+  // boundary the mirror pulse makes this slope zero at every instant.
+  const slopeAt=f=>(sample(f+1/segments)-sample(f-1/segments))*segments/10
+  const terminal=Math.min(2.45,Math.hypot(1,slopeAt(fraction)))
   for(let i=0;i<=segments;i++){
    const k=Math.min(i,last)
    const x=left+5*(k===last?fraction:k/segments)
    // Thicken the steep parts in projection to keep a narrow pulse legible.
-   const slope=(y[Math.min(k+1,last)]-y[Math.max(0,k-1)])*segments/10
-   stretch=Math.min(2.45,Math.hypot(1,slope))
+   const stretch=k===last?terminal:Math.min(2.45,Math.hypot(1,
+    k===0||k+1===last?slopeAt(k/segments):(y[k+1]-y[k-1])*segments/10))
    for(let j=0;j<sides;j++)positions.setXYZ(i*sides+j,x,y[k]+dy[j]*stretch,.15+dz[j])
   }
   positions.needsUpdate=true
-  return stretch
+  return terminal
  }
 }
 
@@ -241,15 +302,24 @@ function termination(p,c,end){
  const {group,box,soft,cyl,sleeve,bolt,chrome,steel,pack}=p
  const unit=control(named(group([right,axis,0]),'边界组件'),0)
  const joint=named(group([0,0,.15],unit),'右端标记')
+ // The cord terminates against the flat of a D-shaped core. Two thin
+ // retaining cheeks straddle the final section without cutting the tube.
+ function socket(radius,color){
+  const shape=new T.Shape()
+  shape.absarc(0,0,radius,-Math.PI/2,Math.PI/2,false);shape.closePath()
+  const core=new T.ExtrudeGeometry(shape,{depth:.056,bevelEnabled:false,curveSegments:12})
+  named(p.mesh(core,color,[0,0,-.028],joint),'绳端承面')
+  for(const side of [-1,1])cyl('z',radius,.009,color,[0,0,side*.0325],joint)
+ }
  if(end===1){
   soft([.202,.614,.0975],steel,[.185,0,.11875],unit,.038)
   for(const side of [-1,1])bolt([.185,side*.196,.1735],unit,.045)
   // Seat the fixed jaw on the front face of the plate, with a visible
   // retaining stud. The cord still ends exactly at the 10 m mark.
-  box([.168,.085,.041],c.navy,[.126,0,.038],joint)
+  box([.136,.085,.041],c.navy,[.142,0,.038],joint)
   cyl('z',.032,.014,chrome,[.169,0,.0655],joint,.029,6)
-  cyl('z',.066,.068,c.coral,[0,0,.004],joint)
-  cyl('z',.029,.012,steel,[0,0,.044],joint,.023,20)
+  socket(.074,c.coral)
+  cyl('z',.029,.012,steel,[0,0,.043],joint,.023,20)
  }else if(end===2){
   // The ring travels freely on the polished guide, allowing a nonzero y
   // at the right edge. Both collars clear the largest possible 2A crest.
@@ -261,9 +331,19 @@ function termination(p,c,end){
   }
   named(sleeve('y',.032,.073,.124,p.gold,[.187,0,.01],joint),'滑环')
   for(const side of [-1,1])sleeve('y',.032,.057,.014,steel,[.187,side*.069,.01],joint)
-  cyl('x',.024,.08,chrome,[.079,0,.01],joint)
-  cyl('z',.053,.069,c.mint,[0,0,0],joint)
-  cyl('z',.023,.012,steel,[0,0,.0405],joint,.019,16)
+  // The two contact edges follow the faceted cylinder and the sliding
+  // sleeve. A straight rod would pierce both at the centre of its ends.
+  const link=new T.BoxGeometry(1,2,2,1,6,8)
+  const pos=link.attributes.position
+  for(let i=0;i<pos.count;i++){
+   const a=pos.getY(i)*3*2*Math.PI/48,b=pos.getZ(i)*4*2*Math.PI/96
+   const x=pos.getX(i)<0?.053*Math.cos(a):.187-.073*Math.cos(b)
+   pos.setXYZ(i,x,.053*Math.sin(a),.073*Math.sin(b))
+  }
+  link.computeVertexNormals()
+  named(p.mesh(link,chrome,[0,0,.01],joint),'滑环连杆')
+  socket(.053,c.mint)
+  cyl('z',.023,.012,steel,[0,0,.043],joint,.019,16)
  }else{
   // Two open chevrons show a continuation rather than a reflecting wall.
   for(const x of [.079,.204])for(const side of [-1,1])
@@ -282,9 +362,16 @@ function termination(p,c,end){
 
 function marker(p,c,x,y,name){
  const light=control(named(p.group([x,y,.26]),name),4)
- p.cyl('z',.091,.041,c.ink,[0,0,0],light)
- p.cyl('z',.071,.014,c.amber,[0,0,.0275],light)
- p.cyl('z',.03,.005,c.white,[0,0,.037],light)
+ // Keep the sample itself and the 10 m end fitting readable through the ring.
+ const rim=(inner,outer,h,z,color)=>{
+  const profile=[[inner,-h],[outer,-h],[outer,h],[inner,h],[inner,-h]]
+  const turn=new T.LatheGeometry(profile.map(v=>new T.Vector2(...v)),40)
+  p.mesh(turn,color,[0,0,z],light).rotation.x=Math.PI/2
+ }
+ rim(.054,.103,.014,0,c.ink)
+ rim(.061,.094,.006,.02,c.amber)
+ for(const s of [-1,1])p.box([.014,.021,.005],c.white,[0,s*.0775,.0285],light)
+ p.pack(light)
  return light
 }
 function arrow(p,c,forward){
@@ -293,6 +380,7 @@ function arrow(p,c,forward){
  const hue=forward?c.mint:c.coral
  p.cyl('x',.023,.343,hue,[-.069,0,0],obj)
  p.cyl('x',.081,.154,hue,[.1795,0,0],obj,0,24)
+ p.pack(obj)
  if(!forward)obj.rotation.z=Math.PI
  return obj
 }
@@ -304,10 +392,13 @@ function create(values){
   baseline:basic('#91cce9'),white:basic('#fffde8'),amber:basic('#ffca4a'),mint:basic('#34f4ce'),coral:basic('#ff7568')
  }
  const w=wave(values),duration=2*w.time
+ const print=legends(p)
  chassis(p,c)
  scale(p,c,w)
  keypad(p,c,values)
  const stops=rail(p,c,values[4]),root=k.root
+ print()
+ bakePanel(k)
  if(!w.end)return {root,duration,stops,update(){}}
  // No pulse reaches x = 0 in the observation window. Seat the open
  // first section of the tube at the panel without covering the scale.

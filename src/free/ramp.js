@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit,texture} from '../primitives.js'
 import {named,rad,workshop} from '../instrument-parts.js'
@@ -121,20 +122,67 @@ function tickRow(parent,ticks){
  row.userData.helper=true
  parent.add(row)
 }
+
+// Bake the sample trays, keys and scales once per finish.
+// Each original remains addressable by the picking ray.
+function panelRows(root){
+ const sets=new Map()
+ root.updateMatrixWorld(true)
+ for(const group of root.children){
+  if(group.name==='高支架'||group.name==='低支架')continue
+  group.traverse(o=>{
+   if(!o.isMesh||o.isInstancedMesh||!o.layers.isEnabled(0)||o.material.map||o.material.transparent)return
+   if(!sets.has(o.material))sets.set(o.material,[])
+   sets.get(o.material).push(o)
+  })
+ }
+ for(const [paint,pieces] of sets){
+  if(pieces.length<2)continue
+  const sections=pieces.map(part=>{
+   const g=part.geometry.clone().applyMatrix4(part.matrixWorld)
+   if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,j)=>j))
+   part.layers.set(1)
+   part.userData.batchSource=true
+   return g
+  })
+  const row=new T.Mesh(mergeGeometries(sections),paint)
+  sections.forEach(g=>g.dispose())
+  row.raycast=(ray,hits)=>{
+   if(!ray.layers.isEnabled(1))for(const part of pieces)part.raycast(ray,hits)
+  }
+  row.userData.helper=true
+  root.add(row)
+ }
+}
 // Both ends of the brace are cut to the post facets. A circular
 // approximation leaves small gaps between the vertices of each post.
 const postRadius=.149,postOffset=.246,postSides=32
+const stationAngle=2*Math.PI/postSides
+function postFace(x){
+ const side=Math.floor(Math.asin(Math.abs(x)/postRadius)/stationAngle)
+ const a=(side+.5)*stationAngle
+ return (postRadius*Math.cos(stationAngle/2)-Math.abs(x)*Math.sin(a))/Math.cos(a)
+}
+// A small saddle gives the screw a flat bearing face on a round post.
+function screwSeat(){
+ const geo=new T.BoxGeometry(2,.07,2,4)
+ const v=geo.attributes.position
+ for(let i=0;i<v.count;i++){
+  const x=v.getX(i),offset=Math.abs(x)===.5?postRadius*Math.sin(stationAngle):.036
+  const at=Math.sign(x)*offset
+  v.setXYZ(i,at,v.getY(i),v.getZ(i)>0?.156:postFace(at))
+ }
+ geo.computeVertexNormals()
+ return geo
+}
 function braceGeometry(){
- const step=2*Math.PI/postSides
- const station=i=>postRadius*Math.sin(i*step)
+ const station=i=>postRadius*Math.sin(i*stationAngle)
  const half=[0,station(1),station(2),station(3),station(4),.111,.119,station(5),.1265,.127]
  const n=half.length-1,geo=new T.BoxGeometry(2,.054,2,2*n)
  const p=geo.attributes.position
  for(let i=0;i<p.count;i++){
   const x=half[Math.round(Math.abs(p.getX(i))*n)]
-  const side=Math.floor(Math.asin(x/postRadius)/step)
-  const a=(side+.5)*step
-  const extent=(postRadius*Math.cos(step/2)-x*Math.sin(a))/Math.cos(a)
+  const extent=postFace(x)
   const y=.011+Math.sqrt(Math.max(0,.016**2-Math.max(0,x-.111)**2))
   p.setXYZ(i,Math.sign(p.getX(i))*x,Math.sign(p.getY(i))*y,Math.sign(p.getZ(i))*(postOffset-extent))
  }
@@ -182,8 +230,6 @@ function create(values){
   box([.474,.126,.034],selected?cyan:marine,[0,0,-.017],strap)
   for(const side of [-1,1])cap(strap,side*.161,0,-.034,-1,.037)
  }
- pack(straps)
- pack(frame)
  const labels=[angle===null?'斜面空位':'倾角 '+angle+'°',surface?.name??'接触面空位',slots[2].options[values[2]],'终点 '+length+' m',step?'闪 '+step+' s':'频闪关']
  for(const [i,label] of labels.entries()){
   const key=tag(named(group([(i-2)*1.68,deck-.26,.98]),slots[i].name),i)
@@ -209,7 +255,6 @@ function create(values){
   box([.075,.434,.008],screen,[x,y,-.097],back)
   box([.021,.434,.014],marine,[x-.048,y,-.1],back)
  }
- pack(back)
  const pink=basic('#fc879c'),blue=basic('#36566f')
  text('沿坡受力 / N',1.824,.276,[0,2.04,.142],meter)
  for(const side of [-1,1])box([.27,.021,.009],blue,[side*.92,2.04,.14],meter)
@@ -259,9 +304,8 @@ function create(values){
  }
  text('倾角',.594,.204,[.33,.765,.006],dial)
  text(angle===null?'—':angle+'°',.705,.36,[.33,.443,.006],dial,'#ffbf5e')
- pack(meter)
  const model={root,duration,update(){}}
- if(angle===null)return model
+ if(angle===null){panelRows(root);return model}
  const a=angle*rad
  const rail=tag(named(group([-.98,-1.70+edge*Math.sin(a)+depth*Math.cos(a),0]),'斜面'),0)
  rail.rotation.z=-a
@@ -270,7 +314,7 @@ function create(values){
  if(surface)tag(named(box([2*edge,.08,1.18],skins[values[1]],[0,-.04,0],rail),'接触层'),1)
  // The two jacks slide along the base. Cut both saddles to the actual
  // underside of the beam, with no vertical post penetrating the slope.
- const crossbar=braceGeometry()
+ const crossbar=braceGeometry(),seatPad=screwSeat()
  for(const sign of [-1,1]){
   const p=new T.Vector3(sign*edge,-depth,0).applyMatrix4(rail.matrix)
   const x=p.x-sign*.31,y=p.y+sign*.31*Math.tan(a),rise=.18*Math.tan(a)
@@ -287,7 +331,8 @@ function create(values){
    cyl('y',.154,.025,steel,[0,split+.0125,z],jack,.154,32)
    cyl('y',.097,h-split-.025,chrome,[0,(split+.025+h)/2,z],jack,.097,28)
    const signZ=Math.sign(z)
-   cap(jack,0,brace,z+signZ*postRadius,signZ,.033)
+   named(mesh(seatPad,marine,[0,brace,z],jack),'横撑螺钉座').rotation.y=signZ<0?Math.PI:0
+   cap(jack,0,brace,z+signZ*.156,signZ,.033)
    for(const side of [-1,1]){
     const x=side*.191
     cyl('y',.035,.015,steel,[x,.0915,z],jack,.035,12)
@@ -309,7 +354,6 @@ function create(values){
   soft([.114,.214,.097],navy,[x,-.107,-.0485],guide,.018)
   cap(guide,x,-.106,0,1,.04)
  }
- pack(guide)
  // The far side exposes the joint between the carrier and its end plates.
  const rear=named(group([0,-.283,-.59],rail),'背面加强条')
  for(const y of [-.126,.126])box([4.616,.049,.042],marine,[0,y,-.021],rear)
@@ -317,7 +361,6 @@ function create(values){
   soft([.177,.359,.044],steel,[side*2.396,0,-.022],rear,.019)
   for(const y of [-.1,.1])cap(rear,side*2.396,y,-.044,-1,.038)
  }
- pack(rear)
  const rulerTicks=[]
  for(let j=0;j<=20;j++){
   const x=X(j/10),major=j%5===0,h=major?.106:.061
@@ -351,10 +394,11 @@ function create(values){
   line.rotation.x=-Math.PI/2
   tag(box([.043,.078,.008],cyan,[X(length),-.04,.594],rail),3)
  }
+ panelRows(root)
  if(!surface||!mass)return model
  const slider=tag(named(group([X(0),0,0],rail),'滑块'),2)
  named(box([.616,.038,.756],rubber,[0,.019,0],slider),'滑块底面')
- named(soft([.68,.305,.8],mat('#fb7a25'),[0,.1905,0],slider,.04),'橙块')
+ named(soft([.68,.305,.8],mat('#fb7a25'),[0,.1905,0],slider,.021),'橙块')
  soft([.581,.059,.682],navy,[0,.3725,0],slider,.023)
  text(mass+' kg',.507,.186,[0,.405,-.075],slider,'#fff8df',-Math.PI/2)
  for(let j=0;j<mass*2;j++)box([.072,.012,.115],amber,[(j+.5-mass)*.118,.408,.153],slider)
@@ -372,19 +416,35 @@ function create(values){
  named(shape(point,.038,amber,[0,-.082,.65],slider,0),'滑块指针')
  cyl('z',.033,.009,navy,[0,.176,.6735],slider)
  pack(slider)
- const marks=[]
+ const marks=[],stamp=duration&&step?new T.CylinderGeometry(.031,.031,.008,20).rotateX(Math.PI/2):null
  if(duration&&step)for(let j=0;j*step<=time+1e-10;j++){
   const x=X(data.acceleration*(j*step)**2/2)
-  const dot=tag(named(cyl('z',.031,.008,ice,[x,-.401,.594],rail,.031,20),'频闪点'+j),4)
+  const dot=tag(named(mesh(stamp,ice,[x,-.401,.594],rail),'频闪点'+j),4)
   // Keep the first, closely spaced marks separate even at low acceleration.
   const gap=unit*data.acceleration*step**2/2*Math.max(1,2*j-1)
   dot.scale.x=Math.min(1,.42*gap/.031)
   marks.push(dot)
  }
+ // The visible samples are always a prefix, even during backward seeks.
+ const flashes=marks.length?new T.InstancedMesh(stamp,ice,marks.length):null
+ if(flashes){
+  marks.forEach((dot,j)=>{
+   dot.updateMatrix()
+   flashes.setMatrixAt(j,dot.matrix)
+   dot.layers.set(1);dot.userData.batchSource=true
+  })
+  flashes.userData.helper=true
+  flashes.computeBoundingSphere()
+  rail.add(tag(flashes,4))
+ }
  model.update=t=>{
   const now=T.MathUtils.clamp(t,0,duration)/slow
   slider.position.x=X(Math.min(length,data.acceleration*now**2/2))
-  marks.forEach((dot,j)=>{dot.visible=j*step<=now+1e-10})
+  if(flashes){
+   const count=Math.min(marks.length,1+Math.floor((now+1e-10)/step))
+   marks.forEach((dot,j)=>{dot.visible=j<count})
+   flashes.count=count
+  }
  }
  model.update(0)
  return model

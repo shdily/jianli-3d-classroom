@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {makeKit,texture} from '../primitives.js'
 import {named,rad,tau,workshop} from '../instrument-parts.js'
+import {batchRigidParts} from '../batches.js'
 
 const amounts=[0,.05,.1,.15,.2],temperatures=[200,250,300,350,400]
 const volumes=[0,2,2.5,3,3.5,4],modes=['等压','等温','等容'],factors=[.5,.75,1,1.25,1.5,1.75,2]
@@ -63,6 +64,51 @@ const select=(node,slot,value)=>{
  return node
 }
 
+// The fixed legends share one texture at their original pixel density.
+// Keep the changing four-field readout and the moving pointer independent.
+function legends(p,root){
+ const labels=[],width=1536,pad=8
+ let x=pad,y=pad,row=0
+ p.text=(str,w,h,position,parent,color)=>{
+  if(typeof document==='undefined')return
+  const u=Math.ceil(w*420),v=Math.ceil(h*420)
+  if(x+u+pad>width){x=pad;y+=row+2*pad;row=0}
+  labels.push({str,w,h,position,parent,color,x,y,u,v})
+  x+=u+2*pad
+  row=Math.max(row,v)
+ }
+ return ()=>{
+  if(!labels.length)return
+  const height=y+row+pad,positions=[],uv=[],indices=[]
+  const material=new T.MeshBasicMaterial({transparent:true,depthWrite:false,toneMapped:false})
+  material.map=texture(width,height,c=>{
+   c.textAlign='center';c.textBaseline='middle'
+   for(const {str,color,x,y,u,v} of labels){
+    c.font='700 '+Math.floor(.81*v)+'px -apple-system, BlinkMacSystemFont, Arial, sans-serif'
+    c.fillStyle=color
+    c.fillText(str,x+u/2,y+v*.53,u*.98)
+   }
+  })
+  root.updateMatrixWorld(true)
+  for(const {w,h,position,parent,x,y,u,v} of labels){
+   const j=positions.length/3
+   for(const dy of [0,1])for(const dx of [0,1]){
+    const corner=new T.Vector3((dx-.5)*w,(dy-.5)*h,0).add(new T.Vector3(...position))
+    positions.push(...corner.applyMatrix4(parent.matrixWorld).toArray())
+    uv.push((x+dx*u)/width,1-(y+(1-dy)*v)/height)
+   }
+   indices.push(j,j+1,j+2,j+2,j+1,j+3)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(indices)
+  const print=named(p.mesh(g,material),'固定面板刻字')
+  // For picking use the actual key, dial or rule behind the printed ink.
+  print.raycast=()=>{}
+ }
+}
+
 function chassis(p,paint,values){
  const {group,soft,cyl,steel,chrome,box,rubber,pack,text,bolt}=p
  const {navy,ink,rim,ice,amber,grid}=paint
@@ -99,6 +145,7 @@ function chassis(p,paint,values){
  grip.userData.slide=true
  soft([.51,.252,.18],amber,[0,0,0],grip,.047)
  for(let i=-1;i<=1;i++)box([.023,.137,.012],ink,[i*.086,0,.096],grip)
+ pack(grip)
  const mode=select(named(group([-3,deck-.295,1.505]),slots[4].name),4)
  soft([1.423,.389,.035],rim,[0,0,.0175],mode,.016)
  text((values[3]===2?'温度':'体积')+' × '+factors[values[4]],1.287,.253,[0,0,.04],mode,'#fff3c8')
@@ -151,7 +198,7 @@ function cylinder(p,paint,values,initial){
  cyl('y',1.046,.023,chrome,[0,-.0115,0],holder)
  for(let i=0;i<16;i++){
   const a=tau*i/16
-  cyl('y',.023,.006,steel,[1.068*Math.cos(a),-.02,1.068*Math.sin(a)],holder,.023,6)
+  cyl('y',.02,.006,steel,[1.068*Math.cos(a),-.02,1.068*Math.sin(a)],holder,.02,6)
  }
  pack(holder)
  if(!values[2])return ()=>{}
@@ -199,10 +246,12 @@ function cylinder(p,paint,values,initial){
  pack(rule)
  // A free piston avoids an external shaft exceeding the travel at 8 L.
  const plunger=select(named(group([0,0,0],tank),'活塞'),2)
- named(cyl('y',.921,.045,amber,[0,.0225,0],plunger),'活塞下沿')
- cyl('y',.937,.047,rubber,[0,.0685,0],plunger)
+ // Match the barrel's 96 flats so running clearance stays uniform around
+ // the circumference, including halfway between two vertices.
+ named(cyl('y',.935,.045,amber,[0,.0225,0],plunger,.937,96),'活塞下沿')
+ named(cyl('y',.937,.047,rubber,[0,.0685,0],plunger,.937,96),'活塞下密封圈')
  cyl('y',.932,.108,orange,[0,.146,0],plunger)
- cyl('y',.937,.041,rubber,[0,.2205,0],plunger)
+ named(cyl('y',.937,.041,rubber,[0,.2205,0],plunger,.937,96),'活塞上密封圈')
  cyl('y',.928,.038,steel,[0,.26,0],plunger,.886)
  cyl('y',.695,.035,navy,[0,.2965,0],plunger,.654)
  ring('y',.585,.016,amber,[0,.33,0],plunger)
@@ -303,7 +352,7 @@ function manometer(p,paint,parent,pMax,initial){
  cyl('z',.819,.094,navy,[0,0,.047],gauge,.857,96)
  sleeve('z',.764,.857,.093,steel,[0,0,.1405],gauge,.836)
  named(cyl('z',.762,.026,ink,[0,0,.107],gauge,.762,96),'压强表盘')
- ring('z',.769,.013,chrome,[0,0,.187],gauge)
+ named(ring('z',.777,.013,chrome,[0,0,.2],gauge,96),'表盘镶边')
  const angle=f=>(225-270*f)*rad
  for(let i=0;i<=40;i++){
   const a=angle(i/40),c=Math.cos(a),s=Math.sin(a)
@@ -373,7 +422,7 @@ function instruments(p,paint,values,initial,end){
  const {group,soft,box,bolt,text,steel,pack}=p
  const {rim,navy,ink,grid}=paint
  const board=named(group([1.575,0,.213]),'测量箱')
- soft([4.772,3.924,1.098],rim,[0,.302,-.549],board,.103)
+ named(soft([4.772,3.924,1.098],rim,[0,.302,-.549],board,.103),'测量箱壳')
  soft([4.646,3.797,.06],navy,[0,.302,-1.128],board,.029)
  const rear=group([0,.302,-1.158],board)
  rear.rotation.y=Math.PI
@@ -383,10 +432,11 @@ function instruments(p,paint,values,initial,end){
    box([.012,.052,.669],ink,[side*2.392,.47+j*.116,-.55],board)
   }
   for(const y of [-1.682,1.682])bolt([side*2.112,y,.006],rear,.052)
-  bolt([side*2.174,-1.514,.006],board,.045)
+  bolt([side*1.38,-1.514,.006],board,.045)
   const foot=group([side*1.84,deck,.2075],board)
-  soft([.598,.111,.415],steel,[0,.0555,0],foot,.019)
-  bolt([0,.117,.032],foot,.063,'y')
+  // Reach the flat wall above the case fillet, below the row of keys.
+  named(soft([.598,.161,.415],steel,[0,.0805,0],foot,.019),'支脚座')
+  bolt([0,.167,.032],foot,.063,'y')
  }
  for(let i=-7;i<=7;i++)box([.59,.033,.016],grid,[0,-1.041+i*.063,.008],rear)
  pack(board)
@@ -408,6 +458,7 @@ function instruments(p,paint,values,initial,end){
 function create(values){
  const initial=gasState(values,0),end=gasState(values),duration=initial?8:0
  const k=makeKit(),p=workshop(k),{mat,basic}=p
+ const print=legends(p,k.root)
  const paint={
   rim:mat('#126b80',1,.33,.3),navy:mat('#163455',1,.28,.27),orange:mat('#ff7c32',1,.26,.26),
   ink:basic('#071e31'),grid:basic('#416887'),ice:basic('#d9f6ff'),amber:basic('#ffbf46')
@@ -415,6 +466,17 @@ function create(values){
  const stops=chassis(p,paint,values)
  const piston=cylinder(p,paint,values,initial)
  const display=instruments(p,paint,values,initial,end)
+ print()
+ // Only stationary pieces can share a one-time transform upload. Leave
+ // each switch's front plate on its own picking branch.
+ const fixed=[]
+ for(const parent of ['倍率选择','测量箱']){
+  for(const key of k.root.getObjectByName(parent).children){
+   if(!key.isGroup||key.userData.slot===undefined)continue
+   for(const o of key.children.slice(1))if(o.geometry?.type==='BoxGeometry')fixed.push(o)
+  }
+ }
+ batchRigidParts({root:k.root},{traverse:visit=>fixed.forEach(visit)})
  function update(seconds){
   const t=T.MathUtils.clamp(seconds,0,duration)
   const q=duration?gasState(values,t/duration):null

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {named,workshop} from '../instrument-parts.js'
 
@@ -112,11 +113,34 @@ function surface(basic,{lamps,half}){
  return m
 }
 
+// Bake each finish in the coordinate system of its parent, retaining
+// the logical parts for picking. A light fan stays inside its own guide
+// so the probe's raycast exclusion applies to its merged mesh as well.
+function combine(parent,sources){
+ if(sources.length<2)return
+ const inv=parent.matrixWorld.clone().invert()
+ const pieces=sources.map(o=>{
+  const g=o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld))
+  if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i))
+  return g
+ })
+ const geometry=mergeGeometries(pieces)
+ pieces.forEach(g=>g.dispose())
+ if(!geometry)return
+ const batch=new T.Mesh(geometry,sources[0].material)
+ batch.userData.helper=true
+ for(const o of sources){o.layers.set(1);o.userData.batchSource=true}
+ batch.raycast=(ray,hits)=>{
+  if(!ray.layers.isEnabled(1))for(const o of sources)o.raycast(ray,hits)
+ }
+ parent.add(batch)
+}
+
 function create(values){
  const state=setup(values),{lamps,probe,w,half}=state
  const k=makeKit(),{root}=k
  root.scale.setScalar(.936)
- const {group,box,soft,cyl,sleeve,mat,basic,mesh,ball,pack,text,bolt,chrome,steel,rubber,black,marine,white,gold}=workshop(k)
+ const {group,box,soft,cyl,sleeve,mat,basic,mesh,pack,text,bolt,chrome,steel,rubber,black,marine,white,gold}=workshop(k)
  const navy=mat('#203652',1,.33,.28),aqua=mat('#138981'),cream=basic('#ffdc81')
  const led=accents.map(c=>basic(c)),both=[-1,1]
  const slot=(node,i)=>{node.userData.slot=i;return node}
@@ -170,11 +194,11 @@ function create(values){
 
  // The mask is a zero-thickness silhouette on an upright carrier.
  const card=part('遮光片夹座',[0,0,screenZ+cardZ*cm],6)
- soft([1.33,.12,.274],black,[0,-1.63,0],card,.038)
- soft([1.2,.065,.178],gold,[0,-1.5375,0],card,.021)
+ const bottom=-1.505,span=widths.at(-1)*cm+.03
+ soft([span+.104,.12,.274],black,[0,-1.63,0],card,.027)
+ soft([span+.04,.065,.19],gold,[0,-1.5375,0],card,.017)
  // A pair of flared lips seats even the widest card along its entire
  // bottom edge. The V closes on the optical plane, below all incident rays.
- const bottom=-1.505,span=widths.at(-1)*cm+.03
  const lip=new T.Shape()
  lip.moveTo(0,0);lip.lineTo(.009,.059)
  lip.quadraticCurveTo(.011,.071,.025,.071)
@@ -196,7 +220,8 @@ function create(values){
  // share the same annulus, including the contact face against the barrel.
  const finProfile=[[.26,-.009],[.283,-.009],[.283,.009],[.26,.009],[.26,-.009]]
  const fin=new T.LatheGeometry(finProfile.map(p=>new T.Vector2(...p)),48)
- const paths=[]
+ const paths=[],fans=[]
+ const core=new T.SphereGeometry(.041,16,12),edgeDot=new T.SphereGeometry(.022,16,12)
  for(const [i,l] of lamps.entries()){
   const start=point(l.x,l.y,D),aim=point(l.u,l.v),axis=start.clone().sub(aim).normalize()
   const yaw=Math.atan2(axis.x,axis.z),tilt=-Math.asin(axis.y)
@@ -256,6 +281,8 @@ function create(values){
   guide.raycast=({ray})=>!ray.intersectsSphere(worldArea.copy(probeArea).applyMatrix4(marker.matrixWorld))
   const line=basic(accents[i],.12+.16*l.power/100)
   const bright=basic(accents[i],.52+.46*l.power/100)
+  const fan=[]
+  fans.push({guide,fan})
   for(let n=0;n<=8;n++){
    // The highlighted ray goes to the probe whenever the spot covers it.
    // Keep the peripheral guides away from tangency with the card rim.
@@ -265,12 +292,22 @@ function create(values){
    const end=point(x,y)
    if(stop)end.lerp(start,cardZ/D)
    const a=start.clone().lerp(end,.007),b=end.clone().lerp(start,.007)
-   k.rod(a,b,n?.004:.008,n?line:bright,guide)
+   const ray=k.rod(a,b,n?.004:.008,n?line:bright,guide)
+   if(n)fan.push(ray)
    if(n%2)continue
-   const dot=named(ball(n?.022:.041,led[i],[0,0,0],guide),'追光点')
+   const dot=named(mesh(n?edgeDot:core,led[i],[0,0,0],guide),'追光点')
    paths.push({dot,start,end,phase:n/10+i/9})
   }
  }
+ root.updateMatrixWorld(true)
+ const finishes=new Map()
+ root.traverse(o=>{
+  if(!o.isMesh||o.name==='追光点'||o.material.map||o.material.transparent||o.userData.assembly)return
+  if(!finishes.has(o.material))finishes.set(o.material,[])
+  finishes.get(o.material).push(o)
+ })
+ for(const parts of finishes.values())combine(root,parts)
+ for(const {guide,fan} of fans)combine(guide,fan)
  function update(t){
   for(const {dot,start,end,phase} of paths){
    const p=(t/2+phase)%1

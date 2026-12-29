@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {makeKit} from '../primitives.js'
 import {workshop,named,tau} from '../instrument-parts.js'
+import {circuitCopies,circuitLights} from './middle.js'
 
 const pairs=['AC','BC','AD','BD','AB','CD'],percent=[0,25,50,75,100]
 const supply=[1.5,3,4.5,6],loads=[5,10,15,20],ranges=[10,20,40],rating=.6
@@ -173,7 +174,12 @@ function create(values){
  socketsAtEnds(bar,0,0,rodRadius,sides,.204,.087,brass)
  pack(bar)
  const stops=percent.map(p=>new T.Vector3(sliderX(p/100),rodY,.56))
- const slider=control(2,'滑片',[stops[values[2]].x,rodY,depth])
+ const carrier=control(2,'滑片',[stops[values[2]].x,rodY,depth])
+ // The pointer, sleeve and brush are all part of the same draggable
+ // assembly. Keep the stop projection anchored on the yellow handle.
+ const handle=tag(named(group([0,0,.56-depth],carrier),'滑片手柄'),2)
+ handle.userData.slide=true
+ const slider=group([0,0,depth-.56],handle)
  // Flat faces seat the stem, brush arm and pointer. The circular bore
  // uses the rod's exact polygon, so the guide fits at every stop.
  const housing=new T.Shape([[-.143,-.113],[-.113,-.143],[.113,-.143],[.143,-.113],
@@ -196,8 +202,6 @@ function create(values){
  pack(slider)
  const tip=new T.Shape([new T.Vector2(-.119,.143),new T.Vector2(0,.384),new T.Vector2(.119,.143)])
  named(shape(tip,.085,yellow,[0,0,0],slider,0),'滑片指针')
- const handle=tag(named(group([0,0,.56-depth],slider),'滑片手柄'),2)
- handle.userData.slide=true
  named(cyl('z',.108,.162,brass,[0,0,-.186],handle),'握把轴')
  named(soft([.394,.332,.21],yellow,[0,0,0],handle,.063),'滑片握把')
  for(const x of [-.091,0,.091])soft([.031,.184,.024],ink,[x,0,.117],handle,.012)
@@ -279,12 +283,8 @@ function create(values){
   if(!current||points.length===2)return
   const count=Math.ceil(length/.74)
   for(let j=0;j<count;j++){
-   const dot=named(mesh(bead,dotPaint),'电流光点')
-   dot.raycast=()=>{}
-   animations.push(t=>{
-    path.getPoint(((j+.35)/count+t*(.29+2.6*current)/length)%1,dot.position)
-    dot.position.z+=.045
-   })
+   const dot=named(group(),'电流光点')
+   animations.push({dot,path,phase:(j+.35)/count,speed:.29+2.6*current,length,lift:.045})
   }
  }
 
@@ -371,7 +371,8 @@ function create(values){
   wire('外接线'+name,s<0?points:points.reverse(),s<0?red:blue,1)
  }
  for(const g of modules)pack(g)
- function update(t){for(const animate of animations)animate(t)}
+ circuitCopies(root)
+ const update=circuitLights(root,animations,bead,dotPaint)
  update(0)
  return current?{root,update,stops}:{root,update,stops,duration:0}
 }

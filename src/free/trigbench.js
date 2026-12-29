@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {makeKit} from '../primitives.js'
-import {joinRod,named,tau,workshop} from '../instrument-parts.js'
+import {batchFixed,joinRod,named,tau,workshop} from '../instrument-parts.js'
 import {setupTour} from './trig-tour.js'
 
 const pi=Math.PI,sqrt3=Math.sqrt(3),eps=1e-10
@@ -121,9 +121,10 @@ function controls(k,p,values,state){
   bolt([x,2.321,-1.7105],frame,.042)
  }
  const labels=[A?'A = '+A:'选振幅','ω = '+omega,'φ = '+angle(phi),'[0, '+angle(end)+']',modes[mode]]
- const centers=[-3.24,-1.958,-.564,1.093,2.948],sizes=[1.232,1.231,1.423,1.787,1.812]
+ const centers=[-3.24,-1.958,-.564,1.093,2.948],sizes=[1.232,1.231,1.423,1.787,1.812],fixed=[]
  for(const [i,name] of labels.entries()){
   const key=control(named(group([centers[i],2.321,-1.7165]),slots[i].name),i)
+  fixed.push(key)
   const w=sizes[i]
   soft([w,.413,.072],marine,[0,0,.036],key,.029)
   soft([w-.066,.355,.023],face,[0,0,.0835],key,.011)
@@ -168,7 +169,7 @@ function controls(k,p,values,state){
  grip.rotation.x=track.rotation.x
  soft([.437,.184,.09],pink,[0,0,0],grip,.04)
  for(const dx of [-.073,0,.073])box([.027,.106,.01],navy,[dx,0,.05],grip)
- return stops
+ return {stops,fixed:[...fixed,track,grip]}
 }
 
 // Both screens have the same local X,Y grid, including the origin,
@@ -247,8 +248,38 @@ function makeMotion(k,p,state,root){
    guide.setIndex(geometry.index)
    named(mesh(guide,faint),name+'底稿')
   }
+  // Move just the last ring onto the travelling point. Save its original
+  // frame first, since the next seek may go backwards into the same cell.
+  const {position,normal}=geometry.attributes,columns=sides+1
+  const saved=[position,normal].map(attr=>{
+   attr.setUsage(T.DynamicDrawUsage)
+   return {attr,row:new Float32Array(3*columns)}
+  })
+  const tangent=V(),center=V(),n=V(),rotation=new T.Quaternion()
+  let moved=-1
   traces.push(u=>{
-   const offset=Math.floor(count*u)*sides*6
+   const end=Math.ceil(count*u),offset=end*sides*6
+   if(moved>=0){
+    for(const {attr,row} of saved){
+     attr.array.set(row,moved*3)
+     attr.addUpdateRange(moved*3,row.length);attr.needsUpdate=true
+    }
+    moved=-1
+   }
+   if(end!==count*u){
+    moved=end*columns
+    for(const {attr,row} of saved){
+     row.set(attr.array.subarray(moved*3,moved*3+row.length))
+     attr.addUpdateRange(moved*3,row.length);attr.needsUpdate=true
+    }
+    path.getPoint(u,center)
+    rotation.setFromUnitVectors(geometry.tangents[end],path.getTangentAt(u,tangent))
+    for(let j=moved;j<moved+columns;j++){
+     n.fromBufferAttribute(normal,j).applyQuaternion(rotation)
+     normal.setXYZ(j,n.x,n.y,n.z)
+     position.setXYZ(j,center.x+radius*n.x,center.y+radius*n.y,center.z+radius*n.z)
+    }
+   }
    geometry.setDrawRange(0,offset)
    guide?.setDrawRange(offset,geometry.index.count-offset)
   })
@@ -265,7 +296,11 @@ function makeMotion(k,p,state,root){
  const wheel=control(named(group(center.toArray()),'转盘'),0)
  soft([.159,1.816,.181],marine,[-.269,-.818,0],wheel,.037)
  cyl('x',.112,.127,steel,[-.126,0,0],wheel)
- cyl('x',.123,.125,marine,[0,0,0],wheel)
+ // The radius bears on a full facet of a rotating hub. Setting the
+ // apothem, rather than the circumradius, keeps the foot flush at all angles.
+ const hubShape=new T.CylinderGeometry(.12/Math.cos(pi/12),.12/Math.cos(pi/12),.125,12)
+  .rotateY(pi/12).rotateZ(-pi/2)
+ const hub=named(mesh(hubShape,marine,[0,0,0],wheel),'转盘轮毂')
  // The scale is fixed behind the moving radius. It is fastened to
  // the post at six o'clock, not suspended in the pointer's swept plane.
  k.sleeve('x',r-.009,r+.151,.026,p.navy,[-.153,0,0],wheel)
@@ -279,7 +314,7 @@ function makeMotion(k,p,state,root){
  }
  pack(wheel)
  const arm=named(cyl('y',.026,1,p.purple,[0,0,0],wheel),'半径')
- const axis=named(line(k,center,V(X(1)+.092,axisY,0),.009,p.main,root),'中心轴')
+ const axis=named(line(k,V(rotorX+.0785,axisY,0),V(X(1)+.092,axisY,0),.009,p.main,root),'中心轴')
  axis.visible=mode===0||mode===3
  const point=named(ball(.086,p.white),'动点')
  const rotating=named(ball(.076,p.purple),'圆上点')
@@ -323,6 +358,7 @@ function makeMotion(k,p,state,root){
   const a=point.position.copy(space(u)),b=rotating.position.copy(a).setX(rotorX)
   sPoint.position.copy(sine(u));cPoint.position.copy(cosine(u))
   const dy=(a.y-axisY)/r,dz=a.z/r
+  hub.rotation.x=phase(u)
   joinRod(arm,[0,.12*dy,.12*dz],[0,(r-.07)*dy,(r-.07)*dz])
   joinRod(fromWheel,b.toArray(),a.toArray())
   joinRod(spindle,[a.x,axisY,0],a.toArray())
@@ -345,8 +381,9 @@ function create(values){
   grid:basic('#1e3950'),main:basic('#335672'),white:basic('#c8e3ed'),
   teal:basic('#28f8d8'),gold:basic('#ffbb4d'),pink:basic('#ff6f9e'),purple:basic('#b294ff')
  }
- const stops=controls(k,p,values,state)
- grid(k,p,state,false);grid(k,p,state,true)
+ const {stops,fixed}=controls(k,p,values,state)
+ fixed.push(grid(k,p,state,false),grid(k,p,state,true))
+ batchFixed(root,fixed,'刻度与面板')
  named(group([x0,axisY,0]),'原点')
  named(group([x0+span,axisY,0]),'终点')
  named(group([rotorX,axisY,0]),'圆心')

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit} from '../primitives.js'
 import {named,tau,workshop} from '../instrument-parts.js'
+import {batchRigidParts} from '../batches.js'
 
 const turns=[0,50,100,150,200],volts=[3,6,9,12],loads=[Infinity,6,12,24,48],hz=[25,50,100]
 const slots=[
@@ -60,7 +61,7 @@ export const lab={
 
 const cx=-1.448,cy=.423,leg=1.014,reach=1.233,post=1.021
 const yoke=1.446,half=.2015,faceZ=.191,back=-.638
-const radius=.402,rise=.826,wire=.063
+const radius=.402,rise=.826,wire=.063,socket=reach-.108,grip=.084
 const windowPath=(a,b)=>new T.Path([[-a,-b],[-a,b],[a,b],[a,-b]].map(p=>new T.Vector2(...p)))
 function pick(node,slot,name,value){
  named(node,name)
@@ -81,17 +82,22 @@ class Winding extends T.Curve{
   const slope=2*rise/(radius*tau*this.count)
   const endpoint=(a,y,z)=>new T.Vector3(side*a,y,z)
   this.top=new T.CubicBezierCurve3(
-   endpoint(reach-.108,post,-.228),endpoint(.79,post,-.228),
+   endpoint(socket-grip,post,-.228),endpoint(.79,post,-.228),
    endpoint(radius,rise+.213*slope,-.213),endpoint(radius,rise,0))
   this.bottom=new T.CubicBezierCurve3(
    endpoint(radius,-rise,0),endpoint(radius,-rise-.213*slope,.213),
-   endpoint(.79,-post,.228),endpoint(reach-.108,-post,.228))
+   endpoint(.79,-post,.228),endpoint(socket-grip,-post,.228))
  }
  sample(t,p,tangent){
-  if(tangent&&(t===0||t===1))return p.set(t?this.side:-this.side,0,0)
   const s=this.segments*t,edge=this.segments-24
+  // The last three spans at either terminal stay straight inside the crimp.
+  const end=Math.min(s,this.segments-s)
+  if(end<=3+1e-9){
+   const d=t<.5?1:-1
+   return tangent?p.set(-d*this.side,0,0):p.set(this.side*(socket-grip*end/3),d*post,-d*.228)
+  }
   if(s<24||s>edge){
-   const curve=s<24?this.top:this.bottom,u=s<24?s/24:(s-edge)/24
+   const curve=s<24?this.top:this.bottom,u=s<24?(s-3)/21:(s-edge)/21
    return tangent?curve.getTangent(u,p):curve.getPoint(u,p)
   }
   const u=(s-24)/(edge-24),a=tau*this.count*u,c=Math.cos(a),b=Math.sin(a)
@@ -125,8 +131,11 @@ function core(parts,m){
  const formers=new Map()
  // Short hollow ferrules fit the straight approaches to the studs. The
  // winding itself still touches each terminal over its complete end face.
- const crimp=(m.n1||m.n2)&&new T.LatheGeometry([[.071,0],[.086,0],[.086,.022],[.081,.032],
-  [.081,.077],[.076,.084],[.071,.084],[.071,0]].map(p=>new T.Vector2(...p)),24)
+ const bore=.071
+ const crimp=(m.n1||m.n2)&&new T.LatheGeometry([[bore,0],[.086,0],[.086,.022],[.081,.032],
+  [.081,.077],[.076,grip],[bore,grip],[bore,0]].map(p=>new T.Vector2(...p)),14)
+ const liner=(m.n1||m.n2)&&new T.LatheGeometry([[wire,0],[bore,0],[bore,grip],
+  [wire,grip],[wire,0]].map(p=>new T.Vector2(...p)),14)
  for(const [j,side] of [-1,1].entries()){
   const n=j?m.n2:m.n1,label=j?'副线圈':'原线圈'
   const axis=pick(group([side*leg,0,0],body),j,label+'架')
@@ -161,11 +170,19 @@ function core(parts,m){
     const a=i*tau/8
     box([.125,.032,.039],insulator,[.361*Math.cos(a),s*1.09,.361*Math.sin(a)],axis).rotation.y=-a
    }
-   mesh(crimp,brass,[side*(reach-.108),s*post,-s*.228],axis).rotation.z=side*Math.PI/2
   }
   const path=new Winding(side,n)
   const coil=named(mesh(new T.TubeGeometry(path,path.segments,wire,14),enamel[j],[0,0,0],axis),label)
   coil.userData.turns=n
+  for(const s of [-1,1]){
+   // Register the bore facets to the actual transported wire section.
+   const p=coil.geometry.attributes.position,i=s>0?0:path.segments*15
+   const pos=[side*socket,s*post,-s*.228]
+   const collar=named(mesh(liner,insulator,pos,axis),label+(s>0?'上压套':'下压套'))
+   collar.rotation.z=side*Math.PI/2
+   collar.rotateY(Math.atan2(side*(p.getY(i)-s*post),p.getZ(i)+s*.228))
+   mesh(crimp,brass,pos,axis).quaternion.copy(collar.quaternion)
+  }
   pack(axis)
  }
  pack(body)
@@ -455,6 +472,9 @@ function create(values){
  }
  const stops=base(parts,values)
  core(parts,m)
+ // Keep switch contacts and load supports on their own assemblies: default
+ // rays through either bank must intersect both faces of each joint.
+ batchRigidParts(k,k.root)
  circuits(parts,m,values)
  const arrows=directions(parts,m),display=monitor(parts,values,m)
  function update(seconds){

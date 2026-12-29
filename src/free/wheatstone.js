@@ -71,6 +71,47 @@ const control=(o,slot,value)=>{
  return o
 }
 
+// A setting change builds a fresh bridge. Within a build the terminals,
+// keys, graduations and resistor bands stay fixed in the panel frame.
+function batchPanel(root){
+ const groups=new Map()
+ root.updateMatrixWorld(true)
+ function collect(o){
+  if(o.userData.slide||o.name==='检流指针'||o.name==='调零滑轨')return
+  if(o.isGroup){o.children.forEach(collect);return}
+  if(!o.isMesh||o.material.transparent||o.material.map||o.matrixWorld.determinant()<0)return
+  const g=o.geometry,p=g.parameters,size=new T.Vector3(1,1,1)
+  let kind=g.uuid
+  if(g.type==='CylinderGeometry'&&p.radiusTop===p.radiusBottom){
+   kind='cyl'+p.radialSegments
+   size.set(p.radiusTop,p.height,p.radiusTop)
+  }else if(g.type==='BoxGeometry'&&g.index){
+   kind='box'
+   size.set(p.width,p.height,p.depth)
+  }
+  const key=o.material.uuid+kind
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push({o,size})
+ }
+ collect(root)
+ for(const rows of groups.values()){
+  if(rows.length<2)continue
+  const {o:first,size:base}=rows[0]
+  const batch=new T.InstancedMesh(first.geometry,first.material,rows.length)
+  const matrix=new T.Matrix4(),scale=new T.Vector3()
+  rows.forEach(({o,size},i)=>{
+   batch.setMatrixAt(i,matrix.copy(o.matrixWorld).scale(scale.copy(size).divide(base)))
+   o.layers.set(1);o.userData.batchSource=true
+  })
+  // Workshop picking includes layer 1. For a layer-0-only ray preserve
+  // exactly the same owning key, switch or resistor and its option value.
+  batch.raycast=(ray,hits)=>{
+   if(!ray.layers.isEnabled(1))for(const {o} of rows)o.raycast(ray,hits)
+  }
+  root.add(named(batch,'面板固定件'))
+ }
+}
+
 function controls(p,paint,values){
  const {group,box,soft,text,cyl,marine,steel,ink,pack}=p
  const {navy,gold,white,orange}=paint
@@ -161,11 +202,11 @@ function bridge(p,paint,values,data){
   cyl('z',.042,.012,p.rubber,[x,y,back-.479],deck,.042,6)
  }
  pack(deck)
- const wires=group(),edge=.109,node=.159
+ const wires=group(),edge=.109,node=.159,wireZ=z+.034
  // Lugs have flat faces. Each conductor stops at a lug or a socket,
  // including the branches that terminate at a T rather than a corner.
  function lead(name,x1,x2,y,m){
-  return named(cyl('x',.046,x2-x1,m,[(x1+x2)/2,y,z],wires,.046,18),name)
+  return named(cyl('x',.046,x2-x1,m,[(x1+x2)/2,y,wireZ],wires,.046,18),name)
  }
  function post(name,x,y,w,slot){
   const g=named(group([x,y,z],wires),name)
@@ -189,32 +230,36 @@ function bridge(p,paint,values,data){
    const stand=control(named(group([x,y,z]),name+'座'+i),slot)
    cyl('z',.079,z-back-.084,navy,[0,0,(back-z-.084)/2],stand)
    named(box([2*w,2*w,.168],brass,[0,0,0],stand),'接线块')
-   named(cyl('z',.091,.029,steel,[0,0,.0985],stand),'触点')
-   if(i)box([.083,.016,.056],gold,[0,-Math.sign(angle)*.079,.141],stand)
+   named(cyl('z',.084,.029,steel,[0,0,.0985],stand),'触点')
+   if(i)box([.04,.008,.056],gold,[0,-Math.sign(angle)*.076,.141],stand)
   }
   const arm=control(named(group([x1,y,z+.148]),name),slot,closed?0:undefined)
   const d=x2-x1
   arm.rotation.z=closed?0:angle*rad
-  named(soft([d+.16,.14,.07],gold,[d/2,0,0],arm,.024),'刀片')
-  cyl('z',.059,.023,chrome,[0,0,.0465],arm)
+  // Both feet fit the blade's flat face before the edge rolls away.
+  named(soft([d+.14,.14,.07],gold,[d/2,0,0],arm,.024),'刀片')
+  cyl('z',.044,.023,chrome,[0,0,.0465],arm,.059)
   cyl('z',.028,.008,ink,[0,0,.062],arm,.028,6)
-  named(cyl('z',.085,.084,slot?green:red,[d,0,.077],arm),'手钮')
+  named(cyl('z',.044,.07,slot?green:red,[d,0,.07],arm,.077),'手钮')
  }
- const leftContact=-3.127,rightContact=-2.494
+ const leftContact=-3.07,rightContact=-2.509
  const meterL=center-1.628,meterR=center+1.628
  for(const side of [1,-1]){
   const y=axis+side*span,m=side>0?red:blue,prefix=side>0?'正':'负'
   post(prefix+'端',supply,y,edge,0)
   post(prefix+'左',A,y,edge)
   post(prefix+'右',B,y,edge)
-  const socket=control(named(group([supply,axis+side*1.48,z],wires),prefix+'极'),0)
+  // Meet the panel edge and the short lead on opposite faces. Lift the
+  // conductor into the same plane as the bus so it clears the raised sign.
+  const socketHalf=.093,socketY=1.3785+socketHalf
+  const socket=control(named(group([supply,axis+side*socketY,z],wires),prefix+'极'),0)
   cyl('z',.087,.0945,marine,[0,0,-.38275],socket,.087,24)
-  named(box([.224,.203,.36],m,[0,0,-.1555],socket),'插座')
-  cyl('z',.1,.088,m,[0,0,.0685],socket)
+  named(box([.224,2*socketHalf,.418],m,[0,0,-.1265],socket),'插座')
+  cyl('z',.09,.03,m,[0,0,.0975],socket)
   box([.136,.027,.009],paint.white,[0,0,.117],socket)
   if(side>0)box([.027,.136,.009],paint.white,[0,0,.126],socket)
-  const start=1.5815,end=span-edge
-  named(cyl('y',.044,end-start,m,[supply,axis+side*(start+end)/2,z-.036],wires),prefix+'短线')
+  const start=socketY+socketHalf,end=span-edge
+  named(cyl('y',.044,end-start,m,[supply,axis+side*(start+end)/2,wireZ],wires),prefix+'短线')
   lead(prefix+'母线',A+edge,B-edge,y,m)
   if(side>0){
    lead('正引线',supply+edge,leftContact-.085,y,m)
@@ -224,7 +269,7 @@ function bridge(p,paint,values,data){
  }
  post('A',A,axis,node)
  post('B',B,axis,node)
- const pivot=2.634,contact=3.166
+ const pivot=2.66,contact=3.092
  lead('检流正线',A+node,meterL,axis,green)
  lead('检流负线',meterR,pivot-.085,axis,green)
  knife(5,'检流开关',pivot,contact,axis,data.closed,34)
@@ -271,7 +316,8 @@ function galvanometer(p,paint,data){
  const {navy}=paint
  const meter=control(named(group([center,axis,0]),slots[5].name),5)
  const paper=mat('#fff7dc',1,.01,.6),blue=basic('#255e87'),red=basic('#d94424')
- named(soft([3.256,2.795,.58],navy,[0,0,back+.29],meter,.1),'检流计壳')
+ // The lead rims reach z=.120, just behind the front roll at z=.126.
+ named(soft([3.256,2.795,.58],navy,[0,0,back+.29],meter,.064),'检流计壳')
  soft([3.145,2.682,.077],gold,[0,0,.2285],meter,.036)
  named(soft([3.07,2.601,.065],paper,[0,0,.2995],meter,.032),'表盘')
  for(const side of [-1,1]){
@@ -352,6 +398,7 @@ function create(values){
  const stops=controls(p,paint,values)
  bridge(p,paint,values,data)
  const move=galvanometer(p,paint,data),{duration}=data
+ batchPanel(root)
  const update=t=>move(duration?T.MathUtils.clamp(t/duration,0,1):0)
  update(0)
  return {root,duration,stops,update}

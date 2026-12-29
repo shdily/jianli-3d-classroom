@@ -2,6 +2,7 @@ import * as T from 'three'
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit,texture} from '../primitives.js'
 import {workshop} from '../instrument-parts.js'
+import {batchRigidParts} from '../batches.js'
 
 const axes=[0,15,22.5,30,45,60,67.5,75,90,105,112.5,120,135,150,157.5,165]
 const kinds=['空座','偏振片','1/4 波片','1/2 波片']
@@ -88,7 +89,7 @@ function solve(values){
 
 // 电场屏从探测器往回看，+y 向上，+z 向左。只在装配时绘制刻度和轨迹。
 function monitor(k,path,moves,ink,steel){
- const {root,soft,mesh,basic,group,ball,box}=k
+ const {root,soft,mesh,basic,group,box}=k
  const panel=group([0,1.59,-1.03])
  panel.name='电场屏'
  for(const x of [-2.98,2.98]){
@@ -102,6 +103,7 @@ function monitor(k,path,moves,ink,steel){
  for(const y of [-.493,.493])box([5.48,.063,.027],steel,[0,y,-.1285],panel)
  const teal='#5af3d6',gold=basic('#ffcd56'),field=basic('#ffeeb0')
  const w=1.83,r=.416
+ const tip=new T.SphereGeometry(.046,16,12)
  for(const [i,{e,I,type,angle}] of path.entries()){
   const screen=group([(i-1.5)*w,0,.166],panel)
   screen.userData.slot=i?i*2-1:0
@@ -116,10 +118,10 @@ function monitor(k,path,moves,ink,steel){
     ctx.textAlign='center'
     ctx.font='bold 35px sans-serif'
     ctx.fillStyle=I?'#bde5ef':'#ff9576'
-    ctx.fillText(['入射','一','二','三'][i]+' · '+(type==='线偏振'?angle+'° 线偏振':type),0,-94,width-18)
+    ctx.fillText(['入射','一','二','三'][i]+' · '+(type==='线偏振'?angle+'° 线偏振':type),0,-102,width-18)
     ctx.fillStyle=I?teal:'#ff9576'
     ctx.font='bold 44px sans-serif'
-    ctx.fillText(percent(I),0,128)
+    ctx.fillText(percent(I),0,132)
     ctx.strokeStyle='#326477'
     ctx.lineWidth=2
     ctx.beginPath()
@@ -149,13 +151,15 @@ function monitor(k,path,moves,ink,steel){
   }
   mesh(new T.PlaneGeometry(w,1.41),face,[0,0,0],screen)
   if(!e)continue
-  const dot=ball(.05,gold,[0,0,.052],screen)
+  // Leave the tip tangent to the vector's front face, including at
+  // the zero crossing. Its whole orbit stays inside the label margins.
+  const dot=mesh(tip,gold,[0,0,.062],screen)
   dot.name='电场端点'+i
   const line=box([1,.018,.008],field,[0,0,.012],screen)
   moves.push(t=>{
    const c=r*Math.cos(2.6*t),s=r*Math.sin(2.6*t)
    const x=-e[1]*c+e[3]*s,y=e[0]*c-e[2]*s
-   dot.position.set(x,y,.052)
+   dot.position.set(x,y,.062)
    line.position.set(x/2,y/2,.012)
    line.rotation.z=Math.atan2(y,x)
    line.scale.x=Math.max(1e-6,Math.hypot(x,y))
@@ -165,7 +169,7 @@ function monitor(k,path,moves,ink,steel){
 
 function create(values){
  const path=trace(values),moves=[]
- const k=makeKit(),{root,group,soft,box,mat,basic,cyl,mesh,ring,rod}=k
+ const k=makeKit(),{root,group,soft,box,mat,basic,cyl,mesh,rod}=k
  const {pack}=workshop(k)
  // 给默认斜视角下离镜头最近的右前脚留出画面边距。
  root.position.y=.04
@@ -180,9 +184,12 @@ function create(values){
   if(axis==='z')obj.rotation.x=Math.PI/2
   return obj
  }
+ const bezels=new Map()
  const rim=(r,t,m,x,parent)=>{
-  const obj=ring(r,t,m,[x,0,0],parent)
-  obj.rotation.set(0,Math.PI/2,0)
+  // A quarter turn must be an actual vertex on the tube, otherwise
+  // the rear tangent misses the machined face of the retaining ring.
+  if(!bezels.has(r))bezels.set(r,new T.TorusGeometry(r,t,8,88))
+  mesh(bezels.get(r),m,[x,0,0],parent).rotation.y=Math.PI/2
  }
  // Cut the bearing cheeks to the chords of the actual barrel. The outer
  // corners must stay inside the round pedestal and clear the bezel bevels.
@@ -208,12 +215,14 @@ function create(values){
   }
  }
  const lampSeat=bearing(.434,64,.148,.106)
+ const switchSeat=bearing(.434,64,.24,.058)
  const filterSeat=values.some((p,i)=>i%2&&p)&&bearing(.708,80,.108,.09)
+ const profile=[[.54,-.092],[.677,-.092],[.708,-.06],[.708,.06],[.677,.092],[.54,.092],[.54,-.092]]
+ const bezel=filterSeat&&new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),80)
  // 空心镜框保留完整通光孔。前后压圈与可旋转的透振轴或快轴共用中心。
  function filter(parent,kind,angle){
   const accent=basic(colors[kind])
-  const profile=[[.54,-.092],[.677,-.092],[.708,-.06],[.708,.06],[.677,.092],[.54,.092],[.54,-.092]]
-  mesh(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),80),ink,[0,0,0],parent).rotation.z=-Math.PI/2
+  mesh(bezel,ink,[0,0,0],parent).rotation.z=-Math.PI/2
   const glass=mat(colors[kind],.31,.05,.17)
   mesh(new T.CircleGeometry(.54,80),glass,[0,0,0],parent).rotation.y=Math.PI/2
   const axis=group([0,0,0],parent)
@@ -222,8 +231,8 @@ function create(values){
   for(const sign of [-1,1]){
    rim(.668,.014,steel,sign*.106,parent)
    rim(.563,.016,accent,sign*.108,parent)
-   rod([.011,sign*.115,0],[.011,sign*.54,0],.011,accent,axis)
-   rod([-.011,sign*.115,0],[-.011,sign*.54,0],.011,accent,axis)
+   rod([.011,sign*.115,0],[.011,sign*.539,0],.011,accent,axis)
+   rod([-.011,sign*.115,0],[-.011,sign*.539,0],.011,accent,axis)
    for(let i=0;i<24;i++){
     const a=i*Math.PI/12,r=i%3?.617:.59
     const mid=(r+.645)/2
@@ -268,7 +277,8 @@ function create(values){
    filter(mount,kind,angle)
   }else{
    cyl(.106,.106,.012,ink,[0,-.931,0],mount)
-   for(const side of [0,1])box(side?[.024,.008,.156]:[.156,.008,.024],mint,[0,-.921,0],mount)
+   box([.156,.008,.024],mint,[0,-.921,0],mount)
+   for(const side of [-1,1])box([.024,.008,.066],mint,[0,-.921,side*.045],mount)
   }
   if(typeof document!=='undefined'){
    const face=basic('#ffffff')
@@ -324,6 +334,9 @@ function create(values){
  barrel(.29,.004,ink,[.448,0,0],lamp).name='光源遮光面'
  rim(.159,.019,orange,.469,lamp)
  barrel(.085,.004,orange,[.452,0,0],lamp).name='出光面'
+ const saddle=group([.042,0,0],lamp)
+ saddle.rotation.x=-Math.PI/2
+ switchSeat(saddle,ink)
  soft([.286,.155,.037],ink,[.042,0,.4525],lamp,.018)
  box([.181,.044,.008],mint,[.042,0,.475],lamp)
  soft([.708,.916,.871],blue,[.086,0,0],sensor,.108).name='探测机壳'
@@ -336,6 +349,11 @@ function create(values){
  if(path[3].I)box([.17,.542*path[3].I,.007],mint,[.117,.271*(path[3].I-1),.478],sensor).name='光强指示'
  for(let j=0;j<=8;j++)box([j%2?.044:.081,.014,.007],steel,[-.044,(j-4)*.06775,.471],sensor)
  pack(lamp);pack(sensor)
+ // Repeated, stationary slides and brackets share a single submission
+ // per mould and finish. Keep the separate dial and bearing pick faces.
+ batchRigidParts({root},{traverse:visit=>root.traverse(o=>{
+  if(o.isMesh&&o.geometry!==bezel&&o.name!=='压座'&&!o.parent.name.startsWith('旋钮'))visit(o)
+ })})
  // 分段画光，透过率为零时不再创建后续光路。只在两端面之间移动光点。
  for(const [i,{I}] of path.entries()){
   if(!I)break
@@ -344,7 +362,7 @@ function create(values){
   rays.name='光束'+i
   const a=[0,0,0],b=[end-x,0,0]
   rod(a,b,.016+.017*f,orange,rays)
-  rod(a,b,.047+.04*f,basic('#ff7725',.23*f),rays)
+  rod(a,b,.047+.036*f,basic('#ff7725',.23*f),rays)
   const spark=basic('#fff4a9')
   const bead=new T.SphereGeometry(.031+.018*f,12,8)
   for(const start of [0,.74]){

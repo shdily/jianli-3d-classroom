@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {makeKit} from '../primitives.js'
 import {workshop,named,tau} from '../instrument-parts.js'
+import {batchRigidParts} from '../batches.js'
 
 const modes=['待装配','单簧甲','双簧串联','双簧并联']
 const stiffness=[0,25,50,75,100],loads=[0,1,2,3,4,5,6,8,10,12]
@@ -119,6 +120,7 @@ function wind(radius){
 function saddleGeometry(r){
  const outer=r+.016,section=new T.Shape()
  section.moveTo(outer,0)
+ section.lineTo(outer,r)
  section.absarc(0,r,outer,0,Math.PI,false)
  section.lineTo(-outer,0);section.lineTo(-r,0)
  // Two bearing faces follow the flats on the twelve-sided wire. Round
@@ -129,11 +131,15 @@ function saddleGeometry(r){
  section.lineTo(r,0);section.closePath()
  const geo=new T.ExtrudeGeometry(section,{depth:1,curveSegments:20,bevelEnabled:false})
  const p=geo.attributes.position,step=tau/perTurn
- // Sweep between the first two complete cross sections of the flat end
- // turn. Its radial cut faces stay fixed as the free turns extend.
+ // Sweep the throat between the first two full sections of the flat
+ // turn. Flare only the feet onto the seat, keeping the same lead-in
+ // and lateral registration as the wire gauge changes.
+ const inner=(windingRadius-outer)*Math.cos(2*step)
+ const toe=2*(windingRadius-.002)-inner
  for(let j=0;j<p.count;j++){
   const a=(2-p.getZ(j))*step,d=windingRadius+p.getX(j)
-  p.setXYZ(j,d*Math.cos(a),p.getY(j),-d*Math.sin(a))
+  const foot=p.getZ(j)===1&&p.getY(j)===0
+  p.setXYZ(j,foot&&p.getX(j)>r+.008?toe:d*Math.cos(a),p.getY(j),foot?-.0135:-d*Math.sin(a))
  }
  geo.computeVertexNormals()
  return geo
@@ -142,23 +148,43 @@ function saddleGeometry(r){
 function create(values){
  const {mode,A,B,F,ready,blocked,springs,x,energy,parallel,series,duration}=measure(values)
  const k=makeKit(),{root}=k
- const {group,mesh,box,soft,cyl,sleeve,ring,bolt,mat,basic,shape,text,pack,chrome,rubber,white,gold}=workshop(k)
+ const {group,mesh,box,soft,cyl,sleeve,ring,mat,basic,shape,face,text,pack,steel,chrome,black,rubber,white,gold}=workshop(k)
  const body=mat('#12314a',1,.36,.26),trim=mat('#167584',1,.47,.24),screen=mat('#081e31')
  const copper=mat('#ff8e29',1,.52,.21),teal=mat('#0ee1cb',1,.5,.21)
  const warm=basic('#ffad4a'),aqua=basic('#5cebdc'),grid=basic('#244658')
  const tag=(o,i)=>{o.userData.slot=i;return o}
  const frame=group(),sides=[-1,1],ok=ready&&!blocked
+ // Register the washer, head and socket on successive faces.
+ function bolt([x,y,z],parent,r){
+  cyl('z',r*1.26,.012,steel,[x,y,z],parent,r*1.26,24)
+  cyl('z',r,.027,chrome,[x,y,z+.0195],parent,r*.88,18)
+  cyl('z',r*.48,.003,black,[x,y,z+.0345],parent,r*.48,6)
+ }
+ // All fixed legends on a physical screen share one print plane. Keep
+ // the original text sizes, colours and centres in panel coordinates.
+ function legends(parent,w,h,rows,y=0){
+  face(w,h,(ctx,W,H)=>{
+   ctx.textAlign='center';ctx.textBaseline='middle'
+   for(const [label,width,height,x,v,color='#ecf8fa'] of rows){
+    ctx.font='700 '+Math.floor(height*420*.81)+'px -apple-system, BlinkMacSystemFont, Arial, sans-serif'
+    ctx.fillStyle=color
+    ctx.fillText(label,W*(.5+x/w),H*(.5-(v-y)/h),W*width/w)
+   }
+  },[0,y,.006],parent,0,0,0,420)
+ }
  named(soft([7.63,.5,1.85],body,[0,deck-.25,0],frame,.065),'底座')
  named(soft([7.6,.32,.79],body,[0,ceiling+.16,0],frame,.053),'横梁')
- box([7.15,.037,.012],trim,[0,ceiling+.16,.401],frame)
+ const post=3.58,pad=.184
+ box([2*post-pad,.037,.012],trim,[0,ceiling+.16,.401],frame)
  for(const s of sides){
-  const x=s*3.57
+  const x=s*post
   cyl('y',.096,ceiling-deck,chrome,[x,(ceiling+deck)/2,0],frame)
   for(const t of sides)cyl('y',.156,.085,rubber,[s*3.36,deck-.5425,t*.65],frame)
   for(const y of [deck+.096,ceiling-.096]){
    sleeve('y',.097,.163,.192,trim,[x,y,0],frame)
-   ring('y',.173,.01,gold,[x,y,0],frame)
+   ring('y',.171,.008,gold,[x,y,0],frame,48)
   }
+  box([pad,pad,.012],trim,[x,ceiling+.16,.401],frame)
   bolt([x,ceiling+.16,.413],frame,.058)
   const panel=group([s*2.484,.02,0],frame)
   named(soft([1.824,ceiling-deck,.35],body,[0,0,-.135],panel,.075),s<0?'分簧表壳':'储能表壳')
@@ -175,6 +201,7 @@ function create(values){
   }
  }
  pack(frame)
+ batchRigidParts(k,frame)
  // The chosen springs remain in their slots even before a linkage is selected.
  // B in the force calculation only represents a connected second spring.
  const selected=slots.slice(1,3).map(({options},i)=>options[values[i+1]])
@@ -192,39 +219,42 @@ function create(values){
   const s=ok?springs[i]:null
   const label=i&&mode===1&&values[2]?'备用':choice
   box([1.433,.026,.01],i?aqua:warm,[0,.314,.005],card)
-  text('甲乙'[i]+'  '+label,1.43,.233,[0,.561,.006],card,tint)
-  text(s?fmt(s.force,'N'):'—',1.409,.315,[0,.062,.006],card)
-  text(s?fmt(s.dx*100,'cm'):'—',1.411,.26,[0,-.283,.006],card,tint)
-  text(s?fmt(s.energy*1000,'mJ'):'—',1.437,.206,[0,-.585,.006],card)
+  legends(card,1.46,1.42,[
+   ['甲乙'[i]+'  '+label,1.43,.233,0,.561,tint],
+   [s?fmt(s.force,'N'):'—',1.409,.315,0,.062],
+   [s?fmt(s.dx*100,'cm'):'—',1.411,.26,0,-.283,tint],
+   [s?fmt(s.energy*1000,'mJ'):'—',1.437,.206,0,-.585]
+  ])
  }
  const graph=tag(group([2.484,.02,.142]),3)
- text('拉力 / N',1.28,.23,[0,1.441,.006],graph)
+ const rows=[['拉力 / N',1.28,.23,0,1.441]]
  const plot=group([-.512,-.386,0],graph)
  const unitX=.038,unitF=.128
  for(let i=0;i<=4;i++){
   const h=i*3*unitF,w=i*8*unitX
   box([32*unitX,.012,.006],i?grid:white,[16*unitX,h,.003],plot)
   box([.012,12*unitF,.006],i?grid:white,[w,6*unitF,.009],plot)
-  if(i)text(String(i*3),.212,.166,[-.168,h,.006],plot)
-  text(String(i*8),.204,.166,[w,-.146,.006],plot)
+  if(i)rows.push([String(i*3),.212,.166,plot.position.x-.168,plot.position.y+h])
+  rows.push([String(i*8),.204,.166,plot.position.x+w,plot.position.y-.146])
  }
- text('伸长 / cm',1.25,.208,[0,-.78,.006],graph)
  box([1.425,.023,.01],trim,[0,-1.005,.005],graph)
- text('最终储能',1.306,.211,[0,-1.181,.006],graph)
- text(ok?fmt(energy*1000,'mJ'):blocked?'超出行程':'待装配',1.49,.275,[0,-1.49,.006],graph,ok?'#5cebdc':'#ffad4a')
+ rows.push(['伸长 / cm',1.25,.208,0,-.78],['最终储能',1.306,.211,0,-1.181],
+  [ok?fmt(energy*1000,'mJ'):blocked?'超出行程':'待装配',1.49,.275,0,-1.49,ok?'#5cebdc':'#ffad4a'])
+ legends(graph,1.64,3.31,rows)
  pack(graph)
  if(!ready)return {root,duration,update(){}}
 
  const zero=ceiling-seat-rest-(series?rest+joint:0)-bar/2
  const ruler=named(group([1.18,.02,0]),'伸长尺')
  soft([.58,ceiling-deck,.13],body,[0,0,-.065],ruler,.028)
- text('cm',.41,.176,[0,zero+.224,.006],ruler)
+ const ticks=[['cm',.41,.176,0,zero+.224]]
  for(let i=0;i<=32;i++){
   const y=zero-.02-i*cm,major=i%4===0
   const tick=box([major?.225:.106,.012,.008],major?white:aqua,[major?-.15:-.21,y,.004],ruler)
   if(i%16===0)named(tick,'刻线'+i)
-  if(major)text(String(i),.246,.165,[.127,y,.006],ruler)
+  if(major)ticks.push([String(i),.246,.165,.127,y])
  }
+ legends(ruler,.52,1.92,ticks,zero-.63)
  pack(ruler)
  const carrier=tag(named(group(),'移动横板'),0)
  const coils=springs.map(({k},i)=>{
@@ -255,6 +285,7 @@ function create(values){
  const half=parallel?.792:.319
  named(soft([half*2,bar,.535],trim,[0,0,0],carrier,.023),'下座')
  for(const s of sides)bolt([s*(half-.089),0,.2735],carrier,.036)
+ pack(carrier)
  const pointer=new T.Shape([
   new T.Vector2(half,-.025),new T.Vector2(.856,-.025),new T.Vector2(.856,-.065),
   new T.Vector2(1.044,0),new T.Vector2(.856,.065),new T.Vector2(.856,.025),new T.Vector2(half,.025)
