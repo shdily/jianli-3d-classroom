@@ -77,8 +77,11 @@ function capsule(ctx){
  axle(walls,[0,0,-1.057],.253,.064,slate,48)
  band(walls,[0,0,-1.089],.206,.018,orange,48)
  axle(walls,[0,0,-1.09],.145,.027,blue,12)
- band(hull,[0,0,-.128],rt-.001,.049,steel,96)
- band(hull,[0,0,-.023],rt+.004,.022,night,96)
+ // Stop the two circumferential bands at the hatch saddle.
+ for(const [z,r,t,m] of [[-.128,rt-.001,.049,steel],[-.023,rt+.004,.022,night]]){
+  const cut=Math.asin(.44/(r-t))
+  mesh(hull,new T.TorusGeometry(r,t,10,82,turn-2*cut),m,[0,0,z]).rotation.z=PI/2+cut
+ }
  // The cut is a visual section of one pressure sphere, never a bolted seam.
  const section=k.group([0,0,0],walls)
  studyPart(section,'球壳剖口','沿橙色环观察舱壁的剖面。计算仍按完整密封的球舱处理，参考水深每增加 1 m，舱内外压差就增加 10045 Pa。')
@@ -95,7 +98,11 @@ function capsule(ctx){
  const holes=pattern(.481,16,PI/16)
  flange(ctx,window,.918,.106,.371,.566,holes,.011,night,'主观察窗支承座','围绕观察孔的承座通过接触面承接窗体的外部载荷，再传给周围舱壁。')
  flange(ctx,window,.992,.042,.398,.549,holes,.014,silver,'观察窗压圈','位于透明窗体外侧。周向连接件把压圈保持在支承座上，帮助窗体定位。')
- part(band(window,[0,0,1.006],.408,.023,slate,96),'观察窗密封圈',front,'位于观察窗与座圈交界位置，用于示意阻隔海水的密封界面，实际密封截面已简化。')
+ // The flat back sits on the retaining ring. The tapered inner edge
+ // follows the last section of the pane rather than cutting into it.
+ part(profile(window,[0,0,0],[[.3865,1.013],[.425,1.013],[.43,1.017],
+  [.427,1.026],[.417,1.031],[.393,1.031],[.382,1.022],[.3865,1.013]],slate,72),
+  '观察窗密封圈',front,'从背面找平整的环形接触面，再看内缘怎样贴合透明件的斜边。这里简化了密封截面。')
  fasteners(ctx,window,holes,1.013,.023,.115,'观察窗压圈')
  studyPart(window.children.filter(o=>o!==shellCap),'主窗座圈与密封','沿正面大窗找压圈和密封圈。压圈固定窗体，密封圈封住接缝。水深增加时，承座从窗体传给舱壁的载荷也增大。')
  const glassPane=part(k.group([0,0,.975],window),'主观察窗透明件',front,'前向观察用的透明承压件由座圈支承。球冠外形仅用于说明可见范围和装配关系。')
@@ -118,11 +125,12 @@ function capsule(ctx){
   [.134,.025],[.178,.025],[.182,.031],[.17,.05],
   [.153,.056],[.134,.046],[.134,.025]
  ],silver,48)
- band(port,[0,0,.045],.128,.01,brass,48)
+ profile(port,[0,0,0],[[.129,.036],[.134,.036],[.134,.046],
+  [.128,.052],[.121,.048],[.12,.045],[.129,.036]],brass,48)
  profile(port,[0,0,0],[
   [0,-.052],[.111,-.045],[.118,-.038],[.118,.025],[.128,.025],
   [.129,.036],...arc(10,t=>[.12*cos(t*PI/2),.045+.052*sin(t*PI/2)])
- ],glass,40)
+ ],glass,48)
  orb(port,[0,0,.083],[.083,.083,.018],ctx.outer,24)
  orb(port,[-.034,.043,.097],[.023,.015,.006],light,14)
  for(const dir of [-1,1]){
@@ -213,17 +221,34 @@ function capsule(ctx){
  const rail=new T.Shape([[-.315,.59],[.315,.59],[.303,.602],[-.303,.602]].map(p=>new T.Vector2(...p)))
  mesh(cabin,new T.ExtrudeGeometry(rail,{depth:.076,bevelEnabled:false}),steel,[0,0,.192])
  for(let j=0;j<9;j++)box(cabin,[-.286+.071*j,.579,.23],[.049,.022,.057],j%4===0?redLed:steel,0)
- const hatch=mount('顶部舱口',[0,1.103,.021],[0,.494,0])
- part(axle(hatch,[0,0,0],.438,.187,night,62,Y),'舱口承座',up,'承座连接顶部舱口和耐压球壳。舱口的局部受力需单独验证。')
- const lid=part(axle(hatch,[0,.097,0],.385,.135,yellow,62,Y),'舱盖',up,'覆盖舱口并构成密封边界的一部分。这里省略了实际的闭锁和密封细节。')
+ const hatch=mount('顶部舱口',[0,1.103,center[2]],[0,.494,0])
+ const saddle=part(k.group([0,0,0],hatch),'舱口承座',up,'从下方看，承座的底边沿着球壳弯曲。上方的环形台阶支承舱盖，中央留出圆孔。')
+ const bed=arc(4,t=>{
+  const r=.33+.108*t
+  return [r,Math.sqrt(rt*rt-r*r)-hatch.position.y+center[1]]
+ })
+ profile(saddle,[0,0,0],[...bed,[.438,.0835],[.428,.0935],[.33,.0935],bed[0]],night,48,Y)
+ const lid=part(k.group([0,0,0],hatch),'舱盖',up,'从背面找凸出的圆台。它伸进承座的孔里，外沿落在承座的台阶上。图中省略了闭锁和密封细节。')
+ profile(lid,[0,0,0],[[0,.036],[.317,.036],[.327,.046],[.327,.0935],[.385,.0935],
+  [.385,.1645],[0,.1645]],yellow,48,Y)
+ axle(lid,[0,.177,0],.321,.025,slate,48,Y)
  studyPart(lid,'舱盖','顶部圆盖封住人员进出的舱口。按题设，海面处盖板两侧压强相等。下潜后舱外压强较高，两侧压力的合力指向舱内。')
- part(band(hatch,[0,.163,0],.361,.031,silver,72,Y),'舱盖护环',up,'围绕舱盖外缘的保护结构，和舱口内部的密封面分开。')
- axle(hatch,[0,.172,0],.321,.035,slate,60,Y)
- axle(hatch,[0,.213,0],.106,.093,brass,24,Y)
- const wheel=part(k.group([0,0,0],hatch),'舱盖手轮',up,'用于示意舱口顶部的人机操作部件，省略传动与闭锁细节。')
- band(wheel,[0,.262,0],.206,.026,orange,52,Y)
- for(let i=0;i<4;i++)rod(wheel,[0,.266,0],[.199*cos(i*PI/2),.266,.199*sin(i*PI/2)],.018,steel)
- for(const a of [-1,1])cable(hatch,[[a*.332,.011,-.22],[a*.469,.162,-.232],[a*.469,.169,.235],[a*.329,.028,.233]],.034,silver)
+ part(profile(hatch,[0,0,0],[[.33,.1645],[.383,.1645],[.383,.178],[.373,.19],
+  [.342,.19],[.33,.18],[.33,.1645]],silver,48,Y),'舱盖护环',up,'护环的平底贴在舱盖上表面，外缘挡住侧面的磕碰。')
+ const wheel=part(k.group([0,0,0],hatch),'舱盖手轮',up,'沿四根辐条从外圈找到中央轮毂。手轮用于操作舱盖，图中省略了下方的传动和闭锁机构。')
+ // Clock both turned profiles half a facet. Each spoke meets a flat
+ // seat on both ends, with the underside of the hub resting on the lid.
+ profile(wheel,[0,0,0],[[0,.1895],[.067,.1895],[.067,.232],[.08,.232],[.08,.289],
+  [.067,.298],[0,.298]],brass,8,Y).rotation.y=PI/8
+ profile(wheel,[0,0,0],[[.18,.242],[.196,.236],[.218,.236],[.232,.25],[.232,.274],
+  [.218,.288],[.196,.288],[.18,.282],[.18,.242]],orange,28,Y).rotation.y=PI/28
+ for(let i=0;i<4;i++){
+  const at=r=>[r*cos(i*PI/2),.262,r*sin(i*PI/2)]
+  rod(wheel,at(.08*cos(PI/8)),at(.18*cos(PI/28)),.018,steel)
+ }
+ for(const a of [-1,1])cable(saddle,[[a*.358,.0935,-.205],[a*.358,.15,-.205],
+  [a*.44,.199,-.199],[a*.463,.206,0],[a*.44,.199,.199],
+  [a*.358,.15,.205],[a*.358,.0935,.205]],.021,silver,32)
  return {window,cabin,hull,section}
 }
 
@@ -642,15 +667,15 @@ function clawGeometry({k,box,night}){
 }
 
 function manipulator(ctx,side,claw){
- const {k,mount,rod,band,axle,cable,steel,night,rubber,slate,orange,yellow,silver,blue,brass}=ctx
+ const {k,mount,rod,profile,axle,cable,steel,night,rubber,slate,orange,yellow,silver,blue,brass}=ctx
  const g=mount('机械臂',[side*1.182,-.486,.768],[.345*side,-.218,.238])
  const points=[[0,0,0],[.587*side,-.556,.339],[1.049*side,-.327,.512],[1.288*side,-.449,.591]]
  const pivot=(p,n)=>{
   const r=[.211,.177,.132][n]
   // Fixed trims use the same arm frame as the struts. Let weld fold
   // them into the arm's static batches, outside the removable parts.
-  band(g,[p[0],p[1],p[2]+.184],r*.565,.012,steel,38)
-  axle(g,[p[0],p[1],p[2]+.229],r*.28,.01,blue,20)
+  profile(g,p,[[r*.57,.1835],[r*.69,.1835],[r*.67,.195],[r*.57,.195],[r*.57,.1835]],steel,32)
+  axle(g,[p[0],p[1],p[2]+.2315],r*.28,.01,blue,20)
   if(ctx.joints[n]){
    const hub=ctx.joints[n].clone()
    hub.position.fromArray(p)
@@ -658,7 +683,9 @@ function manipulator(ctx,side,claw){
    return
   }
   const hub=k.group(p,g),holes=pattern(r*.814,6)
-  part(axle(hub,[0,0,-.029],r,.263,night,30),'机械臂关节体',rear,'相邻臂段在关节处连接，关节体围护传动件。')
+  const bore=r*.469+.003
+  part(profile(hub,[0,0,0],[[bore,-.1605],[r,-.1605],[r,.1025],[bore,.1025],[bore,-.1605]],night,24),
+   '机械臂关节体',rear,'从背面看中央通孔。销轴穿过孔心，关节体在周围支承和保护传动件。')
   flange(ctx,hub,.143,.081,r*.559,r*1.049,holes,.007,orange,'关节端盖','孔位环绕中心销轴，端盖与关节体由一圈螺钉连接。')
   fasteners(ctx,hub,holes,.1835,.012,.123,'关节端盖')
   part(axle(hub,[0,0,.018],r*.469,.417,silver,24),'关节销轴',front,'穿过臂段的铰接中心，标出相对转动的轴线。')

@@ -47,7 +47,7 @@ export function fastenerKit(k,defaultHead,washerFinish,quality=1){
  const bolt=boltShape(quality)
  const ring=turned([[.631,.008],[1.194,.008],[1.227,.041],[1.227,.143],[1.194,.176],[.631,.176],[.61,.15],[.61,.037],[.631,.008]],24*quality)
  const normal=new T.Vector3(0,0,1)
- return (parent,p,r,axis,name,head=defaultHead,washer=true,note)=>{
+ return (parent,p,r,axis,name,head=defaultHead,washer=true,note,washerNote)=>{
   const v=new T.Vector3(...axis).normalize()
   const make=(g,mat,lift,label,info,kind)=>{
    const mesh=k.mesh(g,mat,p,parent)
@@ -57,7 +57,7 @@ export function fastenerKit(k,defaultHead,washerFinish,quality=1){
    return markPiece(mesh,label,v.toArray(),info,kind)
   }
   const cap=make(bolt,head,washer?.176:0,name+'螺钉',note||'内六角孔传递拧紧力矩。螺纹与配合内螺纹连接，拧紧后螺钉受拉、接合面受压。模型只展示位置与方向。','bolt')
-  if(washer)make(ring,washerFinish,0,name+'平垫圈','中心通孔给螺杆让位，平面贴在头部与座面之间，用来分散接触压力。单靠平垫圈不能保证防松。','washer')
+  if(washer)make(ring,washerFinish,0,name+'平垫圈',washerNote||'中心通孔给螺杆让位，平面贴在头部与座面之间，用来分散接触压力。单靠平垫圈不能保证防松。','washer')
   return cap
  }
 }

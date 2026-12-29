@@ -167,7 +167,9 @@ function housingRing(k,host,m,geos,small=false){
   for(const side of [-1,1]){
    const u=t+side*.049
    B.box(pos(t,R+side*.086,-.236),[.039,.032,.011],'amber',qAngles(0,0,t))
-   B.box(pos(u,1.878,-.23),[.037,.067,.022],'dark',qAngles(0,0,u))
+   // The two aft vents seat on the grey panel, between the service
+   // cover and the blue perimeter seal, including at the bevel.
+   B.box(pos(u,1.89,-.234),[.027,.067,.022],'dark',qAngles(0,0,u))
   }
   B.box(pos(t,R,.174),[.307,.025,.085],'carbon',qAngles(0,0,t))
   B.box(pos(t,R,.224),[.117,.036,.03],i%3===1?'amber':'titanium',qAngles(0,0,t))
@@ -373,7 +375,7 @@ function solarWings(k,host,m,geos,screw){
 }
 // Axial datums of the parked tender and the three concentric landings.
 // The three raised pads alternate with exposed sectors of the annular rim.
-const port={park:2.046,rim:1.973,pad:1.987,seal:1.9855,radius:.1575,flange:.032}
+const port={park:2.046,rim:1.973,pad:1.987,seal:1.9855,seat:.136,radius:.1575,flange:.032}
 function pressureStack(k,host,m,geos,relative,screw){
  const B=batch(host,m,geos)
  for(const [z,r,h,c] of [
@@ -383,7 +385,7 @@ function pressureStack(k,host,m,geos,relative,screw){
   [.791,.372,.044,'amber'],[.905,.353,.22,'tile'],[1.01,.35,.074,'lapis'],
   [1.265,.30,.48,'white'],[1.5,.318,.104,'carbon'],[1.562,.322,.027,'cyan'],[1.665,.307,.196,'tile'],
   [1.79,.284,.069,'titanium'],[1.836,.234,.08,'bronze'],[1.88,.256,.035,'amber'],[1.922,.231,.055,'carbon'],
-  [1.947,.19,.02,'visor'],[1.956,.129,.024,'cyan'],[port.rim,.106,2*(port.seal-port.rim),'dark']
+  [1.95325,.19,.0075,'visor'],[1.9625,.129,.011,'cyan'],[(1.968+port.seal)/2,port.seat+.001,port.seal-1.968,'dark']
  ])B.cylinder(0,0,z,r,h,c)
  // Fixed journal lands are sized to the displayed bores. End shoulders
  // carry the journals on the narrower stack and remain inside the bores
@@ -421,18 +423,20 @@ function pressureStack(k,host,m,geos,relative,screw){
   // Keep the fixed radial docking ports in the gaps between swept spokes.
   for(let z of [-.266,1.434]){
    const q=qAngles(0,PI/2,0),r=z>0?.138:.131
-   B.cylinder(.424*s,0,z,r,.448,'white',q)
-   B.cylinder(.548*s,0,z,r+.012,.087,'dark',q)
-   B.cylinder(.615*s,0,z,r+.007,.021,'amber',q)
-   B.cylinder(.696*s,0,z,r*.9,.149,'gray',q)
-   B.cylinder(.786*s,0,z,r*.78,.052,'visor',q)
-   B.cylinder(.813*s,0,z,r*.58,.009,'cyan',q)
-   B.box([s*.54,0,z+.134],[.128,.089,.038],'lapis')
+   // Use shared axial landings for the collar, jamb and window. The
+   // graphite rim no longer hides an uninterrupted white cylinder.
+   for(const [lo,hi,radius,color] of [[.2,.5045,r,'white'],[.5045,.5915,r+.012,'dark'],
+    [.5915,.6255,r+.007,'amber'],[.6255,.76,r*.9,'gray'],[.76,.812,r*.78,'visor'],
+    [.812,.8175,r*.58,'cyan']]){
+    B.cylinder(s*(lo+hi)/2,0,z,radius,hi-lo,color,q)
+   }
+   B.box([s*.548,0,z+r+.017],[.077,.089,.01],'lapis')
    for(let j=0;j<8;j++){
     const a=j*TAU/8
-    B.box([s*.691,.9*r*cos(a),z+.9*r*sin(a)],[.104,.015,.019],j%2?'tile':'titanium',qAngles(a))
-    const y=.817*r*cos(a),h=z+.817*r*sin(a)
-    B.pipe([s*.7555,y,h],[s*.7785,y,h],.009,j%2?'amber':'dark')
+    const rib=.9*r+.0075,stud=.84*r
+    B.box([s*.691,rib*cos(a),z+rib*sin(a)],[.104,.015,.019],j%2?'tile':'titanium',qAngles(a))
+    const y=stud*cos(a),h=z+stud*sin(a)
+    B.pipe([s*.76,y,h],[s*.7785,y,h],.0065,j%2?'amber':'dark')
    }
   }
  }
@@ -495,7 +499,7 @@ function tender(k,host,m,geos){
  // The vehicle is parked on the non-rotating axial port.
  const nose=k.mesh(new T.CylinderGeometry(.149,.274,.3225,48),m.white,[0,0,.24925],host)
  nose.rotation.x=-PI/2
- sleeve(k,host,m.carbon,.097,.141,port.seal-port.park,port.flange,32)
+ sleeve(k,host,m.carbon,.097,port.seat,port.seal-port.park,port.flange,32)
  for(const [start,end,r,c] of [[-.037,port.flange,.097,'visor'],[port.flange,.088,.175,'amber'],[.4105,.4895,.284,'visor'],
   [.4895,.729,.303,'tile'],[.729,.8035,.272,'dark'],[.8035,.8945,.298,'gray'],[.8945,.95,.264,'lapis']]){
   B.cylinder(0,0,(start+end)/2,r,end-start,c)

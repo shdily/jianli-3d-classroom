@@ -487,7 +487,8 @@ function casting(c,base){
  rim(pan,[-1.466,-2.048,-.022],.278,.023,steel,'y')
  cyl(pan,[-1.466,-2.048,-.022],.206,.022,graphite,'y',16)
  for(const z of [-.095,0,.095])k.soft([.236,.031,.032],alloy,[-1.466,-2.06,z-.022],pan,.008)
- screw(pan,[1.731,-1.94,.602],.063,[0,0,1],'放油孔密封',brass,true,'放油孔由带密封件的螺塞封闭。几何形状示意，垫片材料和拧紧要求因机型而异。')
+ screw(pan,[1.731,-1.94,.602],.063,[0,0,1],'放油孔密封',brass,true,'放油孔由带密封件的螺塞封闭。几何形状示意，垫片材料和拧紧要求因机型而异。',
+  '放油螺塞把垫圈压在油底壳的放油孔座面上，帮助密封，防止机油渗漏。模型省略垫圈受压后的变形。')
  k.soft([4.275,.13,.145],steel,[0,-.609,.748],lid,.048)
  k.soft([4.34,.092,.152],black,[0,-.523,.75],lid,.031)
  return {body,lid,pan}
@@ -806,7 +807,13 @@ function twinCam(c,base){
 // Convex contact belt around pulleys of different radii. Consecutive hull
 // points on one pulley form an arc. Other edges are straight tangent runs.
 function timingBelt(k,parent,x,runs,width,finish){
- const samples=runs.flatMap(([y,z,r])=>Array.from({length:56},(_,i)=>[y+(r+.013)*cos(TAU*i/56),z+(r+.013)*sin(TAU*i/56)]))
+ // Circumscribe the pitch circles so even a straight chord clears the
+ // rotating wheels. Each sampled point carries its outward normal.
+ const n=72
+ const samples=runs.flatMap(([y,z,r])=>Array.from({length:n},(_,i)=>{
+  const a=TAU*i/n,u=cos(a),v=sin(a),d=(r+.0002)/cos(PI/n)
+  return [y+d*u,z+d*v,u,v]
+ }))
  samples.sort((a,b)=>a[0]-b[0]||a[1]-b[1])
  const chain=points=>{
   const out=[]
@@ -821,32 +828,25 @@ function timingBelt(k,parent,x,runs,width,finish){
   return out.slice(0,-1)
  }
  const path=chain(samples).concat(chain(samples.reverse()))
- const points=[],tri=[]
+ // A continuous bevelled cross-section closes both sides and follows
+ // the same tangent runs as the contact face, including the small idlers.
+ const h=width/2,b=.003,d=.018
+ const profile=[[-h+b,0],[h-b,0],[h,b],[h,d-b],[h-b,d],[-h+b,d],[-h,d-b],[-h,b]]
+ const points=[],tri=[],curve=new T.CurvePath()
  for(let i=0;i<path.length;i++){
-  const [y,z]=path[i]
-  points.push(x-width/2,y,z,x+width/2,y,z)
-  const a=i*2,b=((i+1)%path.length)*2
-  tri.push(a,a+1,b,b,a+1,b+1)
+  const [y,z,u,v]=path[i],next=(i+1)%path.length
+  curve.add(new T.LineCurve3(new T.Vector3(x,y,z),new T.Vector3(x,path[next][0],path[next][1])))
+  for(let j=0;j<profile.length;j++){
+   const q=(j+1)%profile.length
+   for(const [offset,r] of [profile[j],profile[q]])points.push(x+offset,y+r*u,z+r*v)
+   const a=2*(i*profile.length+j),c=2*(next*profile.length+j)
+   tri.push(a,a+1,c,c,a+1,c+1)
+  }
  }
  const geom=new T.BufferGeometry()
  geom.setAttribute('position',new T.Float32BufferAttribute(points,3));geom.setIndex(tri);geom.computeVertexNormals()
  k.mesh(geom,finish,origin,parent)
- const edge=new T.MeshStandardMaterial({color:'#37485e',roughness:.76,metalness:.13})
- // The edges differ only in X, so each pair of corresponding lines has
- // the same arc length. Keep Three's sampled values for both sides.
- const lengths=[]
- for(const side of [-1,1]){
-  const curve=new T.CurvePath()
-  path.forEach(([y,z],i)=>{
-   const a=x+width/2*side
-   const line=new T.LineCurve3(new T.Vector3(a,y,z),new T.Vector3(a,...path[(i+1)%path.length]))
-   if(side===-1)lengths.push(line.getLength())
-   else line.getLength=()=>lengths[i]
-   curve.add(line)
-  })
-  k.mesh(new T.TubeGeometry(curve,path.length*2,.009,6,true),edge,origin,parent)
-  if(side===1)return curve
- }
+ return curve
 }
 function transmission(c,base){
  const {k,cyl,rim,circular,repeat,alloy,steel,gun,white,dark,chrome,black,graphite,brass,bronze,copper,red,blue,group,screw}=c
@@ -856,14 +856,20 @@ function transmission(c,base){
  piece(timing,'正时传动支承',[-1,0,0],parts.正时传动)
  const wheel=(p,y,z,r,m,teeth,ratio=1,parent=timing)=>{
   const type=teeth===32?(z<0?'进气凸轮轴带轮':'排气凸轮轴带轮'):teeth===16?'曲轴正时带轮':r===.393?'附件主动带轮':r===.158?'发电机带轮':'导向带轮'
-  const g=piece(k.group([p,y,z],parent),type,[-1,0,0],teeth?('轮缘有 '+teeth+' 个齿。曲轴 16 齿轮带动两只 32 齿轮，齿数比使凸轮轴转速为曲轴的一半。'):'带轮通过与传动带接触而转动。模型忽略打滑和弹性变形。')
-  cyl(g,origin,r*.961,.148,dark,'x',56)
+  const note=teeth?'轮缘有 '+teeth+' 个齿。曲轴 16 齿轮带动两只 32 齿轮，齿数比使凸轮轴转速为曲轴的一半。':
+   type==='附件主动带轮'?'主动带轮与曲轴同轴、同速转动。它带动附件传动带，再由传动带带动发电机带轮。':'带轮通过与传动带接触而转动。模型忽略打滑和弹性变形。'
+  const g=piece(k.group([p,y,z],parent),type,[-1,0,0],note)
+  cyl(g,origin,teeth?r*.961:r,.148,dark,'x',56)
   cyl(g,[-.081,0,0],r*.94,.02,m,'x',56)
   cyl(g,[-.103,0,0],r*.67,.026,gun,'x')
   cyl(g,[-.12,0,0],r*.381,.042,alloy,'x')
   screw(g,[-.141,0,0],r*.201,[-1,0,0],type+'中心',chrome)
   rim(g,[-.092,0,0],r*.817,.009,chrome)
-  if(teeth)circular(g,0,0,0,r*.942,teeth,[.152,r*.108,.721*TAU*r/teeth],steel)
+  if(teeth){
+   const width=.721*TAU*r/teeth
+   // Keep the outer corners of the rectangular teeth on the pitch circle.
+   circular(g,0,0,0,Math.sqrt(r*r-width*width/4)-r*.054,teeth,[.152,r*.108,width],steel)
+  }
   const bolt=new T.Matrix4().makeRotationZ(PI/2).scale(new T.Vector3(r*.098,.03,r*.098))
   repeat(g,c.cylinder(1,1,12),graphite,6,t=>bolt.setPosition(-.115,r*.55*cos(t),r*.55*sin(t)))
   k.box([.024,.03,r*.245],brass,[-.11,0,.814*r],g)
@@ -878,9 +884,9 @@ function transmission(c,base){
  const belt=piece(k.group(origin,timing),'正时带',[-1,0,0],'用同一根同步带保持曲轴和两根凸轮轴的相位关系。沿带追踪标记可观察传动方向。')
  studyPart(belt,'正时带','沿黑色带上的金色标记追踪传动方向。曲轴带轮每转一圈带过 16 个齿，上方两个 32 齿带轮各转半圈，保持配气正时。')
  const route=timingBelt(k,belt,-2.303,rollers,.145,graphite)
- const mark=k.soft([.169,.027,.048],brass,[0,0,0],belt,.009)
- cyl(timing,[-2.453,cy,0],.131,.549,steel,'x')
- wheel(-2.63,cy,0,.393,black,0)
+ const mark=k.soft([.149,.008,.036],brass,[0,0,0],belt,.003)
+ cyl(timing,[-2.453,cy,0],.092,.549,steel,'x')
+ wheel(-2.63,cy,0,.393,black,0).userData.concept='发电机'
  wheel(-2.63,.131,.95,.158,steel,0,.393/.158,acc)
  wheel(-2.63,-.533,-.568,.21,gun,0,.393/.21,acc)
  const auxBelt=piece(k.group(origin,acc),'附件传动带',[-1,0,0],'把曲轴的转动传给发电机带轮，另一个轮用于改变带的走向。')
@@ -911,7 +917,7 @@ function transmission(c,base){
   spin.forEach(([g,n])=>g.rotation.x=a*n);rear.rotation.x=a
   const t=((a*.128/route.getLength())%1+1)%1
   const point=route.getPoint(t),dir=route.getTangent(t)
-  mark.position.set(-2.303,point.y,point.z)
+  mark.position.set(-2.303,point.y+.021*dir.z,point.z-.021*dir.y)
   mark.rotation.x=Math.atan2(dir.z,dir.y)-PI/2
  }}
 }

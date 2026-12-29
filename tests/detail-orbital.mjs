@@ -91,6 +91,45 @@ function movingEnvelope(root,items){
  return ()=>({min:root.position.z+start,max:root.position.z+end,bore:root.scale.x*bore})
 }
 
+// The raised pads, exposed rim and central seal have different heights.
+// Project the actual foot corners and both seal edges onto their own
+// landing, then compare in hub coordinates throughout the split.
+function dockingContacts(ship,hub){
+ const probes=[],m=new T.Matrix4(),down=new T.Vector3(0,0,-1).transformDirection(hub.matrixWorld)
+ function probe(v){
+  const p=hub.worldToLocal(ship.localToWorld(v.clone()))
+  const ray=new T.Raycaster(hub.localToWorld(p.setZ(2.1)),down)
+  const face=ray.intersectObject(hub)[0]
+  assert(face,'对接脚或密封套悬空')
+  probes.push({v,contact:hub.worldToLocal(face.point)})
+ }
+ for(const finish of ['amber','titanium']){
+  const feet=ship.getObjectByName('box.'+finish)
+  let n=0
+  for(let i=0;i<feet.count;i++){
+   feet.getMatrixAt(i,m)
+   if(m.elements[14]>=0)continue
+   for(const x of [-.5,0,.5])for(const y of [-.5,0,.5])probe(new T.Vector3(x,y,-.5).applyMatrix4(m))
+   n++
+  }
+  assert.equal(n,3)
+ }
+ const seal=ship.children.find(o=>o.geometry?.type==='LatheGeometry')
+ const {points,segments}=seal.geometry.parameters
+ for(let i=0;i<segments;i++)for(const r of [points[0].x,points[1].x]){
+  const a=2*PI*i/segments
+  probe(new T.Vector3(r*Math.sin(a),-r*Math.cos(a),points[0].y))
+ }
+ const p=new T.Vector3()
+ return travel=>{
+  m.copy(hub.matrixWorld).invert().multiply(ship.matrixWorld)
+  for(const {v,contact} of probes){
+   p.copy(v).applyMatrix4(m).sub(contact)
+   near(p.x,0);near(p.y,0);near(p.z,travel,1e-7)
+  }
+ }
+}
+
 function motion(engine,k,radius,rpm,preview){
  const [outer,inner,hub,wings,ship]=engine.components
  const state=()=>{
@@ -107,8 +146,7 @@ function motion(engine,k,radius,rpm,preview){
   if(o!==wings)rotor(o,elements)
   return movingEnvelope(o,elements)
  })
- const tip=Math.min(...rows(ship).map(r=>r.min))
- const port=Math.max(...fixed.map(r=>r.max))
+ const contact=dockingContacts(ship,hub)
  const speed=rpm*PI/30
  near(engine.actual.acceleration,radius*speed**2)
  near(engine.actual.period,60/rpm)
@@ -128,9 +166,7 @@ function motion(engine,k,radius,rpm,preview){
     gap=Math.min(gap,clearance)
    }
   }
-  const air=ship.position.z+tip-port
-  assert(air>0,'对接界面重叠')
-  if(!u)assert(air<.01,'对接口未靠近')
+  contact(1.208*u)
   frames++
  }
  assert.deepEqual(pose(0,0),initial)
@@ -139,7 +175,7 @@ function motion(engine,k,radius,rpm,preview){
   for(const t of [1.5*PI/.66,.5*PI/.66]){
    pose(0,t)
    near(ship.position.z,2.046+.39*(1+.941*Math.sin(t*.66)))
-   assert(ship.position.z+tip>port)
+   contact(.39*(1+.941*Math.sin(t*.66)))
   }
   engine.setMode('flow')
   assert(!inner.visible&&!ship.visible&&!wings.visible&&outer.visible&&hub.visible)

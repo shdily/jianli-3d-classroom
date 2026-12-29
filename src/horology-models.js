@@ -157,15 +157,15 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
     window.closePath();windows.push(window)
    }
   }
+  const bevel=d*(star ? .071 : .035),top=h/2+bevel
   if(bore){
    // The bevel grows into the hole at mid-height. Compensate for both it
    // and the chord, so the inscribed circle still clears the axle.
-   const clear=(bore+d*.035)/Math.cos(P/36)
+   const clear=(bore+bevel)/Math.cos(P/36)
    const center=new T.Path(Array.from({length:36},(_,i)=>new T.Vector2(...polar(clear,Tau*i/36))))
    center.closePath()
    windows.push(center)
   }
-  const bevel=d*(star ? .071 : .035),top=h/2+bevel
   const o=relief(g,points,0,h,m,bevel,windows)
   o.material=brushed(o.geometry,m)
   Object.assign(o.userData,{teeth:n,pitchRadius:r})
@@ -173,6 +173,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
    rim(g,r-1.23*d-.078*r,r-1.23*d-.056*r,top+.0025,.005,light)
    rim(g,.174*r,.225*r,top+.005,.01,light,.002,44)
   }
+  return top
  }
  // Clamping screws and plain locating pins are independent parts. Threads are visual aids only.
  const screwStock=new Map()
@@ -520,29 +521,49 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  // Only the motion work is driven by the user-selected ratio.
  const drum=part('发条盒',[-.69,.403,-.086],train)
  const box=piece(k.group(undefined,drum),'发条盒轮','盒外齿圈可将发条的力矩传给走时轮系。',down)
- gear(box,55,.427,.044,copper)
- rim(box,.348,.392,.054,.086,gold,.01,64)
- rim(box,.355,.377,.099,.009,light,.003,64)
- disc(box,.347,.027,.008,gun,72)
- const mainSpring=piece(coil(drum,.063,.346,.063,7.84,chrome,.012,.46),'发条','内端靠近条轴，外端接近盒壁。展示卷绕位置，未模拟张力或挂钩。')
- mainSpring.scale.z=1.41
- mainSpring.position.z=-.026
+ const floor=gear(box,55,.427,.044,copper,0,false,.062)
+ rim(box,.348,.392,(floor+.097)/2,.097-floor,gold,.006,64).name='条盒壁'
+ rim(box,.355,.377,.1,.006,light,.0015,64).name='条盒口沿'
+ rim(box,.062,.347,floor+.004,.008,gun,.001,64).name='条盒底片'
+ // A flat strip has broad faces and closed cut ends, also when isolated.
+ // Keep both edges clear of the arbor and the inscribed wall of the drum.
+ function ribbon(){
+  const turns=7.84,samples=Math.ceil(turns*40),points=[],indices=[]
+  const w=.00825,h=.02025,b=.00125
+  const section=[[w,b-h],[w,h-b],[w-b,h],[b-w,h],[-w,h-b],[-w,b-h],[b-w,-h],[w-b,-h]]
+  const n=section.length,end=n*samples
+  for(let i=0;i<=samples;i++){
+   const t=i/samples,r=.0685+.2706*t,q=.46+Tau*turns*t
+   for(const [dr,z] of section)points.push(...polar(r+dr,q,.059+z))
+   if(i===samples)break
+   for(let j=0;j<n;j++){
+    const a=i*n+j,c=i*n+(j+1)%n
+    indices.push(a,a+n,c+n,a,c+n,c)
+   }
+  }
+  for(let j=1;j<n-1;j++)indices.push(0,j,j+1,end,end+j+1,end+j)
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  geo.setIndex(indices);geo.computeVertexNormals()
+  return k.mesh(geo,chrome,undefined,drum)
+ }
+ const mainSpring=piece(ribbon(),'发条','内端靠近条轴，外端接近盒壁。展示卷绕位置，未模拟张力或挂钩。')
  const arbor=piece(k.group(undefined,drum),'条轴','发条内端连接条轴，条轴与盒壁间的相对转动改变储能。')
  // Shoulder below the upper hole jewel. Only the narrow pivot continues
  // through the bridge; the thick axle ends below its lower face.
  const shaft=(parent,r,origin,n=28)=>disc(parent,r,(.055-.1615)/2-origin,.2165,chrome,n)
- shaft(arbor,.06,-.086,32)
- rim(arbor,.049,.077,.096,.038,light,.006,32)
+ shaft(arbor,.06,-.086)
+ rim(arbor,.06,.077,.099,.033,light,.004,28).name='条轴挡肩'
  const balanceCentre=[-.61,-.528,-.045],balance=part('摆轮与游丝',balanceCentre,train)
  const rimMass=piece(k.group(undefined,balance),'摆轮','摆轮边缘的质量决定其转动惯量的一部分，游丝使偏转的摆轮趋向平衡位置。',down)
  rim(rimMass,.388,.462,0,.071,gold,.014,84)
  rim(rimMass,.394,.409,.041,.013,light,.003,84)
  marks(rimMass,12,.431,.042,[.033,.026,.016],copper)
- marks(rimMass,3,.215,.002,[.37,.047,.034],light,()=>false,.3,.006)
- disc(rimMass,.065,.009,.067,copper,32)
+ marks(rimMass,3,.229,.002,[.342,.047,.034],light,()=>false,.3,.006)
+ rim(rimMass,.0305,.065,.009,.067,copper,.002,28).name='摆轮轮毂'
  const balanceStaff=piece(k.group(undefined,balance),'摆轴','摆轮、游丝内桩及圆盘随摆轴同向摆动。')
  shaft(balanceStaff,.029,balanceCentre[2],24)
- disc(balanceStaff,.042,.059,.036,rose,24)
+ rim(balanceStaff,.029,.042,.05975,.0345,rose,.002,24).name='游丝内桩'
  const spring=piece(coil(balance,.041,.317,.062,6.5,aqua,.008,.127),'游丝','内端随摆轴转动，外端固定在夹板侧的外桩。曲线仅示意两端约束。')
  const start=shift(.317,P+.127,.062)
  const anchor=piece(k.group([start.x,start.y,start.z],balance),'游丝外桩','固定游丝外端，图中略去了细小的夹持件。')
@@ -552,7 +573,7 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  disc(anchor,.019,.049,.013,cobalt,18)
  const escape=part('擒纵机构',[.024,-.872,-.076],train)
  const star=piece(k.group(undefined,escape),'擒纵轮','齿尖受叉瓦交替锁止和释放，图中夸大了轮齿的倾角。',down)
- gear(star,15,.221,.04,rose,5,true)
+ gear(star,15,.221,.04,rose,5,true,.028)
  shaft(star,.028,-.076,24)
  const lever=piece(k.group([-.267,.15,.121],escape),'擒纵叉','两颗叉瓦交替与擒纵轮齿作用。仅显示摆动方向，省略圆盘冲击钉接触。')
  relief(lever,[[-.176,.095],[-.141,.058],[-.03,-.009],[.063,-.097],[.11,-.092],[.049,.002],[.154,.071],[.152,.11],[.026,.055],[-.141,.11]],0,.021,steel,.004)
@@ -563,11 +584,10 @@ export function buildWatch(k,[a=12,b=48]=[12,48],step=0,preview=false){
  const d=Math.hypot(centre2[0]-centre1[0],centre2[1]-centre1[1])
  const follower1=piece(k.group(centre1,train),'走时传动轮','仅展示相邻外啮合轮的相反转向。与指针的中间传动已省略。',down)
  const follower2=piece(k.group(centre2,train),'走时从动轮','由相邻走时轮带动，展示反向转动。',down)
- gear(follower1,40,d*4/7,.047,gold,5)
- gear(follower2,30,d*3/7,.047,copper,5)
- for(const g of [follower1,follower2]){
+ for(const [g,n,m] of [[follower1,40,gold],[follower2,30,copper]]){
+  const top=gear(g,n,d*n/70,.047,m,5,false,.032)
   shaft(g,.032,centre1[2],24)
-  rim(g,.036,.059,.036,.023,chrome,.005,30)
+  rim(g,.032,.041,top+.0115,.023,chrome,.002,24).name='走时轮毂套'
  }
  function hole(x,y,r){
   const path=new T.Path()

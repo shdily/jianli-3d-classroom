@@ -193,13 +193,21 @@ function station(c){
   box(base,polar(a,.28,.001),[.009,.05,.021],j%5?silver:saffron,0).rotation.y=a
  }
  const cradle=part(k.group([0,0,0],g),'镜头支架',down,'两侧支臂夹持相机，横向轴代表可改变取景方向的转动自由度。')
- const pivot=-.577
- box(cradle,[0,-.1445,0],[.962,.086,.226],graphite,.032)
+ const pivot=-.577,pivotR=.137
+ box(cradle,[0,-.1445,0],[.976,.086,.236],graphite,.008)
+ // Match ten consecutive facets on the 36-sided trunnion. The flat
+ // upper end bears on the bridge, clear of its rounded corners.
+ const seat=arc(10,t=>{
+  const a=turn*(10*t-5)/36
+  return new T.Vector2(pivotR*sin(a),pivot+pivotR*cos(a))
+ })
+ const section=new T.Shape([new T.Vector2(seat[0].x,-.1875),...seat,new T.Vector2(seat.at(-1).x,-.1875)])
+ const fork=new T.ExtrudeGeometry(section,{depth:.089,bevelEnabled:false}).rotateY(PI/2).translate(-.0445,0,0)
  for(const s of [-1,1]){
-  box(cradle,[.433*s,-.337,0],[.089,.369,.215],graphite,.029)
-  box(cradle,[.477*s,-.321,0],[.021,.189,.102],blueSteel,.01)
+  mesh(cradle,fork,graphite,[.433*s,0,0])
+  box(cradle,[.488*s,-.321,0],[.021,.189,.102],blueSteel,.01)
   for(const z of [-.055,.055])axle(cradle,[.428*s,-.0955,z],.022,.012,silver,10,Y)
-  part(axle(g,[.438*s,pivot,0],.137,.102,saffron,36,xAxis),'相机支架枢轴',[s,0,0],'支承悬挂的相机，左右两端共用一条转动轴线。')
+  part(axle(g,[.438*s,pivot,0],pivotR,.102,saffron,36,xAxis),'相机支架枢轴',[s,0,0],'支承悬挂的相机，左右两端共用一条转动轴线。')
   axle(cradle,[.504*s,pivot,0],.109,.03,blueSteel,32,xAxis)
   band(cradle,[.523*s,pivot,0],.072,.012,silver,30,xAxis)
   axle(cradle,[.525*s,pivot,0],.044,.012,night,6,xAxis)
@@ -384,6 +392,26 @@ function guardShoe(){
  // Include the bevel in the contact height (.1295 + .0015 = .131).
  return new T.ExtrudeGeometry(section,{depth:.118,bevelSize:.0015,bevelThickness:.003,bevelSegments:3}).translate(0,0,-.059)
 }
+// The three cap screws pass between blade roots. Preserve their bores
+// when turning down the outer edge of the removable cap.
+function drilledHub(radius,top,height,holes){
+ const shape=new T.Shape()
+ shape.absarc(0,0,radius,0,turn,false)
+ for(const [x,z] of holes){
+  const circle=arc(16,t=>new T.Vector2(x+.0116*cos(turn*t),-z+.0116*sin(turn*t)))
+  shape.holes.push(new T.Path(circle))
+ }
+ const geo=new T.ExtrudeGeometry(shape,{depth:height,curveSegments:18,bevelEnabled:false})
+ if(radius!==top){
+  const p=geo.attributes.position
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i)
+   if(p.getZ(i)>0&&Math.hypot(x,y)>radius-.001)p.setXYZ(i,x*top/radius,y*top/radius,height)
+  }
+  geo.computeVertexNormals()
+ }
+ return geo.rotateX(-PI/2)
+}
 function corner(c,s,r){
  const {k,mount,box,orb,rod,axle,band,cable,mesh,profile,white,graphite,night,saffron,tip,teal,blueSteel,accent,copper,silver}=c
  const x=s*2.185,z=r*1.295,y=.264
@@ -457,12 +485,19 @@ function corner(c,s,r){
   band(runner,[0,-.113,0],.213,.012,ink,36,Y)
   const blades=part(k.group([0,0,0],spin),'三叶旋翼',up,'三片桨叶固接于同一桨毂。两种旋向的桨叶互为镜像，转动方向相反。')
   bladeSet(c,blades,-sense,ink)
-  axle(blades,[0,0,0],.151,.129,graphite,32,Y)
+  // The blind hole ends below the tip of the screw, leaving the
+  // underside of the hub closed against the rotating sleeve.
+  axle(blades,[0,-.03875,0],.151,.0515,graphite,36,Y)
+  mesh(blades,c.hubBores,graphite,[0,-.013,0])
   band(blades,[0,.051,0],.142,.012,silver,42,Y)
   const nose=part(k.group([0,.0645,0],spin),'桨毂端盖',up,'覆盖桨毂中心并与其一起转动，周向螺钉显示端盖的保持关系。')
-  axle(nose,[0,.01425,0],.147,.0285,ink,36,Y,.14)
-  orb(nose,[0,.0195,0],[.079,.048,.079],white,24)
-  yScrews(c,spin,pattern(.107,3),.093,.019,.102,'桨毂端盖')
+  mesh(nose,c.capBores,ink,[0,0,0])
+  const half=Math.acos(.009/.048)
+  profile(nose,[0,0,0],[[0,.0285],...arc(7,t=>{
+   const a=half*(1-t)
+   return [.079*sin(a),.0195+.048*cos(a)]
+  })],white,24,Y)
+  yScrews(c,spin,c.capPattern,.093,.019,.102,'桨毂端盖')
  })
  // Lift the guard off its fixed support below the rising rotor. Lowering
  // it instead drove the ring through the diagonal arm at high spread.
@@ -518,7 +553,9 @@ function aircraft(k,bind=null,lesson){
   if(bind)bind(group,id)
   return group
  }
- const c={...studio(k),...finishes(k),mount,lesson,sections:new Map(),
+ const capPattern=pattern(.107,3,PI/3)
+ const c={...studio(k),...finishes(k),mount,lesson,sections:new Map(),capPattern,
+  capBores:drilledHub(.147,.14,.0285,capPattern),hubBores:drilledHub(.151,.151,.0775,capPattern),
   coil:new RoundedBoxGeometry(.071,.103,.067,1,.016),wake:wakeGeometry(k),guardShoe:guardShoe()}
  // A single bevel on small tabs and grille slats avoids spending more
  // triangles on each millimetre of trim than on the moving blade roots.

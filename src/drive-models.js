@@ -54,12 +54,12 @@ function paints(){
 
 // Axial rings are built from their cross section. Include the faces exposed
 // by a cut, so the outer shell, laminations and bearing bores retain thickness.
-function sleeve(inner,outer,x1,x2,a=0,sweep=tau,bevel=.015,count=72){
+function sleeve(inner,outer,x1,x2,a=0,sweep=tau,bevel=.015,count=72,steps=arcSteps(sweep,count)){
  const b=Math.min(bevel,(outer-inner)*.37,(x2-x1)*.36)
  const section=!b?[[x1,inner],[x2,inner],[x2,outer],[x1,outer]]:
                [[x1+b,inner],[x2-b,inner],[x2,inner+b],[x2,outer-b],
                 [x2-b,outer],[x1+b,outer],[x1,outer-b],[x1,inner+b]]
- const N=arcSteps(sweep,count),sides=section.length
+ const N=steps,sides=section.length
  const angles=Array.from({length:N+1},(_,i)=>a+sweep*i/N)
  const dy=angles.map(cos),dz=angles.map(sin)
  const ends=sweep<tau?2:0
@@ -289,6 +289,7 @@ function stator(k,m,casing,teeth,coils,cap){
  const slots=10,alpha=PI*1.5-(slots-1)*PI/18
  const at=Array.from({length:slots},(_,j)=>[0,0,0,alpha+tau*j/18])
  const shoes=row(teeth,sleeve(.692,.748,-2.299,-.123,-.148,.296,.009,86),m.steel2,at)
+ shoes.name='定子齿靴'
  const poles=row(teeth,sleeve(.748,1.054,-2.299,-.123,-.064,.128,.006),m.steel,at)
  // Thin slot liners sit on the tooth flanks, leaving room for the copper.
  const flanks=at.flatMap(([,,,a])=>[[0,0,0,a],[0,0,0,a-.156]])
@@ -304,6 +305,37 @@ function stator(k,m,casing,teeth,coils,cap){
 }
 
 
+// A coarse inscribed bore cuts into passing balls between its vertices.
+// Refine just the rolling surface, keeping the original mounting facets
+// aligned with the shaft and the retaining bands. Stitch each bevel once.
+function raceway(x,outer){
+ const n=outer?48:36,fine=n*8,b=.015,h=outer?.123:.095
+ const innerR=outer?.341/cos(PI/fine):.177,outerR=outer?.408:.239
+ const lo=outer?fine:n,hi=outer?n:fine
+ const profile=[[-h+b,innerR,lo],[h-b,innerR,lo],[h,innerR+b,n],[h,outerR-b,n],
+  [h-b,outerR,hi],[-h+b,outerR,hi],[-h,outerR-b,n],[-h,innerR+b,n]]
+ const points=[],indices=[]
+ function loop([dx,r,count]){
+  const start=points.length/3
+  repeat(count,j=>points.push(...point(x+dx,r,tau*j/count)))
+  return j=>start+j%count
+ }
+ for(let i=0;i<profile.length;i++){
+  const p=profile[i],q=profile[(i+1)%profile.length],left=loop(p),right=loop(q)
+  let s=0,t=0
+  // Advance the edge whose next vertex comes first around the circle.
+  while(s<p[2]||t<q[2]){
+   indices.push(left(s),right(t))
+   if((s+1)*q[2]<=(t+1)*p[2])indices.push(left(++s))
+   else indices.push(right(++t))
+  }
+ }
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(points,3))
+ geometry.setIndex(indices)
+ geometry.computeVertexNormals()
+ return geometry
+}
 function rotor(k,m,arm,shaft,bearings,endcap){
  const rollers=[]
  const {ring,band}=fittings(k,m)
@@ -329,7 +361,7 @@ function rotor(k,m,arm,shaft,bearings,endcap){
  const ends=[[-2.32,0,0],[-.108,0,0]],middle=[[-1.64,0,0],[-.805,0,0]]
  row(arm,sleeve(.637,.656,-.0315,.0315),m.steel2,ends)
  row(arm,sleeve(.646,.656,-.0315,.0315),m.steel2,middle)
- row(arm,sleeve(.656,.663,-.0095,.0095,0,tau,.004),m.silver,[...ends,...middle])
+ row(arm,sleeve(.656,.663,-.0095,.0095,0,tau,.004),m.silver,[...ends,...middle]).name='转子束环亮边'
  const plateRib=rounded(.032,.302,.05,.01)
  const plateHoles=radial(8,.48,0,PI/8),plateBody=flange(.078,.637,.187,plateHoles,.024)
  for(const [x,d] of [[-2.32,-1],[-.108,1]]){
@@ -346,9 +378,9 @@ function rotor(k,m,arm,shaft,bearings,endcap){
  const rollingElement=new T.SphereGeometry(.051,14,9)
  for(const x of [-2.67,.273]){
   const out=[Math.sign(x),0,0]
-  const race=mark(ring(bearings,m.graphite,x-.123,x+.123,.408,.341),'轴承外圈',out,'安装在端盖或壳体内侧，支承滚动体。')
+  const race=mark(k.mesh(raceway(x,true),m.graphite,[0,0,0],bearings),'轴承外圈',out,'安装在端盖或壳体内侧，支承滚动体。')
   row(race,raceBands,m.steel2,[[x-.0795,0,0],[x+.0795,0,0]])
-  const inner=mark(ring(shaft,m.silver,x-.095,x+.095,.239,.177),'轴承内圈',out,'内圈装在转子轴上，示意随轴一起转动。')
+  const inner=mark(k.mesh(raceway(x,false),m.silver,[0,0,0],shaft),'轴承内圈',out,'内圈装在转子轴上，示意随轴一起转动。')
   studyPart(inner,'轴承内圈','看转子轴两端紧贴轴身的银色圆环。内圈固定在轴上，转速等于电机转速。只改变减速比，内圈转速保持不变。')
   const balls=mark(row(bearings,rollingElement,m.bright,radial(15,.29,x)),'轴承钢球',out,'滚动体沿内、外滚道之间的环形路径公转。动画省略保持架和球的自转。')
   studyPart(balls,'轴承钢球','两圈之间的钢球靠滚动支承转轴。外圈固定，内圈带动钢球绕轴公转。调高电机转速，公转也加快。图中省略保持架和钢球自转。')
@@ -457,9 +489,9 @@ function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio,shaft){
  band(large,m.gold,1.0685,.827*B,.015,.028)
  band(large,m.teal,1.068,.767*B,.014,.019)
  ring(large,m.graphite,.982,1.002,.492*B,.41)
- row(large,rounded(.074,.216*B,.107,.017),m.steel,radial(8,.605*B,1.066))
  const seats=radial(16,.599*B,1.029,PI/16)
  const front=mark(k.mesh(flange(.047,.718*B,.492*B,seats,.033),m.deep,[.982,0,0],large),'齿轮连接法兰',[1,0,0],'用周向紧固件将大轮的轮辐盘与差速器壳连接。法兰与大轮一起旋转。')
+ row(front,rounded(.074,.216*B,.107,.017),m.steel,radial(8,.605*B,.047+.037)).name='前部法兰筋'
  const rear=mark(ring(differential,m.steel2,.658,.746,.667*B,.447),'差速器背部法兰',[-1,0,0],'位于轮辐盘背面，为连接紧固件提供支撑。')
  const span=.655*B-.484
  row(rear,rounded(.054,span,.074,.014),m.steel,radial(8,.484+span/2,.631,phase+PI+PI/(18*ratio))).name='背部法兰筋'
@@ -474,7 +506,13 @@ function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio,shaft){
  row(differential,rounded(.362,.016,.088,.007),m.bright,radial(8,.469,1.274,PI/8))
  band(differential,m.gold,1.4825,.468,.055,.094)
  bolts(differential,1.585,.296,8,1,.13,.043,'差速器壳盖','轴向紧固件使壳盖和壳体贴合。图中未展开内侧差速齿轮。',.201)
- const bellows=gaiter(),splineHeight=.023,spline=rounded(.12,splineHeight,.018,.005)
+ // Machine flat flanks and a short lead-in at each end. The 72 repeated
+ // teeth need just three axial sections instead of rounded box corners.
+ const bellows=gaiter(),splineHeight=.023,bevel=.005
+ const y=splineHeight/2-bevel,z=.009-bevel
+ const tooth=new T.Shape([[-y,-z],[y,-z],[y,z],[-y,z]].map(p=>new T.Vector2(...p)))
+ const spline=new T.ExtrudeGeometry(tooth,{depth:.11,bevelThickness:bevel,bevelSize:bevel,bevelSegments:1})
+ spline.translate(0,0,-.055).applyMatrix4(transform)
  // Seat the 18 flat tooth roots on alternate facets of the 36-sided sleeve.
  // The half-step lines each tooth up with a face, not a ridge. End the
  // sleeve bevel outside the two rows so the outer roots stay supported.
@@ -491,8 +529,9 @@ function reducer(k,m,small,large,differential,axles,caseBack,cover,ratio,shaft){
   const clamps=[.067,.602].map(dx=>mark(band(half,m.bright,base+dir*dx,dx<.1?.223:.169,.044,.02),'防尘套卡箍',[dir,0,0],'位于防尘套两端，保持套口贴合轴段。'))
   studyPart([housing,boot,...clamps],'内侧万向节','万向节允许两段轴成角度传递转矩。观察半轴内端随轴转动的波纹套，两道卡箍收紧套口，阻挡灰尘并留住润滑脂。内部机构已省略。')
   const outer=side?3.071:-1.955
-  const stripe=k.mesh(rounded(side?.439:.983,.015,.036,.006),m.tealEdge,[side?2.621:-1.267,.104,0],half)
-  stripe.rotation.x=.036
+  // Follow the two adjacent shaft facets and withdraw with the shaft.
+  const mid=side?2.621:-1.267,span=(side?.439:.983)/2
+  k.mesh(sleeve(.106,.1115,mid-span,mid+span,-tau/36,tau/18,.002,36,2),m.tealEdge,[0,0,0],rod).name='半轴转动标记'
   ring(rod,m.steel2,outer-.167,outer+.167,seatRadius,.106,0,tau,.003).name='轮端花键轴套'
   row(rod,spline,m.bright,[-1,1].flatMap(d=>radial(18,toothRadius,outer+d*.104,halfStep))).name='轮端花键'
   ring(rod,m.graphite,outer-.044,outer+.044,.179,seatRadius)
@@ -686,7 +725,12 @@ export function buildDrive(k,values=[3000,3],step=0,preview=false){
  const part=(concept,location,shift=[0,0,0],key='')=>{
   const p=k.group(location)
   const outward=shift.some(Boolean)?new T.Vector3(...shift).normalize().toArray():[1,0,0]
-  mark(p,({'motor-shell':'电机主壳','motor-cover':'机壳剖切区','rear-cover':'电机端盖','gear-case':'减速器后箱体','gear-cover':'减速器前盖'})[key]||concept,outward,parts[concept])
+  const note={
+   'motor-shell':'主壳固定定子，把反作用转矩传给安装支座。观察筒壁外侧的环形散热筋，它们增大了散热面积。',
+   'motor-cover':'剖面视图隐去这段机壳，便于观察转子外缘与定子齿之间的气隙。切换到整机视图，看看这段筒壁原来的位置。',
+   'rear-cover':'端盖固定在机壳后端，中心孔支承轴承外圈。沿转子轴观察，轴和轴承内圈一起转动，端盖和外圈保持静止。'
+  }[key]
+  mark(p,({'motor-shell':'电机主壳','motor-cover':'机壳剖切区','rear-cover':'电机端盖','gear-case':'减速器后箱体','gear-cover':'减速器前盖'})[key]||concept,outward,note||parts[concept])
   p.userData.concept=concept;p.name=key||concept
   explode.push({p,location,shift})
   return p

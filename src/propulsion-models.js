@@ -306,13 +306,22 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
  if(!preview)studyPart(spinner,'风扇整流锥','从进气口看中心的螺旋标记，它随风扇一起转动。锥面把迎面气流引向四周的叶片，空气通过风扇后再分成内外两路。')
  const guideMount=group(undefined,intake)
  if(!preview)studyPart(guideMount,'风扇出口导叶','固定的导叶位于风扇后方，调整进入外涵道的气流方向。观察它与转动的风扇之间的间隙。')
- // Start behind the swept fan tip, with a lip contacting the fixed vanes.
- const guideSeat=lathe(guideMount,steel,[[-1.872,1.506],[-1.785,1.482],[-1.594,1.482],[-1.585,1.506]],a,d)
+ // Both ends of the outlet vanes stay in the stationary guide frame.
+ // The splitter carries the full root chord on a cylindrical land, even
+ // when the core case expands away from the frame in the exploded view.
+ const guideSeat=shell(guideMount,steel,[[-1.872,1.506],[-1.785,1.482],[-1.594,1.482],
+  [-1.585,1.506],[-1.599,1.504],[-1.853,1.504]],a,d)
  guideSeat.name='风扇导叶支承环'
+ const inletJoint=[-1.585,.894],inletBore=[-1.585,.782]
+ shell(guideMount,blue,[[-1.826,.858],[-1.806,.884],[-1.78,.894],inletJoint,
+  inletBore,[-1.708,.796],[-1.808,.833]],a,d).name='风扇导叶内支承环'
  piece(stator(guideMount,-1.683,airfoil(.894,1.482,.273,-1,.068),steel,31),'风扇出口导向叶片',[0,1,0],'固定的导叶接收风扇后方带旋转分量的气流。比较导叶和风扇的方向，留意动静叶之间的轴向间距。')
- // The inner lip splits the bypass flow from the high-pressure core.
- const compressorSkin=[[-1.71,.859],[-1.64,.903],[-1.46,.911],[-.84,.882],[-.13,.894],[.19,.92],[.46,.923]]
- shell(hotShell,blue,[...compressorSkin,[.49,.833],[-1.34,.753],[-1.63,.782]],a,d,copper).name='压气机外壁'
+ // Each adjacent pair shares one annular joint. End the section faces
+ // on those same planes so the exposed cut has no overlapping triangles.
+ const burnerJoint=[.305,.936],burnerBore=[.305,.753+(.305+1.34)*.08/1.83]
+ const turbineJoint=[1.095,.892],turbineBore=[1.095,.798]
+ const compressorSkin=[inletJoint,[-1.46,.911],[-.84,.882],[-.13,.894],[.19,.92],burnerJoint]
+ shell(hotShell,blue,[...compressorSkin,burnerBore,[-1.34,.753],inletBore],a,d,copper).name='压气机外壁'
  for(let j=0;j<8;j++)trim(hotShell,j%3?dark:silver,compressorSkin,-1.53+j*.246,.04,.014,a,d).name='压气机箍带'
  // The two shaft seats end between the last disc of each spool and the
  // first disc of the next. Use matching radial tessellation at each seat.
@@ -357,13 +366,14 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   const count=23+i*2
   piece(row(rotor,x,0,airfoil(inner+.031,outer,.14,1,.036,false,count),i%3===1?deep:titanium,count),stage+'动叶',[0,1,0],'动叶随转子旋转，对气流做功。相邻静叶不随转子旋转。级数和翼型为示意。')
   band(rotor,i<2?teal:copper,x+.048,inner+.031,.017,.006)
-  piece(stator(compressor,x+.114,airfoil(inner+.043,outer,.101,-1,.015),i%2?silver:steel,25+i*2),stage+'静叶',[0,1,0],'静叶对气流进行导向和扩压，为气流进入后一级调整方向。')
+  const note=i===7?'末级静叶引导气流并使它减速增压。沿气流方向看，空气离开这一排静叶后进入燃烧室。':'静叶对气流进行导向和扩压，为气流进入后一级调整方向。'
+  piece(stator(compressor,x+.114,airfoil(inner+.043,outer,.101,-1,.015),i%2?silver:steel,25+i*2),stage+'静叶',[0,1,0],note)
   shroud(compressor,x+.114,outer,.753+(x+.114+1.34)*.08/1.83,blue)
  }
 
  // Annular combustion liner, injector bosses and low/high spool turbine rows.
- const burnerSkin=[[.255,.918],[.374,.965],[.933,.977],[1.152,.88]]
- shell(hotShell,silver,[...burnerSkin,[1.147,.793],[.4,.85]],a,d,copper).name='燃烧室外壁'
+ const burnerSkin=[burnerJoint,[.374,.965],[.933,.977],turbineJoint]
+ shell(hotShell,silver,[...burnerSkin,turbineBore,[.4,.85],burnerBore],a,d,copper).name='燃烧室外壁'
  const liner=shell(burn,copper,[[.328,.641],[.382,.743],[.492,.805],[.974,.795],[1.05,.71],[1.019,.67],[.551,.683],[.396,.58]],a,d,hot)
  liner.name='燃烧室外衬'
  const innerProfile=[[.257,.474],[.355,.431],[.637,.464],[.93,.471],[1.147,.417]]
@@ -381,8 +391,8 @@ export function buildEngine(k,[core,bypass,angle],step,preview=false){
   const t=a+.045+d*i/10
   tube([at(.3,.938,t),at(.45,1.027,t),at(.828,1.037,t+.06),at(.97,.961,t+.13)],.02,i%2?copper:steel,hotShell)
  }
- const turbineSkin=[[1.067,.877],[1.332,.923],[1.977,.956],[2.432,.914]]
- shell(hotShell,steel,[...turbineSkin,[2.432,.82],[1.251,.757]],a,d,copper).name='涡轮机匣外壁'
+ const turbineSkin=[turbineJoint,[1.332,.923],[1.977,.956],[2.432,.914]]
+ shell(hotShell,steel,[...turbineSkin,[2.432,.82],[1.251,.757],[1.127,.798],turbineBore],a,d,copper).name='涡轮机匣外壁'
  for(let i=0;i<5;i++){
   const x=1.226+i*.246,outer=.726+i*.014,inner=.413-i*.014
   const rotor=i<1?highTurbine:lowTurbine
