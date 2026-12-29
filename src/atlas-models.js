@@ -159,7 +159,10 @@ function graticule(k,[lat,lon],s){
   const snap=(v,max)=>clamp(Math.round(v/rad/15)*15,-max,max)||0
   return {0:snap(a,60),1:snap(b,75)}
  })
- const beadR=.069,follow=named(light(k,p,beadR,s===1?amber:ice),'grid-tracer')
+ const beadR=.069,poleClearance=.179,follow=named(light(k,p,beadR,s===1?amber:ice),'grid-tracer')
+ const trackR=R+.032+beadR+.003
+ // Include the entire bead at the south pole, not just its centre.
+ k.groundY=-(trackR+poleClearance+beadR+.012)
  part(follow,s===1?'经线示踪点':'纬线示踪点',s===1?'从南极沿浮标所在的经线移向北极，观察它依次经过的纬线。':'沿浮标所在的纬线从西向东移动，观察它依次经过的经线。')
  // Lift only along the local radius, so the tracer still projects to
  // the exact coordinate while passing over the socket and pole caps.
@@ -170,8 +173,8 @@ function graticule(k,[lat,lon],s){
   const u=follow.position.fromArray(s===1?globePt(1,-90+180*t,lon):globePt(1,lat,-90+180*t))
   const d=R*u.distanceTo(normal),toPole=R*sqrt(2*(1-Math.abs(u.y)))
   const pinLift=.15*(1-T.MathUtils.smoothstep(d,0,.53))
-  const poleLift=.179*(1-T.MathUtils.smoothstep(toPole,0,.36))
-  u.multiplyScalar(R+.032+beadR+.003+pinLift+poleLift)
+  const poleLift=poleClearance*(1-T.MathUtils.smoothstep(toPole,0,.36))
+  u.multiplyScalar(trackR+pinLift+poleLift)
  }
  trace(0)
  k.tick(trace)

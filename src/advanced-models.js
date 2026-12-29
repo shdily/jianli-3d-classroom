@@ -663,6 +663,7 @@ function springBacking(p,band,wall,depth){
 }
 
 function spring(k,[m,stiffness],step){
+ k.grounded=true
  const {A,period,x,omega}=calc.spring(m,stiffness)
  k.view([.21,-.24,.09,.01][step],[.32,.38,.17,.08][step],1.05)
  const p=workshop(k),desk=slate(k,6.33,1.79,.41,-.54)
