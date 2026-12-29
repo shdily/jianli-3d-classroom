@@ -215,13 +215,18 @@ function render(){
   const pending=document.createElement('div')
   pending.textContent='正在准备自由实验室…'
   shelf.replaceChildren(pending)
-  import(/* webpackChunkName: "free-studio" */ './free-studio.js').then(async({openStudio})=>{
-   const mount=await openStudio(id)
+  let mounting=false
+  // Resolve the selected assembly without waiting for Three.js to parse.
+  Promise.all([
+   import(/* webpackChunkName: "free-studio" */ './free-studio.js'),
+   import(/* webpackChunkName: "bench-catalog" */ './free-catalog.js').then(m=>m.prepareBench(id,preferredLevel()))
+  ]).then(([{mountStudio},setup])=>{
    if(!pending.isConnected||shelf.hidden)return
-   stopStudio=mount(shelf)
+   mounting=true
+   stopStudio=mountStudio(shelf,setup)
    shelfNotice()
   }).catch(error=>{
-   if(!location.hash.startsWith('#experiments/free'))return
+   if(!mounting&&!pending.isConnected||shelf.hidden||!location.hash.startsWith('#experiments/free'))return
    console.error(error)
    shelf.innerHTML='<div class="bread"><a href="#experiments">返回实验馆</a>未能打开自由实验室，请检查浏览器的三维加速与课堂文件。</div>'
   })

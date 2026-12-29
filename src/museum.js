@@ -87,9 +87,9 @@ export class Museum {
   }
   c.updateProjectionMatrix()
  }
- draw(frameHeight,spread){
+ draw(frameHeight,spread,syncInstances=true){
   if(!this.dimensions||!this.config)return
-  this.k.flush?.()
+  if(syncInstances)this.k.flush?.()
   this.aim(frameHeight?.(spread))
   this.plane.visible=this.pitch>.04&&!this.config.airborne&&this.scale<2
   this.renderer.render(this.scene,this.camera)

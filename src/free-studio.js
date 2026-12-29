@@ -1,14 +1,12 @@
 import {$,$$,esc,icon,read,save,download,toast} from './ui.js'
 import {Museum,bindOrbit} from './museum.js'
 import {dispose} from './primitives.js'
-import {preferredLevel} from './levels.js'
 import {dualView} from './free-dual.js'
 import {benchFrame} from './free-framing.js'
 import {setupSeries} from './free-series.js'
 import {walkthrough} from './bench-walkthrough.js'
 import {OrthographicCamera} from 'three'
 
-import {benches,levels,loadBench} from './free-catalog.js'
 const same=(a,b)=>a.length===b.length&&a.every((n,i)=>b[i]===n)
 const btn=(id,pic,text)=>'<button id="'+id+'" title="'+text+'" aria-label="'+text+'">'+icon(pic)+'</button>'
 const option=(t,i)=>'<option value="'+i+'">'+esc(t)+'</option>'
@@ -18,12 +16,7 @@ const prompts={
  h:['预测与依据','估计读数怎样变化，写下依据或计算过程。'],
  u:['可检验的假设','预测量值或趋势，指出前提和能推翻假设的证据。']
 }
-export async function openStudio(id){
- const key=Object.hasOwn(benches,id)?id:Object.keys(levels).find(k=>levels[k]===preferredLevel())||'p'
- const [{lab,investigations,guide},audio]=await Promise.all([loadBench(key),key==='pipes'&&import(/* webpackChunkName: "instrument-sound" */ './instrument-sound.js')])
- return shelf=>mount(shelf,key,lab,investigations,audio,guide)
-}
-function mount(shelf,key,lab,investigations,audio,guide){
+export function mountStudio(shelf,{key,benches,levels,lab,investigations,audio,guide}){
  const {level,pose}=benches[key]
  const choices=Object.entries(benches).filter(([,entry])=>entry.level===level)
  const params=new URLSearchParams(location.hash.split('?')[1])

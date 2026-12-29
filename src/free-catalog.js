@@ -259,3 +259,9 @@ export async function loadBench(key){
  const [[{lab},{investigations},guide],extra]=await Promise.all([bench.load(),supplements[key]?.()])
  return {lab,investigations:[...investigations,...(extra??[])],guide:guide?.tour}
 }
+
+export async function prepareBench(id,preferred){
+ const key=Object.hasOwn(benches,id)?id:Object.keys(levels).find(k=>levels[k]===preferred)||'p'
+ const [data,audio]=await Promise.all([loadBench(key),key==='pipes'&&import(/* webpackChunkName: "instrument-sound" */ './instrument-sound.js')])
+ return {key,benches,levels,audio,...data}
+}

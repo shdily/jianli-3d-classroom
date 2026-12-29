@@ -12,9 +12,10 @@ export function dualView(view,frame,lab){
  const drawnAt=new WeakMap()
  function update(model,time){
   const t=Math.min(time,model.duration??Infinity)
-  if(drawnAt.get(model)===t)return
+  if(drawnAt.get(model)===t)return false
   model.update(t)
   drawnAt.set(model,t)
+  return true
  }
  function close(){
   if(!fixed)return
@@ -49,10 +50,9 @@ export function dualView(view,frame,lab){
   const current=view.k,full=view.dimensions,camera=view.camera
   if(!full)return
   const [width,height,dpr]=full
-  update(current,time)
   if(!fixed){
    camera.aspect=width/height
-   view.draw()
+   view.draw(undefined,undefined,update(current,time))
    return
   }
   const stack=width<=620
@@ -60,7 +60,6 @@ export function dualView(view,frame,lab){
   const h=(stack?Math.floor(height/2):height)-captionHeight
   if(w<=0||h<=0)return
   region={left:stack?0:width-w,top:height-h,w,h}
-  update(fixed,time)
   view.dimensions=[w,h,dpr]
   camera.aspect=w/h
   renderer.clear()
@@ -72,7 +71,9 @@ export function dualView(view,frame,lab){
     current.root.visible=model===current
     renderer.setViewport(x,y,w,h)
     renderer.setScissor(x,y,w,h)
-    view.draw()
+    // A paused camera move can reuse this model's instance transforms.
+    // Refresh each panel independently, once its root is visible.
+    view.draw(undefined,undefined,update(model,time))
    }
    panel(fixed,0,stack?height-h-captionHeight:0)
    panel(current,region.left,0)
