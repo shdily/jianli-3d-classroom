@@ -91,6 +91,8 @@ export function partition(count,width,height,captionHeight){
 export class AssemblySheet{
  constructor(root,resolve){
   this.list=assemblies(root,resolve)
+  // A paged view can detach any pivot, including one with GPU buffers.
+  this.snapshots=this.list
   this.layer=new T.Group()
   for(const p of this.list)this.layer.add(p.pivot)
   this.camera=new T.OrthographicCamera()
@@ -124,6 +126,6 @@ export class AssemblySheet{
  }
  dispose(){
   this.layer.removeFromParent()
-  this.layer.traverse(node=>{if(node.isInstancedMesh)node.dispose()})
+  for(const {pivot} of this.snapshots)pivot.traverse(node=>{if(node.isInstancedMesh)node.dispose()})
  }
 }

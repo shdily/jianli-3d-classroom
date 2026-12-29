@@ -158,12 +158,16 @@ export class LessonInspection{
  }
  setPage(index,page){
   const {sheet,area,items,perPage}=this
-  for(const p of items)p.pivot.visible=false
   this.index=index
   this.page=index<0?page:Math.floor(index/perPage)
   this.start=this.page*perPage
   sheet.list=items.slice(this.start,this.start+perPage)
   sheet.index=index<0?-1:index-this.start
+  // Invisible objects still receive world-matrix updates on every frame.
+  // Keep only this page (or the isolated part) in the inspection scene.
+  sheet.layer.clear()
+  if(index<0)for(const item of sheet.list)sheet.layer.add(item.pivot)
+  else sheet.layer.add(this.selected.pivot)
   sheet.width=0 // A shorter last page has a different grid.
   area.replaceChildren()
   if(index<0)for(const [i,item] of sheet.list.entries()){
