@@ -80,15 +80,19 @@ function zoom(f){
  if(!bench)return
  const base=bench.isolated?bench.fitScale:1
  scene.scale=clamp(scene.scale*f,base*.45,base*(bench.isolated?5:18))
- use();draw()
+ use();drawView()
 }
 function resize(){
  if(!host.clientWidth||!scene)return
  scene.resize(host.clientWidth,host.clientHeight,Math.max(1.18,Math.min(devicePixelRatio||1,2)))
- if(bench?.isolated)bench.fit()
- draw()
+ if(bench?.isolated)bench.fit({orient:false,keepZoom:true})
+ drawView()
 }
-const draw=()=>{needed=true;if(!frame)frame=requestAnimationFrame(tick)}
+// Camera input can share a frame with a pending change to a joint.
+// Keep the latter dirty until its instance buffers have been updated.
+let modelDirty=true
+const drawView=()=>{needed=true;if(!frame)frame=requestAnimationFrame(tick)}
+const draw=()=>{modelDirty=true;drawView()}
 // The movement uses elapsed seconds from 10:10:00, including fractions.
 // Wrap only the readout. Dropping fractions here would make the hands jump.
 const origin=10*3600+10*60,cycle=12*3600
@@ -129,6 +133,8 @@ function tick(t){
  const dt=prev?Math.min(.08,elapsed):.033
  if(dt<.014&&!needed){frame=requestAnimationFrame(tick);return}
  prev=t;needed=false
+ const update=modelDirty||run||changing.size>0||spread!==goal
+ modelDirty=false
  if(run){
   time+=(config.id==='watch'?elapsed:dt)*speed
   angle=(angle+dt*speed*84)%720
@@ -141,18 +147,20 @@ function tick(t){
   if(Math.abs(next-dst)<.002){next=dst;changing.delete(p)}
   if(next)bench.moves.set(p,next);else bench.moves.delete(p)
  }
- bench.restore()
- scene.engine.split(spread)
- if(config.id==='piston'){
-  scene.engine.driveAt(angle*deg)
-  displayAngle();motorLayers()
- }else{
-  scene.engine.advanceAt(time)
-  if(config.id==='watch')showWatch()
+ if(update){
+  bench.restore()
+  scene.engine.split(spread)
+  if(config.id==='piston'){
+   scene.engine.driveAt(angle*deg)
+   displayAngle();motorLayers()
+  }else{
+   scene.engine.advanceAt(time)
+   if(config.id==='watch')showWatch()
+  }
+  bench.apply()
  }
- bench.apply()
- if(bench.isolated)scene.focus.copy(bench.center)
- scene.draw(tour||bench.isolated?null:bench.frameHeight,spread)
+ if(bench.isolated)bench.focus()
+ scene.draw(tour||bench.isolated?null:bench.frameHeight,spread,update)
  tags?.update(tour,cylinder)
  $('#fit').textContent=Math.round(100*scene.scale/(bench.isolated?bench.fitScale:1))+'%'
  if(run||changing.size||spread!==goal)frame=requestAnimationFrame(tick)
@@ -445,7 +453,7 @@ function bind(){
   const button=$('#labelToggle')
   button.setAttribute('aria-pressed',button.getAttribute('aria-pressed')!=='true');draw()
  }
- bindOrbit(canvas,scene,{draw,zoom,change:use,pick:(x,y)=>{
+ bindOrbit(canvas,scene,{draw:drawView,zoom,change:use,pick:(x,y)=>{
   if(!bench||bench.isolated)return
   for(const hit of scene.hit(x,y)){
    const p=bench.find([hit])
@@ -456,7 +464,7 @@ function bind(){
  host.onkeydown=e=>{
   if(!bench)return
   const dir={ArrowLeft:[.14,0],ArrowRight:[-.14,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]}[e.key]
-  if(dir){scene.yaw+=dir[0];scene.pitch=clamp(scene.pitch+dir[1],-1.48,1.48);draw()}
+  if(dir){scene.yaw+=dir[0];scene.pitch=clamp(scene.pitch+dir[1],-1.48,1.48);drawView()}
   else if(e.key==='='||e.key==='+')zoom(1.2)
   else if(e.key==='-')zoom(1/1.2)
   else if(e.key==='0')$('#resetView').click()
@@ -466,7 +474,7 @@ function bind(){
  }
  $('#near').onclick=()=>zoom(1.3)
  $('#far').onclick=()=>zoom(1/1.3)
- $('#fit').onclick=()=>{if(bench.selected)bench.fit();else tourPose();draw()}
+ $('#fit').onclick=()=>{if(bench.selected)bench.fit({orient:false});else tourPose();drawView()}
  $('#resetView').onclick=()=>{
   if(bench.isolated){scene.yaw=-.43;scene.pitch=.25;bench.fit();draw()}
   else tourPose()

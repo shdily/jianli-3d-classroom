@@ -101,9 +101,22 @@ export class Museum {
   this.draw()
  }
  hit(x,y){
-  if(!this.k)return []
-  this.ray.setFromCamera({x:x*2-1,y:1-y*2},this.camera)
-  return this.ray.intersectObjects(this.k.root.children,true).filter(i=>visibleLineage(i.object)&&!i.object.isSprite)
+  const hits=[],ray=this.ray
+  if(!this.k||!visibleLineage(this.k.root))return hits
+  ray.setFromCamera({x:x*2-1,y:1-y*2},this.camera)
+  // Skip hidden assemblies before testing their triangles. A layer mask
+  // applies only to this node, while a custom raycast can prune its children.
+  function visit(node){
+   if(!node.visible)return
+   if(node.layers.test(ray.layers)&&node.raycast(ray,hits)===false)return
+   for(let i=0;i<node.children.length;i++)visit(node.children[i])
+  }
+  for(const child of this.k.root.children)visit(child)
+  // Display batches may forward a hit to a different, hidden source.
+  let n=0
+  for(const hit of hits)if(!hit.object.isSprite&&visibleLineage(hit.object))hits[n++]=hit
+  hits.length=n
+  return hits.sort((a,b)=>a.distance-b.distance)
  }
  // Store the surface point in the moving part's local coordinates. Each
  // instance has a second transform, including during disassembly.

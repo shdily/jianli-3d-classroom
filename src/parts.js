@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {visibleLineage,inherited} from './museum.js'
 import {assemblyFrame} from './bench-framing.js'
+import {surfaceAnchor} from './part-anchor.js'
 const vec=a=>new T.Vector3(...a)
 const dirty=object=>{
  object.instanceMatrix.needsUpdate=true
@@ -199,16 +200,36 @@ export class Workbench{
    this.path.computeLineDistances();this.path.visible=true
   }
  }
- fit(){
+ focus(){
+  const {view,overlay}=this
+  const zoom=view.scale/this.fitScale
+  view.focus.copy(this.center)
+  if(!this.isolated||!(zoom>1))return
+  const {copy}=overlay
+  if(!overlay.anchor){
+   const meshes=[]
+   copy.updateWorldMatrix(true,true)
+   copy.traverseVisible(o=>{
+    if(o.isMesh&&o.layers.isEnabled(0)&&o.geometry.drawRange.count&&
+     [].concat(o.material).some(m=>m.visible&&m.opacity>0))meshes.push(o)
+   })
+   // Keep the target in part space so that a moved bearing or crown
+   // carries the focus with it. Orbiting must not change the chosen side.
+   overlay.anchor=surfaceAnchor(meshes,null,this.center).applyMatrix4(copy.matrix.clone().invert())
+  }
+  view.focus.copy(overlay.anchor).applyMatrix4(copy.matrix).lerp(this.center,1/(zoom*zoom))
+ }
+ fit({orient=true,keepZoom=false}={}){
   const {view,selected:p}=this
   if(!p)return
+  const zoom=keepZoom&&this.fitScale?view.scale/this.fitScale:1
   const [w,h]=view.dimensions
   const height=Math.max(view.config.height,view.config.width*h/w)*1.068
   const diameter=Math.max(.0001,this.box.getSize(new T.Vector3()).length())
   this.fitScale=T.MathUtils.clamp(height*Math.min(1,w/h)*.84/diameter,.43,600)
-  view.scale=this.isolated?this.fitScale:Math.max(1,Math.min(2.43,this.fitScale*.83))
-  view.focus.copy(this.center)
-  if(this.isolated&&p.kind!=='piece'){
+  view.scale=this.isolated?this.fitScale*zoom:Math.max(1,Math.min(2.43,this.fitScale*.83))
+  this.focus()
+  if(orient&&this.isolated&&p.kind!=='piece'){
    const axis=localAxis(p)
    const node=p.index<0?p.node.parent:p.node
    axis.transformDirection(node.matrixWorld)
