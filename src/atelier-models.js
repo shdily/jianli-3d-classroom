@@ -757,6 +757,7 @@ function eclipse(k,[i],s){
   const outward=new T.Vector3(p[0]-earthX,p[1],p[2]).normalize(),r=i===j?.106:.085
   const cap=new T.SphereGeometry(r,24,10,0,tau,0,PI/2+Math.asin(r/(2*earthR))).rotateX(PI/2)
   const dot=name(k.mesh(cap,i===j?red:ivory,p,line),'observer-'+j)
+  dot.userData.detached={side:T.DoubleSide}
   dot.quaternion.setFromUnitVectors(up,outward)
   studyPart(dot,...stations[j-1])
   k.bind(dot,0,j)
@@ -1188,6 +1189,7 @@ function braking(k,[v,f],s){
  // Paint is flush with the contact face. Only the depth bias separates
  // the lines in the renderer, so the sliding shoes never hit a ridge.
  const paint=k.mat(amber),stripe=new T.PlaneGeometry(.044,1.407).rotateX(-PI/2)
+ paint.userData.detached={side:T.DoubleSide}
  Object.assign(paint,{polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
  studyPart(k.mesh(stripe,paint,[origin,-.4925,-.15],track),
   '松手起点线','刚松手时，滑块中心对着零刻度。量停距要从这条线开始，跟踪滑块上的同一个位置。')

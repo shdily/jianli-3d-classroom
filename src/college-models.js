@@ -106,7 +106,9 @@ function lights(k,entries,parent=k.root,mark){
   vertexShader:`attribute vec3 hue;attribute float diameter;varying vec3 vColor;
   void main(){
    vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;
-   gl_PointSize=clamp(diameter*14.7/(-p.z),1.,50.);vColor=hue;
+   // The inspection camera uses pixel coordinates and a distant near-to-far range.
+   gl_PointSize=isOrthographic ? clamp(diameter,7.,18.) : clamp(diameter*14.7/(-p.z),1.,50.);
+   vColor=hue;
   }`,
   fragmentShader:`varying vec3 vColor;void main(){
    float r=length(gl_PointCoord-.5)*2.;

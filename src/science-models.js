@@ -302,7 +302,15 @@ function moon(k,[i],step){
  // orthographic inset, independent of the orbit camera perspective.
  const inset=k.mesh(new T.CircleGeometry(.948,112),new T.ShaderMaterial({
   uniforms:{sun:moonBody.material.uniforms.lightDir},
-  vertexShader:`varying vec2 u;void main(){u=uv*2.-1.;vec4 origin=modelViewMatrix*vec4(0.,0.,0.,1.);gl_Position=projectionMatrix*(origin+vec4(position,0.));}`,
+  // The inspection sheet scales each part uniformly into CSS pixels.
+  // Keep the scale but discard rotation so waxing stays on the right.
+  vertexShader:`varying vec2 u;
+   void main(){
+    u=uv*2.-1.;
+    vec4 origin=modelViewMatrix*vec4(0.,0.,0.,1.);
+    float scale=isOrthographic ? length(modelViewMatrix[0].xyz) : 1.;
+    gl_Position=projectionMatrix*(origin+vec4(position*scale,0.));
+   }`,
   fragmentShader:terrainNoise+`varying vec2 u;uniform vec3 sun;void main(){
    vec3 n=vec3(u,sqrt(max(0.,1.-dot(u,u))));
    float s=dot(sun,n);
@@ -312,6 +320,7 @@ function moon(k,[i],step){
   }`
  }),[2.37,0,0])
  part(inset,'月相小窗','从地球看，此时是'+phases[i-1]+'。亮的部分既朝向地球，又能被阳光照到。')
+ inset.userData.assembly.faceCamera=true
  k.label('地球视角 · '+phases[i-1],[2.37,0,.76],yellow)
 }
 

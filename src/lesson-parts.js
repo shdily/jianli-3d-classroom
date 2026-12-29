@@ -102,8 +102,8 @@ export function studyParts(kit,course,definitions={}){
   if(![].concat(o.material).some(m=>m?.visible&&m.opacity>.005))return
   const info=classify(o,kit,course,definitions)
   if(!info)return
-  const {name,note}=info
-  if(!buckets.has(name))buckets.set(name,{name,note,nodes:[]})
+  const {name,note,readFromBack,faceCamera}=info
+  if(!buckets.has(name))buckets.set(name,{name,note,readFromBack,faceCamera,nodes:[]})
   buckets.get(name).nodes.push(o)
  })
  const parts=[...buckets.values()]
@@ -120,10 +120,7 @@ import {AssemblySheet} from './bench-assembly.js'
 export function lessonSheet(kit,course,definitions={}){
  const sections=studyParts(kit,course,definitions)
  const byObject=new Map()
- for(const {name,note,nodes} of sections){
-  const item={name,note}
-  for(const node of nodes)byObject.set(node,item)
- }
+ for(const item of sections)for(const node of item.nodes)byObject.set(node,item)
  return new AssemblySheet(kit.root,node=>byObject.get(node))
 }
 

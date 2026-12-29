@@ -403,6 +403,7 @@ function mirror(k,[a,b],step){
    const ink=[orange,brass,mint,sky][i]
    const reverse=color(ink).clone()
    reverse.side=T.BackSide
+   reverse.userData.detached={side:T.DoubleSide}
    if(reverse.transparent)moving.push(reverse)
    patterns.push(name(k.mesh(face,color(ink),[0,0,-.074],wing),'wing-pattern'))
    prints.push(name(k.mesh(back,reverse,[0,0,-.114],wing),'wing-print'))
@@ -414,6 +415,7 @@ function mirror(k,[a,b],step){
   }
   studyPart(patterns,'翅面花纹','左右各有四块彩色花纹。找出同色的两块，看看它们的尖端和弯边分别朝哪边。')
   studyPart(prints,'翅背印纹','右翅翻到左边后，朝向你的是翅膀背面。顺着背面的彩色弯边，看看它和左翅的花纹能不能对齐。')
+  for(const print of prints)print.userData.assembly.readFromBack=true
   studyPart(spots,'固定白斑','每只翅膀上方有三个白斑，下方有两个。对折时，左右同样大、同样高的白斑会一对一重合。')
   // Leave each socket's full diameter free of the measuring line.
   for(let j=0;j<=4;j++){

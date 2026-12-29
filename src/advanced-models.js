@@ -850,6 +850,8 @@ function crystal(k,[n],step){
  k.view([.636,.592,.72,.41][step],[.381,.465,.29,.39][step],1.008)
  const amber=enamel(k,'#f8871a',.17,.34),teal=enamel(k,'#00ae97',.19,.29)
  const face=k.mat('#087568',1,.22,.29),cap=k.mat('#bc5a10',1,.23,.27)
+ // The cut planes have no backing once lifted out of the crystal.
+ face.userData.detached=cap.userData.detached={side:T.DoubleSide}
  const wire=k.mat('#304650',1,.36,.32)
  // One eighth of a ball, including the three perpendicular cut faces.
  // SphereGeometry's first octant lies at (−x,+y,+z) before mirroring.
@@ -905,6 +907,7 @@ function crystal(k,[n],step){
    }
   }
   const transparent=k.basic('#20b89d',.043)
+  transparent.userData.detached={opacity:.28}
   // Inset the translucent panes slightly behind the atom cut faces.
   const boundary=k.mesh(new T.BoxGeometry(side-.005,side-.005,side-.005),transparent,O,g)
   studyPart(boundary,'连续晶胞调节件','半透明边界围出常规晶胞。合拢后点选可改变连续晶胞数。每增加一个晶胞，按共享比例分摊的原子数就增加 4 个。')

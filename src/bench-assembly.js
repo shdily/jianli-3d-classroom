@@ -10,23 +10,41 @@ const rest={name:'其余结构',note:'这组保留画面中未单列的结构和
 function surfaceAnchor({body}){
  const frame=new T.Matrix4(),matrix=new T.Matrix4()
  const triangle=new T.Triangle(),origin=new T.Vector3(),point=new T.Vector3(),anchor=new T.Vector3()
+ const solid=body.children.some(o=>o.isMesh)
+ const segment=new T.Line3()
  let best=Infinity
  body.updateMatrix()
  for(const mesh of body.children){
-  if(!mesh.isMesh)continue
-  const {index,attributes,drawRange}=mesh.geometry
+  // A guide line through a ring is not part of its rim. A standalone
+  // wave or field, however, needs an actual sample to follow.
+  if(solid&&!mesh.isMesh)continue
+  const {index,attributes,drawRange,groups}=mesh.geometry
   const p=attributes.position,end=Math.min(index?.count??p.count,drawRange.start+drawRange.count)
   frame.multiplyMatrices(body.matrix,mesh.matrix)
   const vertex=(v,j)=>v.fromBufferAttribute(p,index?index.getX(j):j).applyMatrix4(matrix)
+  const ranges=Array.isArray(mesh.material)?groups.filter(g=>{
+   const m=mesh.material[g.materialIndex]
+   return m?.visible&&m.opacity>0
+  }):[drawRange]
   for(let n=0;n<(mesh.isInstancedMesh?mesh.count:1);n++){
    if(mesh.isInstancedMesh){mesh.getMatrixAt(n,matrix);matrix.premultiply(frame)}
    else matrix.copy(frame)
-   for(let j=drawRange.start;j+2<end;j+=3){
-    vertex(triangle.a,j);vertex(triangle.b,j+1);vertex(triangle.c,j+2)
-    if(!triangle.getArea())continue
-    triangle.closestPointToPoint(origin,point)
-    const d=point.lengthSq()
-    if(d<best){best=d;anchor.copy(point)}
+   for(const range of ranges){
+    const stop=Math.min(end,range.start+range.count)
+    const stride=mesh.isMesh?3:mesh.isLineSegments?2:1
+    for(let j=Math.max(drawRange.start,range.start);j+stride<=stop;j+=stride){
+     if(mesh.isMesh){
+      vertex(triangle.a,j);vertex(triangle.b,j+1);vertex(triangle.c,j+2)
+      if(!triangle.getArea())continue
+      triangle.closestPointToPoint(origin,point)
+     }else if(mesh.isLine&&j+1<stop){
+      vertex(segment.start,j);vertex(segment.end,j+1)
+      segment.closestPointToPoint(origin,true,point)
+     }else vertex(point,j)
+     const d=point.lengthSq()
+     if(d<best){best=d;anchor.copy(point)}
+     if(!best)return anchor
+    }
    }
   }
  }
@@ -68,11 +86,11 @@ export function assemblies(root,resolve){
   if(![node.material].flat().some(m=>m.visible&&m.opacity>0))return
   const info=resolve?resolve(node):inherited(node,'assembly')||rest
   if(!info)return
-  const {name,note,readFromBack}=info
+  const {name,note,readFromBack,faceCamera}=info
   if(!parts.has(name)){
    const pivot=new T.Group(),body=new T.Group()
    pivot.add(body)
-   parts.set(name,{name,note,readFromBack,pivot,body})
+   parts.set(name,{name,note,readFromBack,faceCamera,pivot,body})
   }
   const copy=node.clone(false)
   copy.layers.set(0)
@@ -122,7 +140,16 @@ export function partition(count,width,height,captionHeight){
 export class AssemblySheet{
  constructor(root,resolve){
   this.list=assemblies(root,resolve)
-  this.anchorZoom=!resolve
+  // Paint and cut faces lose their backing when isolated. Only override
+  // the marked snapshots, keeping live materials and shared maps intact.
+  this.finishes=new Map()
+  if(resolve)for(const {body} of this.list)for(const mesh of body.children){
+   const m=mesh.material,finish=mesh.userData.detached??m.userData?.detached
+   if(!finish||Array.isArray(m))continue
+   const key=mesh.userData.detached?mesh:m
+   if(!this.finishes.has(key))this.finishes.set(key,Object.assign(m.clone(),finish))
+   mesh.material=this.finishes.get(key)
+  }
   // A paged view can detach any pivot, including one with GPU buffers.
   this.snapshots=this.list
   this.layer=new T.Group()
@@ -152,10 +179,11 @@ export class AssemblySheet{
    if(item.readFromBack)item.offset??=Math.cos(yaw)>0?Math.PI:0
    p.visible=!solo||item===solo
    if(!p.visible)return
-   p.rotation.set(pitch,(item.offset??0)-turn,0,'XYZ')
+   if(item.faceCamera)p.rotation.set(0,0,0)
+   else p.rotation.set(pitch,(item.offset??0)-turn,0,'XYZ')
    if(solo){
     framePart(item,w,h,zoom)
-    if(this.anchorZoom&&zoom>1){
+    if(zoom>1){
      const anchor=item.anchor??=surfaceAnchor(item)
      projectedAnchor.copy(anchor).multiply(p.scale).applyQuaternion(p.quaternion).add(p.position)
      const correction=1-1/(zoom*zoom)
@@ -171,6 +199,8 @@ export class AssemblySheet{
  }
  dispose(){
   this.layer.removeFromParent()
+  for(const m of this.finishes.values())m.dispose()
+  this.finishes.clear()
   for(const {pivot} of this.snapshots)pivot.traverse(node=>{if(node.isInstancedMesh)node.dispose()})
  }
 }
