@@ -108,7 +108,7 @@ export class AssemblySheet{
   if(w!==this.width||h!==this.height){
    this.width=w;this.height=h
    this.cells=partition(this.list.length,w,h,captionHeight)
-   const depth=Math.max(w,h)*12
+   const depth=Math.max(w,h)*24
    Object.assign(camera,{left:-w/2,right:w/2,top:h/2,bottom:-h/2,near:.1,far:2*depth})
    camera.position.z=depth;camera.updateProjectionMatrix()
   }

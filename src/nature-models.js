@@ -287,13 +287,15 @@ function carryPollen(k,moving,grain){
 function flower(k,[i],step){
  k.view([.355,-.22,.14,.41][step],i===1?.08:i===5?.18:[.678,.39,.36,.41][step],1.026)
  const green=luminous(k,'#169552',.09,.15)
- const base=part(k.group(),'花柄与花托','花柄支撑花，顶部的花托承接萼片、花瓣、雄蕊和雌蕊。')
- k.rod([0,-1.82,0],[0,-1.074,0],.117,green,base)
- k.cyl(.278,.117,.284,green,[0,-1.132,0],base)
- // The tapered neck seats the receptacle. The cut end shows the central pith.
- k.cyl(.092,.092,.009,'#98da55',[0,-1.823,0],base)
- k.cyl(.051,.051,.009,'#e1ed9e',[0,-1.826,0],base)
- const receptacle=ellipse(k,[0,-.87,0],[.61,.24,.61],green,base)
+ const base=part(k.group(),'花柄','从花下方看，细长的花柄托住整朵花。向上看，花柄顶端逐渐变宽，接到花托。')
+ // The cup follows the bottom four latitude bands of the receptacle.
+ // Match the same 32 meridians so the curved joint closes between vertices.
+ const stalk=[[.092,-1.82],[.117,-1.82],[.117,-1.3],[.124,-1.236],[.153,-1.175],[.215,-1.124]]
+ for(let j=4;j>=0;j--)stalk.push([.61*sin(j*PI/22),-.87-.24*cos(j*PI/22)])
+ k.mesh(new T.LatheGeometry(stalk.map(v=>new T.Vector2(...v)),32),green,[0,0,0],base)
+ k.mesh(new T.RingGeometry(.051,.092,32),'#98da55',[0,-1.82,0],base).rotation.x=PI/2
+ k.mesh(new T.CircleGeometry(.051,32),'#e1ed9e',[0,-1.82,0],base).rotation.x=PI/2
+ const receptacle=part(ellipse(k,[0,-.87,0],[.61,.24,.61],green,base),'花托','花柄顶端膨大的部分是花托。萼片、花瓣、雄蕊和雌蕊从外到内依次长在花托上。')
  const positions=[[1.25,-1.08,.36],[1.73,-.08,.31],[-.79,.69,0],[0,1.35,0],[0,-.52,0]]
  const sepal=petal(k,true,false),blade=petal(k,false,i===1||i===5)
  const antherMat=luminous(k,'#ec730b',.164),dustMat=k.mat('#ffca2c',1,.097,.383)
@@ -302,7 +304,8 @@ function flower(k,[i],step){
  const lobes=[-1,1].map(s=>[[s*.072,0,0],[.081,.189,.094]])
  const grain=new T.SphereGeometry(1,8,6)
  const dust=arc(54,t=>{
-  const a=41*PI*t,h=.338*t-.169,r=Math.sqrt(1-(h/.189)**2)
+  // Leave the emitting tips clear for the travelling grains.
+  const a=41*PI*t,h=.273*t-.169,r=Math.sqrt(1-(h/.189)**2)
   return [[Math.sign(cos(a))*.072+.082*r*cos(a),h,.093*r*sin(a)],.019]
  })
  if(i===1)sepal.material.emissive.set('#16420c')
@@ -321,7 +324,7 @@ function flower(k,[i],step){
   part(anther,'花药','花药里形成花粉，成熟后可以释放花粉。')
   anther.rotation.y=a
   batch(k,receptacle.geometry,antherMat,lobes,anther)
-  batch(k,grain,dustMat,dust,anther)
+  part(batch(k,grain,dustMat,dust,anther),'花药表面花粉','花药两侧的黄色小颗粒是留在花药上的花粉。合拢后，对照从花药顶端散出的那一小簇。')
   k.bind?.(anther,0,3)
  }
  const ov=ellipse(k,[0,-.46,0],[.334,.418,.334],shell('#73ff7c',i===5?.42:.96))
@@ -329,20 +332,21 @@ function flower(k,[i],step){
  k.bind?.(ov,0,5)
  const seeds=part(k.group(),'胚珠','图中这四颗浅色小球表示子房里的胚珠，胚珠数目随植物种类而异。')
  // The ovules attach to a central ridge inside the translucent ovary.
- k.rod([0,-.868,0],[0,-.094,0],.026,'#71c942',seeds)
+ part(k.rod([0,-.868,0],[0,-.094,0],.026,'#71c942',seeds),'胎座','子房内着生胚珠的部位叫胎座。这朵花的胎座在子房中央，两侧各连着两枚胚珠。')
  for(const x of [-.115,.115])for(const y of [-.55,-.37]){
-  k.rod([0,y-.033,0],[.58*x,y,-.017],.014,'#bfe772',seeds)
+  part(k.rod([0,y-.033,0],[.58*x,y,-.017],.014,'#bfe772',seeds),'珠柄','每枚胚珠都由一条短柄连接到胎座。合拢后选子房，沿短柄可以找到对应的胚珠。')
   ellipse(k,[x,y,0],[.084,.084,.107],'#d8ffe7',seeds)
  }
  k.bind?.(seeds,0,5)
  part(k.cyl(.082,.116,1.387,green,[0,.587,0]),'花柱','花柱位于雌蕊中央，连接柱头和子房。')
  const stigma=ellipse(k,[0,1.34,0],[.248,.132,.246],luminous(k,'#e3ff36',.32))
  part(stigma,'柱头','柱头在雌蕊顶端，能接收花粉。花粉落到柱头上，传粉过程就完成了。')
- const papillose=arc(54,t=>{
-  const a=t*131.924,r=Math.sqrt(t)*.943
+ // Two staggered rows of papillae frame the pollen landing area.
+ const papillose=Array.from({length:55},(_,n)=>{
+  const a=n<25?n*tau/25:(n-24.5)*tau/30,r=n<25?.792:.93
   return [[r*cos(a),Math.sqrt(1-r*r),r*sin(a)],[.056,.132,.064]]
  })
- batch(k,grain,k.mat('#c9bc11'),papillose,stigma)
+ part(batch(k,grain,k.mat('#c9bc11'),papillose,stigma),'柱头乳突','柱头表面有许多细小的突起，帮助接住花粉。合拢后观察花粉落下，乳突始终留在柱头上。')
  k.bind?.(stigma,0,4)
  const pollen=carryPollen(k,step>=2||i===4,grain)
  select(k,positions[i-1],[0,.267,.32,.275,.285,.364][i])
@@ -376,36 +380,35 @@ function chamber(k,g,j,src){
  k.mesh(outer.geometry,shell(src,.26,.85),[0,0,0],g).scale.set(fraction,fraction,.78)
 }
 function heartBack(k,flow){
+ const back=-.228
  const body=wall(k,k.mat('#aa3652',1,.04,.57),flow,(x,y,z)=>{
   const d=Math.max(0,-y),taper=1-.63*d
-  return [.944*x*taper+.364*d*d,1.055*y-.099,.235*z-.154]
+  return [.944*x*taper+.364*d*d,1.055*y-.099,.235*z+back]
  })
+ part(body,'心肌','心肌收缩时把血液泵出心脏。合拢后比较两个心室，左心室要把血液送往全身，肌壁更厚。')
  // A recessed rear groove follows the ventricular partition.
  const line=arc(16,t=>{
   const y=.81-1.52*t,d=Math.max(0,-y)
-  return [.364*d*d,1.055*y-.099,-.154-.235*Math.sqrt(1-y*y)]
+  return [.364*d*d,1.055*y-.099,back-.235*Math.sqrt(1-y*y)]
  })
  k.tube(line,.026,'#762843',body)
 }
 
 // A complete white arrow collar follows the tube so the direction stays
 // visible from the reverse side too. A shaft inside an opaque tube disappears.
-function flowArrow(curve,pos,indices){
- const start=pos.length/3,count=16
- const pts=arc(7,t=>.5+(.4*t-.2)/curve.getLength())
- const frames=curve.computeFrenetFrames(40,false)
- const normal=frames.normals[20]
- for(const [j,u] of pts.entries()){
-  const centre=curve.getPointAt(u),axis=curve.getTangentAt(u)
-  const v=new T.Vector3().crossVectors(axis,normal).normalize()
-  const w=new T.Vector3().crossVectors(v,axis)
-  const r=[.097,.097,.097,.097,.166,.137,.105,.076][j]
+function flowArrow(tube,pos,indices){
+ const {tubularSegments,radialSegments:count}=tube.parameters
+ const {position,normal}=tube.attributes
+ const start=pos.length/3,p=new T.Vector3(),out=new T.Vector3()
+ // Use the vessel's actual facets. Both rims meet complete tube rings.
+ for(const [j,rise] of [0,.013,.013,.082,.056,.028,0].entries()){
+  const row=(tubularSegments/2+j-3)*(count+1)
   for(let n=0;n<count;n++){
-   const a=tau*n/count,p=centre.clone().addScaledVector(w,r*cos(a)).addScaledVector(v,r*sin(a))
+   p.fromBufferAttribute(position,row+n).addScaledVector(out.fromBufferAttribute(normal,row+n),rise)
    pos.push(...p.toArray())
    if(j){
     const x=start+j*count+n,y=start+j*count+(n+1)%count
-    indices.push(x-count,y-count,x,x,y-count,y)
+    indices.push(x-count,x,y-count,x,y,y-count)
    }
   }
  }
@@ -416,16 +419,18 @@ function flowArrow(curve,pos,indices){
 function exchange(k,g,lung,arrival,departure,point,src,dst){
  const tint=lung?'#e385fc':'#03cdcd'
  if(lung){
-  k.rod([0,.69,-.13],[0,.448,-.13],.077,'#f6acbd',g)
+  const airways=[k.rod([0,.69,-.13],[0,.448,-.13],.077,'#f6acbd',g)]
   for(const s of [-1,1]){
    const l=ellipse(k,[s*.267,0,0],[.244,.532,.37],shell(tint,.53),g)
    l.rotation.z=.137*s
-   k.rod([0,.465,-.13],[s*.23,.07,-.13],.055,'#f6acbd',g)
+   part(l,'双肺','肺内的肺泡和周围的毛细血管交换气体。氧进入血液，二氧化碳进入肺泡。')
+   airways.push(k.rod([0,.465,-.13],[s*.23,.07,-.13],.055,'#f6acbd',g))
   }
+  studyPart(airways,'气管与支气管','气管向下分成左右两支，把吸入的空气送向双肺。沿这条通路流动的是空气。')
  }else{
   const cells=[]
   for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)cells.push([[x*.273,y*.278,0],[.135,.137,.154]])
-  batch(k,new T.SphereGeometry(1,20,14),shell(tint,.58),cells,g)
+  part(batch(k,new T.SphereGeometry(1,20,14),shell(tint,.58),cells,g),'组织细胞','组织细胞从血液中获得氧，产生的二氧化碳进入血液。流过组织的血液含氧量随之降低。')
  }
  const offset=(curve,u)=>curve.getPointAt(u).sub(new T.Vector3(...point)).toArray()
  const a=offset(arrival,1-.36/arrival.getLength()),b=offset(departure,.36/departure.getLength())
@@ -471,17 +476,25 @@ function heart(k,[i],step){
   '血液在这里向组织供氧，经静脉回流到右心房。'
  ]
  const flow=part(k.group(),'血液循环路径','蓝色标出含氧较少的血流，红色标出含氧较多的血流。白色箭头表示流向。')
+ const passages=[
+  ['右房室通路','含氧较少的血液从右心房流入右心室。图中的短线标出心脏内部的流向。'],
+  ['肺动脉','从右心室出发，沿蓝色血管走到肺部。肺动脉把含氧较少的血液送到肺。'],
+  ['肺静脉','在肺部获得氧后，血液沿红色的肺静脉流回左心房。'],
+  ['左房室通路','肺静脉送来的血液从左心房流入左心室，接下来将被泵入主动脉。'],
+  ['主动脉','左心室收缩，把含氧较多的血液泵入主动脉，再经各级动脉送到全身组织。'],
+  ['腔静脉','血液在组织中释放氧后，经静脉汇入腔静脉，最后流回右心房。']
+ ]
  const arrowPositions=[],arrowIndices=[]
  heartBack(k,flow)
  for(const [j,point] of nodes.entries()){
   const src=blood[j],f=curves[j]
   const active=i===j+1||[0,1,3,5][step]===j
-  k.mesh(new T.TubeGeometry(f,Math.ceil(15*f.getLength()),.084,12),
-   luminous(k,src,active?.43:.14,.21),[0,0,0],flow)
+  const tube=new T.TubeGeometry(f,2*Math.ceil(7.5*f.getLength()),.084,12)
+  part(k.mesh(tube,luminous(k,src,active?.43:.14,.21),[0,0,0],flow),...passages[j])
   const marker=beacon(k,point,active?gold:mint,k.root,active?.157:.131)
   marker.userData.helper=true
-  flowArrow(f,arrowPositions,arrowIndices)
-  ticker.push([f,marker])
+  flowArrow(tube,arrowPositions,arrowIndices)
+  ticker.push([f,marker,f.getLength()])
   const g=k.group([point[0],point[1],0])
   part(g,route[j],notes[j])
   if(j===2||j===5)exchange(k,g,j===2,curves[j-1],f,point,blood[j-1],src)
@@ -493,8 +506,16 @@ function heart(k,[i],step){
  const arrows=new T.BufferGeometry()
  arrows.setAttribute('position',new T.Float32BufferAttribute(arrowPositions,3))
  arrows.setIndex(arrowIndices)
- k.mesh(arrows,k.basic(white),[0,0,0],flow)
- k.tick(t=>ticker.forEach(([curve,dot])=>curve.getPointAt((2*t+.27)%1,dot.position)))
+ part(k.mesh(arrows,k.basic(white),[0,0,0],flow),'血流方向箭头','白色箭头的尖端指向血流的下一站。合拢后顺着箭头走一圈，检查血液经过肺和全身组织的先后顺序。')
+ k.tick(t=>{
+  const u=(2*t+.27)%1
+  for(const [curve,dot,length] of ticker){
+   curve.getPointAt(u,dot.position)
+   // Keep the white arrowhead readable as the moving light passes underneath.
+   const distance=Math.abs(u-.5)*length
+   dot.scale.setScalar(distance<.24?.85-.15*cos(PI*distance/.24):1)
+  }
+ })
  select(k,nodes[i-1],.593)
  const labels=new Set([i-1,i%6,...[ [0,1],[1,2,3],[3,4,5],[0,2,5] ][step]])
  for(const j of [...labels].slice(0,4))k.label((j+1)+' '+route[j],nodes[j],j===i-1?gold:mint)

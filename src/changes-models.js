@@ -690,7 +690,7 @@ function respiration(k,[n,i],step){
   const fold=pipe(k,organelle,[join(x-.069),[x-.059,base+.128*y*s,.354],[x-.033,base-.256*y*s,.344],[x+.043,base-.273*y*s,.343],[x+.071,base+.327*y*s,.348],join(x+.069)],.037,'#c52850',24)
   studyPart(fold,'线粒体嵴','内膜向内折叠形成嵴，增加内膜的表面积。图中的褶皱数量与总式中的分子数没有对应关系。')
  }
- const boards=[]
+ const boards=[],atom=new T.SphereGeometry(1,12,8)
  for(const [s,name,values] of [[-1,'反应物',[glucose,oxygen]],[1,'产物',[co2,water]]]){
   const board=part(k,name,[s*2.105,.032,0])
   studyPart(board,name+'计数板',s<0
@@ -703,15 +703,18 @@ function respiration(k,[n,i],step){
    k.soft([1.917,1.096,.171],j?steel:navy,[0,y,0],board,.084)
    const lift=k.box([1.617,.815,.01],steel,[0,y,0],board)
    const tray=k.soft([1.791,.971,.071],pearl,[0,y,.127],board,.035)
-   const coords=seq(num,index=>[(index%8-3.5)*.21,y+.365-Math.floor(index/8)*.146,.205])
+   studyPart([lift,tray],substance+'计数托盘','托盘带着'+substance+'的标记一起前移。每排最多放八颗珠，先数整排，再加上末排的颗数。')
+   // Leave a shallow seat in the face of the tray for both
+   // kinds of counter, with the full silhouette in front of the plate.
+   const coords=seq(num,index=>[(index%8-3.5)*.21,y+.365-Math.floor(index/8)*.146,.2305])
    const group=part(k,name+'计数板',[0,0,0],board)
    const unit=elements[i-1]+'原子'
    studyPart(group,substance+'原子计数',num
     ?'每颗珠代表一个'+unit+'。按净总式的分子数和化学式下标，'+substance+'这一栏共计 '+num+' 个'+unit+'。'
     :'空环表示'+substance+'的分子中没有'+unit+'。这一栏计零，但这种物质仍在净总式中。')
    group.userData.atoms=num
-   if(num===0)k.ring(.141,.021,steel,[0,y,.181],group).rotation.x=0
-   else beadBatch(k,group,'原子记号',coords,[.069,.069,.069],colors[i-1])
+   if(num===0)k.ring(.141,.021,steel,[0,y,.1815],group).rotation.x=0
+   else beadBatch(k,group,'原子记号',coords,[.069,.069,.069],colors[i-1],atom)
    k.bind?.(group,0,n===4?1:n+1)
    boards.push({group,tray,lift})
    const label=k.label(substance+' · '+num+' 个'+unit,[0,y+(j?-.486:.486),.161],colors[i-1],board)
@@ -728,7 +731,16 @@ function respiration(k,[n,i],step){
   ax(k,g,[0,-.274,0],.257,.078,i===j?gold:steel)
   ax(k,g,[0,-.192,0],.047,.086,navy,.041,16)
   orb(k,g,[0,.004,0],.159,colors[j-1])
-  if(j===i)ring(k,g,[0,.002,0],.214,.023,gold,true)
+  if(j===i){
+   // The arch straddles the stem. Both straight ends land on the base.
+   const arch=new T.CurvePath()
+   const arc=line(24,t=>v([.214*cos(PI*t),.004+.214*sin(PI*t),0]))
+   arch.add(new T.LineCurve3(v([.214,-.235,0]),arc[0]))
+   arch.add(new T.CatmullRomCurve3(arc))
+   arch.add(new T.LineCurve3(arc.at(-1),v([-.214,-.235,0])))
+   studyPart(k.mesh(new T.TubeGeometry(arch,48,.023,8),gold,[0,0,0],g),
+    '当前核对元素','金框标出正在核对的'+elements[i-1]+'元素。左右两侧的计数珠都采用框内小球的颜色。')
+  }
   k.bind?.(g,1,j)
  }
  k.view([-.147,-.223,.211,.049][step],[.15,.213,.162,.115][step],1.101)
@@ -796,6 +808,10 @@ function productivity(k,[G,P],step){
  ax(k,plant,[0,-.094,0],.884,.221,navy,1.068)
  ax(k,plant,[0,.038,0],1.031,.043,'#955c32',.983)
  ax(k,plant,[0,.081,0],.983,.043,leaf)
+ const pedestal=turned(k,k.root,[0,-1.7555,plant.position.z],[
+  [0,0],[.364,0],[.387,.032],[.387,.077],[.268,.129],[.215,.714],[.383,.775],[.383,.824],[0,.824]
+ ],steel,36)
+ studyPart(pedestal,'样地支座','支座把植株托在收支台后方。前排每格的高度随总固定量改变，植株样地的面积保持不变。')
  const stem=pipe(k,plant,[[0,.081,0],[-.069,.568,-.017],[.061,1.126,.011],[.014,1.927,.024]],.048,'#428121',29)
  studyPart(stem,
   '植株主茎','茎支撑叶片和花盘，连接各器官的输导组织。茎中活细胞的呼吸也计入植物呼吸。')
@@ -805,19 +821,22 @@ function productivity(k,[G,P],step){
   const node=stem.geometry.parameters.path.getPoint(.16+.278*i+.083*(s+1)/2)
   const base=[node.x+s*.127,node.y+.048,node.z+.043]
   const stalk=k.rod(node,base,.022,'#428121',plant)
-  stalk.userData.assembly=stem.userData.assembly
+  studyPart(stalk,'叶柄','叶柄一端连着主茎，另一端支撑叶片。叶片制成的糖可以经叶柄中的输导组织运往茎。')
   const point=leafBlade(k,plant,base,[s*(1.313-i*.214),node.y+.252+.21*i,.142],.252-i*.032,i===1?leaf:'#0b9f5b',s*.156)
   if(s<0)targets.push(v(point((11-i*2)/14,-.25)).add(plant.position))
  }
  const bloom=part(k,'花盘',[.014,1.94,.023],plant)
  studyPart(bloom,'花盘','花盘生长需要有机物。净生产可供植株生长和繁殖，不能把全部净生产都算作花盘的增长。')
  const disk=new T.SphereGeometry(1,17,12)
- k.mesh(disk,'#428121',[0,0,-.043],bloom).scale.set(.198,.201,.086)
+ const receptacle=k.mesh(disk,'#428121',[0,0,-.043],bloom)
+ receptacle.scale.set(.198,.201,.086)
+ studyPart(receptacle,'花托','花托位于花盘背面，连接茎顶和花盘。观察花盘摆动时，可以沿着花托找到支撑它的主茎。')
  const petal=new T.SphereGeometry(1,16,10),seed=new T.SphereGeometry(.024,9,7)
  for(let i=0;i<12;i++){
   const a=i*turn/12
   const o=k.mesh(petal,i%2?gold:amber,[.237*cos(a),.237*sin(a),0],bloom)
   o.scale.set(.171,.084,.071);o.rotation.z=a
+  studyPart(o,'花瓣','花瓣围绕花盘排列。形成花瓣所需的有机物来自植物积累的净生产量。')
  }
  k.mesh(disk,'#734122',[0,0,.067],bloom).scale.set(.189,.191,.071)
  for(let i=0;i<15;i++){
@@ -831,12 +850,13 @@ function productivity(k,[G,P],step){
  for(let j=0;j<3;j++){
   const target=targets[j]
   const start=target.clone().sub(sun.position).setLength(.584).add(sun.position)
-  start.z=-.008
+  start.z=.11
   const path=new T.LineCurve3(start,target)
   const ray=k.mesh(new T.TubeGeometry(path,24,.013,7),gold,[0,0,0])
   const pulse=k.mesh(packet,gold,[0,0,0])
   pulse.scale.setScalar(.059)
-  studyPart([ray,pulse],'入射光路','沿金色光点找到受光叶片。光点表示能量传入的方向，不能按光点数计算固定的能量。')
+  studyPart(ray,'入射光路','沿金线从太阳找到三片受光叶片。每条光路在叶片表面结束。')
+  studyPart(pulse,'入射光点','光点向叶片移动，表示能量传入的方向。固定下来的能量读下方十格的总量。')
   paths.push([path,pulse])
  }
  const rows=part(k,'初级生产力收支',[0,-1.516,.554])
@@ -862,7 +882,8 @@ function productivity(k,[G,P],step){
  studyPart(output,'呼吸消耗方向','植物呼吸释放有机物中的能量，一部分供生命活动利用，一部分以热散出。具体消耗量读橙色格。')
  for(let j=0;j<3;j++){
   const x=.261*j
-  pipe(k,output,line(21,t=>[x+.062*sin(turn*t),-.218+t*.808,.067]),.026,amber,31)
+  const tail=line(24,t=>[x+(t<.9?.062*sin(turn*t):0),-.218+t*.754,.067])
+  pipe(k,output,tail,.026,amber,32)
   k.arrow([x,.536,.067],[x,.774,.067],amber,.026,output)
  }
  k.label('总固定 '+G+' kJ/(m²·d)',[-.781,.513,.047],leaf)
@@ -870,18 +891,23 @@ function productivity(k,[G,P],step){
  k.label('净生产 '+budget.net+' kJ/(m²·d)',[1.848,-1.209,.936],mint)
  k.view([-.198,.23,-.169,.12][step],[.209,.301,.12,.248][step],1.093)
  k.tick(t=>{
-  sun.rotation.z=t*.612
-  paths.forEach(([p,o],j)=>p.getPoint((j/3+t*2)%1,o.position))
+  sun.rotation.z=.156*sin(turn*t)
+  paths.forEach(([p,o],j)=>{
+   p.getPoint((j/3+t*2)%1,o.position)
+   o.position.z+=.105
+  })
   bloom.rotation.z=.09*sin(turn*t)
  })
 }
 
 
 function island(k,g,pos,w,l){
- k.soft([w,.376,l],'#a96a3e',pos,g,.183)
  const [x,y,z]=pos
- k.soft([w+.047,.151,l+.047],'#67b732',[x,y+.188,z],g,.074)
+ // The central layer fills the gap between turf and lower rim.
+ k.soft([w,.215,l],'#a96a3e',[x,y+.005,z],g,.092)
+ const turf=k.soft([w+.047,.151,l+.047],'#67b732',[x,y+.188,z],g,.074)
  k.soft([w+.091,.193,l+.091],cyan,[x,y-.199,z],g,.093)
+ return turf
 }
 function tree(k,g,pos,size,palette,woodland){
  const plant=part(k,'树木',pos,g)
@@ -905,7 +931,7 @@ function population(k,[natural,migration],step){
  const total=lastCount(natural,migration)
  const nature=part(k,'观察区域',[0,-.537,.033])
  studyPart(nature,'种群统计边界','岛屿边缘标出统计范围。以期初的 40 只为起点，期末仍在同一区域内计数，才能比较数量变化。')
- island(k,nature,[0,-.241,0],5.109,3.739)
+ studyPart(island(k,nature,[0,-.241,0],5.109,3.739),'鸟群栖息地','草地是期末鸟群所在的统计区域。数完每一排，再检查最后一排是否满十只。')
  const ground=-.241+.188+.151/2
  const trees=seq(5,i=>tree(k,nature,[-2.179+i*.437,ground,-1.681],.273+.132*(i%3),['#006e62','#00a16e',leaf]))
  studyPart(trees,'栖息地树木','树木和鸟生活在同一区域，但属于不同物种。统计题设鸟类的种群数量时只数这种鸟的个体。')
@@ -916,7 +942,8 @@ function population(k,[natural,migration],step){
  studyPart(birds,'期末鸟群','每个白色身体对应期末的一只鸟。每满一排是十只，最后一排不足十只的部分要逐个数。')
  const coords=seq(total,j=>[(j%10-4.5)*.477,0,1.367-Math.floor(j/10)*.446])
  const offset=(x,y,z)=>coords.map(p=>[p[0]+x,y,p[2]+z])
- beadBatch(k,birds,'身体',coords,[.128,.113,.154],pearl)
+ const bodySize=[.128,.113,.154]
+ const body=beadBatch(k,birds,'身体',coords,bodySize,pearl,new T.SphereGeometry(1,12,8))
  const pupils=new T.InstancedMesh(new T.SphereGeometry(.018,6,4),k.mat(pearl),total*2)
  pupils.name='眼睛'
  const pose=new T.Matrix4()
@@ -925,24 +952,30 @@ function population(k,[natural,migration],step){
   pupils.setMatrixAt(2*j+1,pose.makeTranslation(x+.146,y+.149,z+.014))
  })
  birds.add(pupils)
- studyPart([
-  beadBatch(k,birds,'头部',offset(.068,.114,.033),[.093,.093,.086],ink),
-  beadBatch(k,birds,'喙',offset(.177,.107,.088),[.067,.026,.026],gold),
-  pupils
- ],'鸟头与朝向','黑色鸟头可帮助核对每排个体数。鸟喙朝向仅用于辨认外形，净迁移方向要看岛边的标记。')
+ const head=beadBatch(k,birds,'头部',offset(.068,.114,.033),[.093,.093,.086],ink)
+ studyPart([head,pupils],'鸟头与眼睛','每只鸟有一个黑色头部和一双眼睛。用鸟头核对身体数时，每只鸟只计一次。')
+ studyPart(beadBatch(k,birds,'喙',offset(.177,.107,.088),[.067,.026,.026],gold),
+  '鸟喙与朝向','鸟喙朝向用于辨认外形。要判断迁入多还是迁出多，请看岛边的迁移标记。')
  const wings=[-1,1].map(s=>beadBatch(k,birds,'翅膀',offset(s*.106,.021,-.021),[.044,.086,.135],navy))
  studyPart(wings,'成对翅膀','一只鸟有一对翅膀。若按翅膀计数，要把总数除以二，才能与按身体统计的个体数比较。')
  // Stretch the shanks beneath the bobbing bodies. The paired feet never
  // leave the island, even on the seventh row at maximum population.
  const legs=k.group([0,ground,.091],nature)
- const joints=new T.InstancedMesh(new T.CylinderGeometry(.011,.013,1,6),k.mat(amber),total*2)
+ // Measure the underside at a leg axis on the shared, symmetric mesh.
+ // The tapered tips meet that same face at both extremes of the bob.
+ const sample=new T.Mesh(body.geometry,body.material)
+ sample.scale.set(...bodySize);sample.updateMatrixWorld()
+ const dx=.022,dz=.041
+ const underside=new T.Raycaster(v([dx,-.2,-dz]),v([0,1,0])).intersectObject(sample,false)[0].point.y
+ const shank=new T.LatheGeometry([[0,0],[.013,0],[.011,.8],[0,1]].map(p=>new T.Vector2(...p)),8)
+ const joints=new T.InstancedMesh(shank,k.mat(amber),total*2)
  const feet=new T.InstancedMesh(new T.SphereGeometry(1,8,4),k.mat(gold),total*2)
  legs.add(joints);nature.add(feet)
  coords.forEach(([x,,z],j)=>{
   for(const side of [-1,1]){
-   const i=2*j+(side+1)/2,dx=x+.022*side,dz=z+.091-.041*side
-   joints.setMatrixAt(i,pose.makeTranslation(dx,.5,dz-.091))
-   feet.setMatrixAt(i,pose.makeScale(.035,.009,.023).setPosition(dx+.012,ground+.009,dz+.006))
+   const i=2*j+(side+1)/2,px=x+dx*side,pz=z-dz*side
+   joints.setMatrixAt(i,pose.makeTranslation(px,0,pz))
+   feet.setMatrixAt(i,pose.makeScale(.035,.009,.023).setPosition(px+.012,ground+.009,pz+.097))
   }
  })
  studyPart([joints,feet],'鸟足','每只鸟的两只脚都落在样地上。观察时以白色身体为计数单位，避免把左右脚重复计数。')
@@ -979,7 +1012,7 @@ function population(k,[natural,migration],step){
  k.view([-.124,.143,-.079,.008][step],[.823,.954,.748,1.214][step],.927)
  const advance=t=>{
   birds.position.y=.189+.028*sin(t*turn*2)
-  legs.scale.y=birds.position.y-ground-.085
+  legs.scale.y=birds.position.y-ground+underside
  }
  advance(0);k.tick(advance)
 }
@@ -988,7 +1021,7 @@ function canopy(k,[a,b],step){
  k.grounded=true
  const forest=part(k,'垂直分层林地',[-1.61,-1.427,0])
  studyPart(forest,'林地样方','以同一块林地为比较范围，依次看树冠上方、树冠和灌木之间以及近地面的光量。')
- island(k,forest,[0,-.166,0],2.938,2.313)
+ studyPart(island(k,forest,[0,-.166,0],2.938,2.313),'林下样地','林下样地位于灌木层下方。到达草地的光量对应右侧最下方的蓝色亮点。')
  const ground=-.166+.188+.151/2
  const woodland={
   trunk:new T.LatheGeometry([[0,0],[.204,0],[.154,.072],[.128,.186],[.074,1.186],[0,1.186]].map(p=>new T.Vector2(...p)),15),
@@ -1007,10 +1040,10 @@ function canopy(k,[a,b],step){
  }
  fixedChildren(high)
  fixedChildren(low)
- const turf=new T.SphereGeometry(1,12,9)
+ const turf=new T.SphereGeometry(1,12,5,0,turn,0,PI/2)
  const cover=seq(10,j=>{
-  const o=k.mesh(turf,j%2?lime:mint,[-1.279+.267*j,.116,.951],forest)
-  o.scale.set(.083,.087,.098)
+  const o=k.mesh(turf,j%2?lime:mint,[-1.279+.267*j,ground,.951],forest)
+  o.scale.set(.083,.105,.098)
   return o
  })
  studyPart(cover,'林下地被','前排低矮的地被标出林下位置。这里读的是穿过上面两层的光量，没有再扣除地被截留的光。')
@@ -1018,8 +1051,8 @@ function canopy(k,[a,b],step){
  k.bind?.(low,1,b===90?10:b+10)
  const {middle,floor}=lightBudget(a,b)
  const shafts=[],pulse=new T.SphereGeometry(1,17,12)
- const bead=new T.SphereGeometry(1,11,7),fastener=new T.CylinderGeometry(.049,.049,.019,12)
- const points=seq(100,i=>[(i%20-9.5)*.127,.284-Math.floor(i/20)*.141,.098])
+ const bead=new T.SphereGeometry(1,6,8,0,PI),fastener=new T.CylinderGeometry(.049,.049,.019,12)
+ const points=seq(100,i=>[(i%20-9.5)*.127,.284-Math.floor(i/20)*.141,.0965])
  // Two continuous rear rails hold the three equal-count panels. Keep the
  // front edges clear so the rightmost column remains visible at every step.
  const rails=k.group([1.633,.049,0])
@@ -1029,7 +1062,11 @@ function canopy(k,[a,b],step){
   const y=1.24-1.191*j,n=[100,middle,floor][j]
   const name=['上方','层间','林下'][j],color=[gold,amber,azure][j]
   const tile=part(k,name,[1.633,y,0])
-  tile.userData.assembly=rails.userData.assembly
+  studyPart(tile,name+'百格板',[
+   '顶板的五排亮点合计一百份，表示照到林冠上方的全部入射光。',
+   '中板记录到达灌木层的光。上层树冠的透光率改变时，中板和底板的亮点数都会改变。',
+   '底板记录到达林下的光。橙色短线标出的格子在中板上仍亮着，光在灌木层被截去。'
+  ][j])
   k.soft([2.769,.867,.193],navy,[0,0,0],tile,.072)
   k.box([1.946,.019,.012],color,[0,.349,.1025],tile)
   for(const side of [-1,1]){
@@ -1059,9 +1096,9 @@ function canopy(k,[a,b],step){
   if(j!==0)k.bind?.(tile,j-1,(j===1?a:b)===90?10:(j===1?a:b)+10)
   const label=k.label(name+' '+n+' 份',[1.361,.201,.104],color,tile)
   if(label)label.pin=[53,0]
-  const guide=part(k,'光线 '+name,[-.164,y+.076,.537])
-  studyPart(guide,'下行光路','沿移动的光点从上向下读三块光量板。光点只指示传播方向，透过的份数要数板上的亮点。')
-  k.rod([0,.338,0],[0,-.382,0],.024,k.mat(color,.316),guide)
+  const guide=part(k,'光线 '+name,[.006,y+.076,.834])
+  studyPart(guide,name+'下行光路','沿移动的光点从上向下读三块光量板。光点只指示传播方向，透过的份数要数板上的亮点。')
+  k.rod([0,.338,-.118],[0,-.382,-.118],.024,k.mat(color,.316),guide)
   const q=k.mesh(pulse,color,[0,.196,0],guide)
   q.scale.set(.063,.097,.061)
   shafts.push(q)

@@ -401,15 +401,18 @@ function magnitude(k,[a,b],step){
  k.grounded=true
  k.view(.16,.18,1.055)
  const ratio=fluxRatio(a,b),floor=-1.322,dy=2.43
- const base=[k.soft([5.83,.27,2.08],midnight,[0,floor-.21,0],undefined,.12),
+ const base=[k.soft([5.83,.217,2.08],midnight,[0,floor-.2365,0],undefined,.067),
   k.soft([5.55,.128,1.87],slate,[0,floor-.064,0]),
-  k.soft([1.6,.072,.108],gold,[0,floor-.15,1.03])]
+  k.soft([1.6,.072,.044],gold,[0,floor-.2365,1.062])]
  const jewel=new T.SphereGeometry(.034,14,10)
- for(let i=-2;i<=2;i++)base.push(k.mesh(jewel,i===0?gold:mint,[i*.24,floor-.15,1.096]))
+ for(let i=-2;i<=2;i++)base.push(k.mesh(jewel,i===0?gold:mint,[i*.24,floor-.2365,1.096]))
  studyPart(base,'测光台底座','两根测光柱从同一高度量起，方便直接比较观测者接收到的相对亮度。')
- const detectors=[],scale=[],light=[]
- const bezel=new T.LatheGeometry([[.359,.135],[.409,.135],[.417,.157],[.417,.266],
-  [.399,.285],[.359,.285],[.359,.135]].map(p=>new T.Vector2(...p)),48)
+ const detectors=[],collars=[],supports=[],scale=[],light=[]
+ // Use the same angular stations as the detector. The inner wall
+ // clears the cell by .005 all the way down to its seating face.
+ const sleeve=points=>new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),64)
+ const bezel=sleeve([[.359,.149],[.417,.149],[.417,.262],[.407,.277],[.359,.277],[.359,.149]])
+ const lip=sleeve([[.359,.277],[.407,.277],[.415,.285],[.415,.294],[.407,.301],[.359,.301],[.359,.277]])
  const photonShape=new T.SphereGeometry(.046,16,10)
  const cap=new T.TorusGeometry(.184,.003,8,48)
  const graduation=new T.BoxGeometry(.065,.019,.02)
@@ -419,25 +422,27 @@ function magnitude(k,[a,b],step){
   if(index)studyPart(sun,'比较星乙','点选改变乙的视星等。这里乙的星等数值总比甲大，观测到的亮度较低。')
   else studyPart(sun,'基准星甲','点选改变甲的视星等。每次都把甲的亮度定为 100%，用它衡量乙的亮度。')
   k.bind(sun,index,index?cycle(b,3,5):cycle(a,0,2))
-  detectors.push(k.cyl(.393,.503,.15,midnight,[x,floor+.074,0]),
-   k.cyl(.37,.37,.136,tint,[x,floor+.21,0]),k.ring(.407,.026,c,[x,floor+.27,0]),
-   k.mesh(bezel,slate,[x,floor,0]),k.cyl(.354,.354,.024,c,[x,floor+.289,0]))
+  detectors.push(k.cyl(.417,.503,.149,midnight,[x,floor+.0745,0]),
+   k.cyl(.354,.354,.152,c,[x,floor+.225,0]))
+  collars.push(k.mesh(bezel,slate,[x,floor,0]),k.mesh(lip,c,[x,floor,0]))
   const face=floor+.301,source=.204
   const lightCone=k.cyl(.074,.348,source-face,k.basic(c,.216/(index?sqrt(ratio):1)),[x,(source+face)/2,0])
   k.bind(lightCone,index,index?cycle(b,3,5):cycle(a,0,2))
   const h=dy/(index?ratio:1),at=dir*.548
-  const post=k.soft([.695,dy+.134,.163],midnight,[at,floor+dy/2+.023,-.29])
-  scale.push(post)
+  const post=k.soft([.739,dy+.09,.163],midnight,[at,floor+dy/2+.045,-.29],undefined,.025)
+  // Bring the scale out to the column axis. Even the 1% reading is
+  // above zero when viewed from the lesson camera.
+  supports.push(post,k.box([.148,dy+.045,.2385],slate,[at+.27*dir,floor+dy/2+.0225,-.08925]),
+   k.box([.084,dy,.024],slate,[at,floor+dy/2,-.3835]))
   k.bind(post,index,index?cycle(b,3,5):cycle(a,0,2))
-  const minor=[]
-  scale.push(k.box([.019,dy+.027,.024],slate,[at+.207*dir,floor+dy/2,-.202]))
+  const minor=[],start=at+.22*dir
+  scale.push(k.box([.02,dy+.022,.02],midnight,[start-.01*dir,floor+dy/2+.011,.04]))
   for(let j=0;j<=10;j++){
-   const start=at+.21*dir
-   if(j%5===0)scale.push(k.rod([start,floor+j*dy/10,-.186],[start+dir*.119,floor+j*dy/10,-.186],.012,cream))
-   else minor.push([[start+dir*.032,floor+j*dy/10,-.195]])
+   const y=floor+j*dy/10
+   if(j%5===0)scale.push(k.box([.114,j?.022:.011,.02],cream,[start+dir*.057,j?y:y+.0055,.04]))
+   else minor.push([[start+dir*.0325,y,.04]])
   }
-  scale.push(repeat(k,graduation,cream,minor,k.root),
-   k.box([.084,dy,.024],slate,[at,floor+dy/2,-.38]))
+  scale.push(repeat(k,graduation,cream,minor,k.root))
   const pillar=named(k.cyl(.183,.183,h,tint,[at,floor+h/2,.05]),'column-'+index)
   k.bind(pillar,index,index?cycle(b,3,5):cycle(a,0,2))
   const rim=k.mesh(cap,c,[at,floor+h-.003,.05])
@@ -458,6 +463,8 @@ function magnitude(k,[a,b],step){
   if(step>=1||index)label(k,index?round(100/ratio)+'%':'100%',[at,floor+h,.05],c,-dir*12,step===2?44:-41)
  }
  studyPart(detectors,'星光接收器','两端分别接收甲、乙的星光。比较视星等要使用同一测光波段和同一零点。')
+ studyPart(collars,'接收器外圈','沿外圈看中央的圆形接收面。两侧开口一样大，比较的是相同面积上接收到的星光。')
+ studyPart(supports,'标尺支架','支架把左右刻度托到亮度柱的中心线上。两侧共用同一零点，读数时对齐柱顶和刻度。')
  studyPart(scale,'相对亮度标尺','相邻刻度相差甲星亮度的十分之一。刻度按亮度等分，星等差则对应亮度的倍数。')
  studyPart(light,'入射星光','光束和移动光点提示星光到达接收器的过程。定量比较要读柱高，不能按光点计数。')
 }
@@ -467,13 +474,14 @@ function geowind(k,[dp,lat],step){
  k.grounded=true
  k.view(-.16,.69,1.03)
  const speed=geoSpeed(dp,lat),F=.151*dp,v=.175*speed,start=-v/2
- const board=[k.soft([6.6,.28,4.03],midnight,[0,-.59,0],undefined,.13),
-  k.soft([6.35,.08,3.87],gold,[0,-.443,0])]
- for(const s of [-1,1])board.push(k.soft([.116,.073,3.646],slate,[s*3.107,-.374,0],undefined,.023))
+ const board=[k.soft([6.6,.28,4.03],midnight,[0,-.59,0],undefined,.085),
+  k.soft([6.35,.047,3.87],gold,[0,-.4265,0])]
+ const rails=[-1,1].map(s=>k.soft([.05,.066,3.646],slate,[s*3.125,-.37,0],undefined,.008))
  studyPart(board,'等高面图板','图板代表同一高度的水平面。沿南北方向比较相距 500 千米的两点气压。')
+ studyPart(rails,'图板侧边框','两条边框沿南北方向排列。沿边框从南向北读数，气压逐条降低。')
  const lines=[],lugs=[]
- const pressures=repeat(k,new T.BoxGeometry(6.2,.065,.15),0xffffff,
-  Array.from({length:24},(_,i)=>[[0,-.39,-1.725+.15*i]]),k.root)
+ const pressures=repeat(k,new T.BoxGeometry(6.2,.0455,.15),0xffffff,
+  Array.from({length:24},(_,i)=>[[0,-.38025,-1.725+.15*i]]),k.root)
  for(let j=0;j<24;j++){
   const c=new T.Color('#256dce').lerp(new T.Color('#eb8749'),j/23)
   pressures.setColorAt(j,c)
@@ -482,13 +490,14 @@ function geowind(k,[dp,lat],step){
  for(let i=0;i<=dp;i++){
   const z=lerp(-1.74,1.74,i/dp)
   const r=i===dp/2?.027:.015,y=-.3575+r
-  const line=named(k.rod([-3,y,z],[3,y,z],r,k.basic(i===dp/2?cream:'#cbe6f5')),'isobar-'+i)
+  const line=named(k.rod([-2.94,y,z],[2.94,y,z],r,k.basic(i===dp/2?cream:'#cbe6f5')),'isobar-'+i)
   lines.push(line)
   k.bind(line,0,cycle(dp,2,10,2))
-  for(const side of [-1,1])lugs.push([[3*side,-.33,z]])
+  for(const side of [-1,1])lugs.push([[2.991*side,-.3295,z]])
  }
- lines.push(repeat(k,new T.SphereGeometry(.041,14,10),cream,lugs,k.root),
-  repeat(k,new T.CylinderGeometry(.051,.056,.032,16).translate(0,-.014,0),midnight,lugs,k.root))
+ const pads=repeat(k,new T.BoxGeometry(.102,.056,.116),midnight,lugs,k.root)
+ const studs=repeat(k,new T.CylinderGeometry(.034,.04,.012,16).translate(0,.034,0),cream,lugs,k.root)
+ studyPart([pads,studs],'等压线端标','每一对端标连起一条等压线。沿同一侧数相邻端标之间的间隔，就能读出南北气压差的百帕数。')
  studyPart(lines,'等压线','相邻两线的气压差为 1 hPa。点选改变南北气压差，线越密，水平气压梯度越大。')
  const pivot=[start,.273,0]
  studyPart(k.ball(.115,midnight,pivot),'空气运动参考点','三支箭头共用这个起点。比较两种力时可看箭长，风速箭头另用一套比例尺。')
@@ -657,14 +666,18 @@ function rivergrade(k,[drop,len],step){
   }
  }
  studyPart(banks,'河岸边坡','两侧岸坡勾出河道边界，帮助辨认每处转弯。测河长时沿两岸之间的中心线走。')
- sections.push(k.soft([L+.086,.225,2.883],midnight,[0,-1.142,0]))
+ sections.push(k.soft([L+.086,.1905,2.883],midnight,[0,-1.15925,0],undefined,.028))
  studyPart(sections,'河谷剖面','看侧面可以辨出河床从上游向下游降低。竖向高差经过放大，实际落差要读高程标记。')
+ studyPart(valley,'河岸地表','沿岸地面高于河床。测量落差时要比较两端的河床高程，不能把岸坡的高度也算进去。')
+ const trees=[]
  for(const i of [4,9,14,24,29,34,39,48,53,58,67,72,77,81]){
   const z=plan[i][1]>.1?-1.094:1.047
-  valley.push(pine(k,[plan[i][0],level(i)+.097,z],.32+.34*(1+cos(i*1.7))/2))
+  trees.push(pine(k,[plan[i][0],level(i)+.097,z],.32+.34*(1+cos(i*1.7))/2))
  }
- studyPart(valley,'两岸林地','沿岸地形随河道逐渐降低。求河段落差要比较两端河床的高程，林地表面另有高度。')
- const markers=[]
+ studyPart(trees,'两岸林地','从侧面比较两端树根的位置，可以看到地势从上游向下游逐渐降低。树高各异，看树梢容易误判。')
+ const markers=[],feet=[],flags=[]
+ const band=new T.LatheGeometry([[.077,-.012],[.085,-.012],[.085,.012],[.077,.012],[.077,-.012]]
+  .map(p=>new T.Vector2(...p)),64)
  for(const i of [0,N]){
   // Offset the posts onto the outer banks. Their tops still use the
   // respective endpoint elevations as their reference.
@@ -673,18 +686,41 @@ function rivergrade(k,[drop,len],step){
   const pole=k.group(pos)
   if(i)studyPart(pole,'下游高程标','下端河床高程固定为 100 米。点选这根标杆调节沿河长度，比较平均纵比降。')
   else studyPart(pole,'上游高程标','上端高程减去下端高程就是河段落差。点选这根标杆改变落差。')
-  k.cyl(.073,.088,.729,cream,[0,.344,0],pole)
-  k.cyl(.096,.11,.139,slate,[0,.121,0],pole)
-  for(const y of [.246,.338,.43])k.cyl(.084,.084,.024,i?teal:red,[0,y,0],pole)
-  k.ball(.115,i?teal:red,[0,.712,0],pole)
-  k.soft([.367,.203,.044],i?teal:red,[i?-.21:.21,.568,0],pole)
+  // Cut the underside at every bank section crossed by the foot.
+  // Both banks have constant height across z within these footprints.
+  const left=pos[0]-.107,right=pos[0]+.107
+  const xs=[left,...plan.map(p=>p[0]).filter(x=>x>left&&x<right),right]
+  const sole=xs.map(x=>{
+   const j=plan.findIndex(p=>p[0]>=x)
+   const f=(x-plan[j-1][0])/(plan[j][0]-plan[j-1][0])
+   return new T.Vector2(x-pos[0],lerp(level(j-1),level(j),f)+.106-pos[1])
+  })
+  const top=Math.max(...sole.map(v=>v.y))+.034
+  const foot=new T.Shape([...sole,new T.Vector2(.107,top),new T.Vector2(-.107,top)])
+  const mount=new T.ExtrudeGeometry(foot,{depth:.202,bevelEnabled:false})
+  feet.push(k.mesh(mount,slate,[0,0,-.101],pole))
+  const ink=i?teal:red
+  k.cyl(.077,.077,.68-top,cream,[0,(top+.68)/2,0],pole)
+  for(const y of [.278,.362,.446])k.mesh(band,ink,[0,y,0],pole)
+  k.ball(.107,ink,[0,.75,0],pole)
+  flags.push(k.soft([.324,.164,.044],ink,[-d*.239,.559,0],pole,.012))
   k.bind(pole,i?1:0,i?cycle(len,20,100,20):cycle(drop,40,200,40))
   label(k,(i?100:100+drop)+' m',[0,.73,0],i?teal:red,i?45:-51,-37,pole)
  }
+ studyPart(feet,'高程标基座','基座底面贴合两端不同的岸坡，顶面保持水平。两根标杆的读数对应各自一端的河床高程。')
+ studyPart(flags,'河段端点旗','红旗指示上游，绿旗指示下游。沿河道从红旗一端量到绿旗一端，弯道也要计入河长。')
  const tracer=new T.SphereGeometry(.059,18,12)
  for(let j=0;j<7;j++)markers.push(k.mesh(tracer,j?cream:gold))
  studyPart(markers,'河道示踪点','移动的点沿河道中心线经过每个弯道，提示量距路径。移动快慢不代表实际流速。')
- if(step===1||step===2)studyPart(dash(k,at(0,.26),at(N,.26),20,slate),'端点直线对照','虚线连接上下游两端上方的点。它的水平投影跳过了弯道，误用这个长度会高估纵比降。')
+ if(step===1||step===2){
+  const count=20,span=count-.42,angle=-PI/2-Math.atan2(H,L)
+  const dash=new T.CylinderGeometry(.012,.012,.58*hypot(L,H)/span,12)
+  const marks=Array.from({length:count},(_,i)=>{
+   const t=(i+.29)/span
+   return [[L*(t-.5),base+.26+H*(1-t),0],angle]
+  })
+  studyPart(repeat(k,dash,slate,marks,k.root),'端点直线对照','虚线连接上下游两端上方的点。它的水平投影跳过了弯道，误用这个长度会高估纵比降。')
+ }
  tick(k,u=>{
   markers.forEach((m,j)=>{
    const d=arc[N]*((u+j/7)%1)
@@ -789,20 +825,41 @@ function runlength(k,[w,n],step){
  k.view(.079,.227,1.086)
  const data=runData(w,n),pitch=Math.min(.648,6.612/data.length),gap=6.518/n
  const palette=[mint,'#fa6849']
- const upper=[k.soft([7.16,.997,.341],midnight,[0,1,-.27],undefined,.119),
-  k.soft([6.954,.082,.167],slate,[0,1.401,-.036],undefined,.021)]
- const lower=[k.soft([7.16,1.311,.385],slate,[0,-.95,-.295],undefined,.14)]
+ const upper=[k.soft([7.16,.997,.341],midnight,[0,1,-.3015],undefined,.052),
+  k.soft([6.954,.082,.167],slate,[0,1.401,-.0475],undefined,.015)]
+ const limits=o=>{
+  o.geometry.computeBoundingBox()
+  return o.geometry.boundingBox.clone().translate(o.position)
+ }
+ const top=limits(upper[0])
+ // Each tail translates through a real aperture. The rear cover remains
+ // fixed and the front of the rail is flush with each retracted card.
+ const centre=j=>gap*(j-(n-1)/2)
+ const rail=new T.Shape()
+ rail.moveTo(-3.46,-.6555).lineTo(3.46,-.6555).quadraticCurveTo(3.58,-.6555,3.58,-.5355)
+  .lineTo(3.58,.5355).quadraticCurveTo(3.58,.6555,3.46,.6555).lineTo(-3.46,.6555)
+  .quadraticCurveTo(-3.58,.6555,-3.58,.5355).lineTo(-3.58,-.5355).quadraticCurveTo(-3.58,-.6555,-3.46,-.6555)
+ for(let j=0;j<n;j++){
+  const x=centre(j),slot=new T.Path()
+  slot.moveTo(x-.349,-.262).lineTo(x-.349,.302).lineTo(x+.349,.302).lineTo(x+.349,-.262).closePath()
+  rail.holes.push(slot)
+ }
+ const lower=[k.mesh(new T.ExtrudeGeometry(rail,{depth:.33,bevelEnabled:false,curveSegments:4}),slate,[0,-.95,-.448])]
+ studyPart(k.soft([6.67,.934,.052],midnight,[0,-.93,-.474],undefined,.016),'卡槽背板','从背面观察各个卡槽。每个槽容纳一张记录卡，扫描到这一段时，卡片向前滑出。')
  for(const d of [-1,1]){
-  lower.push(k.soft([.164,1.542,.162],midnight,[d*3.302,.102,-.382],undefined,.029),
-   k.soft([.917,.121,.989],midnight,[d*2.746,-1.633,-.042],undefined,.049))
+  const post=k.soft([.164,.796,.162],midnight,[d*3.302,0,-.302],undefined,.029)
+  post.position.y=top.min.y-limits(post).max.y
+  lower.push(post,k.soft([.917,.121,.989],midnight,[d*2.746,-1.666,-.042],undefined,.049))
  }
  studyPart(upper,'原始像素行','上排按原顺序摆放一行像素。每个位置都要独立保存一个颜色索引。')
  studyPart(lower,'编码记录行','下排按扫描顺序排列各段记录。每段只占两个字节，整行字节数等于段数的两倍。')
  const scan=named(k.group(),'scanner')
  studyPart(scan,'扫描指针','从左向右逐个读像素。同色就继续计数，遇到新颜色时结束上一段并重新计数。')
- k.soft([.078,.568,.092],gold,[0,.14,.362],scan,.025)
- k.soft([.145,.119,.322],slate,[0,.407,.183],scan,.025)
- k.mesh(new T.ConeGeometry(Math.min(.147,pitch*.47),.19,6),gold,[0,.49,.362],scan).rotation.z=PI
+ k.soft([.078,.382,.076],gold,[0,.243,.362],scan,.012)
+ const slide=k.soft([.145,.119,.288],slate,[0,.401,0],scan,.013)
+ slide.position.z=limits(upper[1]).max.z-limits(slide).min.z-Number.EPSILON
+ studyPart(slide,'扫描滑座','滑座沿上方横轨移动。每前进一格，指针就读到下一个颜色索引。')
+ k.mesh(new T.ConeGeometry(Math.min(.122,pitch*.47),.168,12),gold,[0,-.032,.362],scan).rotation.z=PI
  const x=i=>(i-(data.length-1)/2)*pitch
  for(const [i,p] of data.entries()){
   const pixel=named(k.soft([pitch*.927,.529,.396],palette[p],[x(i),1,.067],undefined,.031),'pixel-'+i)
@@ -811,42 +868,55 @@ function runlength(k,[w,n],step){
  }
  const pips=[[],[[0,0]],[[-1,1],[1,-1]],[[-1,1],[0,0],[1,-1]],[[-1,1],[-1,-1],[1,1],[1,-1]],[[-1,1],[-1,-1],[0,0],[1,1],[1,-1]],[[-1,1],[-1,0],[-1,-1],[1,1],[1,0],[1,-1]]][w]
  const groups=[]
- const dots=new T.SphereGeometry(.036,10,8)
+ const dots=new T.CylinderGeometry(.033,.036,.026,16).rotateX(PI/2)
  const bead=new T.SphereGeometry(.056,16,10)
  for(let j=0;j<n;j++){
-  const cx=gap*(j-(n-1)/2),pos=x(j*w+(w-1)/2),c=palette[j%2]
+  const cx=centre(j),pos=x(j*w+(w-1)/2),c=palette[j%2]
   const pair=named(k.group([cx,-.93,0]),'pair-'+j)
-  const card=k.soft([.993,.922,.252],midnight,[0,0,0],pair)
+  const card=k.soft([.993,.922,.252],midnight,[0,0,0],pair,.035)
   studyPart(card,'游程记录卡','每张卡把长度和颜色配成一对，代表一段连续同色像素。点选记录卡可调段数。')
   // The sliding tail stays engaged in the lower board at both detents.
-  k.soft([.682,.548,.235],midnight,[0,0,-.226],card,.04)
-  const count=[k.soft([.482,.603,.224],cream,[-.209,0,.134],pair)]
-  studyPart(k.soft([.329,.603,.224],c,[.241,0,.134],pair),'颜色索引牌','右牌用一个字节记录该段的颜色索引。解码时按左牌给出的次数重复这一颜色。')
-  for(const [i,l] of pips)count.push(named(k.mesh(dots,midnight,[-.215+.119*i,.145*l,.236],pair),'pip-'+j))
-  studyPart(count,'游程长度牌','左牌的点数表示连续同色的像素个数。无论显示几个点，计数值都只占一个字节。')
+  studyPart(k.soft([.682,.548,.27],midnight,[0,0,-.261],card,.024),'记录卡滑块','滑块沿槽前后移动，让当前记录突出显示。记录在下排的位置始终按原图的扫描顺序排列。')
+  studyPart(k.soft([.482,.603,.12],cream,[-.209,0,.186],pair,.028),'游程长度牌','左牌的点数表示连续同色的像素个数。无论显示几个点，计数值都只占一个字节。')
+  studyPart(k.soft([.329,.603,.12],c,[.241,0,.186],pair,.028),'颜色索引牌','右牌用一个字节记录该段的颜色索引。解码时按左牌给出的次数重复这一颜色。')
+  const count=pips.map(([i,l])=>named(k.mesh(dots,midnight,[-.215+.119*i,.145*l,.259],pair),'pip-'+j))
+  studyPart(count,'游程计数点','数一数左牌上的圆点，再对照上方同一段的像素数。解码时将右牌的颜色重复这么多次。')
   k.bind(pair,1,cycle(n,2,6))
   // The same interpolation weights preserve the left-to-right order of
   // runs, including even lengths with centres between two pixels.
-  const path=new T.CubicBezierCurve3(new T.Vector3(pos,.712,.328),new T.Vector3(pos,.307,.344),
-   new T.Vector3(cx,-.118,.368),new T.Vector3(cx,-.541,.388))
+  const path=new T.CubicBezierCurve3(new T.Vector3(pos,.75,.328),new T.Vector3(pos,.307,.328),
+   new T.Vector3(cx,-.118,.388),new T.Vector3(cx,-.503,.388))
   const line=k.mesh(new T.TubeGeometry(path,20,.024,8),c)
-  studyPart([line,k.rod([pos-.411*w*pitch,.766,.26],[pos+.411*w*pitch,.766,.26],.014,c),
-   k.rod([pos,.766,.26],[pos,.712,.328],.024,c),k.rod([cx,-.541,.11],[cx,-.541,.388],.032,c)],
-   '游程对应线','每条线连接一段连续同色像素和一张记录卡。相同颜色若被别的颜色隔开，要分段记录。')
+  // Flatten the end rings against their seats. The numerical end tangents
+  // used by TubeGeometry tilt slightly when a run fans out sideways.
+  const rim=line.geometry.attributes.position
+  for(let i=0;i<=8;i++){
+   rim.setY(i,path.v0.y)
+   rim.setY(rim.count-1-i,path.v3.y)
+  }
+  studyPart(line,'游程对应线','每条线连接一段连续同色像素和一张记录卡。相同颜色若被别的颜色隔开，要分段记录。')
+  studyPart(k.box([.822*w*pitch,.056,.104],c,[pos,.778,.317]),'同色段压条','一根横条标出一段连续的同色像素。观察横条之间的空隙，就能找到换色的位置。')
+  const socket=k.box([.098,.076,1],c,[cx,-.541,0])
+  studyPart(socket,'记录卡接线座','每个接线座都连到一张卡。顺着对应线看，读出这张卡所记录的像素段。')
   const packet=k.mesh(bead,gold)
   studyPart(packet,'当前编码标记','光点沿对应线移向正在处理的记录卡。沿线向上看，可以找到它所代表的像素段。')
-  groups.push({line,packet,pair})
+  groups.push({line,packet,pair,socket})
  }
+ compactGridBoxes(k.root)
  tick(k,u=>{
   const active=Math.min(n-1,Math.floor(u*n))
   scan.position.set(x(Math.min(data.length-1,Math.floor(u*data.length))),1,0)
-  groups.forEach(({pair,line,packet},i)=>{
+  groups.forEach(({pair,line,packet,socket},i)=>{
    const progress=clamp(u*n-i)
    pair.position.z=active===i?.186:.008
+   const front=pair.position.z+.126
+   socket.scale.z=.424-front
+   socket.position.z=(.424+front)/2
    packet.visible=active===i
    line.geometry.parameters.path.getPointAt(progress,packet.position)
   })
  })
+ batchRigidParts(k,k.root)
  label(k,'原始 '+data.length+' B',[-2.234,1.212,.114],mint,-64,-31)
  label(k,'编码 '+2*n+' B',[2.313,-1.082,.298],red,62,38)
  if(step>=1)label(k,w+' 个一组',[groups[0].pair.position.x,-.896,.311],gold,1,52)
@@ -858,11 +928,21 @@ function voxels(k,[n,l,bits],step){
  const pitch=2.395/n,yStep=.404,x=-.51,low=-(l-1)*yStep/2
  const cells=new RoundedBoxGeometry(pitch*.943,.34,pitch*.943,2,.035)
  const groups=[]
- const mount=Math.max(low-.333,-1.19)
- studyPart([k.soft([2.931,.167,2.955],midnight,[x,low-.333,0],undefined,.107),
-  k.soft([2.696,.068,2.721],teal,[x,low-.23,0]),
-  k.soft([.886,.119,.192],slate,[1.194,mount,.337],undefined,.032),
-  k.soft([.163,.158,.284],teal,[.906,mount,.377],undefined,.024)],
+ const mount=low-.3475,angle=.61,panelX=2.046,panelZ=.085
+ // Cut the end of the arm on the local left face of the angled panel.
+ // Its other end bears on the flat wall below the first carrier.
+ const endX=panelX-.577*cos(angle),endZ=panelZ+.577*sin(angle)
+ const bridge=new T.BoxGeometry(1,.094,.094),vertices=bridge.attributes.position
+ for(let i=0;i<vertices.count;i++){
+  const z=vertices.getZ(i)
+  vertices.setX(i,vertices.getX(i)<0?0:endX-(x+2.931/2)+z*Math.tan(angle))
+ }
+ bridge.computeVertexNormals()
+ const base=k.soft([2.931,.167,2.955],midnight,[x,mount,0],undefined,.032)
+ base.geometry.computeBoundingBox()
+ const deck=k.soft([2.696,.068,2.721],teal,[x,low-.23,0])
+ const arm=k.mesh(bridge,slate,[x+base.geometry.boundingBox.max.x,mount,endZ])
+ studyPart([base,deck,arm],
   '切片堆叠底座','底座标出切片叠放的方向。清点体素时从第一层彩色方格开始，层间空隙仅供观察。')
  const tray=k.mat('#87e4ef',.24,.16,.2)
  const dot=new T.CylinderGeometry(.012,.012,.011,10).rotateX(PI/2)
@@ -885,43 +965,31 @@ function voxels(k,[n,l,bits],step){
   const tab=k.soft([.295,.227,.129],j%2?gold:red,[1.039,-.0565,1.281],layer,.026)
   studyPart(tab,'层号标记','从底层往上看，角标上的圆点数表示层号。点选角标改变层数，每增加一层就多存一整张切片，角标本身不计入容量。')
   k.bind(tab,1,cycle(l,2,6))
-  repeat(k,dot,midnight,Array.from({length:j+1},(_,i)=>[[(i-j/2)*.04,0,.067]]),tab)
+  studyPart(repeat(k,dot,midnight,Array.from({length:j+1},(_,i)=>[[(i-j/2)*.04,0,.07]]),tab),
+   '层号圆点','每向上增加一层，角标就多一个圆点。最上层的点数等于整组切片的层数。')
   batchRigidParts({root:layer},layer)
  }
- const panel=k.group([2.046,-.04,.085])
+ const panel=k.group([panelX,Math.min(-.04,mount+1.08),panelZ])
  studyPart(panel,'单格位数面板','面板表示一个体素需要的存储位数。按亮起的位数计容量，颜色深浅不改变每格所占空间。')
- panel.rotation.y=.61
+ panel.rotation.y=angle
  k.soft([1.154,2.478,.235],midnight,[0,0,0],panel)
- k.soft([.956,2.241,.071],slate,[0,0,-.143],panel,.031)
- const dividers=[k.box([.033,1.902,.026],teal,[0,0,.121],panel)]
+ studyPart(k.soft([.956,2.241,.071],slate,[0,0,-.153],panel,.031),'位灯后盖','后盖封住两列位灯的背面。转回正面，按点亮的灯数读出每个体素的位数。')
+ const dividers=[k.box([.033,1.902,.026],teal,[0,0,.1305],panel)]
  const screws=[]
- for(const d of [-1,1])for(const side of [-1,1])screws.push([[.396*d,side*1.034,-.18]])
- repeat(k,new T.CylinderGeometry(.033,.033,.018,6).rotateX(PI/2),ice,screws,panel)
+ for(const d of [-1,1])for(const side of [-1,1])screws.push([[.396*d,side*1.034,-.1975]])
+ studyPart(repeat(k,new T.CylinderGeometry(.033,.033,.018,6).rotateX(PI/2),ice,screws,panel),
+  '后盖固定螺栓','四枚螺栓固定面板后盖。切换每格位数时，只有正面右列的位灯改变亮灭状态。')
  for(let j=0;j<16;j++){
-  const bit=named(k.soft([.326,.169,.155],j<bits?(j<8?mint:gold):slate,[j<8?-.236:.236,.784-.225*(j%8),.129],panel,.036),'bit-'+j)
+  const bit=named(k.soft([.326,.169,.089],j<bits?(j<8?mint:gold):slate,[j<8?-.236:.236,.784-.225*(j%8),.162],panel,.029),'bit-'+j)
   if(j<8)studyPart(bit,'首字节位灯','左列八盏灯代表八个存储位，合为一个字节。两种位数设置下都需要这一列。')
   else studyPart(bit,'扩展字节位灯','点选切换每格位数。右列八盏灯亮起时每格增至两个字节，同样的体素数量占用加倍。')
   k.bind(bit,2,24-bits)
  }
- dividers.push(k.soft([.816,.051,.052],cream,[0,1.024,.118],panel),
-  k.soft([.816,.051,.052],cream,[0,-1.024,.118],panel))
+ dividers.push(k.soft([.816,.051,.052],cream,[0,1.024,.1435],panel),
+  k.soft([.816,.051,.052],cream,[0,-1.024,.1435],panel))
  studyPart(dividers,'位灯分栏线','上下横线之间的竖线隔开两列位灯。左列亮满表示每格占 8 位，两列都亮满时每格占 16 位，合 2 字节。')
  batchRigidParts({root:panel},panel)
- // RoundedBoxGeometry unrolls its six 5 × 5 grids into triangle soup.
- // Recover the original face-local indices, retaining all UV seams.
- const grid=new T.BoxGeometry(1,1,1,5,5,5)
- const source=new Uint16Array(grid.attributes.position.count)
- grid.index.array.forEach((vertex,i)=>{source[vertex]=i})
- k.root.traverse(({geometry:g})=>{
-  if(!(g instanceof RoundedBoxGeometry)||g.index||g.attributes.position.count!==grid.index.count)return
-  for(const [name,attr] of Object.entries(g.attributes)){
-   const compact=new T.BufferAttribute(new Float32Array(source.length*attr.itemSize),attr.itemSize)
-   for(let i=0;i<source.length;i++)compact.copyAt(i,attr,source[i])
-   g.setAttribute(name,compact)
-  }
-  g.setIndex(grid.index)
- })
- grid.dispose()
+ compactGridBoxes(k.root)
  tick(k,u=>{
   const phase=sin(PI*u)**2
   groups.forEach((layer,j)=>{
@@ -934,6 +1002,24 @@ function voxels(k,[n,l,bits],step){
  label(k,l+' 层',[x-1.112,low,1.009],gold,-47,-29)
  label(k,bits+' 位 / 格',[0,.626,.208],teal,65,-36,panel)
  if(step>1)label(k,storage(n,l,bits)+' B',[0,-.834,.2],red,32,44,panel)
+}
+
+// The two data displays use rounded boxes throughout. Recover their
+// original face-local indices, retaining the six independent UV grids.
+function compactGridBoxes(root){
+ const grid=new T.BoxGeometry(1,1,1,5,5,5)
+ const source=new Uint16Array(grid.attributes.position.count)
+ grid.index.array.forEach((vertex,i)=>{source[vertex]=i})
+ root.traverse(({geometry:g})=>{
+  if(!(g instanceof RoundedBoxGeometry)||g.index||g.attributes.position.count!==grid.index.count)return
+  for(const [name,attr] of Object.entries(g.attributes)){
+   const compact=new T.BufferAttribute(new Float32Array(source.length*attr.itemSize),attr.itemSize)
+   for(let i=0;i<source.length;i++)compact.copyAt(i,attr,source[i])
+   g.setAttribute(name,compact)
+  }
+  g.setIndex(grid.index)
+ })
+ grid.dispose()
 }
 
 export const cosmosModels={parallax,transit,binarystars,magnitude,geowind,dryparcel,rivergrade,tideline,runlength,voxels}

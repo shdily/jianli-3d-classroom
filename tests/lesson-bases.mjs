@@ -10,6 +10,7 @@ import {facePoint,lessonBack} from '../src/model-faces.js'
 const ids='mean lens magnets helix standing hydraulics bridge flux pendulum pixel stack bubble sinerule fence boyle projectile wave gaswork polarizer displacement regroup canopy magnitude parallax voxels arithmetic'.split(' ')
 ids.push(...'lever clock binary coaster inertia transformer grating thermometer screw winch equation heatcap melting spinmoment rolling xylophone place array speed scale mixture solute sine piston'.split(' '))
 ids.push(...'angle grid chance spring logic cyclotron emf weathercock pinhole braking system inverse valves mole molarity dynamicbalance logscale rimroll cavsphere'.split(' '))
+ids.push('squarelaw')
 const restore=geometryCanvas()
 // Test contact against transformed vertices, independently of the box
 // approximation used by the renderer. Include the feet of instanced bases.

@@ -54,25 +54,34 @@ function binomial(k,[p,j],step){
  k.view([.21,.03,-.21,.03][step],[.15,.04,.18,.07][step],1.02)
  const shell=board(k,0,0,6.47,4.19,-.17,'六层分路板','一颗球从顶端出发，经过六层独立选择。点选分路板可同时改变每层向右的概率 p。')
  bind(k,shell,0,next(p,.25,.75,.125))
- const peg=(row,i)=>[(i-row/2)*.856,1.636-.384*row,.054]
+ const peg=(row,i)=>[(i-row/2)*.856,1.788-.384*row,.013]
  const guides=[],brass=enamel(k,orange,.11,.43),pegs=[]
  const pin=new T.CylinderGeometry(.055,.061,.294,20).rotateX(PI/2)
+ const trim=.058/hypot(.428,.384)
  for(let row=0;row<6;row++)for(let i=0;i<=row;i++){
   const point=peg(row,i)
-  for(let d=0;d<=1;d++)guides.push([point,peg(row+1,i+d)])
+  for(let d=0;d<=1;d++){
+   const end=peg(row+1,i+d)
+   guides.push([along(point,end,trim),along(point,end,row===5?1:1-trim)])
+  }
   const node=k.mesh(pin,brass,[point[0],point[1],-.028])
   pegs.push([point[0],point[1],-.335])
   part(node,'分路钉','每到一颗钉子，球都按同一个概率 p 向右，按 1 − p 向左。上一层的结果不影响下一层。')
   bind(k,node,0,next(p,.25,.75,.125))
  }
  const rivets=fixedCopies(k.root,new T.CylinderGeometry(.071,.071,.024,6).rotateX(PI/2),k.mat(steel),pegs)
- part(rivets,'分路钉','背面的螺母固定分路钉。各层选择只取决于向右概率 p。')
+ part(rivets,'背面锁紧螺母','从背面可以看到六排螺母。每个螺母与正面的一枚分路钉对齐，固定钉子的位置。')
  bind(k,rivets,0,next(p,.25,.75,.125))
+ const floor=-1.818,heights=dist.map(q=>q*2.96)
+ for(let i=0;i<=6;i++){
+  const end=peg(6,i)
+  guides.push([end,[end[0],floor+1.12,end[2]]])
+ }
  part(ruling(k,guides,silver,.49),'可选路径网','每过一层，向右的次数增加一或保持原值。不同路线只要向右次数相同，就落入同一槽。')
  const route=[]
  for(let row=0;row<=6;row++){
   const [x,y]=peg(row,Math.round(j*row/6))
-  route.push([x,y,.174])
+  route.push([x,y,.143])
  }
  const rail=enamel(k,jade,.53)
  for(let i=0;i<6;i++)part(k.rod(route[i],route[i+1],.024,rail),'示范路线','这条路线向右 '+j+' 次、向左 '+(6-j)+' 次。把六步的概率相乘，得到 p^'+j+' × (1 − p)^'+(6-j)+'。')
@@ -81,16 +90,16 @@ function binomial(k,[p,j],step){
  for(const point of route)point[2]+=.024+.086
  const cursor=marker(k,route[0],paper,.086)
  part(cursor,'示范小球','小球按预设路线落进选中的槽。重复播放只会重走同一条路，不能用播放次数估计概率。')
- const floor=-1.818,heights=dist.map(q=>q*2.96)
  for(let i=0;i<=6;i++){
   const x=peg(6,i)[0],h=heights[i]
   // The face is exactly proportional to P(X=i). The back panel, not an
   // artificial minimum column height, is the click target for rare events.
   const track=k.soft([.72,1.12,.1125],'#405056',[x,floor+.56,-.11875],undefined,.027)
   bind(k,track,1,i)
+  part(track,'槽位背板','点选任一块灰色背板，就能查看对应槽的概率。背板高度固定，即使概率柱很矮也能选中这个槽。')
   const col=k.box([.58,h,.235],enamel(k,i===j?orange:jade,.23),[x,floor+h/2,.055])
   bind(k,col,1,i)
-  const trough=[track,k.box([.72,.032,.354],steel,[x,floor-.016,.058]),
+  const trough=[k.box([.72,.032,.354],steel,[x,floor-.016,.058]),
    k.rod([x-.336,floor-.01,.245],[x+.336,floor-.01,.245],.01,silver)]
   for(const d of [-1,1])trough.push(k.box([.032,1.12,.294],ink,[x+d*.328,floor+.56,.0845]))
   part(trough,'接球槽与基线','七个槽从左到右编号为 0 至 6，槽号等于向右的次数。选定一个槽，从底部的基线向上量柱高。')
@@ -98,8 +107,7 @@ function binomial(k,[p,j],step){
   else part(col,'其他槽概率柱','所有柱子共用同一条基线，高度表示各槽的理论概率。把这六根和目标柱的概率相加，结果为 1。')
  }
  const landing=[peg(6,j)[0],floor+heights[j]+.086,.126]
- route.push(landing)
- k.label('向右 '+p,[0,1.64,.07],orange)
+ k.label('向右 '+p,peg(0,0),orange)
  k.label(step===3?'概率 '+round(100*prob)+'%':j+' 号槽',landing,orange)
  if(step===3){
   const x=(mean-3)*.856
@@ -108,7 +116,13 @@ function binomial(k,[p,j],step){
  }else k.label('6 层',peg(5,0),jade)
  k.tick(t=>{
   const u=min(t*7,7),r=min(6,Math.floor(u))
-  cursor.position.set(...along(route[r],route[r+1],u-r))
+  if(r<6)cursor.position.set(...along(route[r],route[r+1],u-r))
+  else{
+   // Leave the end of the rail vertically before turning into the slot.
+   // Even over the tallest bar the quarter ellipse clears the rail cap.
+   const a=(u-6)*PI/2,start=route[6]
+   cursor.position.set(landing[0],start[1]+(landing[1]-start[1])*sin(a),landing[2]+(start[2]-landing[2])*cos(a))
+  }
  })
 }
 
@@ -117,10 +131,10 @@ function normalcurve(k,[sigma,h],step){
  k.view([.22,-.27,.03,.015][step],[.17,.19,.06,.02][step],1.045)
  const y=-1.38,X=x=>.698*x,P=(x,z=.15)=>[X(x),y+5.89*density(x),z]
  k.grounded=true
- const base=part(plinth(k,6.3,1.34,y-.1215),'密度图底座','底座的上沿对应密度为零的位置。点选底座更换标准差，观察峰高和曲线宽度的变化。')
+ const base=part(plinth(k,6.3,1.34,y-.1215),'密度图底座','底座托住横轴和两侧的定位座。点选底座更换标准差，观察峰高和曲线宽度的变化。')
  // A raised zero rail leaves the marker centres at their true density,
  // even when the tail is much thinner than the radius of a handle.
- k.soft([6.05,.12,.31],steel,[0,.0615,-.172],base,.015)
+ part(k.box([6.05,.12,.31],steel,[0,.0615,-.172],base),'密度零线','灰色横条的上沿表示密度为零。从这里竖直量到曲线，得到该处的概率密度。')
  bind(k,base,0,next(sigma,.75,1.5,.25))
  const lines=[]
  for(let j=-4;j<=4;j++)for(const z of [-.329,-.015]){
@@ -129,36 +143,47 @@ function normalcurve(k,[sigma,h],step){
  part(ruling(k,lines,silver,.85),'横轴刻度','中央刻线表示均值 0，相邻刻线相差 1 个单位。区间从中心向左右各伸出一个半宽。')
  // A thin extruded graph with a separate central area. Its front face is
  // the density plot and the extrusion depth never enters the integral.
+ const contour=[]
  const region=(a,b,central)=>{
   const outline=new T.Shape()
   outline.moveTo(X(a),y)
-  for(const [x,h] of seq(104,t=>P(a+(b-a)*t)))outline.lineTo(x,h)
+  for(const [i,[x,height]] of seq(104,t=>P(a+(b-a)*t)).entries()){
+   outline.lineTo(x,height)
+   if(i||!contour.length)contour.push(new T.Vector3(x,height,0))
+  }
   outline.lineTo(X(b),y);outline.closePath()
   const geo=new T.ExtrudeGeometry(outline,{depth:.31,steps:1,bevelEnabled:false})
-  // Only the middle slab owns the shared vertical walls.
-  if(!central){
-   const {normal,position}=geo.attributes,indices=[]
-   for(let i=0;i<position.count;i+=3){
-    if(abs(normal.getX(i))>.999999&&abs(position.getX(i)-X(a<0?b:a))<1e-6)continue
-    indices.push(i,i+1,i+2)
-   }
-   geo.setIndex(indices)
+  // The rail supplies the floor, the centre panel both shared walls.
+  const {normal,position}=geo.attributes,indices=[]
+  for(let i=0;i<position.count;i+=3){
+   if(normal.getY(i)<-.999999)continue
+   if(!central&&abs(normal.getX(i))>.999999&&abs(position.getX(i)-X(a<0?b:a))<1e-6)continue
+   indices.push(i,i+1,i+2)
   }
+  geo.setIndex(indices)
   const regionMesh=k.mesh(geo,k.mat(central?jade:'#429f9d',central?.65:.23,.22,.21),[0,0,-.327])
   if(central)part(regionMesh,'中心区间面积','从正面看，曲线下 −'+h+' 到 '+h+' 的面积表示区间概率，约为 '+round(100*prob)+'%。板的厚度不参与计算。')
-  else part(regionMesh,'左右尾部','左右尾部的面积相等。画面只展示尾部的一段，完整的尾部还会向两侧无限延伸。')
+  else part(regionMesh,a<0?'左尾面积':'右尾面积',(a<0?'左尾对应 X < −':'右尾对应 X > ')+h+'。两边的尾部面积相等，各占中心区间以外总概率的一半。图中只画出其中一段。')
   bind(k,regionMesh,0,next(sigma,.75,1.5,.25))
  }
  region(-4.24,-h,false);region(-h,h,true);region(h,4.24,false)
- const ridge=new T.TubeGeometry(new T.CatmullRomCurve3(seq(144,t=>new T.Vector3(...P(8.48*t-4.24,0)))),192,.023,7)
+ // Keep every ring on the corresponding panel vertex, including the
+ // two interval boundaries. Arc-length resampling would shift the rings.
+ const path=new T.CatmullRomCurve3(contour)
+ path.getUtoTmapping=t=>t
+ const ridge=new T.TubeGeometry(path,contour.length-1,.023,8)
+ const faces=Array.from(ridge.index.array),last=(contour.length-1)*9
+ for(let i=1;i<7;i++)faces.push(0,i,i+1,last,last+i+1,last+i)
+ ridge.setIndex(faces)
  const trace=enamel(k,jade,.27)
- part([.007,-.351].map(z=>k.mesh(ridge,trace,[0,0,z])),'正态密度曲线','曲线上每一点的高度给出该处的概率密度。增大标准差会使曲线变宽、峰顶降低，完整曲线下的面积仍为 1。')
+ part([.006,-.35].map(z=>k.mesh(ridge,trace,[0,0,z])),'正态密度曲线','曲线上每一点的高度给出该处的概率密度。增大标准差会使曲线变宽、峰顶降低，完整曲线下的面积仍为 1。')
  for(const d of [-1,1]){
   const top=P(h*d,.18),end=[X(h*d),y,.18]
   const boundary=k.rod(end,top,.017,orange)
   const grip=marker(k,top,orange,.092)
   const stop=k.cyl(.065,.085,.024,steel,[X(h*d),y-.108,.18])
-  part([boundary,grip,stop,k.rod([X(h*d),y-.096,.18],end,.017,steel)],'对称区间边界','拖动任一端点，两边同时向外或向内移动。两条竖线到中心的距离相等，区间总宽为 '+2*h+'。')
+  part([boundary,grip],'对称区间边界','拖动任一端点，两边同时向外或向内移动。两条竖线到中心的距离相等，区间总宽为 '+2*h+'。')
+  part([stop,k.rod([X(h*d),y-.096,.18],end,.017,steel)],'区间定位座','两个定位座分别标出区间下限和上限。对照横轴刻度，可以读出每个端点离均值的距离。')
   k.dragXY(grip,Object.assign(x=>({1:abs(x)/.698}),{planeZ:top[2]}))
   k.label((d<0?'−':'')+h,end,orange)
  }
@@ -181,24 +206,33 @@ function dihedral(k,[r,angle],step){
  hinge.rotation.x=PI/2
  bind(k,hinge,0,next(r,2,4))
  const ribs=[],hingeParts=[hinge]
+ // Each ear sits on two facets of its own sleeve. Every selectable
+ // angle is a multiple of two pitches of the 48-sided hinge.
+ const seat=seq(2,(_,j)=>new T.Vector2(.09*cos((j-1)*tau/48),.09*sin((j-1)*tau/48)))
+ seat.push(new T.Vector2(.12,.013),new T.Vector2(.12,-.013))
+ const lug=new T.ExtrudeGeometry(new T.Shape(seat),{depth:.246,bevelEnabled:false}).translate(0,0,-.123)
  for(const [q,col] of [[0,jade],[a,orange]]){
-  const root=.114/R
-  const face=sheet(k,[at(q,-1.42,root),at(q,-1.42),at(q,1.42),at(q,1.42,root)],col,.32)
+  const root=.146/R,end=1-.034/R
+  const face=sheet(k,[at(q,-1.42,root),at(q,-1.42,end),at(q,1.42,end),at(q,1.42,root)],col,.32)
   bind(k,face,0,next(r,2,4))
-  const edges=[face]
-  for(const z of [-1.42,1.42])edges.push(k.rod(at(q,z,root),at(q,z),.022,col))
-  edges.push(k.rod(at(q,-1.42,root),at(q,1.42,root),.015,col))
+  const edges=[face],ears=[]
+  for(const z of [-1.42,1.42])edges.push(k.rod(at(q,z,root),at(q,z,end),.022,col))
+  const spine=k.box([.026,.046,2.884],col,at(q,0,.133/R))
+  const border=k.box([.068,.054,2.884],enamel(k,col,.23),at(q))
+  spine.rotation.z=border.rotation.z=q
+  edges.push(spine,border)
   for(let j=-3;j<=3;j++)if(abs(j)%2===Number(!!q)){
-   const leaf=k.box([.064,.026,.246],col,at(q,j*.422,.122/R))
+   const leaf=k.mesh(lug,col,add(P,[0,0,j*.422]))
    leaf.rotation.z=q
-   edges.push(leaf)
+   ears.push(leaf)
   }
-  edges.push(k.rod(at(q,-1.42),at(q,1.42),.034,enamel(k,col,.23)))
+  if(q)part(ears,'活动页铰耳','四片橙色铰耳分别连接活动页的边框和轴套。翻页时它们绕销轴转动。')
+  else part(ears,'固定页铰耳','三片青色铰耳把固定页接到轴套上。它们和活动页的铰耳沿公共棱交错排列。')
   if(q)part(edges,'活动页','绕折痕转动这一页，页内的 OB 跟着转动。即使张角大于直角，也要量指定的两页之间的角。')
   else part(edges,'固定页','选这页作参照。折痕上的 O 和外边缘的 A 确定第一条测角射线的方向。')
-  part(k.rod(P,at(q),.034,enamel(k,col,.23)),'页内垂线','OA 和 OB 都从 O 出发，在各自的页内垂直于折痕，长度都等于页宽 '+r+' cm。')
+  part(k.rod(at(q,0,root),at(q,0,end),.034,enamel(k,col,.23)),'页内垂线','OA 和 OB 都从 O 出发，在各自的页内垂直于折痕，长度都等于页宽 '+r+' cm。')
   const grid=(z,t)=>add(at(q,z,t),[-.005*sin(q),.005*cos(q),0])
-  for(let j=-3;j<=3;j++)if(j)ribs.push([grid(j*.35,root),grid(j*.35,1)])
+  for(let j=-3;j<=3;j++)if(j)ribs.push([grid(j*.35,root),grid(j*.35,end)])
   for(let j=1;j<r;j++)ribs.push([grid(-1.42,j/r),grid(1.42,j/r)])
  }
  part(ruling(k,ribs,steel,.51),'折页网格','网格沿折痕方向和垂直折痕的方向铺开。顺着横跨页宽的线，可以找出各页的垂线。')
@@ -242,12 +276,21 @@ function dihedral(k,[r,angle],step){
  k.tick(t=>tracer.position.set(...along(A,B,t)))
 }
 
+// Flat mounting surfaces for the flight board and the sound rail.
+function measuringDeck(k,w,depth,y){
+ const base=k.group([0,y,0])
+ k.soft([w,.157,depth],k.mat(ink,1,.53,.28),[0,-.077,0],base)
+ k.box([w-.22,.026,.014],orange,[0,-.077,depth/2+.007],base)
+ for(const x of [-1,1])for(const z of [-1,1])k.cyl(.105,.115,.083,steel,[x*(w/2-.26),-.197,z*(depth/2-.24)],base)
+ return base
+}
+
 function lineplane(k,[d,h],step){
  const {angle,length}=calc.lineplane(d,h),s=.64,Q=[-2.04,-1.214,0]
  const A=add(Q,[d*s,0,0]),P=add(A,[0,h*s,0])
  k.view([.45,-.32,.14,.02][step],[.34,.21,.16,.05][step],1.035)
  k.grounded=true
- const base=part(plinth(k,5.443,2.19,Q[1]-.0685),'水平地面','把地面看作水平平面。观察点 O 和无人机正下方的 A 都在这个平面上。')
+ const base=part(measuringDeck(k,5.443,2.19,Q[1]-.0685),'水平地面','把地面看作水平平面。观察点 O 和无人机正下方的 A 都在这个平面上。')
  for(const point of [Q,A])k.cyl(.082,.099,point===Q?.01:.008,silver,[point[0],point===Q?.0065:.0055,0],base)
  bind(k,base,0,next(d,2,6))
  const grid=[]
@@ -266,26 +309,60 @@ function lineplane(k,[d,h],step){
  const drone=part(k.group(P),'无人机机身','用机身中心标记目标点 P。拖动机身调整高度和水平距离，观察视线方向怎样变化。')
  k.soft([.49,.188,.359],enamel(k,jade,.16),O,drone)
  k.soft([.298,.083,.21],ink,[0,.1355,0],drone)
- k.rod([0,-.023,.1795],[0,-.023,.224],.056,steel,drone)
- k.rod([0,-.023,.224],[0,-.023,.24],.042,ink,drone)
- k.rod([0,-.023,.24],[0,-.023,.244],.027,jade,drone)
+ part([k.rod([0,-.023,.1795],[0,-.023,.224],.056,steel,drone),
+  k.rod([0,-.023,.224],[0,-.023,.24],.042,ink,drone),
+  k.rod([0,-.023,.24],[0,-.023,.244],.027,jade,drone)],
+ '机载镜头','镜头朝向机身前方。测量视线 OP 时，目标点 P 取在机身中心，镜头伸出的长度不计入。')
+ const skids=[]
  for(const z of [-.107,.107]){
-  k.rod([-.13,-.152,z],[.13,-.152,z],.015,ink,drone)
-  for(const sign of [-1,1])k.rod([sign*.096,-.094,z],[sign*.096,-.139,z],.011,silver,drone)
+  skids.push(k.box([.26,.03,.03],ink,[0,-.152,z],drone))
+  for(const sign of [-1,1])skids.push(k.rod([sign*.096,-.094,z],[sign*.096,-.137,z],.011,silver,drone))
  }
- const motor=new T.CylinderGeometry(.049,.061,.105,20)
+ part(skids,'起落架','观察两条平行的支脚，它们比机身中心低。计算飞行高度时，量的是 P 到水平地面的垂直距离。')
+ const motor=new T.CylinderGeometry(.056,.056,.105,24)
  const guard=new T.TorusGeometry(.204,.014,6,48).rotateX(-PI/2)
  const blade=new T.BoxGeometry(.14,.012,.038)
+ // Each mounting ear follows two faces of the motor. The arm ends
+ // squarely against the body. The two guard struts pass below the prop.
+ function motorEar(phi,end,h){
+  const edge=seq(2,(_,n)=>new T.Vector2(.056*sin(phi+(n-1)*tau/24),.056*cos(phi+(n-1)*tau/24)))
+  return new T.ExtrudeGeometry(new T.Shape([...edge,...end.map(p=>new T.Vector2(...p))]),{depth:h,bevelEnabled:false})
+   .rotateX(PI/2)
+ }
+ const beams=[-1,1].map(s=>motorEar(s*PI/4,[[.26*s+.03,.2045],[.26*s-.03,.2045]],.028))
+ const guardBottom=.072-.014*sin(PI/3)
+ const brace=mergeGeometries([
+  motorEar(0,[[.012,.214],[-.012,.214]],.02),
+  new T.BoxGeometry(.02,guardBottom-.006,.01).toNonIndexed().translate(0,(guardBottom-.006)/2,.204)
+ ])
  for(const i of [-1,1])for(const j of [-1,1]){
   const axis=[.41*i,.064,.384*j],rotor=k.group(axis,drone)
-  k.rod([-.23*i,-.057,-.216*j],[-.04*i,-.024,-.038*j],.027,ink,rotor)
-  k.mesh(motor,steel,[0,-.0205,0],rotor)
-  k.rod([0,.032,0],[0,.098,0],.024,silver,rotor)
+  k.mesh(beams[i===j?1:0],ink,[0,-.043,0],rotor).rotation.y=j>0?PI:0
+  const drive=k.mesh(motor,steel,[0,-.0205,0],rotor)
+  const shaft=k.rod([0,.032,0],[0,.053,0],.024,silver,rotor)
+  part([drive,shaft],'旋翼电机','四个电机安装在机臂末端。每根竖轴带动一副桨叶，机臂和外侧护圈保持不动。')
   k.mesh(guard,ink,[0,.072,0],rotor)
+  const hub=k.box([.054,.038,.05],ink,[0,.072,0],rotor)
+  const posts=[],prop=[]
   for(const sign of [-1,1]){
-   k.rod([0,.004,.051*sign],[0,.064,.195*sign],.009,steel,rotor)
-   k.mesh(blade,orange,[.094*sign,.072,0],rotor).rotation.x=sign*i*j*.25
+   const strut=k.mesh(brace,steel,[0,.006,0],rotor)
+   if(sign<0)strut.rotation.y=PI
+   posts.push(strut)
+   const wing=k.mesh(blade,orange,[.097*sign,.072,0],rotor)
+   wing.rotation.set(sign*i*j*.25,0,0,'YXZ')
+   prop.push(wing)
   }
+  part(posts,'护圈支架','支架从电机两侧向外伸出，在桨叶下方托住护圈，给桨尖留出转动的空间。')
+  part([hub,...prop],'旋翼桨叶','相邻两副桨叶向相反方向转动。桨尖在绕轴运动，机身中心 P 的位置保持不变。')
+  k.tick(t=>{
+   const a=i*j*tau*3*t
+   hub.rotation.y=a
+   for(const [n,wing] of prop.entries()){
+    const r=n?.097:-.097
+    wing.position.set(r*cos(a),.072,-r*sin(a))
+    wing.rotation.y=a
+   }
+  })
   part(rotor,
    '机臂与旋翼','四副旋翼标出机身姿态。量视线长度时取机身中心为端点，忽略旋翼伸出的长度。')
  }
@@ -297,6 +374,7 @@ function lineplane(k,[d,h],step){
  part([sight,scanner],'视线 OP','亮点从地面观察点 O 直达机身中心 P。由勾股定理可得视线长约 '+round(length)+' m。')
  if(step===3)k.label('OP '+fmt(length)+' m',along(Q,P,.56),orange)
  k.tick(t=>scanner.position.set(...along(Q,P,t)))
+ batchRigidParts(k,drone)
 }
 
 // Optical-stage rails, clamps and micrometer stops share the same scale.
@@ -740,17 +818,24 @@ function doppler(k,[frequency,speed],step){
  const tone=enamel(k,orange,.26,.25)
  k.grounded=true
  const deck=-1.914,track=-.266
- const bench=part(plinth(k,6.279,1.135,deck),'声源导轨','两端的接收器固定在台上。沿导轨观察声源的位置，把声源运动与波峰向外传播区分开。')
+ const bench=part(measuringDeck(k,6.279,1.135,deck),'声源导轨','两端的接收器固定在台上。沿导轨观察声源的位置，把声源运动与波峰向外传播区分开。')
  k.rod([-2.182,.136,track],[2.182,.136,track],.043,silver,bench)
  for(const side of [-1,1]){
   k.soft([.179,.212,.242],steel,[side*2.2715,.1075,track],bench,.024)
   k.rod([side*2.361,.136,track],[side*2.397,.136,track],.056,ink,bench)
  }
  batchRigidParts(k,bench)
- k.ball(1,tone,O,source).scale.setScalar(.132)
- k.ring(.158,.022,ink,O,source).rotation.z=PI/2
- k.cyl(.061,.071,.104,steel,[.165,0,0],source).rotation.z=-PI/2
- k.rod([.217,0,0],[.232,0,0],.045,ink,source)
+ // The twin bands bear on the cylindrical shell and on matching
+ // saddles. The eight grille bars end at the facing sides of the bands.
+ turned(k,[[0,-.146],[.065,-.14],[.119,-.11],[.119,.11],[.095,.13],[0,.13]],tone,O,source,'x',48)
+ const cage=[]
+ for(const x of [-.095,.095])cage.push(turned(k,[[.119,-.015],[.15,-.015],[.15,.015],[.119,.015]],ink,[x,0,0],source,'x',48))
+ const ribs=seq(7,(_,i)=>[0,.134*cos(i*PI/4),.134*sin(i*PI/4)])
+ cage.push(fixedCopies(source,new T.CylinderGeometry(.009,.009,.16,12).rotateZ(-PI/2),k.mat(steel),ribs))
+ part(cage,'发声器护笼','两道环箍夹住护条，连同发声器一起向右移动。波峰离开声源之后，圆心留在发声时的位置。')
+ const mouth=k.cyl(.061,.079,.087,steel,[.1735,0,0],source)
+ mouth.rotation.z=-PI/2
+ part([mouth,k.rod([.217,0,0],[.232,0,0],.045,ink,source)],'发声器端盖','端盖朝向前方接收器。图中把发声器看成点声源，用外壳中心标记发声的位置。')
  bind(k,source,1,next(speed,0,136,34))
  if(speed)part(k.arrow([0,.24,0],[.27+speed/204,.24,0],orange,.024,source),'声源速度箭头','声源向右匀速运动，速度为 '+speed+' m/s。箭头只指示声源速度，声音仍向四周传播。')
  const halo=part(k.group(),'球面波峰截线','每个圆都以发出波峰时声源所在的位置为中心。波峰以 340 m/s 向外传播，圆心留在原处。')
@@ -767,18 +852,19 @@ function doppler(k,[frequency,speed],step){
  // The upright ends meet the receiver body, collar and foot. Both
  // circular end faces of each shaft are permanently inside its assembly.
  const foot=deck+.0015
- const stem=new T.CylinderGeometry(.041,.041,.716-.2205,12,1,true)
- const pedestal=new T.CylinderGeometry(.068,.075,-.782-foot-.116,64,1,true)
+ const stem=new T.CylinderGeometry(.041,.041,.716-.2205,12)
+ const pedestal=new T.CylinderGeometry(.068,.075,-.782-foot-.116,32)
  for(const d of [-1,1]){
   const mic=k.group([d*2.626,0,0])
   if(d>0)part(mic,'前方接收器',speed?'声源向它靠近，波峰抵达的间隔缩短。用声速除以前方波长，得到约 '+round(high)+' Hz。':'声源静止时，前方波峰按发出的时间间隔抵达，接收频率等于声源频率。')
   else part(mic,'后方接收器',speed?'声源离它越来越远，波峰抵达的间隔变长。后方听到的频率约为 '+round(low)+' Hz。':'声源静止时，两侧的波峰间距相等，后方接收器和前方接收器读数相同。')
   k.soft([.278,.441,.236],steel,O,mic)
   fixedCopies(mic,grille,grilleInk,bars)
-  k.mesh(stem,silver,[0,-(.2205+.716)/2,0],mic).rotation.z=PI
-  k.mesh(pedestal,ink,[0,(foot+.116-.782)/2,0],mic)
-  k.cyl(.084,.084,.066,orange,[0,-.749,0],mic)
-  k.cyl(.199,.254,.116,steel,[0,foot+.058,0],mic)
+  part([k.mesh(stem,silver,[0,-(.2205+.716)/2,0],mic),
+   k.mesh(pedestal,ink,[0,(foot+.116-.782)/2,0],mic),
+   k.cyl(.084,.084,.066,orange,[0,-.749,0],mic),
+   k.cyl(.199,.254,.116,steel,[0,foot+.058,0],mic)],
+   '接收器支架','两根支架固定在导轨两端，接收器与声源中心等高。比较读数时，两个接收器都相对空气静止。')
   k.rod([0,0,-.118],[0,0,-.16],.077,ink,mic)
   k.rod([0,0,-.16],[0,0,-.182],.054,silver,mic)
   const length=(d===1?front:back)*scale
@@ -788,22 +874,27 @@ function doppler(k,[frequency,speed],step){
   k.rod(O,[d*length,0,0],.018,d===1?red:jade,marks)
   for(const j of [0,d*length])k.rod([j,-.088,0],[j,.088,0],.019,steel,marks)
   bind(k,marks,0,next(frequency,300,600,100))
-  k.ball(1,enamel(k,d>0?red:jade,.31),[0,.255,0],mic).scale.setScalar(.047)
+  part([k.cyl(.047,.054,.012,ink,[0,.2265,0],mic),
+   k.mesh(new T.SphereGeometry(.047,24,8,0,tau,0,PI/2),enamel(k,d>0?red:jade,.31),[0,.2325,0],mic)],
+   '接收器指示灯','用顶部灯的颜色区分两侧读数。右侧红灯对应前方接收器，左侧青灯对应后方接收器。')
   bind(k,mic,0,next(frequency,300,600,100))
   k.label((d>0?'前方 ':'后方 ')+fmt(d>0?high:low)+' Hz',[0,.26,0],d>0?red:jade,mic)
  }
  const cart=part(k.group([0,0,0],source),'声源滑车','滑车沿直线带动发声器。点选滑车改变速率，观察相同时间内声音发出的位置怎样变化。')
- turned(k,[[.046,-.217],[.074,-.217],[.074,.217],[.046,.217]],ink,[0,deck+.133,track],cart,'x',24)
+ const sleeve=turnedGeometry([[.046,-.217],[.08,-.217],[.08,.217],[.046,.217]],24).rotateZ(-PI/2)
+ const pos=sleeve.attributes.position
+ for(let i=0;i<pos.count;i++)pos.setY(i,min(.074,pos.getY(i)))
+ sleeve.computeVertexNormals()
+ k.mesh(sleeve,ink,[0,deck+.133,track],cart)
  k.soft([.49,.13,.618],orange,[0,deck+.272,-.12],cart,.024)
- k.rod([0,deck+.337,-.144],[0,-.261,-.144],.035,steel,cart)
- k.cyl(.088,.114,.112,ink,[0,-.205,-.144],cart)
- k.rod([0,-.149,-.144],[0,-.108,-.088],.041,silver,cart)
- const ribs=Array.from({length:8},(_,i)=>{
-  const a=i*PI/4,dir=new T.Vector3(.187,.042*cos(a),.042*sin(a)).normalize()
-  const q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir)
-  return new T.Matrix4().makeRotationFromQuaternion(q).setPosition(-.0325,.114*cos(a),.114*sin(a))
- })
- fixedCopies(source,new T.CylinderGeometry(.012,.012,hypot(.187,.042),12),k.mat(steel),ribs)
+ const seat=seq(6,(_,j)=>new T.Vector2(.15*sin((j-3)*tau/48),-.15*cos((j-3)*tau/48)))
+ seat.push(new T.Vector2(.058,-.171),new T.Vector2(-.058,-.171))
+ const saddle=new T.ExtrudeGeometry(new T.Shape(seat),{depth:.03,bevelEnabled:false}).translate(0,0,-.015).rotateY(PI/2)
+ part([k.rod([0,deck+.337,-.144],[0,-.261,-.144],.035,steel,cart),
+  k.cyl(.069,.057,.039,ink,[0,-.2415,-.144],cart),
+  k.box([.224,.051,.3],steel,[0,-.1965,-.075],cart),
+  ...[-.095,.095].map(x=>k.mesh(saddle,silver,[x,0,0],cart))],
+  '发声器托架','托架的两个弧形凹槽分别托住一道环箍。滑车移动时，发声器始终沿着两个接收器的中心连线运动。')
  k.label('声源 '+frequency+' Hz',[0,-.14,0],orange,source)
  k.tick(f=>{
   const time=f*dt

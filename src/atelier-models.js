@@ -106,7 +106,8 @@ function pebble(k,volume,x,y,group){
  const geo=new T.IcosahedronGeometry(1,2),p=geo.attributes.position
  for(const i of range(p.count)){
   const a=p.getX(i),b=p.getY(i),c=p.getZ(i),m=1+.053*sin(3*a+4*b-5*c)+.029*cos(8*a+c)
-  p.setXYZ(i,.9*a*m,1.23*b*m,.848*c*m)
+  // A worn flat face rests on the floor. Calibrate after shaping the stone.
+  p.setXYZ(i,.9*a*m,Math.max(-1.12,1.23*b*m),.848*c*m)
  }
  let vol=0
  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
@@ -126,6 +127,7 @@ function displacement(k,[w,v],s){
  // Offset the transparent inner surface slightly from the liquid skin.
  const inner=R+.002
  const wall=new T.LatheGeometry([[inner,0],[outer,0],[outer,3.15],[inner,3.15],[inner,0]].map(p=>new T.Vector2(...p)),64)
+ const lip=new T.LatheGeometry([[inner,0],[outer,0],[.789,.014],[.789,.043],[outer,.057],[inner,.057],[inner,0]].map(p=>new T.Vector2(...p)),64)
  for(const i of range(2)){
   const amount=i?w+v:w,x=i?1.466:-1.466,g=k.group([x,y,0])
   k.bind(g,i,i?next(v,10,25,5):next(w,40,60,10))
@@ -136,9 +138,12 @@ function displacement(k,[w,v],s){
   ],'量筒底座','宽底座帮助量筒站稳。读数前先把底座放平，等水面平静下来。')
   studyPart([
    k.mesh(wall,k.mat('#91cede',.075),[0,0,0],g),
-   turned(k,[[inner,0],[outer,0],[.789,.014],[.789,.043],[outer,.057],[inner,.057],[inner,0]],iron,[0,3.15,0],g)
+   k.mesh(lip,iron,[0,3.15,0],g)
   ],'透明筒壁','左右两幅图记录同一个量筒放入石块前后的样子。透过筒壁，检查石块有没有完全浸入水中。')
   const liquid=name(k.cyl(R,R,amount*unit,k.mat('#17aca9',.39,.1,.29),[0,amount*unit/2,0],g),'level-'+i)
+  // Match the actual polygon area to the nominal circular cross-section.
+  const angle=tau/liquid.geometry.parameters.radialSegments
+  liquid.scale.x=liquid.scale.z=Math.sqrt(angle/sin(angle))
   studyPart(liquid,i?'放入后的水位':'起初的水位',i?
    '石块在水里占了地方，水面升高了。右边的读数包括原来的水和浸没的石块占的空间。':
    '量筒里还没有石块，先记下水有多少毫升。点击左边的量筒可以改变起初的水量。')
@@ -161,9 +166,12 @@ function displacement(k,[w,v],s){
  }
  const line=name(k.group(),'rise-mark')
  studyPart(line,'液面差标尺','两条横线对准放入前后的水面。用右边的读数减去左边的读数，就知道石块排开了多少毫升水。')
- for(const j of [w,w+v])k.rod([-.55,y+j*unit,.467],[.278,y+j*unit,.467],.021,iron,line)
- k.rod([0,y+w*unit,.467],[0,y+(w+v)*unit,.467],.029,brass,line)
- const bead=signal(k,[0,0,.467],amber,.083,line)
+ for(const i of [0,1]){
+  const bar=k.box([.828,.042,.05],iron,[-.136,y+(w+i*v)*unit,.467],line)
+  studyPart(bar,i?'放入后水位线':'放入前水位线',i?'上横线对齐右筒水面，读数包括水和浸没的石块。':'下横线对齐左筒水面，标出石块放入前的水量。')
+ }
+ k.box([.058,v*unit-.042,.05],brass,[0,y+(w+v/2)*unit,.467],line)
+ const bead=signal(k,[0,0,.588],amber,.083,line)
  studyPart(bead,'上升引导点','亮点从原来的水面走到新的水面。每跨一小格，代表石块排开了 5 毫升水，也就是 5 立方厘米。')
  k.tick(t=>bead.position.y=y+(w+v*t)*unit)
  k.label('相差 '+v+' mL',[0,y+(w+v/2)*unit,.467],amber)
@@ -416,6 +424,25 @@ function circuit(k,[a,b],s){
  solidBuffers(k)
 }
 
+// Cut the four openings out of a single handwheel so the spokes meet the hub
+// and rim without overlapping cylinders. The horizontal seat follows the
+// same 48 facets as the valve body under the stem.
+function waterValveParts(){
+ const wheel=new T.Shape()
+ wheel.absarc(0,0,.394,0,tau,false)
+ for(const j of range(4)){
+  const arc=(r,gap)=>range(10).map(i=>{
+   const a=j*PI/2+gap+i*(PI/2-2*gap)/9
+   return new T.Vector2(r*cos(a),r*sin(a))
+  })
+  wheel.holes.push(new T.Path([...arc(.279,.11),...arc(.086,.36).reverse()]))
+ }
+ const rim=new T.ExtrudeGeometry(wheel,{depth:.054,curveSegments:24,bevelThickness:.012,bevelSize:.01,bevelSegments:2})
+ const seat=range(7).map(j=>new T.Vector2(.237*sin((j-3)*tau/48),.237*cos((j-3)*tau/48)))
+ const ends=[seat.at(-1).x,seat[0].x].map(x=>new T.Vector2(x,.276))
+ const saddle=new T.ExtrudeGeometry(new T.Shape([...seat,...ends]),{depth:.15,bevelEnabled:false})
+ return [mergeVertices(rim.translate(0,0,-.027).rotateX(PI/2)),saddle.translate(0,0,-.075).rotateY(PI/2)]
+}
 function watershed(k,[a,b],s){
  k.view([.211,-.207,.089,.02][s],[.336,.259,.318,.19][s],.97)
  k.grounded=true
@@ -426,7 +453,7 @@ function watershed(k,[a,b],s){
   k.soft([6.97,.094,2.715],iron,[0,bottom-.047,0])
  ],'水池底座','池底和最下面的零刻度对齐。水面离池底越高，池子里存下的水越多。')
  const glass=k.mat('#89d9df',.164)
- const walls=[],frame=[],scale=[]
+ const walls=[],frame=[],posts=[],scale=[]
  for(const sign of [-1,1]){
   // Port and pipe share a centre. The four panels meet at corner posts
   // outside the fluid, with a small optical gap to avoid z fighting.
@@ -439,12 +466,18 @@ function watershed(k,[a,b],s){
    k.mesh(side,glass,[sign*(w/2+.026),bottom,0]))
   frame.push(k.box([w+.16,.065,.08],iron,[0,bottom+capacity+.0325,sign*(d/2+.04)]),
    k.box([.08,.065,d],iron,[sign*(w/2+.04),bottom+capacity+.0325,0]))
-  for(const j of [-1,1])frame.push(k.box([.08,capacity,.08],graphite,[sign*(w/2+.04),bottom+capacity/2,j*(d/2+.04)]))
+  for(const j of [-1,1])posts.push(k.box([.08,capacity,.08],graphite,[sign*(w/2+.04),bottom+capacity/2,j*(d/2+.04)]))
  }
  studyPart(walls,'竖直池壁','池子上下一样宽。水面每升高同样一段，池子里就多存同样多的水。')
- studyPart(frame,'池沿和立柱','立柱从池底一直伸到池沿。水装到池沿时，池中刚好有 100 立方米水。')
- for(const i of range(11))scale.push(k.box([i===5?.591:.253,.023,.04],i===5?amber:iron,[1.237,bottom+.24*i,d/2+.069]))
- studyPart(scale,'水量刻度','满池分成十格，每格 10 立方米。中间的长线标出一天开始时的 50 立方米。')
+ studyPart(frame,'满水池沿','水装到池沿下边缘时，池中刚好有 100 立方米水。')
+ studyPart(posts,'池角立柱','四根立柱从池底一直伸到池沿，和池壁一样竖直。')
+ for(const i of range(11)){
+  const edge=i===0?.0115:i===10?-.0115:0
+  const mark=k.box([i===5?.591:.253,.023,.04],i===5?amber:iron,[1.237,bottom+.24*i+edge,d/2+.069])
+  if(i===5)studyPart(mark,'半池基准线','一天开始时，水面与这条金线齐平，池中有 50 立方米水。')
+  else scale.push(mark)
+ }
+ studyPart(scale,'水量刻度','满池分成十格，每格 10 立方米。观察水面比中间的金线高或低几格。')
  fixedCopies(k.root)
  const water=name(k.box([w,1,d],k.mat('#12b4ac',.75,.27,.26)),'water')
  studyPart(water,'池中蓄水','从半池水开始，先加上流入的水量，再减去流出的水量。进出一样多时，水面不升也不降。')
@@ -454,44 +487,42 @@ function watershed(k,[a,b],s){
   water.scale.y=q*unit;water.position.y=bottom+q*unit/2
   label.text='池中 '+round(q)+' m³';label.anchor.position.y=bottom+q*unit
  })
- const inlet=[],outlet=[],flow=markers(k,.064,ivory)
+ const inlet=[],outlet=[],flow=markers(k,.064,ivory),[wheel,saddle]=waterValveParts()
  for(const i of [0,1]){
   const sign=i?1:-1,c=i?brass:jade,h=heights[i],v=i?b:a
   const valve=name(k.group([sign*2.598,h,0]),'valve-'+i)
   studyPart(valve,i?'出水阀门':'入水阀门',i?'点击右边的阀门调整一天的出水量。入水量不变时，流出的水越多，池里留下的就越少。':'点击左边的阀门调整一天的入水量。出水量不变时，流入的水越多，最后的水位就越高。')
   k.bind(valve,i,next(v,10,40,10))
   const parts=i?outlet:inlet
-  for(const [start,end] of [[1.64,2.388],[2.808,3.472]])
+  for(const [start,end] of [[i?w/2:1.64,2.388],[2.808,3.472]])
    parts.push(journal(k,.124,.158,end-start,iron,[sign*(start+end)/2,h,0],undefined,true))
-  parts.push(journal(k,.158,.194,.059,graphite,[sign*(w/2+.0785),h,0],undefined,true),
-   journal(k,.158,.192,.06,silver,[sign*3.442,h,0],undefined,true))
+  studyPart([
+   journal(k,.158,.163,.046,graphite,[sign*(w/2+.026),h,0],undefined,true),
+   journal(k,.158,.194,.059,graphite,[sign*(w/2+.0785),h,0],undefined,true)
+  ],'穿墙密封圈','密封圈填满管子与池壁之间的缝隙，水只能沿管道进出。')
+  parts.push(journal(k,.158,.192,.06,silver,[sign*3.442,h,0],undefined,true))
   journal(k,.124,.237,.42,c,[0,0,0],valve,true)
-  k.cyl(.066,.066,.298,graphite,[0,.378,0],valve)
-  k.ring(.336,.068,c,[0,.566,0],valve)
-  k.cyl(.084,.084,.078,c,[0,.566,0],valve)
-  for(const j of range(4)){
-   const a=j*PI/2
-   k.rod([.074*sin(a),.566,.074*cos(a)],[.296*sin(a),.566,.296*cos(a)],.039,c,valve)
-  }
-  fixedCopies(valve)
+  studyPart([k.mesh(saddle,graphite,[0,0,0],valve),k.cyl(.066,.066,.251,graphite,[0,.4015,0],valve)],
+   '阀杆和支座','阀杆把手轮和阀门连在一起。调节时，只有所选管道的流量会改变。')
+  studyPart(k.mesh(wheel,c,[0,.566,0],valve),i?'出水手轮':'入水手轮',i?'点选橙色手轮，调节一天从池中流出的水量。':'点选绿色手轮，调节一天流进池中的水量。')
   k.label((i?'出水 ':'入水 ')+v+' m³',[0,.541,0],i?amber:aqua,valve)
   studyPart(k.arrow([-.639,0,.391],[.639,0,.391],i?amber:turquoise,.055,valve),
    '水流方向箭头','两个箭头都朝右。看箭头和池子的位置，左边指向池内，右边指向池外。')
   for(const j of range(v/10)){
-   const dot=flow([0,0,.391],valve)
+   const dot=flow([0,0,.612],valve)
    studyPart(dot,'进出水量光点','每个光点代表一天中的 10 立方米水。数同一时刻一根管上的光点，别把重复移动再算一次。')
    k.tick(t=>dot.position.x=-.569+1.083*((t*2+j*10/v)%1))
   }
  }
- const outletY=heights[0]-.181
- const stream=k.cyl(.042+.002*a,.066+.002*a,1,k.mat(turquoise,.74),[-1.459,0,0])
+ const outletY=heights[0]-.181,jet=.042+.002*a
+ const stream=k.mesh(new T.CylinderGeometry(jet,jet*.9,1,48,1,true),k.mat(turquoise,.74),[-1.459,0,0])
  studyPart(stream,'入池水流','这段水流从管口落到水面。水面升高时，下落的距离会缩短，入水量仍由阀门设定。')
  for(const r of [.124,.158]){
   const material=k.mat(iron)
   if(r===.124)material.side=T.BackSide
   inlet.push(k.mesh(new T.TorusGeometry(.181,r,48,16,PI/2),material,[-1.64,outletY,0]))
  }
- inlet.push(journal(k,.124,.158,.024,iron,[-1.459,outletY-.012,0]))
+ inlet.push(turned(k,[[jet,-.024],[.158,-.024],[.158,0],[.124,0],[jet,-.024]],iron,[-1.459,outletY,0]))
  studyPart(inlet,'入水管','水从左上方进入池子。计算水量时，沿着这根管道进来的水要加上。')
  studyPart(outlet,'出水管','水从右下方的管道流走。算一天结束时的存水量，要把这一部分减掉。')
  k.tick(t=>{
@@ -516,28 +547,37 @@ function echo(k,[d],s){
  for(const i of range(5)){
   const h=[1.417,2.307,2.709,2.381,1.811][i]
   k.soft([.785,h,.419],i%2?copper:'#a77751',[.3925,h/2+ground,(i-2)*.419],cliff,.026)
-  k.soft([.796,.103,.419],'#649658',[.398,h+ground+.0515,(i-2)*.419],cliff,.022)
+  studyPart(k.soft([.796,.103,.419],'#649658',[.398,h+ground+.0515,(i-2)*.419],cliff,.022),
+   '岩顶草层','看五块岩石上方的绿色草层。岩顶有高有低，这次声音水平传到岩壁正面，计算路程时不用沿着山坡量。')
  }
  const horn=name(k.group([source,.181,0]),'horn')
  studyPart(horn,'发声喇叭','左边的喇叭发出一声短响。发声和接收回声的位置相同，所以声音要先到岩壁，再走同样远的路回来。')
+ // The seat follows the same eight bottom facets as the horn barrel.
+ const arc=range(9).map(i=>new T.Vector2(.211*sin((4-i)*tau/64),-.211*cos((4-i)*tau/64)))
+ const seat=new T.Shape([new T.Vector2(-arc[0].x,-.281),new T.Vector2(arc[0].x,-.281),...arc])
+ const cradle=new T.ExtrudeGeometry(seat,{depth:.198,bevelEnabled:false}).translate(0,0,-.099).rotateY(PI/2)
  studyPart([
   k.cyl(.067,.119,.8385,iron,[-.688,-.70025,0],horn),
   k.cyl(.31,.369,.086,graphite,[-.688,-1.1625,0],horn),
-  k.soft([.198,.076,.158],iron,[-.688,-.243,0],horn,.017)
+  k.mesh(cradle,iron,[-.688,0,0],horn)
  ],'喇叭支架','立柱把喇叭托在一定高度，喇叭口正对岩壁。沿着这个方向水平量距离，支架的高度不用加进路程。')
  k.cyl(.211,.211,.396,jade,[-.749,0,0],horn).rotation.z=-PI/2
  // The sound path begins at the lip. Looking in from the cliff reveals
  // the taper and recessed diaphragm rather than a cap across the bell.
- studyPart([
-  turned(k,[[.116,-.551],[.19,-.551],[.19,-.473],[.228,-.332],[.314,-.183],
+ studyPart(turned(k,[[.116,-.551],[.19,-.551],[.19,-.473],[.228,-.332],[.314,-.183],
    [.462,-.041],[.422,-.041],[.279,-.169],[.187,-.326],[.149,-.468],[.116,-.551]],brass,[0,0,0],horn,true),
-  journal(k,.422,.462,.041,graphite,[-.0205,0,0],horn,true)
- ],'喇叭口','看喇叭朝着岩壁的开口。亮点从口沿中央出发，回到这里才算走完一次往返。标尺从口沿下方开始量。')
- k.cyl(.103,.103,.022,graphite,[-.54,0,0],horn).rotation.z=-PI/2
+  '扩声号筒','从窄端向宽端看，号筒的开口逐渐变大。它把振膜发出的声音引向岩壁，图中只跟踪正对岩壁的那条路径。')
+ studyPart(journal(k,.422,.462,.041,graphite,[-.0205,0,0],horn,true),
+  '喇叭口','看喇叭朝着岩壁的开口。亮点从口沿中央出发，回到这里才算走完一次往返。标尺从口沿下方开始量。')
+ const diaphragm=k.cyl(.103,.103,.022,graphite,[-.54,0,0],horn)
+ diaphragm.rotation.z=-PI/2
+ studyPart(diaphragm,'发声振膜','从号筒开口向里看，底部的圆片代表振膜。振膜来回振动，带动周围空气振动，声音就向外传播。')
  k.cyl(.149,.169,.047,iron,[-.9705,0,0],horn).rotation.z=-PI/2
- studyPart(k.rod([source,-.764,0],[wall,-.764,0],.018,iron),
+ // The outside edges of the two ticks are the measurement planes.
+ const tickWidth=.04
+ studyPart(k.rod([source+tickWidth,-.764,0],[wall-tickWidth,-.764,0],.018,iron),
   '单程距离标尺','横线标出喇叭口到岩壁的单程距离。先把标出的米数乘 2，再除以每秒 340 米，就能估出往返用了几秒。')
- studyPart([source,wall].map(x=>k.rod([x,-.648,0],[x,-.881,0],.024,iron)),
+ studyPart([source+tickWidth/2,wall-tickWidth/2].map(x=>k.box([tickWidth,.233,.048],iron,[x,-.7645,0])),
   '测距端线','左边的短竖线对着喇叭口，右边的对着岩壁迎向喇叭的那一面。只量两条线之间的距离，不算岩壁的厚度。')
  k.label(d+' m',[(source+wall)/2,-.764,0],ivory)
  k.label('岩壁 · 点击移动',[.142,1.338,.052],amber,cliff)
@@ -552,6 +592,13 @@ function echo(k,[d],s){
  k.tick(t=>{
   packet.position.set(source+L*(1-Math.abs(2*t-1)),.181,0)
   packet.scale.setScalar(.891+.091*cos(tau*4*t))
+  // Keep the exact travel time at the packet pivot. Ease the finite
+  // marker widths up to the rock so each leading edge just touches it.
+  const gap=(wall-packet.position.x)/packet.scale.x
+  for(const o of packet.children){
+   const {radius,tube}=o.geometry.parameters,r=tube??radius
+   o.position.x=-r*Math.max(0,1-gap/(2*r))**2
+  }
  })
 }
 
@@ -637,12 +684,39 @@ function eclipse(k,[i],s){
  k.view([-.285,-.193,-.157,-.214][s],[.113,.214,.02,.093][s],1.005)
  const {sunX,sunR,moonX,moonR,earthX,earthR}=sky,H=.446
  const line=k.group([0,H,0])
+ const sides=56
+ const boundaries=[1,-1].map(kind=>{
+  // Unit normal at the upper lunar tangent. Same-side rays delimit
+  // totality, opposite-side rays delimit the outer edge of the penumbra.
+  const nx=(kind*sunR-moonR)/(moonX-sunX),ny=Math.sqrt(1-nx*nx)
+  const mx=moonX+moonR*nx,my=moonR*ny
+  const sx=sunX+kind*sunR*nx,sy=kind*sunR*ny
+  const dot=(mx-earthX)*ny-my*nx,delta=dot*dot-((mx-earthX)**2+my**2-earthR**2)
+  const length=-dot-Math.sqrt(delta),ex=mx+length*ny,ey=my-length*nx
+  return {kind,sx,sy,mx,my,ex,ey}
+ })
+ // Fit one existing latitude to each cone rim. The shared azimuth grid
+ // makes the polygon edges coincide around the whole circumference.
+ function sphere(r,rows,cuts){
+  const geo=new T.SphereGeometry(r,sides,rows).rotateZ(-PI/2)
+  const {position,normal}=geo.attributes
+  for(const [x,y] of cuts){
+   const row=Math.round(Math.atan2(y,x)*rows/PI)
+   for(let j=0;j<=sides;j++){
+    const a=tau*j/sides,index=row*(sides+1)+j
+    position.setXYZ(index,x,y*cos(a),y*sin(a))
+    normal.setXYZ(index,x/r,y*cos(a)/r,y*sin(a)/r)
+   }
+  }
+  return geo
+ }
  studyPart(name(signal(k,[sunX,0,0],amber,sunR,line),'sun'),'太阳','太阳有宽度，从圆面不同位置发出的光都能照到地球。沿着两侧边缘发出的光找影子的边界。')
- studyPart(name(k.ball(moonR,iron,[moonX,0,0],line),'moon'),'月球','月球运行到太阳和地球之间，挡住一部分阳光。沿着阳光传播的方向找月球的影子。')
+ const moon=sphere(moonR,32,boundaries.map(b=>[b.mx-moonX,b.my]))
+ studyPart(name(k.mesh(moon,iron,[moonX,0,0],line),'moon'),'月球','月球运行到太阳和地球之间，挡住一部分阳光。沿着阳光传播的方向找月球的影子。')
  // Calculate eclipse regions on the actual sphere by angular overlap.
  // Put the latitude bands about the Sun–Earth axis. Equal angular
  // separations then get the same shadow colour all around a band.
- const globe=new T.SphereGeometry(earthR,56,72).rotateZ(-PI/2)
+ const globe=sphere(earthR,72,boundaries.map(b=>[b.ex-earthX,b.ey]))
  const normal=globe.getAttribute('normal'),colors=[]
  for(const j of range(normal.count)){
   const nx=normal.getX(j),x=earthX+nx*earthR,y=earthR*Math.sqrt(Math.max(0,1-nx*nx))
@@ -655,15 +729,8 @@ function eclipse(k,[i],s){
  studyPart(name(k.mesh(globe,new T.MeshStandardMaterial({vertexColors:true,roughness:.61}),[earthX,0,0],line),'earth'),
   '地球与月影','在朝向太阳的白天一侧找月影。中心较暗的地方是本影，围着它的一圈较浅的影子是半影。')
  const tracer=markers(k,.042,amber)
- for(const kind of [1,-1]){
-  // n is the outward unit normal at the upper tangent point on the Moon.
-  // kind=+1 bounds totality. kind=-1 bounds the penumbra.
-  const nx=(kind*sunR-moonR)/(moonX-sunX),ny=Math.sqrt(1-nx*nx)
-  const mx=moonX+moonR*nx,my=moonR*ny
-  const sx=sunX+kind*sunR*nx,sy=kind*sunR*ny
-  const dot=(mx-earthX)*ny-my*nx,delta=dot*dot-((mx-earthX)**2+my**2-earthR**2)
-  const length=-dot-Math.sqrt(delta),ex=mx+length*ny,ey=my-length*nx
-  const volume=k.mesh(new T.CylinderGeometry(ey,my,ex-mx,48,1,true),k.mat(kind>0?graphite:'#947240',kind>0?.306:.133),[(mx+ex)/2,0,0],line)
+ for(const {kind,sx,sy,mx,my,ex,ey} of boundaries){
+  const volume=k.mesh(new T.CylinderGeometry(ey,my,ex-mx,sides,1,true),k.mat(kind>0?graphite:'#947240',kind>0?.306:.133),[(mx+ex)/2,0,0],line)
   studyPart(volume,kind>0?'本影边界面':'半影外边界面',kind>0?
    '向地球逐渐收窄的边界围住本影。站在本影里，太阳圆面会被月球完全遮住。':
    '向地球逐渐张开的边界和本影之间是半影。在半影里，月球只挡住太阳圆面的一部分。')
@@ -680,18 +747,25 @@ function eclipse(k,[i],s){
  }
  const {kind,bs,bm,delta}=eclipseView(i)
  const up=new T.Vector3(0,0,1)
+ const stations=[
+  ['1 号本影站','从这里向太阳看，月球圆面遮住了整个太阳圆面。点选这个站，观察下方视窗里日全食时两个圆面的大小和位置。'],
+  ['2 号半影站','这里在两层影子边界之间。从这里看，月球只遮住太阳的一部分，露出的亮边说明这里能看到日偏食。'],
+  ['3 号影外站','这里也在地球的白天一侧，但已经在半影外。点选这个站，视窗里的两个圆面分开，因此看不到日食。']
+ ]
  for(const j of [1,2,3]){
   const view=eclipseView(j),p=[view.x,.8*view.y,.6*view.y]
   const outward=new T.Vector3(p[0]-earthX,p[1],p[2]).normalize(),r=i===j?.106:.085
   const cap=new T.SphereGeometry(r,24,10,0,tau,0,PI/2+Math.asin(r/(2*earthR))).rotateX(PI/2)
   const dot=name(k.mesh(cap,i===j?red:ivory,p,line),'observer-'+j)
   dot.quaternion.setFromUnitVectors(up,outward)
-  studyPart(dot,'地面观察站','点选地球上的圆点换站。三个站都在白天一侧，但它们和月影中心的距离不同。')
+  studyPart(dot,...stations[j-1])
   k.bind(dot,0,j)
   if(i===j){
-   const offset=Math.sqrt((earthR+.026)**2-.157**2)-earthR
+   // Keep the entire gold ring inside the narrow umbra at station 1.
+   const band=.134,tube=.015
+   const offset=Math.sqrt((earthR+tube)**2-band**2)-earthR
    const centre=dot.position.clone().addScaledVector(outward,offset)
-   const halo=k.mesh(new T.TorusGeometry(.157,.026,12,48),k.basic(amber),centre,line)
+   const halo=k.mesh(new T.TorusGeometry(band,tube,12,48),k.basic(amber),centre,line)
    halo.quaternion.copy(dot.quaternion)
    studyPart(halo,'当前站标记','亮圈标出选中的 '+i+' 号站。下方视窗显示从这里看太阳和月球时，两个圆面怎样排列。')
   }
@@ -706,7 +780,7 @@ function eclipse(k,[i],s){
   '太阳视圆面','看明亮的圆面还有多少露在外面。换观察站时，太阳仍在发光，改变的是它被挡住的部分。')
  studyPart([
   name(disk(k,scale*bm,.009,k.basic('#19232c'),[scale*delta/2,0,.011],inset),'moon-image'),
-  ring(k,scale*bm-.009,.009,iron,[scale*delta/2,0,.02],inset)
+  k.mesh(new T.TorusGeometry(scale*bm-.009,.009,12,128),iron,[scale*delta/2,0,.0245],inset)
  ],'月球视圆面','月球离观察站更近，在视窗中位于太阳前方。比较两个圆面是完全遮住、部分重叠，还是分开。')
  k.label('太阳',[sunX,sunR,0],amber,line)
  k.label('月球',[moonX,moonR,0],silver,line)

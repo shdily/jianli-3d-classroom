@@ -275,13 +275,15 @@ function sliceEdge(R,n,h){
 function fraction(k,[n,count],step){
  const R=1.758,d=PI/n,h=.316
  k.view([.033,.021,.125,.053][step],[.939,1.183,.827,1.069][step],.984)
- const rim=k.ring(2.103,.079,enamel(k,ink,.02,.46),[0,-.245,0])
+ const rim=k.mesh(new T.TorusGeometry(2.103,.079,12,112),enamel(k,ink,.02,.46),[0,-h/2-.079,0])
+ rim.rotation.x=-PI/2
+ studyPart(rim,'分母调节外圈','外圈围住整个圆饼。合拢后点外圈改变等分数，分母越大，同一个圆饼的每一份就越小。')
  k.bind(rim,0,next(n,2,12))
  const tray=k.mesh(new T.CylinderGeometry(2.024,2.024,.2025,112),k.mat(slate,1,.441,.314),[0,-h/2-.10125,0])
- studyPart([rim,tray],'等分圆托盘','把所有扇片拼回托盘，完整的圆表示 1。合拢后点托盘或外圈，可以改变等分的份数。')
+ studyPart(tray,'等分圆托盘','把所有扇片拼回托盘，完整的圆表示 1。合拢后点托盘或外圈，可以改变等分的份数。')
  k.bind(tray,0,next(n,2,12))
  const geo=sliceMesh(R,n,h),selected=enamel(k,orange,.112),other=enamel(k,jade,.059)
- const slices=[],edge=sliceEdge(R,n,h)
+ const slices=[],edge=sliceEdge(R,n,h),dots=[],rest=[],outlines=[]
  for(let i=0;i<n;i++){
   const g=k.group(),theta=PI-(2*i+1)*d
   g.name='fraction-piece'
@@ -289,9 +291,16 @@ function fraction(k,[n,count],step){
   g.rotation.y=theta
   k.mesh(geo,i<count?selected:other,O,g)
   edge(g)
-  k.cyl(.049,.053,.018,i<count?cream:ink,[0,h/2+.009,1.392],g)
-  k.bind(g,1,i+1);slices.push({g,theta,i})
+  const outline=g.children.at(-1)
+  outlines.push(outline)
+  const dot=k.cyl(.049,.053,.018,i<count?cream:ink,[0,h/2+.009,1.392],g)
+  if(i<count)dots.push(dot)
+  else rest.push(dot)
+  k.bind(g,1,i+1);slices.push({g,theta,i,outline})
  }
+ studyPart(outlines,'扇片分界线','每片都有两条半径和一段圆弧。合拢时相邻的直边重合，分出的 '+n+' 份面积相等。')
+ studyPart(dots,'已取份数标记','每个浅色圆点对应一片橙色扇片。数出 '+count+' 个浅色圆点，就知道分子是 '+count+'。')
+ if(rest.length)studyPart(rest,'剩余份数标记','深色圆点标出还没取走的 '+rest.length+' 份。把它们和已取的 '+count+' 份合起来，正好是 '+n+' 份。')
  // Fixed index at the top separates the first and last sectors.
  const tab=new T.Shape([new T.Vector2(-.086,2.103),new T.Vector2(.086,2.103),new T.Vector2(0,1.973)])
  const index=k.mesh(new T.ExtrudeGeometry(tab,{depth:.027,bevelEnabled:false}),orange,[0,-h/2,0])
@@ -300,11 +309,16 @@ function fraction(k,[n,count],step){
  if(!step)trace(k,t=>[R*sin(tau*t),.284,-R*cos(tau*t)])
  k.label('取 '+count+' 份',[0,.18,1.103],orange,slices[count-1].g)
  k.label('共 '+n+' 份',[0,-.151,2.148],jade)
+ const half=outlines[0].geometry.attributes.position.getY(0)
  k.tick(t=>{
   const opened=step===1?.199*sin(t*PI):0
-  for(const {g,theta,i} of slices){
+  for(const {g,theta,i,outline} of slices){
    const lift=i<count?(step===2?.354+.118*sin(t*PI):step===3?.354*(1-ease(t)):0):0
    g.position.set(sin(theta)*opened,lift,cos(theta)*opened)
+   // Compress just the lower edge as the wedge seats. The upper line
+   // stays above its face and the lower line never sinks into the tray.
+   outline.position.y=max(0,half-h/2-lift/2)/2
+   outline.scale.y=1-outline.position.y/half
   }
  })
 }
@@ -871,25 +885,32 @@ function graph(k,[a,b],step,quad){
  const guideZ=.038,plotZ=.083,gripZ=plotZ+.026+.024
  const xy=(x,y,z=.022)=>[x*d,y*d,z],point=(x,z=plotZ)=>xy(x,f(x),z)
  k.view([.116,.038,.012,.008][step],[.133,.075,.021,.008][step],1.041)
- const board=k.soft([6.378,4.2,.147],k.mat(ink,1,.326,.38),[0,0,-.102],undefined,.071)
- const grid=[],ticks=[],numbers=[]
+ const board=k.soft([6.378,4.336,.147],k.mat(ink,1,.326,.38),[0,0,-.102],undefined,.071)
+ const grid=[],ticksX=[],ticksY=[]
+ const numbersX=[],numbersY=[]
+ // Put the numbered scales on the margins, outside the moving traces.
  for(let i=-9;i<=9;i++){
   if(i)grid.push([xy(i,-6,-.024),xy(i,6,-.024)])
-  ticks.push([xy(i,-.146,0),xy(i,.146,0)])
-  if(i%2===0)numbers.push([i,d*i-(i?0:.124),-.142,.017,.137])
+  if(i)ticksX.push([xy(i,-.146,.019),xy(i,.146,.019)])
+  if(i%2===0)numbersX.push([i,d*i,-2.018,.017,.131])
  }
  for(let j=-6;j<=6;j++){
   if(j)grid.push([xy(-9,j,-.024),xy(9,j,-.024)])
-  ticks.push([xy(-.149,j,0),xy(.149,j,0)])
-  if(j!==0&&j%2===0)numbers.push([j,-.169,d*j,.017,.137])
+  if(j)ticksY.push([xy(-.149,j,.019),xy(.149,j,.019)])
+  if(j%2===0)numbersY.push([j,-2.962,d*j,.017,.131])
  }
- studyPart([board,batch(k,grid,silver,.327)],'坐标方格板','横竖每小格都表示一个单位。沿格线找到横坐标和纵坐标，就能在板上确定一个点。')
+ studyPart(board,'坐标方格板','方格板只显示图像的一部分。图线到达方格边界时，函数在边界外仍有对应的点。')
+ studyPart(batch(k,grid,silver,.327),'单位方格线','横竖每小格都表示一个单位。沿竖线向下读横坐标，沿横线向左读纵坐标。')
+ const axis=k.basic(cream)
  studyPart([
-  batch(k,ticks,cream,.91),marks(k,numbers,cream),
-  marks(k,[['x',3.004,-.16,.019,.223],['y',.156,1.923,.019,.214]],jade),
-  k.arrow([-2.929,0,0],[3.015,0,0],k.basic(cream),.011),
-  k.arrow([0,-1.963,0],[0,2.016,0],k.basic(cream),.011)
- ],'坐标轴与刻度','两轴在原点相交。沿箭头方向读数增大，相邻两个标出的偶数之间相差两个单位。')
+  batch(k,ticksX,cream,.91),marks(k,numbersX,cream),marks(k,[['x',3.004,-.16,.019,.223]],jade),
+  k.arrow([-2.83,0,.005],[3.015,0,.005],axis,.011)
+ ],'横轴与刻度','横轴上各点的纵坐标都是 0。向右每走一格，横坐标就增加 1。下沿的数字每隔两格标一次。')
+ studyPart([
+  batch(k,ticksY,cream,.91),marks(k,numbersY,cream),marks(k,[['y',.156,1.923,.019,.214]],jade),
+  k.rod([0,-1.87,.005],[0,-.011,.005],.011,axis),
+  k.arrow([0,.011,.005],[0,2.016,.005],axis,.011)
+ ],'纵轴与刻度','纵轴上各点的横坐标都是 0。向上每走一格，纵坐标就增加 1。左沿的数字每隔两格标一次。')
  const lo=quad?a-sqrt(6-b):max(-9,min((6-b)/a,(-6-b)/a))
  const hi=quad?a+sqrt(6-b):min(9,max((6-b)/a,(-6-b)/a))
  const paint=enamel(k,honey,.253,.177)
@@ -910,9 +931,17 @@ function graph(k,[a,b],step,quad){
  }else curve=k.rod(point(lo),point(hi),.026,paint)
  curve.name=quad?'parabola':'straight-line'
  const pts=[]
+ const knob=(x,col,r)=>{
+  const handle=dialGrip(k,point(x,gripZ),col,r)
+  const ring=handle.children[1]
+  ring.geometry.computeBoundingBox()
+  ring.position.z-=ring.geometry.boundingBox.min.z
+  pts.push([x,f(x),r])
+  return handle
+ }
  const makeHandle=(x,col,project,name)=>{
-  const handle=dialGrip(k,point(x,gripZ),col,.102)
-  handle.name=name;pts.push([x,f(x)])
+  const handle=knob(x,col,.102)
+  handle.name=name
   project.planeZ=handle.position.z
   k.dragXY(handle,project)
   return handle
@@ -927,13 +956,12 @@ function graph(k,[a,b],step,quad){
   k.label('x = '+a,xy(a,5.172),jade)
   if(step===3){
    const left=point(a-1,guideZ),right=point(a+1,guideZ)
-   const pair=[k.rod(left,right,.013,k.basic('#ff7254'))]
+   studyPart(k.rod(left,right,.013,k.basic('#ff7254')),'等高连线','这条水平线连接两个纵坐标同为 '+(b+1)+' 的点。对称轴穿过它的中点。')
    for(const x of [a-1,a+1]){
-    pair.push(dialGrip(k,point(x,gripZ),red,.071))
-    pts.push([x,f(x)])
+    const side=x<a?'左':'右'
+    studyPart(knob(x,red,.071),side+'侧对称点','从顶点向'+side+'走一格，再向上走一格，到达 ('+x+', '+f(x)+')。它和另一侧的点到对称轴的距离相等。')
     k.label('(' +x+', '+f(x)+')',point(x),red)
    }
-   studyPart(pair,'等高对称点','两点到对称轴的距离都是一格，纵坐标同为 '+(b+1)+'，都比顶点高一格。')
   }
  }else{
   const A=makeHandle(0,jade,(x,y)=>({1:y/d}),'intercept')
@@ -943,19 +971,30 @@ function graph(k,[a,b],step,quad){
   studyPart(B,'斜率控制点','点 B 在 x＝1 处。用 B 的纵坐标减去 A 的纵坐标，就得到斜率 '+a+'。')
   k.label('A (0, '+b+')',O,jade,A);k.label('B (1, '+(a+b)+')',O,red,B)
   if(step===1||step===3){
-   const corner=xy(1,b,guideZ),start=point(0,guideZ),end=point(1,guideZ)
-   studyPart([
-    k.rod(start,corner,.014,k.basic(jade)),k.rod(corner,end,.014,k.basic(red)),
-    panel(k,[start,corner,end],jade,.188)
-   ],'斜率三角形','从 A 到 B，向右走一格，再向'+(a>0?'上':'下')+'走 '+abs(a)+' 格。纵坐标的变化量除以横坐标的变化量就是斜率。')
+   // A shared diagonal cut keeps the two legs flush for either slope sign.
+   const r=.014,dy=a>0?r:-r,y=b*d,top=(a+b)*d
+   const inner=[d-r,y+dy],outer=[d+r,y-dy]
+   const leg=(points,color)=>{
+    const shape=new T.Shape(points.map(([u,v])=>new T.Vector2(u,v)))
+    return k.mesh(new T.ExtrudeGeometry(shape,{depth:.024,bevelEnabled:false}),k.basic(color),[0,0,guideZ-.012])
+   }
+   studyPart(leg([[0,y+dy],inner,outer,[0,y-dy]],jade),'横坐标变化量','从 A 点向右走一格，横坐标从 0 变成 1，变化量为 1。')
+   studyPart(leg([inner,outer,[d+r,top],[d-r,top]],red),'纵坐标变化量','从拐点向'+(a>0?'上':'下')+'走 '+abs(a)+' 格到达 B 点。纵坐标从 '+b+' 变成 '+(a+b)+'，变化量为 '+a+'。')
+   studyPart(panel(k,[point(0,.022),xy(1,b,.022),point(1,.022)],jade,.188),
+    '斜率三角形','把纵坐标的变化量除以横坐标的变化量，就得到斜率 '+a+' ÷ 1 ＝ '+a+'。')
   }
  }
  const cursor=k.ball(.058,k.basic('#fff5a0'))
  studyPart(cursor,'图像描点','光点从左向右沿图像移动。停下来读出它的横坐标，再对照纵坐标检查函数值。')
  k.tick(t=>{
-  const x=lo+t*(hi-lo)
-  cursor.position.set(...point(x,plotZ+.026+.058))
-  cursor.visible=pts.every(([u,v])=>hypot(x-u,f(x)-v)>.572)
+  const x=lo+t*(hi-lo),y=f(x)
+  // Pass over the raised grips without losing the point at the vertex,
+  // intercept or pair of equal-height points. Its XY coordinates stay exact.
+  let gap=Infinity
+  for(const [u,v,r] of pts)gap=min(gap,d*hypot(x-u,y-v)-r)
+  const lift=1-ease((gap-.058)/.09),radius=.058-.022*lift
+  cursor.scale.setScalar(radius/.058)
+  cursor.position.set(x*d,y*d,plotZ+.026+.064*lift+radius)
  })
 }
 

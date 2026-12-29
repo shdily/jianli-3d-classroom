@@ -624,6 +624,7 @@ function graphParts(k){
   const joint=k.mesh(sockets.get(key),dim,p.seat.clone().lerp(p.end,.5),parent)
   joint.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,p.dir,x.clone().cross(p.dir)))
   joint.name='socket'
+  return joint
  }
  function token(id,pos,c,r,links){
   const g=k.group(pos);g.name='node-'+id
@@ -649,31 +650,42 @@ function graphParts(k){
    for(const [name,attr] of Object.entries(panel.attributes)){
     panel.setAttribute(name,new T.BufferAttribute(attr.array.slice(0,length*attr.itemSize),attr.itemSize))
    }
-   sizes.set(r,{panel,bead:new T.TorusGeometry(r*.882,.024,10,112)})
+   // The full annular foot rests on the face. A round tube sampled with
+   // ten sides missed the plane entirely on both sides of every token.
+   const profile=[[-.022,0],[.022,0],[.024,.018],[.017,.036],[.008,.044],
+    [-.008,.044],[-.017,.036],[-.024,.018],[-.022,0]]
+   const bead=new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(r*.882+x,y)),64)
+   sizes.set(r,{panel,bead})
   }
   if(!inks.has(c))inks.set(c,k.basic(c))
   const rim=inks.get(c),size=r*1.06,letter=initials[id]&&stationLetter(id,size)
   const {panel,bead}=sizes.get(r)
   const rims=new T.InstancedMesh(bead,rim,2)
-  rims.setMatrixAt(0,matrix.makeTranslation(0,0,.317))
-  rims.setMatrixAt(1,matrix.makeRotationY(PI).setPosition(0,0,-.317))
+  rims.name='face-rims'
   for(const side of [1,-1]){
+   rims.setMatrixAt(side>0?0:1,matrix.makeRotationX(side*PI/2).setPosition(0,0,side*.293))
    const face=k.group([0,0,side*.23],g)
    face.name=side>0?'obverse':'reverse'
    if(side<0)face.rotation.y=PI
    k.mesh(panel,base,[0,0,.0315],face).rotation.x=PI/2
    if(letter)k.mesh(letter,rim,[0,0,.063],face).name='glyph-'+id
-   else write(k,face,id,[0,0,.063+size*.025],size,rim,blocks)
+   else write(k,face,id,[id===1?-.24*size:0,0,.063+size*.025],size,rim,blocks)
   }
   g.add(rims)
   return g
  }
- return {port,plug,token}
+ function caption(node,text,color,r,dx,dy){
+  // Lead from the rim, leaving the letter or digit readable on either side.
+  const label=k.label(text,[dx*r*.882,dy*r*.882,.337],color,node)
+  label.reading=[-1,1].flatMap(u=>[-1,1].flatMap(v=>[-1,1].map(s=>
+   new T.Vector3(u*r*.45,v*r*.59,s*.323))))
+ }
+ return {port,plug,token,caption}
 }
 function tree(k,[mode,j],step){
  k.view(step===1?-.17:.095,.125,1.02)
- const row=traversal(mode),selected=row[j-1]
- const {port,plug,token}=graphParts(k),links=range(8).map(()=>[])
+ const row=traversal(mode),selected=row[j-1],nodes=[]
+ const {port,plug,token,caption}=graphParts(k),links=range(8).map(()=>[])
  const pos=[null,[0,1.58,-.37],[-1.89,.04,-.06],[1.89,.04,-.06],[-2.98,-1.48,.4],[-.83,-1.48,.4],[.83,-1.48,.4],[2.98,-1.48,.4]]
  for(let i=2;i<=7;i++){
   const parent=Math.floor(i/2),a=pos[i],b=pos[parent]
@@ -682,10 +694,13 @@ function tree(k,[mode,j],step){
   branch.name='branch-'+i
   const lower=port(a,b,.42),upper=port(b,a,.42)
   k.rod(lower.end,upper.end,.062,shell,branch)
-  plug(branch,lower);plug(branch,upper)
-  if(i%2)studyPart(branch,'右子树连线','按初始视角向右下方找右孩子。这里右孩子的编号等于父节点编号的两倍加一。')
-  else studyPart(branch,'左子树连线','按初始视角向左下方找左孩子。这里左孩子的编号是父节点编号的两倍，三种遍历都先处理左子树。')
+  studyPart(plug(branch,lower),'孩子端接头','每个接头都贴在孩子节点朝向父节点的一侧。除根节点外，每个节点都只有一个父节点。')
+  studyPart(plug(branch,upper),'父节点端接头','从每对接头向下看，左、右各连一个孩子。叶节点下方没有这样的接头。')
+  const side=i%2?'右':'左'
+  studyPart(branch,parent+' 号的'+side+'支','从初始视角看，'+i+' 号是 '+parent+' 号的'+side+'孩子。'+
+   (i%2?'访问右子树前要先走完左子树。':'三种遍历中，左子树都排在右子树前面。'))
  }
+ const next=row[j]??row[0]
  for(let i=1;i<=7;i++){
   const rank=row.indexOf(i)+1,active=rank===j
   const node=token(i,pos[i],active?gold:rank<j?mint:'#95aed4',.42,links[i])
@@ -693,6 +708,10 @@ function tree(k,[mode,j],step){
   const status=active?'现在正访问它。':rank<j?'已经访问过它。':'还没有访问它。'
   studyPart(node,(i===1?'根节点':i<4?'子树根':'叶节点')+' '+i,
    role+'。按'+names[mode-1]+'遍历，它排第 '+rank+'。'+status)
+  studyPart(node.getObjectByName('face-rims'),active?'当前节点金边':rank<j?'已访问青边':'待访问蓝边',
+   active?'金边标出当前节点。正反两面的金边对应同一次访问。':rank<j?
+    '青边标出已经走过的节点。当前节点之前一共访问了 '+(j-1)+' 个节点。':
+    '蓝边标出还没轮到的节点。接下来还有 '+(7-j)+' 个节点要访问。')
   k.bind(node,1,rank)
   if(active){
    const ring=pulse(k,node,.586,[0,0,.39],yellow)
@@ -701,15 +720,18 @@ function tree(k,[mode,j],step){
    studyPart(ring,'当前访问环','金环圈住第 '+j+' 个访问的 '+i+' 号节点。'+
     (j<7?'下一站是 '+row[j]+' 号。合拢后点节点可跳到对应的访问位置。':'本次遍历结束，重新开始时先访问 '+row[0]+' 号。'))
   }
+  nodes[i]=node
  }
- k.label(names[mode-1]+' · 第 '+j+' 个',pos[selected],gold)
- const next=row[j]??row[0]
- k.label(j<7?'下一站 '+next:'起点 '+next,pos[next],ice)
+ function mark(i,title,c){
+  caption(nodes[i],title,c,.42,i===2?-1:i===3?1:0,i===1?1:i>=4?-1:0)
+ }
+ mark(selected,names[mode-1]+' · 第 '+j+' 个',gold)
+ mark(next,j<7?'下一站 '+next:'起点 '+next,ice)
 }
 function shortest(k,[x,y],step){
  k.view(step===1?-.12:.1,.02,1.015)
  const pos={A:[-3.12,0,.14],B:[0,1.58,-.34],C:[0,-1.58,.22],D:[3.12,0,.14]}
- const {port,plug,token}=graphParts(k),links={A:[],B:[],C:[],D:[]}
+ const {port,plug,token,caption}=graphParts(k),links={A:[],B:[],C:[],D:[]}
  const {cost,best}=routes(x,y)
  const edges=[['AB',2],['BD',4],['AC',y,1,7],['CD',2],['BC',x,0,6]]
  for(const [edge,minutes,index,max] of edges){
@@ -730,16 +752,18 @@ function shortest(k,[x,y],step){
   k.rod(mid.clone().addScaledVector(dir,.08),neck,.051,c,arrow)
   const tip=k.cyl(.033,.133,.306,c,neck.clone().lerp(target.end,.5),arrow)
   tip.quaternion.copy(arrow.children[0].quaternion)
+  studyPart(tip,'通行方向箭头','箭头的窄端指向下一站。先沿箭头找出可走的路，再把沿途计时牌上的分钟数相加。')
   k.rod(source.end,mid.clone().addScaledVector(dir,-.08),.051,c,g)
-  plug(g,source);plug(g,target)
+  studyPart([plug(g,source),plug(g,target)],'路段接头','每条路的两个接头分别落在相邻两站的侧面。接头固定连线，路的方向由箭头标出。')
   const hub=k.soft([.16,.16,.16],shell,mid,g,.019)
   hub.name='bracket'
   hub.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(side,dir,front.clone().negate()))
   if(edge==='AC'||edge==='CD')side.negate()
   const plate=mid.clone().addScaledVector(side,.65).toArray()
   const foot=port(plate,mid.toArray(),.298)
-  k.rod(mid.clone().addScaledVector(side,.08),foot.end,.05,dim,g).name='stem'
-  plug(g,foot)
+  const stem=k.rod(mid.clone().addScaledVector(side,.08),foot.end,.05,dim,g)
+  stem.name='stem'
+  studyPart([hub,stem,plug(g,foot)],'计时牌支架','从计时牌沿短支架找到对应路段。支架上没有箭头，读路线时不用沿支架走。')
   if(pass){
    const dot=studyPart(k.ball(.078,k.basic(whiteTint(signal)),a,g),'最短路光点',
     '光点沿最短路线所用的各条边同时移动，提示通行方向。行程用时要看数字牌，不能按光点速度估算。')
@@ -754,7 +778,11 @@ function shortest(k,[x,y],step){
   studyPart(label,path+' 计时牌',index===undefined?
    '这段路固定用时 '+minutes+' 分钟。把沿途各段的分钟数相加，才能比较路线的总用时。':
    '这段路现在用时 '+minutes+' 分钟。合拢后点金色数字可改到 '+(minutes%max+1)+' 分钟，再比较所有经过它的路线。')
-  if(index!==undefined)k.bind(label,index,minutes%max+1)
+  if(index!==undefined){
+   k.bind(label,index,minutes%max+1)
+   studyPart(label.getObjectByName('face-rims'),'可调计时牌金边',
+    '金边圈出可以调节的两块计时牌。合拢后点其中一块，只改变对应路段的用时。')
+  }
  }
  const stations={
   A:['出发站 A','第一步可以去 B 或 C。分别列出这两种走法，再检查后面还能转向哪里。'],
@@ -762,11 +790,13 @@ function shortest(k,[x,y],step){
   C:['汇合站 C','从 A 直达这里需 '+y+' 分钟，经 B 到这里需 '+(2+x)+' 分钟。两种走法最后都要再用 2 分钟到 D。'],
   D:['终点站 D','三条路线都到这里结束。最少用时 '+cost+' 分钟，共有 '+best.length+' 条路线达到这个用时。']
  }
- for(const [id,p] of Object.entries(pos))studyPart(token(id,p,['A','D'].includes(id)?ivory:ice,.413,links[id]),...stations[id])
+ for(const [id,p] of Object.entries(pos)){
+  const node=studyPart(token(id,p,['A','D'].includes(id)?ivory:ice,.413,links[id]),...stations[id])
+  if(id==='A')caption(node,'A · 出发',ice,.413,-1,0)
+  if(id==='D')caption(node,'D · '+cost+' 分钟',signal,.413,1,0)
+ }
+ if(step===0)caption(k.root.getObjectByName('cost-BC'),'点击金色数字改用时',yellow,.298,1,0)
  indexCases(k.root)
- k.label('A · 出发',pos.A,ice)
- k.label('D · '+cost+' 分钟',pos.D,signal)
- if(step===0)k.label('点击金色数字改用时',[.65,0,.31],yellow)
 }
 function growth(k,[n],step){
  k.grounded=true
@@ -774,7 +804,8 @@ function growth(k,[n],step){
  const counts=work(n),w=2.08,size=w/n
  const batch=casework(),trim=k.mat(dim),liner=k.mat(base),tile=size*.92
  const geo=new T.BoxGeometry(tile,tile,tile),tiles=k.mat('#ffffff',1,.17,.28)
- const floor=-1.06
+ const floor=-1.06,travel=w-.048,shoeLength=.092
+ const end=(travel+shoeLength)/2,stopLength=1.085-end
  for(const [i,count] of counts.entries()){
   const x=(i-1)*2.64,c=[gold,mint,lilac][i]
   const deck=k.group([x,floor,0])
@@ -813,18 +844,36 @@ function growth(k,[n],step){
   // The bridge runs on the same pair of guides at all n. Its crossbar
   // clears the top layer and both shoes stay on their rails at the stops.
   const span=i?1.102:tile/2+.09
-  const rails=batch(deck,trim,[-span,span].map(dx=>[.072,.035,2.17,dx,.0175,0]))
+  const sides=[-span,span]
+  const rails=batch(deck,trim,sides.map(dx=>[.072,.035,2.17,dx,.0175,0]))
   rails.name='rails'
-  studyPart(rails,'扫描导轨','俯视导轨，单行台横向逐格扫描，另外两台纵向逐行扫描。一次扫过 '+n+' 个位置，每个位置可以对应一格或一整行。')
+  studyPart(rails,i?'纵向扫描导轨':'横向扫描导轨',i?
+   '俯视方阵台和立方台，支架沿导轨从后向前移动，每次越过一整行。':
+   '俯视单行台，两条导轨夹住这一排方块。支架沿导轨从左向右逐格移动。')
+  // The inner faces of the stops meet the leading edges of both shoes
+  // exactly at the two limits. Keep the full scan distance for every n.
+  const stops=batch(deck,ink,sides.flatMap(dx=>[-1,1].map(s=>[
+   .072,.05,stopLength,dx,.06,s*(end+stopLength/2)
+  ])))
+  stops.name='rail-stops'
+  studyPart(stops,'导轨限位块','每条导轨两端各有一块限位块。无论一行放几个方块，滑座都在这两端之间移动。')
   const scan=k.group([x,top+.075,0])
   scan.name='scan-'+(i+1)
-  if(!i)rails.rotation.y=scan.rotation.y=PI/2
+  if(!i)rails.rotation.y=stops.rotation.y=scan.rotation.y=PI/2
   const height=top+.075-floor
-  const runners=batch(scan,trim,[-span,span].flatMap(dx=>[
-   [.068,.036,.092,dx,.053-height,0],[.038,height-.091,.036,dx,-(height-.051)/2,0]
+  const runners=batch(scan,trim,sides.flatMap(dx=>[
+   [.068,.036,shoeLength,dx,.053-height,0],[.038,height-.091,.036,dx,-(height-.051)/2,0]
   ]))
   runners.name='runners'
   studyPart(runners,'扫描支架','两侧滑座带着立柱同步移动。支架的行程固定，n 越大，沿途的格子越密。比较操作次数要数格子，不能用扫描时长推算。')
+  // Separate skirts guide each shoe laterally with a .003 running gap
+  // at the rail. Their shorter noses clear the end stops on both sides.
+  const guides=batch(scan,liner,sides.flatMap(dx=>[-1,1].flatMap(s=>[
+   [.017,.031,.078,dx+s*.0425,.0505-height,0],
+   [.012,.024,.078,dx+s*.045,.023-height,0]
+  ])))
+  guides.name='shoe-guides'
+  studyPart(guides,'滑座导向片','从端面看，每对导向片分列在导轨两侧，随滑座一起移动。看横梁经过哪一行，就能找到正在扫描的位置。')
   k.box([2*span+.051,.04,.046],ink,[0,0,0],scan).name='scan-line'
   studyPart(scan,['单行扫描标记','方阵扫描标记','顶层扫描标记'][i],[
    '短线从一端移到另一端，依次扫过一行的 '+n+' 个位置。每个位置都代表一次基本操作。',
@@ -837,10 +886,11 @@ function growth(k,[n],step){
    '从上方看，每层有 '+n*n+' 格。最外层每取一个新下标就重复整层的操作，累计 '+n*n+' × '+n+' = '+count+' 次。'
   ][i])
   scan.visible=step===i||step===3
-  const slide=t=>{scan.position[i?'z':'x']=(i?0:x)+(w-.048)*(t-.5)}
+  const slide=t=>{scan.position[i?'z':'x']=(i?0:x)+travel*(t-.5)}
   slide(0)
   k.tick(slide)
   k.bind(blocks,0,n===10?2:n+1)
  }
+ indexCases(k.root)
 }
 export const computingModels={pixel,binary,logic,stack,bubble,tree,shortest,growth}

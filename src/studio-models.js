@@ -94,55 +94,59 @@ function split(k,[n],step){
  // Share each mould across both trays. The bevel now fits inside the
  // circular lip even at a star tip, with a sliding stem below the token.
  const well=new T.CylinderGeometry(.287,.287,.038,30).rotateX(PI/2)
- const lip=new T.TorusGeometry(.286,.013,6,32)
+ const lip=new T.TorusGeometry(.283,.012,8,32)
  const tokenShape=(depth,b)=>new T.ExtrudeGeometry(star,{depth,bevelSize:b,bevelThickness:b,bevelSegments:2})
  const shell=tokenShape(.092,.014),inset=tokenShape(.017,.006)
  const hub=new T.CylinderGeometry(.036,.036,.025,16).rotateX(PI/2)
  const shaft=new T.CylinderGeometry(.037,.037,1,16).rotateX(PI/2)
+ const joint=new T.SphereGeometry(.037,24,10,0,tau,0,PI/2).rotateX(PI/2)
  for(const dir of [-1,1]){
   const count=dir<0?n:10-n,shade=dir<0?blue:orange,ink=dir<0?'#074c92':'#b94317'
   const tray=name(k.group([1.777*dir,-.13,0]),'ten-frame',{count,dir})
   studyPart(tray,'十格框','左边的框放蓝星，右边的框放橙星。每个框有两排，每排能放 5 颗星。')
-  k.soft([3.376,2.739,.293],paint(k,ink),[0,0,-.287],tray,.134)
-  k.soft([3.333,2.67,.114],paint(k,shade),[0,0,-.128],tray,.047)
+  k.soft([3.376,2.739,.206],paint(k,ink),[0,0,-.3305],tray,.021)
+  k.soft([3.333,2.67,.114],paint(k,shade),[0,0,-.1705],tray,.047)
   k.soft([3.202,2.468,.099],k.basic(dir<0?'#d9efff':'#ffefd3'),[0,-.009,-.064],tray,.049)
-  trim(k,tray,ink,[-1,1].flatMap(sign=>[
+  studyPart(trim(k,tray,ink,[-1,1].flatMap(sign=>[
    [0,sign*1.123,-.4655,2.964,.121,.064],
    [sign*1.416,0,-.4655,.132,2.125,.064],
    [sign*1.416,sign*1.123,-.516,.258,.203,.037],
    [-sign*1.416,sign*1.123,-.516,.258,.203,.037]
-  ]))
+  ])),'框背支架','翻到背面找出四个角。支架托住整块板，数星星时只看正面两排圆格。')
   const side=dir<0?'左边':'右边'
-  studyPart(badge(k,count,[0,1.292,.021],.805,.607,ink,tray),side+'数字牌',
+  studyPart(badge(k,count,[0,1.292,.0325],.805,.607,ink,tray),side+'数字牌',
    count===0?side+'一颗星也没有，牌上就写 0。看看另一个框，10 颗星都到那里去了。':
    count>5?side+'上排有 5 颗，下排有 '+(count-5)+' 颗。两排合起来是 '+count+' 颗，和牌上的数一样。':
    side+'的星星都在上排。从第一颗数到最后一颗，看看是不是和牌上的 '+count+' 一样多。')
-  for(const sign of [-1,1])cap(k,[1.389*sign,1.073,.008],.065,shade,tray)
+  for(const sign of [-1,1])cap(k,[1.389*sign,1.073,.007],.065,shade,tray)
   const polished=paint(k,shade,.22),recess=k.basic(dir<0?'#a8c8ea':'#f0cba3')
   const fill=k.basic(dir<0?sky:brass)
   for(let j=0;j<10;j++){
    const x=(j%5-2)*.608,y=.382-floor(j/5)*.899
    const seat=name(k.mesh(well,recess,[x,y,.0045],tray),'star-seat')
-   const rim=name(k.mesh(lip,snow,[x,y,.0235],tray),'seat-lip')
+   const rim=name(k.mesh(lip,snow,[x,y,.0355],tray),'seat-lip')
    studyPart(rim,'圆格白圈','沿着白圈看，每排有 5 个位置。上排放满了，就从 5 接着数下排的星星，空圈跳过去。')
    if(j<count)studyPart(seat,'放星的圆格','一颗星占一个圆格。用手指着有星的格子，一个一个数，再和框上方的数字对一对。')
    else studyPart(seat,'空圆格','每个框刚好能放 10 颗星。数一数这个框还空着几格，另一个框就有几颗星。')
    if(j>=count)continue
    const token=name(k.group([x,y,.063],tray),'star',{dir,index:j})
    studyPart(token,dir<0?'左边的蓝星':'右边的橙星',dir<0?'点一颗蓝星，左边就少 1 颗，右边多 1 颗。再数一数，两边合起来还是 10 颗。':'点一颗橙星，右边就少 1 颗，左边多 1 颗。移到左边以后，它就变成蓝星了。')
-   k.mesh(shell,polished,O,token)
-   const inside=k.mesh(inset,fill,[0,0,.112],token)
+   // A rounded tip supports the rocking star. Its back plane stays
+   // tangent to the tip under both rotations, even at full extension.
+   k.mesh(shell,polished,[0,0,.051],token)
+   const inside=k.mesh(inset,fill,[0,0,.163],token)
    inside.scale.set(.663,.663,1)
-   k.mesh(hub,snow,[0,0,.1475],token)
+   k.mesh(hub,snow,[0,0,.1985],token)
    const stem=name(k.mesh(shaft,shade,[x,y,0],tray),'star-stem',{index:j})
-   studyPart(stem,'托星杆','从侧面看，小杆伸出来，把星星向前推。小杆缩回去，星星还在原来的格子里，这颗星只数一次。')
+   const tip=name(k.mesh(joint,ink,[x,y,0],tray),'star-joint',{index:j})
+   studyPart([stem,tip],'托星杆','从侧面看，杆顶的小圆头托着星星。星星向前摇一下又退回原来的圆格，这颗星只数一次。')
    // Removing one from the left decreases n, removing one from the right increases it.
    k.bind(token,0,dir<0?n-1:n+1)
-   stars.push({token,stem})
+   stars.push({token,stem,tip})
   }
   k.label((dir<0?'左边 ':'右边 ')+count+' 颗',[0,-1.286,.119],shade,tray)
  }
- const move=t=>stars.forEach(({token:o,stem},j)=>{
+ const move=t=>stars.forEach(({token:o,stem,tip},j)=>{
   const active=step===0||step===3||(step===1?o.userData.dir<0:o.userData.dir>0)
   const slot=step===2?j-n:j,total=step===1?n:step===2?10-n:10
   const wave=active?Math.exp(-((t*(total+1)-slot-1)**2)*1.187):0
@@ -151,6 +155,7 @@ function split(k,[n],step){
   o.rotation.z=.15*wave
   stem.scale.z=o.position.z-.0235
   stem.position.z=.0235+stem.scale.z/2
+  tip.position.z=o.position.z
  })
  move(0);k.tick(move)
 }
@@ -354,8 +359,8 @@ function mirror(k,[a,b],step){
   return [new T.ExtrudeGeometry(shape,{depth:.009,bevelSize:.004,bevelThickness:.004,bevelSegments:2,curveSegments:18}),
    new T.ShapeGeometry(shape,18)]
  })
- const sockets=new T.CylinderGeometry(.123,.123,.029,28).rotateX(PI/2)
- const rims=new T.TorusGeometry(.114,.011,6,32)
+ const sockets=new T.CylinderGeometry(.127,.127,.019,32).rotateX(PI/2)
+ const rims=new T.TorusGeometry(.114,.0105,8,32)
  for(const sign of [-1,1]){
   const index=sign<0?0:1,value=sign<0?a:b
   const wing=name(k.group(),'wing',{sign})
@@ -370,27 +375,35 @@ function mirror(k,[a,b],step){
   }
   studyPart(name(k.mesh(sheet,color(navy),[0,0,-.105],wing),'wing-sheet'),
    sign<0?'左侧翅膀':'右侧翅膀',sign<0?'对折时左翅留在原地。可以用它的外边和花纹作参照，检查右翅有没有对齐。':'对折时右翅绕着中间的竖线翻到左边。看上下两段弯边能不能和左翅的边叠在一起。')
-  const patterns=[],spots=[]
+  const patterns=[],prints=[],spots=[],segments=[]
   for(const [i,[face,back]] of patternShapes.entries()){
    const ink=[orange,brass,mint,sky][i]
    const reverse=color(ink).clone()
    reverse.side=T.BackSide
    if(reverse.transparent)moving.push(reverse)
-   patterns.push(k.mesh(face,color(ink),[0,0,-.076],wing),
-    name(k.mesh(back,reverse,[0,0,-.114],wing),'wing-print'))
+   patterns.push(name(k.mesh(face,color(ink),[0,0,-.074],wing),'wing-pattern'))
+   prints.push(name(k.mesh(back,reverse,[0,0,-.114],wing),'wing-print'))
   }
-  for(const [x,y,r] of [[2.658,1.242,.103],[2.241,1.22,.078],[1.883,1.103,.061],[2.447,-.792,.098],[2.245,-1.017,.071]]){
-   spots.push(disk(k,r,.028,color(cream),[x,y,-.064],wing,22))
+  // Each white disk rests on a single flat coloured inlay, away from
+  // its bevel and from the lower paper exposed between adjacent inlays.
+  for(const [x,y,r] of [[2.59,1.48,.103],[2.21,1.35,.078],[1.841,1.189,.061],[2.211,-.606,.098],[1.91,-.66,.071]]){
+   spots.push(name(disk(k,r,.02,color(cream),[x,y,-.051],wing,24),'wing-freckle'))
   }
   studyPart(patterns,'翅面花纹','左右各有四块彩色花纹。找出同色的两块，看看它们的尖端和弯边分别朝哪边。')
+  studyPart(prints,'翅背印纹','右翅翻到左边后，朝向你的是翅膀背面。顺着背面的彩色弯边，看看它和左翅的花纹能不能对齐。')
   studyPart(spots,'固定白斑','每只翅膀上方有三个白斑，下方有两个。对折时，左右同样大、同样高的白斑会一对一重合。')
-  studyPart(k.rod([0,Y,-.067],[4.32*u,Y,-.067],.012,color(cream),wing),'斑点测距线','横线和中间的折痕成直角。两个粉红斑点都在这条线上，可以从折痕向两边数格。')
+  // Leave each socket's full diameter free of the measuring line.
+  for(let j=0;j<=4;j++){
+   const x0=j?j*u+.127:0,x1=j===4?4.32*u:(j+1)*u-.127
+   segments.push(name(k.rod([x0,Y,-.066],[x1,Y,-.066],.012,color(cream),wing),'wing-measure'))
+  }
+  studyPart(segments,'斑点测距线','横线和中间的折痕成直角。两个粉红斑点都在这条线上，可以从折痕向两边数格。')
   for(let j=1;j<=4;j++){
    const pos=[j*u,Y,0]
    const seat=name(k.group(pos,wing),'socket',{sign,j})
    studyPart(seat,'等距定位槽','从折痕向外数，第一个圆槽离折痕一格。展开时点一个槽，就能把这边的斑点移过去。')
-   k.mesh(sockets,color(teal),[0,0,-.0635],seat)
-   k.mesh(rims,color(cream),[0,0,-.049],seat)
+   k.mesh(sockets,color(teal),[0,0,-.0685],seat)
+   k.mesh(rims,color(cream),[0,0,-.0485],seat)
    k.bind(seat,index,j)
   }
   const mark=name(k.group([value*u,Y,0],wing),'spot',{sign,value})
@@ -424,9 +437,14 @@ function mirror(k,[a,b],step){
  body.push(k.ball(.18,navy,[0,.772,-.235]))
  studyPart(body,'蝴蝶身体','正面看，头和身体各节的中心都在折痕上。对折时，折痕上的点留在原地。')
  studyPart(k.rod([0,-1.838,0],[0,1.757,0],.014,k.basic(teal)),'中间折痕','沿这条竖线对折，只有两边的外形和所有图案都能重合，它才是整个图形的对称轴。')
- const guide=k.ball(.047,k.basic(gold))
- studyPart(guide,'折痕指示球','小球沿折痕从下往上走。它走过身体中间，在两条测距线相接的地方经过零格的位置。')
- k.tick(t=>guide.position.set(0,-1.823+3.556*ease(t),0))
+ const bead=samples(16,t=>{
+  const a=(t-.5)*2.29
+  return new T.Vector2(.047*cos(a),.047*sin(a))
+ })
+ bead.push(new T.Vector2(.018,.041),new T.Vector2(.018,-.041),bead[0])
+ const guide=name(k.mesh(new T.LatheGeometry(bead,24),k.basic(gold)),'fold-bead')
+ studyPart(guide,'折痕指示球','中间的竖线穿过小球的圆孔。小球沿折痕向上滑，经过两条测距线相接的地方时，左右两边都从这里数起。')
+ k.tick(t=>guide.position.set(0,-1.782+3.483*ease(t),0))
  k.label('折痕',[0,-1.647,0],teal)
  if(step===3)k.label(a===b?'折后重合':'相差 '+abs(a-b)+' 格',[-a*u,Y,.219],coral)
 }
@@ -874,28 +892,39 @@ function signed(k,[a,b],step){
  const u=.39,end=a+b,Y=-.381
  const rail=paint(k,navy),amber=paint(k,orange),cyan=paint(k,teal)
  const stand=[
-  k.soft([7.759,.753,.537],rail,[0,-.579,-.219],undefined,.091),
-  k.soft([7.602,.577,.058],k.basic('#f8f8e7'),[0,-.581,.069],undefined,.027)
+  k.soft([7.759,.753,.5275],rail,[0,-.579,-.22375],undefined,.042),
+  name(k.soft([7.602,.649,.058],k.basic('#f8f8e7'),[0,-.579,.069],undefined,.011),'axis-face')
  ]
- const halves=[]
+ const halves=[],feet=[],ends=[]
  for(const sign of [-1,1]){
-  halves.push(k.soft([3.675,.112,.321],sign<0?orange:teal,[sign*1.841,-1.006,-.207],undefined,.046))
-  stand.push(k.soft([.543,.221,.717],rail,[sign*2.727,-1.139,.023],undefined,.069))
-  stand.push(k.soft([.467,.051,.639],slate,[sign*2.727,-1.275,.023],undefined,.025))
-  stand.push(k.soft([.145,.685,.195],rail,[sign*3.711,.11,-.115],undefined,.046))
-  stand.push(disk(k,.075,.216,slate,[sign*3.711,.404,-.115],undefined,24))
+  halves.push(k.soft([3.675,.112,.321],sign<0?orange:teal,[sign*1.841,-1.0115,-.207],undefined,.046))
+  feet.push(k.soft([.543,.182,.717],rail,[sign*2.727,-1.1585,-.207],undefined,.038))
+  feet.push(k.soft([.467,.051,.639],slate,[sign*2.727,-1.275,-.207],undefined,.025))
+  ends.push(k.soft([.148,.5225,.201],rail,[sign*3.727,.05875,-.115],undefined,.024))
+  ends.push(name(k.soft([.164,.168,.223],slate,[sign*3.727,.404,-.115],undefined,.028),'rail-stop'))
+  const plug=k.cyl(.052,.052,.025,amber,[sign*3.8215,.404,-.115])
+  plug.rotation.z=PI/2
+  ends.push(plug)
  }
- stand.push(name(k.rod([-3.711,.404,-.115],[3.711,.404,-.115],.035,slate),'slider-rod'))
+ studyPart(feet,'数轴支脚','两只脚把刻度板平放在桌面上。沿板面数格子时，左边和右边的每一格都一样长。')
+ studyPart(ends,'导杆支架','两端的支架把导杆固定在刻度板上方。游标滑到最左端或最右端时，仍然对着板上的刻度。')
+ studyPart(name(k.rod([-3.645,.404,-.115],[3.645,.404,-.115],.035,slate),'slider-rod'),
+  '水平导杆','导杆和数轴平行。顺着杆向右看，下面的读数依次增大，经过零点后就到了正数一侧。')
  stand.push(trim(k,k.root,slate,[-1,1].map(sign=>[0,-.579+sign*.196,-.524,7.283,.076,.073])))
  studyPart(stand,'数轴底座','底座托住刻度板。移动起点或终点时，板上的原点和单位长度保持不变。')
  studyPart(halves,'正负分区条','橙色条在零的左侧，表示负数一侧。绿色条在零的右侧，表示正数一侧。')
- studyPart(k.arrow([-3.701,Y,.126],[3.801,Y,.126],navy,.024),'数轴正方向','箭头指向较大的数。即使从负数出发，向右移动也会使读数增大。')
+ // The arrow is a single raised strip. Both the triangular tip and
+ // the ticks sit on the same flat face, meeting at the shaft edge.
+ const axis=new T.Shape([[-3.701,-.021],[3.617,-.021],[3.617,-.067],[3.785,0],
+  [3.617,.067],[3.617,.021],[-3.701,.021]].map(p=>new T.Vector2(...p)))
+ studyPart(name(k.mesh(new T.ExtrudeGeometry(axis,{depth:.027,bevelEnabled:false}),navy,[0,Y,.098]),'positive-axis'),
+  '数轴正方向','箭头指向较大的数。即使从负数出发，向右移动也会使读数增大。')
  const digits=[],ticks=[]
  for(let i=-9;i<=9;i++){
-  const tick=name(k.rod([i*u,Y-.049,.119],[i*u,Y+.143,.119],i===0?.027:.015,i<0?amber:i===0?navy:cyan),'tick',{i})
+  const tick=name(k.box([i===0?.054:.03,.094,.027],i<0?amber:i===0?navy:cyan,[i*u,Y+.068,.1115]),'tick',{i})
   if(i===0)studyPart(tick,'原点','中间的粗刻线表示零。零既不是正数也不是负数，起点也可以选在零以外。')
   else ticks.push(tick)
-  digits.push([i,i*u,Y-.278,.111,.158])
+  digits.push([i,i*u,Y-.278,.1,.158])
   if(abs(i)<=4)k.bind(tick,0,i)
  }
  studyPart(ticks,'单位刻度','相邻两条刻线相差 1。看移动了几格，要数起点和终点之间的间隔。')
@@ -903,7 +932,7 @@ function signed(k,[a,b],step){
  const start=name(k.group([a*u,.029,.185]),'start',{a})
  studyPart(start,'起点','绿色圆点标出出发的位置。拖动它改变起点，位移不变时终点会跟着平移。')
  cap(k,O,.114,teal,start)
- k.rod([0,-.061,0],[0,Y+.064,0],.02,teal,start)
+ name(k.soft([.031,.313,.0385],teal,[0,-.184,-.04075],start,.006),'start-stem')
  k.dragXY(start,Object.assign(x=>({0:clamp(round(x/u),-4,4)}),{planeZ:start.position.z}))
  const dest=name(k.group([end*u,.931,.078]),'end',{end})
  studyPart(dest,'终点','红色圆点正下方的刻度等于起点加位移。拖动它，可以在起点不动时改变位移。')
@@ -920,10 +949,11 @@ function signed(k,[a,b],step){
  studyPart(guides,'位置对齐线',b?'沿竖虚线向下看，能把上方箭头的两端和数轴上的起点、终点一一对齐。':'起点和终点上下对齐，两条虚线重合。水平方向没有移动，位移为零。')
  const shuttle=name(k.group(),'cursor')
  studyPart(shuttle,'移动游标','游标的水平位置表示当前的数。移动时每跨一格，读数就随方向增加或减少 1。')
- k.soft([.296,.277,.209],amber,O,shuttle,.051)
- k.soft([.234,.127,.023],rail,[0,.034,.107],shuttle,.011)
- for(const sign of [-1,1])disk(k,.033,.023,k.basic(sky),[sign*.057,.049,.125],shuttle,18)
- k.cyl(.036,.097,.113,navy,[0,-.174,0],shuttle)
+ k.soft([.296,.277,.209],amber,O,shuttle,.028)
+ k.soft([.234,.127,.023],rail,[0,.034,.116],shuttle,.011)
+ for(const sign of [-1,1])disk(k,.033,.023,k.basic(sky),[sign*.057,.049,.139],shuttle,18)
+ studyPart(name(k.cyl(.072,.008,.092,navy,[0,-.1845,0],shuttle),'cursor-tip'),
+  '游标指尖','从尖端竖直向下看。游标每落下一次，尖端就对准一个整数刻度，经过零点时也要数这一格。')
  const shuttleDepth=.25
  // The bored sleeve runs on the fixed rod. Only the face of the cursor
  // bobs at each graduation, leaving the sleeve aligned during reversals.
@@ -931,7 +961,8 @@ function signed(k,[a,b],step){
  const sleeve=[[.04,-.122],[.059,-.122],[.068,-.11],[.068,.11],[.059,.122],[.04,.122],[.04,-.122]]
  const sleeveGeo=new T.LatheGeometry(sleeve.map(([r,y])=>new T.Vector2(r,y)),24).rotateZ(PI/2)
  name(k.mesh(sleeveGeo,amber,O,carriage),'cursor-sleeve')
- k.soft([.118,.117,.203],rail,[0,0,.164],carriage,.018)
+ k.soft([.118,.121,.1925],rail,[0,0,.16425],carriage,.018)
+ studyPart(carriage,'滑套与连杆','滑套沿导杆水平移动，连杆贴着游标背面。游标上下起伏时，读数仍然只看它向左或向右移动了几格。')
  k.dragXY(shuttle,Object.assign(x=>step>=2?{1:clamp(round(x/u)-a,-5,5)}:{0:clamp(round(x/u),-4,4)},{planeZ:shuttleDepth}))
  k.label('起点 '+a,[a*u,.071,start.position.z],teal)
  k.label(step<2?'位移 '+(b>0?'+':'')+b:'终点 '+end,[end*u,.949,.119],coral)

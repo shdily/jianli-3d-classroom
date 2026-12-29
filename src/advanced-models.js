@@ -99,35 +99,41 @@ function cosine(k,[a,theta],step){
   return a
  })
  studyPart(ranges,'等航程弧线','同一条弧上的点到港口等距。只改夹角时，青色终点到港口的距离保持不变。')
- const angle=theta*PI/180
+ const angle=theta*PI/180,markerZ=.055
  const sector=k.mesh(new T.CircleGeometry(.96*.57,48,0,angle),k.basic(orange,.38),p(0,0,-.031))
- const arc=k.mesh(new T.TorusGeometry(.96*.57,.015,8,48,angle),k.basic(white),P)
- studyPart([sector,arc],'航线夹角','扇形标出两船出发方向的夹角 θ。两段航程固定时，夹角越大，终点相距越远。')
+ const arc=k.mesh(new T.TorusGeometry(.96*.57,.015,8,48,angle),k.basic(white),p(0,0,markerZ))
+ studyPart(sector,'航线夹角','扇形标出两船出发方向的夹角 θ。两段航程固定时，夹角越大，终点相距越远。')
+ studyPart(arc,'夹角圆弧','以港口为圆心，从金色航线转到青色航线。白色圆弧标出转过的角度。')
  const water=sheet(k,[P,A,B],cyan,step>=2?.14:.08)
  water.position.z=-.042
  studyPart(water,'航程三角形','两条航线是已知的邻边，连接终点的边正对夹角，可以用余弦定理求长。')
  const bezel=new T.TorusGeometry(.16,.014,8,48)
  for(const [point,color] of [[A,cyan],[B,orange]]){
   const route=k.rod(P,point,.026,enamel(k,color))
-  const dot=spark(k,point,color,.092)
-  dot.children[0].scale.z=.58
-  k.mesh(bezel,k.basic(color),O,dot)
+  const dot=spark(k,plus(point,[0,0,markerZ]),color,.092)
+  dot.children[0].scale.z=.25
+  studyPart(k.mesh(bezel,k.basic(color),O,dot),'终点标记环','两个圆环的圆心分别是两船的终点。红线连接两圆心，表示两船的直线距离。')
   if(point===A)studyPart([route,dot],'可调航线','拖动青色终点可改变航程 a 和夹角 θ。这段航程的水平投影是 a cos θ。')
   else studyPart([route,dot],'基准航线','金色航线从港口向右延伸四千米。以港口为原点，金色终点的横坐标为 4。')
   if(point===A)k.dragXY?.(dot,(u,v)=>({0:Math.hypot(u,v+1.58)/.57,1:Math.atan2(max(v+1.58,0),u)*180/PI}))
  }
- studyPart(spark(k,P,white,.065),'出发港口','两条航线从同一点出发。以港口为原点，向右为正，垂足在左侧时投影取负值。')
+ const port=spark(k,p(0,0,markerZ),white,.065)
+ port.children[0].scale.z=.35
+ studyPart(port,'出发港口','两条航线从同一点出发。以港口为原点，向右为正，垂足在左侧时投影取负值。')
  studyPart(k.rod(A,B,.024,enamel(k,pink,.62)),'终点连线','红线的长度 c 是两船终点间的直线距离。由距离的平方求长度时取正平方根。')
  if(step>0){
-  // A projection lying on the reference leg used to disappear inside it.
-  const h=.085,foot=p(x,0,h),q=x+(x>4?-.17:.17),mark=k.basic(white)
-  if(abs(x)>1e-8)studyPart(k.rod(p(0,0,h),foot,.015,k.basic(cLabel)),'水平投影','从港口到垂足的有向长度为 x。两终点的水平坐标之差为 4 − x，求距离时要平方。')
-  studyPart([k.rod(foot,p(x,y,h),.013,k.basic(cLabel,.8)),k.rod(p(x,.17,h),p(q,.17,h),.012,mark),
-   k.rod(p(q,.17,h),p(q,0,h),.012,mark)],'垂线与直角标','由青色终点向水平直线作垂线，直角标出垂足。垂线段长 a sin θ 是两终点的纵向距离。')
+  // Keep the projection, the perpendicular and the moving point on
+  // distinct layers even when the projected endpoint is at the port.
+  const h=.14,foot=p(x,0,h),leg=.17*.57,w=.012
+  if(abs(x)>1e-8)studyPart(k.rod(p(0,0,.105),p(x,0,.105),.015,k.basic(cLabel)),'水平投影','从港口到垂足的有向长度为 x。两终点的水平坐标之差为 4 − x，求距离时要平方。')
+  const corner=new T.Shape([[.013,leg-w],[leg-w,leg-w],[leg-w,0],[leg+w,0],[leg+w,leg+w],[.013,leg+w]]
+   .map(([dx,dy])=>new T.Vector2(x>4?-dx:dx,dy)))
+  const mark=new T.ExtrudeGeometry(corner,{depth:2*w,bevelEnabled:false}).translate(0,0,-w)
+  studyPart([k.rod(foot,p(x,y,h),.013,k.basic(cLabel,.8)),k.mesh(mark,k.basic(white),foot)],'垂线与直角标','由青色终点向水平直线作垂线，直角标出垂足。垂线段长 a sin θ 是两终点的纵向距离。')
  }
  const mover=studyPart(spark(k,P,white,.05),'描线光点',step<2?'光点从港口沿青色航线走向终点，描出夹角的一条边。':'光点从青色终点移向金色终点，描出所求距离 c 对应的线段。')
  mover.children[0].scale.z=.55
- const move=t=>mover.position.set(...(step<2?p(t*x,t*y,.135):p(x+(4-x)*t,y*(1-t),.135)))
+ const move=t=>mover.position.set(...(step<2?p(t*x,t*y,.19):p(x+(4-x)*t,y*(1-t),.19)))
  move(0);k.tick(move)
  k.label('a = '+a+' km',A,cLabel);k.label('4 km',B,oLabel);k.label(theta+'°',P,white)
  if(step>=2)k.label('c '+val(c)+' km',mul(plus(A,B),.5),pLabel)
@@ -354,11 +360,14 @@ function determinant(k,[b,d],step){
  const board=studyPart(slate(k,5.32,3.44,s/2,-.055),'向量坐标板','底板每格的边长代表半个单位。图形缩放时，可用白色单位正方形校准长度。')
  // Support the graduated face and register its end rails on the underside.
  const rim=k.mat('#304b59',1,.47,.32),foot=k.mat('#172a36')
- k.soft([5.236,.016,3.356],rim,[0,-.0085,0],board,.006)
+ k.soft([5.236,.013,3.356],rim,[0,-.007,0],board,.006)
  for(const sign of [-1,1]){
-  k.soft([.228,.079,3.303],rim,[sign*2.419,-.131,0],board,.023)
-  for(const j of [-1,1])k.cyl(.101,.087,.042,foot,[sign*2.419,-.189,j*1.463],board)
+  const rail=k.soft([.228,.079,3.303],rim,[sign*2.419,-.136,0],board,.023)
+  studyPart(rail,'坐标板托梁','两根托梁平行于纵轴。旋转图板后，可以沿托梁辨认纵坐标的方向。')
+  for(const j of [-1,1])studyPart(k.cyl(.101,.087,.042,foot,[sign*2.419,-.1965,j*1.463],board),
+   '坐标板支脚','四个支脚承托两根托梁，使坐标板保持水平。俯视坐标板可以直接比较两个图形的面积。')
  }
+ indexPanels(board)
  k.view([.12,.19,.02,-.09][step],[1.05,.91,1.36,1.26][step],1.08)
  const ua=[s,0,0],va=[0,0,-s],diag=plus(ua,va)
  const unit=ruling(k,[[O,ua],[ua,diag],[diag,va],[va,O]],white,.87,g)
@@ -388,25 +397,28 @@ function determinant(k,[b,d],step){
   const outline=head?[[0,width],[end,width],[end,.11],[len,0],[end,-.11],[end,-width],[0,-width]]:
    [[0,width],[len,width],[len,-width],[0,-width]]
   const shape=new T.Shape(outline.map(([x,y])=>new T.Vector2(x,y*(y>0?left:right))))
-  const depth=head?.024:.01
+  // The two translated strokes meet in projection at u + v. Draw
+  // each above the grid and below both vector bodies, without overlap.
+  const depth=head?.024:.004
   const geo=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false}).rotateX(-PI/2)
   const line=k.mesh(geo,head?enamel(k,color):k.basic(color,.82),
-   [from[0],(head?side*.014:-.034)-depth/2,from[2]],g)
+   [from[0],(head?side*.014:-.034+side*.003)-depth/2,from[2]],g)
   line.rotation.y=Math.atan2(-vec[2],vec[0])
   return line
  }
- studyPart([stroke(v,u,orange,1,false),stroke(u,v,cyan,-1,false)],'向量平移补边','把 u 的起点平移到 v 的终点，再把 v 的起点平移到 u 的终点。两条补边在 u + v 处相遇。')
+ studyPart(stroke(v,u,orange,1,false),'第一列平移边','把 u 的起点移到 v 的终点。金色补边与 u 等长、同向，终点是 v + u。')
+ studyPart(stroke(u,v,cyan,-1,false),'第二列平移边','把 v 的起点移到 u 的终点。青色补边与 v 等长、同向，两条补边在 u + v 处相遇。')
  studyPart(stroke(O,u,orange,1,true),'第一列向量','横向单位向量变成 u = (2, 1)。按先 u 后 v 的顺序计算行列式，交换顺序会使行列式变号。')
  studyPart(stroke(O,v,cyan,-1,true),'第二列向量','纵向单位向量变成 v = (b, d)。结合第一列向量 u，行列式为 2d − b。')
- const tip=spark(k,v,cLabel,.078,g)
- tip.children[0].scale.y=.52
+ const tip=spark(k,plus(v,[0,.055,0]),cLabel,.078,g)
+ tip.children[0].scale.y=.3
  studyPart(tip,'第二列向量端点','点选青色端点可让 d 变号，b 保持不变。端点落在直线 y = x/2 上时，两列向量共线。')
  k.bind?.(tip,1,-d)
  k.label('u = (2, 1)',u,oLabel,g);k.label('v = ('+b+', '+d+')',v,cLabel,g)
  if(step>0)k.label(step===1?'u + v':step===2?'det = '+det:'面积 '+area,C,det<0?pLabel:oLabel,g)
  const pen=studyPart(spark(k,O,white,.057,g),'定向描边点','从原点出发，依次经过 u、u + v、v 再回到原点。行列式为零时，光点沿同一直线往返。')
  pen.children[0].scale.y=.5
- const path=[O,u,C,v,O].map(([x,,z])=>new T.Vector3(x,.075,z))
+ const path=[O,u,C,v,O].map(([x,,z])=>new T.Vector3(x,.115,z))
  pen.position.copy(path[0])
  k.tick(t=>{
   const i=min(3,Math.floor(t*4)),w=t*4-i
@@ -430,13 +442,16 @@ function saddle(k,[x,y],step){
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
  const skin=k.mat('#ffffff',.67,.19,.31);skin.vertexColors=true;skin.forceSinglePass=true
  studyPart(k.mesh(geo,skin),'双曲抛物面','曲面上的每一点都满足 z = x² − y²。图中竖直方向经过压缩，高度要按函数值读取。')
- const grid=[]
+ const fixedX=[],fixedY=[]
  for(let i=-6;i<=6;i++)for(let j=0;j<count;j++){
   const a=i/4,b=-1.5+3*j/count,next=b+3/count
-  if(a!==x)grid.push([p(a,b),p(a,next)])
-  if(a!==y)grid.push([p(b,a),p(next,a)])
+  // In the last view both origin sections have their own opaque ribs.
+  if(step===3&&a===0)continue
+  if(a!==x)fixedX.push([p(a,b),p(a,next)])
+  if(a!==y)fixedY.push([p(b,a),p(next,a)])
  }
- studyPart(ruling(k,grid,'#afffff',.48),'曲面坐标网','每条网线固定 x 或 y 中的一个坐标。沿着不同方向的网线看，曲面的弯曲方向相反。')
+ studyPart(ruling(k,fixedX,'#afffff',.48),'等横坐标网线','每条网线上的 x 相同。沿线改变 y，在 y = 0 时高度最大，向两端走高度下降。')
+ studyPart(ruling(k,fixedY,'#afffff',.48),'等纵坐标网线','每条网线上的 y 相同。沿线改变 x，在 x = 0 时高度最小，向两端走高度上升。')
  const u=t=>p(3*t-1.5,y),v=t=>p(x,3*t-1.5)
  // Parameterise by the varying coordinate, so the cross-section rings
  // land on actual mesh vertices, including the intersection and extrema.
@@ -478,10 +493,12 @@ function saddle(k,[x,y],step){
   k.label('x = '+x,v(.91),cLabel)
  }
  k.label(label,point,white)
- const cursor=studyPart(spark(k,O,white,.047),'截线追踪点',step===1?'光点沿固定 x 的截线移动，经过 y = 0 时由上升转为下降。':'光点沿固定 y 的截线移动，经过 x = 0 时由下降转为上升。')
+ const cursor=studyPart(spark(k,O,white,.047),'截线追踪点',step===1?'光点沿固定 x 的截线移动，经过 y = 0 时由上升转为下降。':
+  step===3?'光点沿 y = 0 的截线移动。在原点处高度最低，沿另一方向的截线看，原点却是最高点。':'光点沿固定 y 的截线移动，经过 x = 0 时由下降转为上升。')
  // The loop stays normal to the tangent. It can still be seen as the
  // smaller cursor passes through the larger fixed intersection marker.
  const ring=k.mesh(new T.TorusGeometry(.11,.012,6,32),k.basic(white),O,cursor)
+ studyPart(ring,'截线跟踪环','圆环的中心沿抛物线移动，环面始终垂直于曲线在该点的切线。经过最高点或最低点时，圆环竖直。')
  const axis=new T.Vector3(0,0,1),tangent=new T.Vector3()
  const move=t=>{
   const q=3*t-1.5
@@ -793,7 +810,8 @@ function crystal(k,[n],step){
  const atom=step?null:new T.SphereGeometry(r,36,24)
  const dome=step===2||step===3?new T.SphereGeometry(r,36,16,0,full,0,PI/2):null
  const flat=dome?section([1,0,0],[0,0,1],full,36):null
- const signs=[-1,1],lit=[],internal=[],edges=[],cornerCuts=[],faceCuts=[]
+ const signs=[-1,1],lit=[],internal=[],longEdges=[],endEdges=[],cornerCuts=[],faceCuts=[]
+ const seam=new Map(),wireRadius=.012
  for(let i=0;i<n;i++){
   const shift=i-(n-1)/2,g=k.group([side*shift,0,0])
   const shared=d=>d>0?i<n-1:i>0
@@ -804,10 +822,19 @@ function crystal(k,[n],step){
     const a=[-half,half*d,half*e]
     if(axis===1)a.push(a.shift())
     if(axis===2)a.unshift(a.pop())
-    const b=a.slice();b[(3-axis)%3]=half
-    const edge=k.rod(a,b,.012,wire,g)
-    edges.push(edge)
+    const b=a.slice(),along=(3-axis)%3,trim=step===2?0:r
+    a[along]+=trim;b[along]=half-trim
+    const edge=k.rod(a,b,wireRadius,wire,g)
+    if(axis)endEdges.push(edge)
+    else longEdges.push(edge)
     if(axis&&a[0]>0&&i<n-1)internal.push(edge)
+    // Both Y and Z edges keep their local X parallel to the cell row.
+    // Only the facing edges need a clipped profile as the cells open.
+    const sign=Math.sign(a[0])
+    if(step&&axis&&shared(sign)){
+     if(!seam.has(sign))seam.set(sign,edge.geometry.clone())
+     edge.geometry=seam.get(sign)
+    }
    }
   }
   const transparent=k.basic('#20b89d',.043)
@@ -858,7 +885,8 @@ function crystal(k,[n],step){
   if(step===3&&i===n-1)k.label('合计 '+4*n+' 个原子',[0,-half,half],white,g)
   lit.push({g,shift,transparent,boundary})
  }
- studyPart(edges,'晶胞棱线','沿深色棱线找出一个立方体的八个顶点。相邻晶胞共用一个面，面上的四条棱和四个顶点也随之重合。')
+ studyPart(longEdges,'排列方向棱线','这四条平行的棱连接一个晶胞的两个端面。沿棱的方向再走一个棱长，就到了相邻晶胞的对应位置。')
+ studyPart(endEdges,'晶胞端面棱线','每个正方形端面由四条棱围成。相邻晶胞合拢后，公共面上的四条棱恰好重合。')
  studyPart(cornerCuts,'顶点原子切面','观察顶点处的扇形切面。三个互相垂直的晶胞边界面都通过球心，每个面将份额对半分，留下球体的八分之一。')
  studyPart(faceCuts,'面心原子切面','面心处的圆形切面通过球心。拉开相邻晶胞可以看见相对的两个圆面，合拢后两半正好拼成一个原子。')
  // Count sites on the front face without moving an atom off its lattice site.
@@ -867,10 +895,19 @@ function crystal(k,[n],step){
   if(step!==2)measure(k,[[-q,-q,z],[q,-q,z],[q,q,z],[-q,q,z],[-q,-q,z]],{parent:g,color:orange})
   if(step!==1)trace(k,t=>[1.31*r*cos(full*t),1.31*r*sin(full*t),z],{parent:g,color:cyan})
  }
+ const original=longEdges[0].geometry.attributes.position
+ let previousLimit
  const placeCells=t=>{
   const fraction=step?sin(PI*t)**2:0
   const closed=fraction<1e-7
   for(const item of internal)item.visible=!closed
+  const limit=closed?wireRadius:min(wireRadius,.417*fraction/2)
+  if(limit!==previousLimit)for(const [sign,geo] of seam){
+   const pos=geo.attributes.position
+   for(let i=0;i<pos.count;i++)pos.setX(i,sign*min(limit,sign*original.getX(i)))
+   pos.needsUpdate=true
+  }
+  previousLimit=limit
   for(const {g,shift,transparent,boundary} of lit){
    g.position.x=shift*(side+.417*fraction)
    transparent.opacity=.024+.061*sin(PI*t)**2

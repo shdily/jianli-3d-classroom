@@ -83,8 +83,8 @@ function stomata(k,[d],s){
   const path=arc(64,t=>new T.Vector3(boundary(col,2*t-1),1.53*(2*t-1),0))
   batch(k,new T.TubeGeometry(new T.CatmullRomCurve3(path),80,.009,7),seam,surfaces,skin)
  }
- for(const y of [-1.716,1.716])for(let x=-3;x<=3;x++)k.soft([.802,.346,.485],walls[Math.abs(x)%2],[x*.816,y,-.252],skin)
- batch(k,speck,k.mat('#497849',.72),cells,skin)
+ for(const y of [-1.718,1.718])for(let x=-3;x<=3;x++)k.soft([.811,.384,.482],walls[Math.abs(x)%2],[x*.816,y,-.256],skin,.01)
+ part(batch(k,speck,k.mat('#497849',.72),cells,skin),'表皮细胞核','深绿色小点标出周围表皮细胞的细胞核。对照两枚保卫细胞，观察开度改变时哪些细胞核会随之移动。')
  const mat=shell('#19c04d',.72,1.22);mat.side=T.DoubleSide
  const chloroplast=luminous(k,'#3ca432'),core=luminous(k,'#b1e737',.18)
  const edge=arc(48,t=>[gap*(1-(t*2-1)**2)**.58,(t*2-1)*1.526,0])
@@ -93,15 +93,17 @@ function stomata(k,[d],s){
  k.tick(t=>mat.uniforms.power.value=1.16+.16*sin(tau*t))
  for(const side of [-1,1]){
   const pos=[],tri=[],n=42,m=26
-  for(let i=0;i<=n;i++)for(let j=0;j<=m;j++){
+  // Both poles and the closing meridian share their actual vertices.
+  // This also gives the translucent shell a continuous lighting normal.
+  const index=(i,j)=>i===0?0:i===n?1+(n-1)*m:1+(i-1)*m+j%m
+  for(let i=0;i<=n;i++)for(let j=0;j<m;j++){
    const u=2*i/n-1,a=tau*j/m,w=(1-u*u)**.58
    const inner=gap*w,thickness=(1.21-.097*d)*w
-   pos.push(side*(inner+thickness*.5*(1+cos(a))),1.53*u,.45*w*sin(a))
-   if(i&&j){
-    const h=i*(m+1)+j
-    // At the poles a whole ring collapses to one point.
-    if(i>1)tri.push(h-m-2,side<0?h-m-1:h,side<0?h:h-m-1)
-    if(i<n)tri.push(h-m-2,side<0?h:h-1,side<0?h-1:h)
+   if(!j||i>0&&i<n)pos.push(side*(inner+thickness*.5*(1+cos(a))),1.53*u,.45*w*sin(a))
+   if(i){
+    const lo=index(i-1,j),nextLo=index(i-1,j+1),hi=index(i,j),nextHi=index(i,j+1)
+    if(i>1)tri.push(lo,side<0?nextLo:nextHi,side<0?nextHi:nextLo)
+    if(i<n)tri.push(lo,side<0?nextHi:hi,side<0?hi:nextHi)
    }
   }
   const geo=new T.BufferGeometry()
@@ -171,7 +173,7 @@ function root(k,[n],s){
   '沿根的长轴比较第二区和第三区。第三区的细胞明显更长，许多细胞沿同一方向伸长，推动幼根伸长。',
   '从根尖数到第四区，能看到许多表皮细胞向外伸出根毛。合拢后沿根毛找到它们在表皮上的起点，这些突起扩大了吸收面积。'
  ]
- const boundaries=[]
+ const boundaries=[],interior=[]
  for(const [j,[bottom,top]] of sections.entries()){
   const section=part(k.group([0,0,0],stem),rootParts[j],notes[j])
   const m=luminous(k,colors[j],n===j+1?.39:.12,.11)
@@ -194,7 +196,7 @@ function root(k,[n],s){
     cells.push([[.542*sin(a),bottom+(l+.5)*h,.542*cos(a)],[1,h-.016,1],[0,a,0]])
    }
    batch(k,cell,m,cells,section)
-   k.cyl(.486,.486,top-bottom-.002,ink,[0,(top+bottom)/2,0],section)
+   interior.push(k.cyl(.486,.486,top-bottom-.002,ink,[0,(top+bottom)/2,0],section))
    boundaries.push(k.ring(.586,.021,k.basic(ivory),[0,bottom,0],section))
   }
   if(j===3){
@@ -209,7 +211,8 @@ function root(k,[n],s){
      const point=(r,h)=>[r*sin(a),y+h,r*cos(a)]
      hairs.push([point(.579,0),[1,1,length],[0,a,0]])
      bases.push([point(.597,0),[.054,.048,.054]])
-     ends.push([point(.579+length,path.points.at(-1).y),.024])
+     // The tube stretches along local z, including its sloping end rim.
+     ends.push([point(.579+length,path.points.at(-1).y),[.028,.028,.028*length],[0,a,0]])
     }
     extensions.push(batch(k,new T.TubeGeometry(path,16,.024,8),m,hairs,section))
    }
@@ -219,12 +222,17 @@ function root(k,[n],s){
   k.bind?.(section,0,j+1)
   k.label((j+1)+' '+rootParts[j],[j%2?.56:-.56,(bottom+top)/2,.33],n===j+1?gold:colors[j],stem)
   if(j+1===n){
-   const ring=k.ring(.682,.038,luminous(k,'#ff7915',.27),[0,0,0],stem)
+   const highlight=luminous(k,'#ff7915',.27)
+   // Leave the hair-bearing meridians clear over the entire vertical sweep.
+   const ring=j===3?batch(k,new T.TorusGeometry(.682,.038,8,8,tau/14-.224),highlight,
+    Array.from({length:14},(_,i)=>[[0,0,0],1,[-PI/2,0,PI/2+.112+i*tau/14]]),stem)
+    :k.ring(.682,.038,highlight,[0,0,0],stem)
    ring.userData.helper=true
    k.tick(t=>ring.position.y=bottom+.06+(top-bottom-.12)*(.5-.5*cos(t*tau)))
   }
  }
  studyPart(boundaries,'分区标线','从尖端向上，每越过一道白色标线，区域编号就加一。三道标线方便在模型上区分四个区域，真实幼根的相邻区域是逐渐过渡的。')
+ studyPart(interior,'幼根内部','深色圆柱表示表层细胞以内的部分，内部组织在这里省略。对照外层细胞的长短和根毛所在的位置，可以区分根尖的各个区域。')
 }
 function ear(k,[n],s){
  k.view([.16,-.14,.12,.015][s],[.26,.1,.17,.02][s],1.08)
@@ -709,31 +717,34 @@ function ecosystem(k,[a,b],s){
  const tinted=(shape,items,parent,material=finish)=>{
   const mesh=batch(k,shape,material,items,parent)
   items.forEach((item,i)=>mesh.setColorAt(i,color.set(item[3])))
+  return mesh
  }
- const gravel=arc(45,t=>{
-  const r=.28+.574*Math.abs(sin(t*126.65))
-  return [[r*cos(t*66),.054,r*sin(t*66)],[.062,.04,.061],undefined,'#b69153']
- })
- const moss=arc(33,t=>{
-  const r=.5+.288*(1+cos(t*78))*.5
-  return [[r*cos(t*47),.08,r*sin(t*47)],[.088,.129,.071],[0,t*4,.427*cos(t*33)],'#74ad24']
- })
- const ground=[...gravel,...moss],rim=k.mat('#305059',1,.58,.28),soil=k.mat('#745334',1,.1,.68)
+ const rim=k.mat('#305059',1,.58,.28),soil=k.mat('#745334',1,.1,.68)
+ // Leave the footfalls clear. Short stones occupy the inner rings and
+ // taller tufts sit around the edge, away from the moving animal bodies.
+ const ground=[]
+ for(const [r,count] of [[.276,11],[.44,17],[.602,23],[.81,25]])for(let i=0;i<count;i++){
+  const angle=tau*i/count+r*7,x=r*cos(angle),z=r*sin(angle)
+  ground.push(r<.7?[[x,.054,z],[.062,.04,.061],undefined,'#b69153']
+   :[[x,.08,z],[.079,.119,.071],[0,angle,.36*cos(i*3)],'#74ad24'])
+ }
  for(let j=0;j<3;j++){
   const x=(j-1)*2.43,y=-1.306+.692*j,g=k.group([x,y,0])
   platforms.push(g)
   g.name='level-'+j
   part(g,levels[j],['植物','食叶幼虫','食虫鸟'][j]+'所在的营养级获得 '+energy[j]+' kJ 能量。比较能量大小请读数，台座尺寸相同。')
-  k.cyl(.943,.789,.269,rim,[0,-.158,0],g)
-  k.cyl(.932,.946,.088,soil,[0,.001,0],g)
-  k.ring(.945,.028,luminous(k,colors[j],.29),[0,-.039,0],g)
-  tinted(speck,ground,g)
+  const cover=ground.filter(([[x,,z]])=>!j||Math.abs(z)>.41||(j===1?Math.abs(x)>.78:Math.abs(x+.136)>.31))
+  studyPart([k.cyl(.943,.789,.269,rim,[0,-.158,0],g),
+   k.cyl(.932,.946,.088,soil,[0,.001,0],g),
+   k.ring(.945,.028,luminous(k,colors[j],.29),[0,-.039,0],g),
+   tinted(speck,cover,g)],'营养级台座','从低到高依次放置植物、食叶幼虫和食虫鸟。台座高度标出食物链的顺序，各级的能量大小请比较千焦读数。')
   k.label(levels[j]+' '+energy[j]+' kJ',[0,0,.91],colors[j],g)
   if(j===0)continue
   const rate=j===1?a:b,fromX=x-1.725
   const start=[fromX,y-.135,.175],finish=[x-.772,y+.406,.175]
   const color=s===3||s===0||s===j?'#f26922':'#497975'
-  part(k.arrow(start,finish,color,.053),'能量传递方向','能量从生产者传给初级消费者，再传给次级消费者。')
+  part(k.arrow(start,finish,color,.053),j===1?'植物到幼虫':'幼虫到鸟',
+   (j===1?'食叶幼虫取食植物':'食虫鸟捕食幼虫')+'，箭头从食物指向取食者。这一段按 '+rate+'% 传递，'+energy[j-1]+' kJ 中有 '+energy[j]+' kJ 进入下一级。')
   const flux=beacon(k,start,colors[j],k.root,.073)
   flux.userData.helper=true
   const begin=from(start),end=from(finish)
@@ -763,12 +774,15 @@ function ecosystem(k,[a,b],s){
  }
  // Broad leaves with raised midribs.
  const stem=platforms[0],plant=k.group([0,.045,0],stem)
- const axis=k.tube([[0,0,0],[.04,.713,0],[-.079,1.473,0]],.042,'#33823d',plant)
- const rib=new T.CatmullRomCurve3(arc(12,t=>new T.Vector3(0,.407-.43*cos(PI*t),.082*sin(PI*t))))
+ const stemTip=[-.079,1.473,0]
+ const axis=k.tube([[0,-.018,0],[.04,.713,0],stemTip],.042,'#33823d',plant)
+ specks(k,[[stemTip,.049]],axis.material,plant)
+ const rib=new T.CatmullRomCurve3(arc(12,t=>new T.Vector3(0,.407-.39*cos(PI*t),.086*sin(PI*t))))
  const ribShape=new T.TubeGeometry(rib,18,.013,7),vein=k.mat('#cef167')
  for(let i=0;i<7;i++){
   const ang=i%2?.556:-.626
   const stalk=k.group(axis.geometry.parameters.path.getPointAt((.234+.187*i)/1.473),plant)
+  part(stalk,'植物叶片','沿浅色叶脉看叶片怎样连到茎上。植物通过光合作用把光能转化为有机物中的化学能，食叶幼虫取食叶片获得其中一部分。')
   stalk.rotation.set(0,.4*cos(i*2),ang*(1.89-.1*i))
   const leaf=form([0,.407,0],[.249-i*.009,.438,.082],i%2?'#28af56':'#75c32d',stalk)
   leaf.rotation.y=.184
@@ -784,7 +798,13 @@ function ecosystem(k,[a,b],s){
   k.tick(t=>seg.position.y=rest+.058*sin(j*.868+tau*t))
   if(j===0){
    batch(k,round,k.mat(ink),[-1,1].map(z=>[[-.54,.237,z*.758],.164]),seg)
-   for(const z of [-1,1])k.tube([[-.353,.631,.464*z],[-.498,1.01,.653*z],[-.763,1.42,.709*z]],.074,ink,seg)
+   const tips=[]
+   for(const z of [-1,1]){
+    const tip=[-.763,1.42,.709*z]
+    k.tube([[-.353,.631,.464*z],[-.498,1.01,.653*z],tip],.074,ink,seg)
+    tips.push([tip,.087])
+   }
+   specks(k,tips,k.mat(ink),seg)
   }
   if(j>0)for(const z of [-1,1]){
    const foot=[x-.033,.085,z*.23]
@@ -919,19 +939,21 @@ function diversity(k,[a,b],s){
  const floor=-1.228+.113/2,level=1.511
  for(const x of sides)for(const z of sides)posts.push([[1.034*x,.1925,.419*z],[.033,2.732,.033]])
  const lip=sides.map(sign=>[[0,level-.022,sign*.446],[2.056,.016,.012]])
- const bubbles=arc(15,t=>[[.83*sin(91*t),1.207*cos(27*t)+.18,-.33],.018+(.012*cos(64*t))])
+ const bubbles=arc(15,t=>[[.83*sin(91*t),.987*cos(27*t)+.398,-.372],.018+(.012*cos(64*t))])
  const gravel=Array.from({length:33},(_,i)=>{
   const row=Math.floor(i/11),x=(i%11-5)*.184
-  return [[x+.013*sin(i*7),floor+.08,(row-1)*.269+.032*cos(i*5)],[.096,.08,.081]]
+  return [[x+.005*sin(i*7),floor+.08,(row-1)*.211+.017*cos(i*5)],[.083,.08,.081]]
  })
  const postShape=new T.CylinderGeometry(1,1,1,10),railShape=new T.BoxGeometry()
  const speck=new T.SphereGeometry(1,8,6),air=k.mat('#7ce4cf',.46)
  // All three tanks have the same rooted plants. Only the fish and the
  // bubbles move, and each tank still owns its own selectable assembly.
- const plants=mergeGeometries([0,1,2].map(i=>{
-  const x0=.728-.087*i
-  const path=arc(9,t=>new T.Vector3(x0-.162*t+.046*sin(9*t),floor+t*(.384-.054*i),-.374))
-  return new T.TubeGeometry(new T.CatmullRomCurve3(path),20,.046,10)
+ const plants=mergeGeometries([0,1,2].flatMap(i=>{
+  const x0=.808-.166*i
+  const path=arc(9,t=>new T.Vector3(x0-.124*t+.026*sin(7*t),floor-.029+t*(.405-.049*i),-.381))
+  const tip=path.at(-1)
+  return [new T.TubeGeometry(new T.CatmullRomCurve3(path),20,.032,10),
+   new T.SphereGeometry(.037,10,6).translate(tip.x,tip.y,tip.z)]
  }))
  for(let j=0;j<3;j++){
   const x=2.319*(j-1),N=counts[j],tone=tones[j]
@@ -942,9 +964,10 @@ function diversity(k,[a,b],s){
   batch(k,postShape,glass,posts,tank)
   batch(k,railShape,glass,lip,tank)
   const bubble=batch(k,speck,air,bubbles,tank)
+  part(bubble,'水中气泡','浅色气泡在鱼群后面上下浮动。三个水箱都有相同的气泡，统计个体时只数鱼。')
   k.tick(t=>bubble.position.y=.065*sin(tau*t))
-  batch(k,speck,rock,gravel,tank).name='gravel'
-  k.mesh(plants,'#58ad3c',[0,0,0],tank).name='aquatic-plant'
+  part(batch(k,speck,rock,gravel,tank),'缸底砾石','灰色砾石铺在缸底。调节鱼的数量时，三缸的砾石排列保持相同，便于对照鱼群的变化。').name='gravel'
+  part(k.mesh(plants,'#58ad3c',[0,0,0],tank),'水草','绿色水草固定在水箱后方。这里抽样的对象是鱼，计算鱼类的多样性时不把水草算作第四种鱼。').name='aquatic-plant'
   const body=luminous(k,tone,.19,.18),trim=k.mat(j===1?'#2ad6bd':'#ffcb57',1,.13,.28)
   const h=[.167,.138,.221][j]
   const fins=[],pale=[],markings=[],lobes=[[[0,0,0],[.08,.062,.048]]]

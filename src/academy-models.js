@@ -93,47 +93,57 @@ function spherecut(k,[R,d],step){
    prev=p
   }
  }
- const net=[ruling(k,grid,'#168777',.37)]
+ studyPart(ruling(k,grid,'#168777',.37),'球面经线','每条经线都经过两极。沿着它从赤道走向球顶，观察水平截面的半径怎样变化。')
  const latitude=k.basic('#198778',.67),circles=[]
  for(let i=-2;i<=2;i++){
   const a=i*PI/6
+  // The highlighted circle takes the place of a coincident latitude.
+  if(abs(y-R*s*sin(a))<1e-7)continue
   const geo=circles[abs(i)]??=new T.TorusGeometry(R*s*cos(a),.011,6,80)
   const ring=k.mesh(geo,latitude,[0,R*s*sin(a),0])
   ring.rotation.x=-PI/2
-  net.push(ring)
+  if(i)studyPart(ring,'球面纬圈','各纬圈都与截平面平行。球心上下等距离的两个平面截出的圆大小相同。')
+  else studyPart(ring,'赤道大圆','这个水平圆的圆心就是球心。把截平面移到这里，截面半径就等于球半径。')
   bind(k,ring,0,next(R,5,8))
  }
- studyPart(net,'球面经纬网','各纬圈平行于截面。沿经线从赤道走向球顶，观察纬圈的半径怎样变化。')
- const cut=k.cyl(radius,radius,.018,k.mat(orange,.5,.19,.3),[0,y,0])
+ // Match all 112 edges of the opening and the sampling of the orange rim.
+ const cut=k.mesh(new T.CylinderGeometry(radius,radius,.018,112),k.mat(orange,.5,.19,.3),[0,y,0])
  studyPart(cut,'截面圆盘','平面截球体得到的圆盘面积为 πr²。点选圆盘可改变球心到截面的距离 d。')
  const rim=k.ring(radius,.032,enamel(k,orange),[0,y,0]);bind(k,cut,1,next(d,0,4))
  // The disk fills a circular opening. Avoid a second transparent face
  // through the middle of the disk, especially at the equator.
- const q=2.09,frame=new T.Shape(),opening=new T.Path()
- frame.moveTo(-q,-q);frame.lineTo(-q,q);frame.lineTo(q,q);frame.lineTo(q,-q);frame.closePath()
+ const square=q=>[[-q,-q],[-q,q],[q,q],[q,-q]].map(v=>new T.Vector2(...v))
+ const q=2.09,frame=new T.Shape(square(q)),opening=new T.Path()
  opening.absarc(0,0,radius,0,turn,false)
  frame.holes.push(opening)
  const pane=k.mesh(new T.ShapeGeometry(frame,56),k.basic('#e38632',.069),[0,y,0])
  pane.rotation.x=-PI/2
- const plane=[pane,
-  copies(k.rod([-q,y,0],[q,y,0],.009,brass),[[0,0,-q],[0,0,q]]),
-  copies(k.rod([0,y,-q],[0,y,q],.009,brass),[[-q,0,0],[q,0,0]])]
- studyPart(plane,'截平面','方框只标出截平面的一部分。改变 d 时平面平行移动，球心保持不动。')
+ studyPart(pane,'截平面','改变 d 时平面平行移动，球心保持不动。平面落在球体内的部分就是截面圆盘。')
+ const border=new T.Shape(square(q+.018))
+ border.holes.push(new T.Path(square(q).reverse()))
+ const trim=k.mesh(new T.ExtrudeGeometry(border,{depth:.018,bevelEnabled:false}),brass,[0,y-.009,0])
+ trim.rotation.x=-PI/2
+ studyPart(trim,'截平面边框','方框只标出截平面的显示范围。它的边长固定，计算截面面积时只量圆盘。')
  const P=[0,y,0],end=[radius,y,0]
  bind(k,studyPart(tip(k,O,metal,.072),'球心','从球心向截平面作垂线，垂足就是截面圆心。d 为零时两心重合。'),0,next(R,5,8))
  if(d){
-  const normal=k.rod(O,P,.023,coral)
+  studyPart(k.rod(O,P,.023,coral),'球心到截面的垂线段','从球心沿垂线到截面圆心的距离是 d。固定球半径时，d 越小，截面越大。')
   studyPart(k.rod(P,end,.032,enamel(k,orange)),'截面半径','截面圆心到圆周的距离是 r。固定 R，增大 d 时，r 随之减小。')
   studyPart(k.rod(O,end,.024,enamel(k,jade)),'球半径','球心连到截面圆周上的一点得到斜边 R，勾股定理给出 R²＝d²＋r²。')
-  const h=min(.15,y*.7)
-  studyPart([normal,k.rod([h,y-h,0],[0,y-h,0],.011,ink),k.rod([h,y-h,0],[h,y,0],.011,ink)],'球心到截面的垂线段','这条线段长 d。它垂直于截平面，也垂直于截面内过垂足的半径。')
+  // Seat the two ends against the rods and clear both centre markers.
+  const h=min(.15,y/2),w=.01
+  const angle=new T.Shape([[.023,-h-w],[h+w,-h-w],[h+w,-.032],[h-w,-.032],
+   [h-w,-h+w],[.023,-h+w]].map(v=>new T.Vector2(...v)))
+  studyPart(k.mesh(new T.ExtrudeGeometry(angle,{depth:2*w,bevelEnabled:false}),ink,[0,y,-w]),
+   '截面直角标记','球心到截面的垂线与截面半径成直角，所以能用勾股定理求出截面半径。')
   studyPart(tip(k,P,coral,.065),'截面圆心','球心在平面上的正投影到截面圆周上各点等距，因此它是截面圆心。')
   k.label('d = '+d+' cm',times(P,.55),coral)
  }else studyPart(k.rod(O,end,.033,enamel(k,orange)),'大圆半径','平面经过球心，截面半径 r 就等于球半径 R，此时截面面积最大。')
  k.label('R = '+R+' cm',times(end,.63),jade)
  k.label('r '+fmt(r)+' cm',[-radius,y,0],orange)
  const bead=tip(k,end,orange,.064)
- studyPart([rim,bead],'截面圆周','动点沿球面与截平面的交线走一周。它到球心的距离为 R，到截面圆心的距离为 r。')
+ studyPart([rim,bead],'截面圆周','圆周是球面和截平面的交线，围成的圆盘就是截面。球心距面越大，圆周越短。')
+ studyPart(bead.children.filter(o=>o.isMesh),'圆周动点','沿圆周走一圈，这个点到球心的距离始终为 R，到截面圆心的距离始终为 r。')
  k.tick(t=>{
   bead.position.set(...point(radius,turn*t,y))
   bead.rotation.y=turn*t
@@ -148,24 +158,31 @@ function dotproduct(k,[b,t],step){
  const grid=[]
  for(let i=-4;i<=4;i++)grid.push([[i*s,-1.65,-.15],[i*s,1.94,-.15]])
  for(let i=0;i<=4;i++)grid.push([[-3.24,i*s-1.48,-.15],[3.24,i*s-1.48,-.15]])
- const runners=[-1,1].map(d=>k.box([.082,3.72,.046],metal,[d*3.18,.096,-.265]))
- studyPart([board,...runners,ruling(k,grid,stone,.47)],'单位方格板','每格边长代表一个单位。横向数格能估读投影的长度，左右方向决定投影数的符号。')
- studyPart(k.rod([-3.18,-1.48,0],[3.18,-1.48,0],.011,stone),'投影基线','沿向量 a 所在直线取向右为正。垂足落在起点左侧时，投影数为负。')
+ const runners=[-1,1].map(d=>k.box([.082,3.72,.046],metal,[d*3.18,.096,-.2695]))
+ studyPart(board,'单位方格板','从正面观察，两个向量共用同一个起点。向量 a 的方向规定了横坐标的正向。')
+ studyPart(runners,'背面支条','两根支条贴在方格板背面，与投影方向垂直。转动模型可看清基线、向量和动点的前后位置。')
+ studyPart(ruling(k,grid,stone,.47),'投影方格线','每格边长代表一个单位。从共同起点向左或向右数格，可以估读投影数。')
+ studyPart(k.rod([-3.18,-1.48,-.126],[3.18,-1.48,-.126],.011,stone),'投影基线','沿向量 a 所在直线取向右为正。垂足落在起点左侧时，投影数为负。')
  studyPart(k.arrow(P,A,enamel(k,orange),.032),'向量 a','向量 a 的长度固定为 3。用这个长度乘 b 在 a 方向上的投影数，就得到数量积。')
  studyPart(k.arrow(P,B,enamel(k,jade),.032),'向量 b','两个向量共用起点。保持夹角不变，b 的长度加倍，数量积也变为原来的两倍。')
  const handle=tip(k,B,jade,.125)
  studyPart(handle,'向量 b 的终点','拖动终点改变 b 的长度和方向。把它移到两向量共同起点的正上方，观察投影数是否变为零。')
  k.dragXY?.(handle,(x,y)=>({0:hypot(x,y+1.48)/s,1:atan2(max(0,y+1.48),x)*180/PI}))
  const arc=seq(30,u=>[.51*cos(theta*u),.51*sin(theta*u)-1.48,-.086])
- studyPart([sheet(k,[[0,P[1],-.086],...arc],orange,.35),k.tube(arc,.012,k.basic('#ffbc5e'))],'向量夹角','夹角由锐角变成钝角时，cos θ 从正变负。恰好垂直时数量积为零。')
- const path=Array.from({length:12},(_,j)=>[[F[0],F[1]+j*height*s/12,.061],[F[0],F[1]+(j+.58)*height*s/12,.061]])
+ studyPart(sheet(k,[[0,P[1],-.086],...arc],orange,.35),'向量夹角','夹角由锐角变成钝角时，cos θ 从正变负。恰好垂直时数量积为零。')
+ studyPart(k.tube(arc,.012,k.basic('#ffbc5e')),'夹角弧线','弧线从向量 a 的方向转向向量 b。只改变 b 的长度，弧线张开的角度不变。')
+ // Keep the drop line in front of both arrowheads but stop at the handle.
+ const z=.104,drop=height*s-.13,dashes=Math.ceil(drop/.16)
+ const path=Array.from({length:dashes},(_,j)=>[j,j+.58].map(u=>[F[0],F[1]+u*drop/(dashes-.42),z]))
  const dx=projection>0?-.116:.116
- path.push([[F[0]+dx,F[1],.061],[F[0]+dx,F[1]+.116,.061]],
-  [[F[0]+dx,F[1]+.116,.061],[F[0],F[1]+.116,.061]])
+ const corner=[F[0]+dx,F[1]+.116,z]
+ studyPart(ruling(k,[[[F[0]+dx,F[1],z],corner],[corner,[F[0],F[1]+.116,z]]],'#fff4dc',.94),
+  '投影直角标记','虚线与基线始终成直角。拖动 b 的终点时，直角标记跟着垂足沿基线移动。')
  const guide=ruling(k,path,'#fff4dc',.94)
  if(projection)studyPart(k.arrow([0,-1.59,.046],[projection*s,-1.59,.046],enamel(k,coral,.51),.025),'投影向量','箭头与 a 同向时投影数为正，反向时为负。投影数等于 |b|cos θ。')
  const marker=tip(k,[F[0],F[1],.19],coral,.054)
- studyPart([guide,marker],'垂足定位线','动点从 b 的终点沿虚线垂直落到基线。垂足的横坐标就是所求的投影数。')
+ studyPart([guide,marker],'垂足定位线','从 b 的终点向基线作垂线。垂足相对于共同起点的横坐标就是所求的投影数。')
+ studyPart(marker.children.filter(o=>o.isMesh),'投影动点','动点沿虚线落到基线，横坐标保持不变。夹角为直角时，落点与两个向量的起点重合。')
  k.label('a',A,orange);k.label('b · 拖动',B,jade)
  k.label(step>1?'数量积 '+fmt(dot):'投影数 '+fmt(projection),F,coral)
  k.tick(u=>marker.position.y=F[1]+(1-u)*(B[1]-F[1]))
@@ -175,21 +192,26 @@ function argand(k,[factor,degrees],step){
  const {x,y,arg,theta}=calc.argand(factor,degrees)
  k.view([.16,-.07,.08,0][step],[.16,.06,.13,.02][step],1.03)
  faceplate(k,2.92,2.06,.666,true)
- const s=.666,A=[s,s,.045],B=[x*s,y*s,.215],mod=s*factor*sqrt(2)
- studyPart(k.arrow([0,0,A[2]],A,enamel(k,orange),.025),'原复数','复数 1＋i 对应点 (1, 1)。从原点连到它的线段长 √2，与实轴正向成 45° 角。')
- studyPart(k.arrow([0,0,B[2]],B,enamel(k,jade),.038),'乘积向量','箭头长为 k√2，方向角为 45°＋θ。角度达到 360° 时，减去一整圈就回到 0°。')
+ const s=.666,A=[s,s,.04],B=[x*s,y*s,.19],mod=s*factor*sqrt(2)
+ studyPart(k.arrow([0,0,A[2]],A,enamel(k,orange),.021),'原复数','复数 1＋i 对应点 (1, 1)。从原点连到它的线段长 √2，与实轴正向成 45° 角。')
+ studyPart(k.arrow([0,0,B[2]],B,enamel(k,jade),.034),'乘积向量','箭头长为 k√2，方向角为 45°＋θ。角度达到 360° 时，减去一整圈就回到 0°。')
  for(const radius of new Set([s*sqrt(2),mod])){
   const ring=k.ring(radius,.009,k.basic('#e1ebe4',.49),[0,0,-.023])
   studyPart(ring,'等模圆','同一圆上各点的模相等。两圈分别对应 √2 和 k√2，当 k＝1 时两圈重合。')
   ring.rotation.x=0
  }
- const depth=.392,arc=t=>[mod*cos(PI/4+t*theta),mod*sin(PI/4+t*theta),depth]
- if(degrees)studyPart(k.tube(seq(degrees/5,arc),.018,k.basic(coral)),'辐角增量弧','从 45° 方向沿圆弧逆时针转过 θ，就得到乘积的方向。旋转过程中模保持不变。')
+ // Draw the exact circular path between the product handle and moving point.
+ const depth=.392,traceZ=.30,arc=t=>[mod*cos(PI/4+t*theta),mod*sin(PI/4+t*theta),depth]
+ if(degrees){
+  const sweep=k.mesh(new T.TorusGeometry(mod,.014,10,degrees/3,theta),k.basic(coral),[0,0,traceZ])
+  sweep.rotation.z=PI/4
+  studyPart(sweep,'辐角增量弧','从 45° 方向沿圆弧逆时针转过 θ，就得到乘积的方向。旋转过程中模保持不变。')
+ }
  const cursor=tip(k,O,coral,.067)
- const end=tip(k,B,jade,.101)
- const motion=[cursor]
- if(factor!==1)motion.push(k.rod([s,s,depth],arc(0),.012,coral))
- studyPart(motion,'变换轨迹点','先沿原方向把到原点的距离乘以 k，再绕原点旋转 θ。观察每一段改变了哪个量。')
+ const end=tip(k,B,jade,.086)
+ if(factor!==1)studyPart(k.rod([s,s,traceZ],[s*factor,s*factor,traceZ],.012,coral),
+  '模长伸缩段','沿 45° 方向伸缩时，辐角不变。k 小于 1 时向原点靠近，k 大于 1 时远离原点。')
+ studyPart(cursor,'变换轨迹点','先沿原方向把到原点的距离乘以 k，再绕原点旋转 θ。观察每一段改变了哪个量。')
  studyPart(end,'乘积端点','拖动端点选取乘积。它到原点的距离除以 √2 得到 k，方向相对原复数的转角给出 θ。')
  const readProduct=(x,y)=>{
   const a=(atan2(y,x)*180/PI-45+360)%360
@@ -657,9 +679,10 @@ function tangentplane(k,[a,b],step){
  const corners=[P(a-w,b-w),P(a+w,b-w),P(a+w,b+w),P(a-w,b+w)]
  const patch=sheet(k,corners,orange,.41)
  bind(k,patch,1,next(b,-1,1,.5))
- const planeParts=[patch]
+ const planeParts=[]
  for(let i=0;i<4;i++)planeParts.push(k.rod(corners[i],corners[(i+1)%4],.016,brass))
- studyPart(planeParts,'局部切平面','框内显示切平面的一部分。从切点出发，平面高度的变化量 aΔx＋bΔy 给出曲面高度变化的一阶近似。')
+ studyPart(patch,'局部切平面','框内显示切平面的一部分。从切点出发，平面高度的变化量 aΔx＋bΔy 给出曲面高度变化的一阶近似。')
+ studyPart(planeParts,'切平面边框','边框标出画面截取的范围。平面可以向四周延伸，离切点越远，近似误差就越大。')
  const x1=P(a+w,b),y1=P(a,b+w)
  studyPart(k.rod(P(a-w,b),x1,.023,coral),'沿 x 方向的切线','固定 y＝b，曲面截线在切点的斜率为 a。沿这条切线移动 Δx，高度就改变 aΔx。')
  studyPart(k.rod(P(a,b-w),y1,.023,metal),'沿 y 方向的切线','固定 x＝a，曲面截线在切点的斜率为 b。它与另一条相交的切线共同确定切平面。')
@@ -677,13 +700,18 @@ function tangentplane(k,[a,b],step){
  studyPart(low,'平面取样点','用相同的 (x, y) 代入切平面方程得到近似高度。越靠近切点，两枚取样点越接近。')
  const guide=k.group()
  studyPart(guide,'竖直测量探针','探针沿曲面移动，比较同一水平位置的两个高度。读数表示竖直高度差，通常不同于点到平面的最短距离。')
- k.cyl(.026,.026,.57,metal,[0,.31,0],guide)
- k.cyl(.066,.066,.127,brass,[0,.518,0],guide)
- k.cyl(.041,.041,.061,stone,[0,.611,0],guide)
- k.box([.098,.382,.018],stone,[-.068,.258,0],guide)
+ // The rule seats on one full flat of the octagonal stem. Keep its foot
+ // above the moving collar even at the steepest selectable tangent.
+ const stem=new T.CylinderGeometry(.026,.026,.414,8).rotateY(PI/8)
+ k.mesh(stem,metal,[0,.264,0],guide)
+ const grip=k.cyl(.066,.066,.127,brass,[0,.5345,0],guide)
+ const cap=k.cyl(.041,.041,.061,stone,[0,.6285,0],guide)
+ studyPart([grip,cap],'探针握柄','握柄和探针保持竖直，跟随曲面取样点一起升降。它的倾角不随切平面的斜率变化。')
+ const face=.026*cos(PI/8)
+ const rule=k.box([.098,.324,.018],stone,[-face-.049,.304,0],guide)
  const ticks=[]
- for(let j=0;j<=6;j++)for(const z of [-.011,.011])ticks.push([[-.027,.09+j*.056,z],[-(j%2?.068:.11),.09+j*.056,z]])
- ruling(k,ticks,ink,.91,guide)
+ for(let j=0;j<=6;j++)for(const z of [-.0092,.0092])ticks.push([[-.031,.16+j*.048,z],[-(j%2?.073:.115),.16+j*.048,z]])
+ studyPart([rule,ruling(k,ticks,ink,.91,guide)],'探针刻度尺','短刻线帮助比较探针升降的幅度。读取近似误差时，比较同一位置的两个取样点，查看高度差标注。')
  bind(k,guide,1,next(b,-1,1,.5))
  const contour=[]
  for(let j=1;j<=3;j++)for(let i=0;i<112;i++){
@@ -719,13 +747,35 @@ function doubleint(k,[a,b],step){
  const xEnd=sheet(k,[Y,p(a,0,0),p(a,b,0),Z],jade,.19)
  const xStart=sheet(k,[X,W,p(0,b,0)],jade,.16)
  const yEnd=sheet(k,[W,Z,p(a,b,0),p(0,b,0)],jade,.16)
- studyPart([yStart,yEnd],'截面起止侧壁','两面侧壁分别在 y＝0 和 y＝b 处。沿 y 方向移动截面，截面从三角形逐渐变成梯形。')
- studyPart([xStart,xEnd],'沿 y 方向的侧壁','这两面侧壁限定 x 的范围。给定 y，截面在 x＝0 处高 y，在 x＝a 处高 a＋y。')
- const vertices=[X,Y,Z,W],edges=[],heights=[],trim=enamel(k,jade)
+ studyPart(yStart,'起点三角形截面','在 y＝0 处，屋顶高度等于 x。截面从零高度开始，底和高均为 a，面积为 a²/2。')
+ studyPart(yEnd,'终点梯形截面','在 y＝b 处，梯形两条平行边分别长 b 和 a＋b，截面面积为 a²/2＋ab。')
+ studyPart(xStart,'左侧壁','左侧壁固定 x＝0，截面左端的高度等于 y，随截面移动从 0 升至 b。')
+ studyPart(xEnd,'右侧壁','右侧壁固定 x＝a，截面右端的高度等于 a＋y，始终比左端高 a。')
+ // Trim lies above the roof, with mitred ends at all four corners.
+ // A centred round rod would cut into the slab at the zero-height corner.
+ const inset=.047/s,rise=.05
+ const vertices=[X,Y,Z,W],inner=[p(inset,inset),p(a-inset,inset),p(a-inset,b-inset),p(inset,b-inset)]
+ const edges=[],heights=[],trim=enamel(k,jade)
  for(let i=0;i<4;i++){
-  edges.push(k.rod(vertices[i],vertices[(i+1)%4],.027,trim))
+  const j=(i+1)%4,geo=new T.BoxGeometry(),q=geo.attributes.position
+  for(let n=0;n<q.count;n++){
+   const [x,y,z]=(q.getZ(n)>0?vertices:inner)[q.getX(n)>0?j:i]
+   q.setXYZ(n,x,y+(q.getY(n)>0?rise:0),z)
+  }
+  geo.computeVertexNormals()
+  edges.push(k.mesh(geo,trim))
   const [x,y,z]=vertices[i]
-  if(y>-1.43)heights.push(k.rod(vertices[i],[x,-1.43,z],.016,metal))
+  if(i){
+   // Keep corner posts inside the footprint and bevel their tops to meet
+   // the sloping underside of the trim, including the back corner.
+   const post=new T.BoxGeometry(.028,1,.028),r=post.attributes.position
+   for(let n=0;n<r.count;n++){
+    const dx=r.getX(n)-Math.sign(x)*.014,dz=r.getZ(n)-Math.sign(z)*.014
+    r.setXYZ(n,x+dx,r.getY(n)>0?y+(dx-dz)*v/s:-1.43,z+dz)
+   }
+   post.computeVertexNormals()
+   heights.push(k.mesh(post,metal))
+  }
  }
  studyPart(edges,'屋顶边线','沿任一条边走，只有一个水平坐标变化。四条边在底面上的投影合起来就是积分区域的边界。')
  studyPart(heights,'角点高度线','四角高度分别为 0、a、b 和 a＋b。最低角贴着底面，只有另外三个角能看到竖直线段。')
@@ -736,7 +786,9 @@ function doubleint(k,[a,b],step){
  const baseGrid=[]
  for(let i=0;i<=a;i++)baseGrid.push([p(i,0,0),p(i,b,0)])
  for(let j=0;j<=b;j++)baseGrid.push([p(0,j,0),p(a,j,0)])
- ruling(k,baseGrid,stone,.67,slab).position.y=.002-slab.position.y
+ const grid=ruling(k,baseGrid,stone,.67,slab)
+ grid.position.y=.002-slab.position.y
+ studyPart(grid,'底面单位网格','每个方格的边长为 1 米。数出 a 行与 b 列相交的小格，就得到底面积 ab 平方米。')
  if(step===2){
   const m=[k.mat(orange,.51),k.mat('#34b098',.56)]
   for(let x=0;x<a;x++)for(let y=0;y<b;y++){
@@ -747,15 +799,39 @@ function doubleint(k,[a,b],step){
  const cursor=tip(k,O,orange,.066)
  const slice=k.group()
  studyPart(cursor,'截面顶端动点','动点沿 x＝a 的屋顶边线移动。随着 y 从 0 增至 b，它的高度从 a 升到 a＋b。')
- const markSlice=node=>studyPart(node,'移动截面框','固定 y，沿 x 累加高度得截面面积 a²/2＋ay。把这些面积沿 y 从 0 积到 b，得到体积。')
- markSlice(slice)
+ studyPart(slice,'移动截面框','底边长度始终为 a。固定 y，沿 x 累加高度得截面面积 a²/2＋ay。把这些面积沿 y 从 0 积到 b，得到体积。')
  k.box([s*a,.024,.042],orange,[0,-1.418,b*s/2],slice)
- const top=k.rod(p(0,0),p(a,0),.034,orange,slice)
- const left=studyGeometry.segment(k,.023,orange,undefined,markSlice),right=studyGeometry.segment(k,.023,orange,undefined,markSlice)
+ // A sheared crossbar slides on the two long roof rails. Its outside
+ // uprights end flush at the slab and follow the crossbar's slope in z.
+ const bar=new T.BoxGeometry(s*a,.032,.042),q=bar.attributes.position
+ for(let i=0;i<q.count;i++)q.setY(i,q.getY(i)+rise+.016+(q.getX(i)-q.getZ(i))*v/s)
+ bar.computeVertexNormals()
+ const top=k.mesh(bar,orange,[0,-1.43+a*v/2,b*s/2],slice)
+ studyPart(top,'截面斜边','沿橙色横梁从左向右观察，屋顶高度随 x 均匀上升。改变 y 时，斜率保持不变。')
+ function upright(side){
+  const geo=new T.BoxGeometry(.032,1,.042),points=geo.attributes.position.setUsage(T.DynamicDrawUsage)
+  const post=k.mesh(geo,orange,[side*(s*a/2+.016),-1.43,b*s/2],slice)
+  const upper=[]
+  for(let i=0;i<points.count;i++){
+   if(points.getY(i)>0)upper.push(i)
+   else points.setY(i,0)
+  }
+  studyPart(post,side<0?'截面左立边':'截面右立边',side<0?'左端固定 x＝0。从底板量到屋顶，高度为 y。':'右端固定 x＝a。从底板量到屋顶，高度为 a＋y。')
+  const setHeight=h=>{
+   for(const i of upper)points.setY(i,h+rise+.032-points.getZ(i)*v/s)
+   points.needsUpdate=true
+   geo.computeBoundingBox()
+   geo.computeBoundingSphere()
+  }
+  setHeight(side<0?0:v*a)
+  geo.computeVertexNormals()
+  return setHeight
+ }
+ const left=upright(-1),right=upright(1)
  k.tick(t=>{
   const y=t*b
   slice.position.z=-s*y;top.position.y=v*(a/2+y)-1.43
-  left(p(0,y,0),p(0,y));right(p(a,y,0),p(a,y));cursor.position.set(...p(a,y))
+  left(v*y);right(v*(a+y));cursor.position.set(...p(a,y))
  })
  k.label('a = '+a+' m',p(a/2,0,0),orange)
  k.label('b = '+b+' m',p(a,b/2,0),jade)
@@ -772,18 +848,28 @@ function eigen(k,[b,lambda],step){
  const extent=1.87/max(1,abs(b))/s
  const axis=k.rod(pos(-extent,-extent*b,-.023),pos(extent,extent*b,-.023),.009,k.basic(orange,.52))
  studyPart(axis,'原向量所在直线','这条直线包含 v 的所有实数倍。若 Av 的终点在直线上，v 就是这个矩阵的特征向量。')
- studyPart(k.arrow([0,0,A[2]],A,enamel(k,jade,.28),.044),'变换结果 Av','矩阵的两行分别与 v 做数量积，得到 (2＋b, 1＋2b)。改变候选倍数不会改变这两个分量。')
+ // Compress only the depth of the markers. Coincident vectors still have
+ // identical XY projections, with separate faces for the ring and arrows.
+ const result=k.arrow(O,[x*s,y*s,0],enamel(k,jade,.28),.044)
+ result.position.z=A[2];result.scale.z=.28
+ studyPart(result,'变换结果 Av','矩阵的两行分别与 v 做数量积，得到 (2＋b, 1＋2b)。改变候选倍数不会改变这两个分量。')
  const handle=tip(k,V,orange,.083)
- studyPart([handle,k.rod([0,0,V[2]],V,.029,enamel(k,orange,.51))],'原向量 v','竖直拖动终点改变 b，第一分量固定为 1。这样选取的向量始终非零。')
+ handle.scale.z=.36
+ studyPart(handle,'原向量终点','竖直拖动这个点改变第二分量 b。横坐标始终为 1，所以原向量不会变成零向量。')
+ studyPart(k.rod([0,0,V[2]],V,.029,enamel(k,orange,.51)),'原向量 v','从原点指向 (1, b) 的线段表示原向量。它的斜率等于第二分量 b。')
  k.dragXY?.(handle,Object.assign((u,v)=>({0:v/s}),{planeZ:handle.position.z}))
  // Keep the candidate shaft in front of Av, but measure the difference
  // between endpoints in a single plane so its length is exactly s|Av−λv|.
- if(lambda>0)studyPart(k.arrow([0,0,.392],[L[0],L[1],.392],k.basic('#ff4672',.88),.017),'候选向量 λv','两个分量同时乘以候选倍数 λ 得到 (λ, λb)。λ 为正时，箭头与 v 同向。')
+ if(lambda>0){
+  const candidate=k.arrow(O,[L[0],L[1],0],k.basic('#ff4672',.88),.017)
+  candidate.position.z=.392;candidate.scale.z=.5
+  studyPart(candidate,'候选向量 λv','两个分量同时乘以候选倍数 λ 得到 (λ, λb)。λ 为正时，箭头与 v 同向。')
+ }
  const mark=k.group(L)
- k.mesh(new T.TorusGeometry(.109,.022,12,56),enamel(k,coral),O,mark)
+ k.mesh(new T.TorusGeometry(.109,.022,12,56),enamel(k,coral),[0,0,.063],mark)
  studyPart(mark,'候选终点环','点选圆环调整 λ。λ 为零时圆环落在原点，只有环心与 Av 的终点重合才能通过检验。')
  bind(k,mark,1,next(lambda,0,4))
- if(!matches)studyPart(k.rod(A,L,.014,coral),'两终点的偏差','线段连接 Av 和 λv 的终点。两点间的坐标距离等于差向量的模，检验通过时距离为零。')
+ if(!matches)studyPart(k.rod([A[0],A[1],.336],[L[0],L[1],.336],.014,coral),'两终点的偏差','线段连接 Av 和 λv 的终点。两点间的坐标距离等于差向量的模，检验通过时距离为零。')
  k.label('v · 拖动',V,orange)
  k.label(matches?'Av 与 λv 重合':'Av',A,jade)
  if(!matches)k.label('λv',L,coral)

@@ -124,6 +124,18 @@ function collapse(o,alpha){
 function lifted(t,height){
  return {turn:ease(t,.16,.84),lift:height*(ease(t,0,.16)-ease(t,.84,1))}
 }
+// Seat the dome and trim on the face of the backing disc. Keep the same
+// rear contact plane and the same foreground silhouette for the drag pad.
+function mountedGrip(k,...args){
+ const g=handle(k,...args),[seat,trim,dome]=g.children
+ const radius=dome.geometry.parameters.radius,depth=seat.geometry.parameters.height
+ const rear=dome.position.z-radius,front=rear+depth
+ seat.position.z=rear+depth/2
+ trim.position.z=front+trim.geometry.parameters.tube
+ dome.scale.z=1-depth/(2*radius)
+ dome.position.z+=depth/2
+ return g
+}
 function commonbase(k,[m,n],s){
  k.view(.14,.158,1.095)
  const {count,a,b,total,f}=calc.commonbase(m,n)
@@ -134,22 +146,26 @@ function commonbase(k,[m,n],s){
   const denom=[m,n,count][row]
   const c=[blue,orange,ink][row]
   const line=k.group([x,y,0])
-  line.userData.assembly={name:['第一条分数带','第二条分数带','公共刻度带'][row],note:'同样长的单位 1 等分为 '+denom+' 份，每格表示 1/'+denom+'。'}
-  k.soft([w+.186,.883,.244],ink,[w/2,0,-.233],line,.07)
-  k.soft([w+.08,.782,.118],slate,[w/2,0,-.052],line,.048)
+  line.userData.assembly={name:['第一条分数带','第二条分数带','公共刻度带'][row],note:row<2?
+   '整条平均分成 '+denom+' 份。取走最左端一份，浅色部分还剩 '+(denom-1)+' 份，占整条的 '+(denom-1)+'/'+denom+'。':
+   '把单位 1 平均分成 '+count+' 格，每格表示 1/'+count+'。两条带子都可以用这种小格来量。'}
+  studyPart([k.soft([w+.186,.883,.244],ink,[w/2,0,-.233],line,.07),
+   k.soft([w+.08,.782,.118],slate,[w/2,0,-.052],line,.048)],
+   '等长单位槽','把三条槽的左右两端对齐，每条都代表同一个整体。换一种分法，单位 1 的长度不变。')
   const body=k.group(O,line)
   for(let i=0;i<denom;i++){
    const width=w/denom
    const color=row<2?(i===0?c:pale):steel
    const node=k.soft([width-.015,.622,row===2?.192:.18],color,[(i+.5)*width,0,row===2?.103:.097],body,.018)
+   if(row<2&&!i)studyPart(node,row?'橙色的一份':'蓝色的一份','取左端这一份，长是整条的 1/'+denom+'。换成公共刻度，正好占 '+count/denom+' 格。')
    if(row<2)k.bind(node,row,denom===[6,7][row]?[2,3][row]:denom+1)
   }
   if(row<2){
    if(!s)measure(k,[[0,0,.492],[w/denom,0,.492]],{parent:line})
    // A short tongue below the band keeps its movable stop out of the
    // path of the blue and orange tiles as they lift off the first rows.
-   const grip=handle(k,'fraction-'+row,x+w/denom,y-.508,.307,xx=>({[row]:w/max(.05,xx-x)}),c)
-   k.box([.076,.1,.239845],slate,[0,.1165,-.1800775],grip)
+   const grip=mountedGrip(k,'fraction-'+row,x+w/denom,y-.508,.307,xx=>({[row]:w/max(.05,xx-x)}),c)
+   k.box([.076,.1,.2197],slate,[0,.1165,-.19015],grip)
    studyPart(grip,row?'第二条分数端点':'第一条分数端点','拖动端点改变等分的份数。整条带子不变，分得越多，每一份就越短。')
    k.label('1/'+denom,[0,0,.05],c,grip).pin=[0,row?1:-1]
    if(s>=1){
@@ -174,10 +190,11 @@ function commonbase(k,[m,n],s){
   }
  }
  const parts=named(k.group(),'unit-total',{count,a,b,total})
- parts.userData.assembly={name:'合并后的分数条',note:'蓝色 '+a+' 格与橙色 '+b+' 格首尾相接，共占 '+total+'/'+count+'。'}
  for(let j=0;j<total;j++){
   const first=j<a,srcY=first?origin[0]:origin[1],dstX=x+(j+.5)*tile
   const node=k.soft([tile-.015,.625,depth],first?blue:orange,[dstX,origin[2],.308],parts,.022)
+  if(first)studyPart(node,'通分后的蓝格','蓝色的 1/'+m+' 换成 '+a+' 个 1/'+count+'。从公共刻度的左端开始排，占前 '+a+' 格。')
+  else studyPart(node,'通分后的橙格','把橙色的 '+b+' 格接到蓝色的 '+a+' 格右边，共占 '+total+'/'+count+'。整条的格数仍是 '+count+'。')
   node.visible=s>=2
   if(s===2)k.tick(u=>{
    // Align the orange row to the right of the blue one before moving down.
@@ -186,7 +203,20 @@ function commonbase(k,[m,n],s){
    node.position.set(dstX-dx,mix(srcY,origin[2],ease(turn,.39,1)),.308+lift)
   })
  }
- proofDrawing(k,'通分对照尺','从左端数到右端共有 '+count+' 个大格。相邻长刻度间的一格代表整条的 1/'+count+'。',()=>tickRail(k,x,-1.773,w,count,-.185))
+ const rail=studyPart(k.soft([w+.23,.32,.136],ink,[0,-1.773,-.185],undefined,.046),'通分对照尺',
+  '下方的尺子和分数带左右对齐。先找到色条的右端，再看下面的长刻度，读出合起来有多少格。')
+ const marks=new T.InstancedMesh(new T.BoxGeometry(.027,.226,.014),k.mat('#ffffff'),count+1)
+ const lines=[]
+ for(let i=0;i<=count;i++){
+  marks.setMatrixAt(i,new T.Matrix4().makeTranslation(x+i*tile,.026,.075))
+  marks.setColorAt(i,new T.Color(i%2?snow:gold))
+  if(i<count)for(let j=1;j<5;j++){
+   const u=x+(i+j/5)*tile
+   lines.push([[u,.139,.071],[u,.04,.071]])
+  }
+ }
+ rail.add(marks)
+ studyPart([marks,lattice(k,lines,pale,.97,rail)],'公共单位刻度','长刻度把整条分成 '+count+' 格，每格代表 1/'+count+'。短刻度只帮助对齐，通分时只数长刻度之间的格子。')
  if(s===3)measure(k,[[x,origin[2],.524],[x+total*tile,origin[2],.524]])
  k.label(s>=2?'合计 '+f:'每小格 1/'+count,[x+(s>=2?total:count*.7)*tile,origin[2],.35],teal)
 }
@@ -212,6 +242,8 @@ function fracproduct(k,[x,y],s){
   const cell=named(k.soft([pitch-.044,pitch-.044,.233],s>=2&&kept?blue:shade,[left+(i+.5)*pitch,bottom+(j+.5)*pitch,.03]),'cell-'+i+'-'+j,{kept})
   if(s>=2&&kept)studyPart(cell,'两次都选中的格子','每行留下 '+x+' 格，共有 '+y+' 行。把这些格子数出来，得到整张纸的 '+x*y+'/20。')
   else if(i<x)studyPart(cell,s>=2?'选列中余下的格子':'第一次选中的列',s>=2?'看蓝格上方的青色格子。它们在选中的列里，却在下面 '+y+' 行之外，所以这 '+x*(4-y)+' 格不计入乘积。':'先从左边取 '+x+' 列。每列都有四格，青色部分一共 '+x*4+' 格，占整张纸面积的 '+x+'/5。')
+  else if(s&&j<y)studyPart(cell,'只选中行的格子','这些格子有橙线，但在左边 '+x+' 列之外。只满足行的条件，这 '+(5-x)*y+' 格不计入乘积。')
+  else if(s)studyPart(cell,'两次都未选的格子','右上角的 '+(5-x)*(4-y)+' 格既不在所选的列里，也不在所选的行里。它们仍然属于整张纸。')
   else studyPart(cell,'未选中的列','右边浅色的 '+(5-x)+' 列在第一次选取的范围外。即便某一行被选中，这一行里的浅色格子也不计入乘积。')
   if(s>=1&&j<y)studyPart(k.soft([pitch-.128,.086,.045],orange,[0,-.306,.139],cell,.021),'选中行的标线','橙线沿着下面 '+y+' 行排开。要取第一次选中部分的 '+y+'/4，就看这些行和所选列重叠的地方。')
   if(kept&&s>=2){
@@ -236,8 +268,22 @@ function fracproduct(k,[x,y],s){
  if(s===3)measure(k,[[left,bottom,.65],[a,bottom,.65],[a,b,.65],[left,b,.65],[left,bottom,.65]])
  const columnBar=k.rod([left,1.995,.0147],[a,1.995,.0147],.047,teal)
  const rowBar=k.rod([-2.464,bottom,.0147],[-2.464,b,.0147],.047,orange)
- const width=handle(k,'selected-columns',a,1.995,.142,xx=>({0:(xx-left)/pitch}),teal)
- const height=handle(k,'selected-rows',-2.464,b,.142,(_,yy)=>({1:(yy-bottom)/pitch}))
+ // Each division bridges the frame edge and the back tangent of its ruler.
+ for(const columns of [true,false]){
+  const gap=columns?1.995-1.869:2.464-2.31
+  const size=columns?[.026,gap+.018]:[gap+.018,.026]
+  const marks=new T.InstancedMesh(new T.BoxGeometry(...size,.1802),k.mat(slate),columns?6:5)
+  for(let j=0;j<marks.count;j++){
+   const x=columns?left+j*pitch:-2.31-size[0]/2,y=columns?1.869+size[1]/2:bottom+j*pitch
+   marks.setMatrixAt(j,new T.Matrix4().makeTranslation(x,y,-.1224))
+  }
+  k.root.add(marks)
+  studyPart(marks,columns?'五列分界刻度':'四行分界刻度',columns?
+   '上方六道刻度对准五列的边界。每相邻两道刻度之间是一列，宽度是整张纸的五分之一。':
+   '左侧五道刻度对准四行的边界。由下往上数，每跨一格就多取总高度的四分之一。')
+ }
+ const width=mountedGrip(k,'selected-columns',a,1.995,.142,xx=>({0:(xx-left)/pitch}),teal)
+ const height=mountedGrip(k,'selected-rows',-2.464,b,.142,(_,yy)=>({1:(yy-bottom)/pitch}))
  studyPart(columnBar,'选列标尺','上方的青色横尺从左边量起，横跨 '+x+' 列。整张纸有五列，每列一样宽，所以选取的宽度占总宽度的 '+x+'/5。')
  studyPart(width,'选列端点','左右拖动上方端点，每多取一列，宽度增加整张纸的五分之一。若仍取下面 '+y+' 行，重叠部分就多 '+y+' 格。')
  studyPart(rowBar,'选行标尺','左边的橙色竖尺从下往上量，跨过 '+y+' 行。四行一样高，所以在选好的列中保留下方的 '+y+'/4。')
@@ -581,9 +627,19 @@ function squaregap(k,[a,b],s){
     onStrip?v:u,onStrip?u:-v,(2*side-1)*(depth+.0045)))
   }
   piece.add(ticks)
+  // After rotation the upper edge of the short strip is the right edge.
+  // These paired marks count the same width on opposite sides of the join.
+  const widthMarks=new T.InstancedMesh(new T.BoxGeometry(onStrip?.026:.062,onStrip?.062:.026,.009),k.basic(gold),2*(a-b))
+  for(let j=0;j<a-b;j++){
+   const u=(j+.5-(a-b)/2)*unit
+   for(let side=0;side<2;side++)widthMarks.setMatrixAt(2*j+side,new T.Matrix4().makeTranslation(
+    onStrip?u:left+.071,onStrip?b*unit/2-.071:u,(2*side-1)*(depth+.0045)))
+  }
+  piece.add(widthMarks)
+  studyPart(widthMarks,'两块的等长边','每块拼片上都有 '+(a-b)+' 个金色记号，标出 a − b 的长度。转动青色拼片后，这两条边正好成为长方形的左右两边。')
  }
- const aCap=handle(k,'large-edge',left,lower,.1893,xx=>({0:-2*xx/unit}),orange)
- const bCap=handle(k,'small-edge',cornerX,midY,.1903,xx=>({1:a/2-xx/unit}),coral)
+ const aCap=mountedGrip(k,'large-edge',left,lower,.1893,xx=>({0:-2*xx/unit}),orange)
+ const bCap=mountedGrip(k,'small-edge',cornerX,midY,.1903,xx=>({1:a/2-xx/unit}),coral)
  const movingPlane=k.controls.get(bCap).project
  studyPart(aCap,'大正方形边长',s<2?'左右拖动左下角的橙色端点改变边长 a。底部长条长 '+a+' 厘米，原正方形的面积是 '+a*a+' 平方厘米。':'橙色端点标出原正方形的左下角。从这里沿蓝色长条量到右端仍是 '+a+' 厘米，这个长度决定了原面积 a²。')
  studyPart(bCap,'小正方形边长',s<2?'从红色端点向右量到外边，长 '+b+' 厘米。向左拖动端点会增大边长 b，切去的面积 b² 也随之增大。':'跟着红色端点看青色拼片的转动。拼好后，端点落在接缝下端，从这里到长方形右端正好是 '+b+' 厘米。')
@@ -612,8 +668,10 @@ function squaregap(k,[a,b],s){
   measure(k,[[-w/2,-h/2,.389],[w/2,-h/2,.389],[w/2,h/2,.389]])
   studyPart(k.rod([-w*.5,-h*.5-.176,.031],[w*.5,-h*.5-.176,.031],.018,ink),'拼后总长线',
    '这条线跨过两块拼片，从左端到右端共 '+(a+b)+' 厘米。用总长 a＋b 乘共同的宽 a − b 就得到剩余面积。')
+  studyPart(k.rod([-w*.5-.176,-h*.5,.031],[-w*.5-.176,h*.5,.031],.018,ink),'拼后宽度线',
+   '这条竖线从底边量到顶边，宽是 '+a+' − '+b+' ＝ '+(a-b)+' 厘米。长乘宽得到 '+(a*a-b*b)+' 平方厘米。')
   k.label('长 '+(a+b)+' cm',[w*.32,-h*.5-.176,.031],teal)
-  k.label('宽 '+(a-b)+' cm',[-w*.5,0,.153],blue)
+  k.label('宽 '+(a-b)+' cm',[-w*.5-.176,0,.031],blue)
  }
 }
 function completequad(k,[a,b],s){
@@ -630,8 +688,10 @@ function completequad(k,[a,b],s){
  const gap=named(k.soft([w,w,.188],enamel(k,orange),[left+dx+w/2,bottom+dx+w/2,.08]),'filled-corner',{a})
  // The four seats expose the exact missing square before it drops in.
  for(const [tile,width,height] of [[square,dx,dx],[top,dx,w],[right,w,dx],[gap,w,w]]){
-  k.box([width-.052,height-.052,.034],tile===gap?steel:ink,
+  const seat=k.box([width-.052,height-.052,.034],tile===gap?steel:ink,
    [tile.position.x-board.position.x,tile.position.y-board.position.y,.082],board)
+  if(tile===gap)studyPart(seat,'缺角位置','右上方的浅色托座标出缺口。沿两块长方形的短边各量 '+a+' 个单位，就能确定该补多大的正方形。')
+  else studyPart(seat,'补角前三块的位置','深色托座对应一块正方形和两块全等的长方形。三块拼片的面积和是 x²＋2ax，也就是 '+b+'。')
  }
  studyPart(square,'平方项拼片','左下角正方形边长为 x，面积为 x²。拼图用正根表示边长，负根要在数轴上找。')
  studyPart(top,'上方一次项拼片','这块长方形横向长 x，竖向宽 a，面积为 ax。它使拼图的总高度增加 '+a+' 个单位。')
@@ -646,10 +706,17 @@ function completequad(k,[a,b],s){
   measure(k,[[left,top.position.y,.286],[left+dx,top.position.y,.286]])
   measure(k,[[right.position.x,bottom,.286],[right.position.x,bottom+dx,.286]])
  }
- if(s===1)k.tick(u=>{top.position.y=bottom+dx+w/2+.088*(1-ease(u));right.position.x=left+dx+w/2+.104*(1-ease(u))})
+ if(s<2)k.tick(u=>{
+  const offset=s===1?1-ease(u):1
+  top.position.y=bottom+dx+w/2+.088*offset
+  right.position.x=left+dx+w/2+.104*offset
+  board.children[1].position.y=top.position.y-board.position.y
+  board.children[2].position.x=right.position.x-board.position.x
+ })
  k.label('x²',[0,0,.132],blue,square)
  k.label('ax',[0,0,.132],teal,top)
- k.label(s>=2?'a² = '+a*a:'缺角',[left+dx+w*.5,bottom+dx+w*.5,.227],orange)
+ if(s>=2)k.label('a² = '+a*a,[0,0,.147],orange,gap)
+ else k.label('缺角',[left+dx+w*.5,bottom+dx+w*.5,.227],orange)
  if(s===3){
   const factor=.466,x0=1.049,y0=-1.667
   const value=n=>x0+factor*n
@@ -661,10 +728,16 @@ function completequad(k,[a,b],s){
    '当 x＝−'+a+' 时，括号里的 x＋'+a+' 等于零。两个根离这个中心一样远，中心是它们的中点。')
   k.label('中心 −'+a,[value(-a),y0,.147],purple)
   for(const [root,color] of [[low,coral],[high,teal]]){
-   measure(k,[[value(-a),y0,.358],[value(root),y0,.358]],{color})
+   const cursor=measure(k,[[value(-a),y0,.358],[value(root),y0,.358]],{color})
+   // Both readings start at the same centre. Grow the cursors only as their
+   // travelling distance leaves room for the two outer rings.
+   k.tick(t=>{
+    const scale=min(1,t*factor*side/.124)
+    cursor.visible=scale>1e-5;cursor.scale.setScalar(max(scale,1e-5))
+   })
    studyPart(k.rod([value(-a),y0,.053],[value(root),y0,.053],.034,color),'开方得到的距离',
     '从中心向左、向右各量出 √'+(b+a*a)+' 个单位。两段长度都等于补好后的大正方形边长。')
-   const point=handle(k,root===low?'negative-root':'positive-root',value(root),y0,.1673,xx=>{
+   const point=mountedGrip(k,root===low?'negative-root':'positive-root',value(root),y0,.1673,xx=>{
     const candidate=(xx-x0)/factor
     return {1:candidate*candidate+2*a*candidate}
    },color)
@@ -672,8 +745,37 @@ function completequad(k,[a,b],s){
    else studyPart(point,'正根标记','从中心向右走，得到 x＝−'+a+'＋√'+(b+a*a)+'。这个数也是左下角正方形的边长。')
    k.label('x '+(fmt(root,2)===root?'= ':'≈ ')+fmt(root,2),[0,0,.079],color,point)
   }
- }else proofDrawing(k,'等式右边调节尺','移动标记改变 b，也就改变了补角前的总面积。只要 a 不变，补入的正方形面积就不变。',()=>
-  selector(k,{key:'right-side',value:b,lo:4,hi:20,index:1,name:'b = '+b,y:-1.647,x:-2.63,w:5.26}))
+ }else{
+  const left=-2.63,y=-1.647,pitch=5.26/16
+  studyPart(k.rod([left,y,.0097],[-left,y,.0097],.029,slate),'等式右边调节尺',
+   '沿横尺向右移动，等式右边的 b 增大。只要 a 不变，补入的正方形面积就不变。')
+  const marks=[]
+  for(let j=0;j<=16;j++){
+   const mark=disc(k,.066,.041,j+4===b?gold:steel,[left+j*pitch,y,.0592],undefined,18)
+   marks.push(k.bind(mark,1,j+4))
+  }
+  studyPart(marks,'右边数值刻度','最左边表示 4，最右边表示 20。相邻刻度相差 1。合拢后点一个刻度，就能指定补角前的总面积。')
+  const knob=mountedGrip(k,'right-side',left+(b-4)*pitch,y,.16,xx=>({1:4+(xx-left)/pitch}))
+  studyPart(knob,'右边数值滑钮','现在 b ＝ '+b+'。左右拖动滑钮，观察补角后大正方形的面积怎样随 b 改变。')
+  k.label('b = '+b,[0,0,.08],orange,knob)
+ }
+}
+// Diagram pins sit on a flat seat. The ring and the hemispherical button
+// both start at its front face, leaving the back clear for the diagram.
+function diagramPin(k,x,y,z,color,r=.112,parent,key,project){
+ const g=k.group([x,y,z],parent),face=-.035+.195*r
+ disc(k,r*1.09,.39*r,ink,[0,0,-.035],g,32)
+ k.mesh(new T.TorusGeometry(.86*r,.105*r,8,32),snow,[0,0,face+.105*r],g)
+ const dome=new T.SphereGeometry(.7*r,24,10,0,tau,0,PI/2).rotateX(PI/2)
+ k.mesh(dome,enamel(k,color,.162),[0,0,face],g)
+ if(project){
+  g.name=key
+  const pad=disc(k,.19,.008,k.basic(blue,0),O,g,28)
+  pad.material.visible=false
+  project.planeZ=z
+  k.dragXY(g,project)
+ }
+ return g
 }
 function pointdistance(k,[x,y],s){
  k.view(.103,.164,1.04)
@@ -683,8 +785,9 @@ function pointdistance(k,[x,y],s){
  for(let i=-3;i<=5;i++)lines.push([[X(i),Y(-1.42),-.081],[X(i),Y(3.42),-.081]])
  for(let i=-1;i<=3;i++)lines.push([[X(-3.36),Y(i),-.081],[X(5.36),Y(i),-.081]])
  const board=k.soft([6.775,3.903,.14],pale,[0,0,-.152],undefined,.07)
- studyPart([board,lattice(k,lines,slate,.88)],
+ studyPart(board,
   '单位方格板','横向和竖向每格都长一个单位。两个方向的长度单位相同，才能直接用格数算斜边长。')
+ studyPart(lattice(k,lines,slate,.88),'坐标格线','横向每跨过一格，横坐标就改变 1。竖向每跨过一格，纵坐标就改变 1。')
  // Press the two axes onto separate shallow levels below the proof tile.
  const horizontal=studyPart(k.arrow([X(-3.4),Y(0),0],[X(5.4),Y(0),0],ink,.024),'横坐标轴',
   '横轴箭头指向右方。沿竖直格线把两点投到横轴上，读出它们的横坐标。')
@@ -696,16 +799,19 @@ function pointdistance(k,[x,y],s){
  vertical.position.z=-.062
  const A=[X(-2),Y(-1),.025],B=[X(x),Y(y),.025],C=[X(x),Y(-1),.025]
  if(s!==1)measure(k,(s===0?[A,C,B]:s===2?[A,C,B,A]:[A,B]).map(([x,y])=>[x,y,.447]))
- if(s>=1)studyPart(plate(k,[A,C,B],.032,sky,undefined,-.035),'辅助直角三角形',
-  '两条直角边分别长 '+dx+' 格和 '+dy+' 格。由勾股定理，斜边 AB 的长度平方是 '+dx+'²＋'+dy+'²。')
+ if(s>=1){
+  const tile=studyPart(plate(k,[A,C,B],.032,sky,undefined,-.035),'辅助直角三角形',
+   '两条直角边分别长 '+dx+' 格和 '+dy+' 格。由勾股定理，斜边 AB 的长度平方是 '+dx+'²＋'+dy+'²。')
+  Object.assign(tile.material,{transparent:true,opacity:.44,depthWrite:false})
+ }
  const a=k.rod(A,[C[0]-.044,C[1],C[2]],.044,blue)
  const b=k.rod([C[0],C[1]+.044,C[2]],B,.044,teal)
  studyPart(a,'横向路段','从 A 向右走到 B 所在的列，横坐标从 −2 变到 '+x+'，共走 '+dx+' 格。')
  studyPart(b,'竖向路段','从转角向上走到 B，纵坐标从 −1 变到 '+y+'，共走 '+dy+' 格。')
- proofDrawing(k,'转角直角标记','在这里从横向改走竖向。两段互相垂直，转角处的横坐标和 B 相同，纵坐标和 A 相同。',()=>{
-  k.box([.088,.088,.088],ink,C)
-  k.box([.03,.121,.03],ink,[C[0]-.18,C[1]+.1045,-.004])
-  k.box([.151,.03,.03],ink,[C[0]-.1195,C[1]+.18,-.004])
+ studyPart(k.box([.088,.088,.088],ink,C),'转角直角标记','在这里从横向改走竖向。转角处的横坐标和 B 相同，纵坐标和 A 相同。')
+ proofDrawing(k,'垂直符号','两条短线和两段路围出一个小正方形，标出两段路的夹角是 90°。',()=>{
+  k.box([.03,.121,.03],ink,[C[0]-.18,C[1]+.1045,C[2]])
+  k.box([.151,.03,.03],ink,[C[0]-.1195,C[1]+.18,C[2]])
  })
  if(s>0){
   const route=studyPart(k.mesh(new T.CylinderGeometry(.049,.049,1,12),orange,O),
@@ -720,9 +826,9 @@ function pointdistance(k,[x,y],s){
   if(s>1)k.label('AB '+(Number.isInteger(dist)?'= ':'≈ ')+fmt(dist),[mix(A[0],B[0],.41),mix(A[1],B[1],.41),.202],orange)
  }
  const surface=s?.167:.069
- studyPart(cap(k,A[0],A[1],surface+.0684,blue),'固定起点','从原点向左两格，再向下一格就到 A。算两个坐标差时，都从这里开始数。')
+ studyPart(diagramPin(k,A[0],A[1],surface+.035+.195*.112,blue),'固定起点','从原点向左两格，再向下一格就到 A。算两个坐标差时，都从这里开始数。')
  k.label('A (−2, −1)',A,blue)
- const marker=handle(k,'distance-point',B[0],B[1],surface+.0803,(xx,yy)=>({0:xx/unit+1,1:yy/unit+1}))
+ const marker=diagramPin(k,B[0],B[1],surface+.035+.195*.129,orange,.129,undefined,'distance-point',(xx,yy)=>({0:xx/unit+1,1:yy/unit+1}))
  studyPart(marker,'可移动终点','拖动 B 到另一个格点，比较横向和竖向各改变多少格，再看直线距离怎样变化。')
  k.label('B ('+x+', '+y+')',[0,0,.063],orange,marker)
  k.label('Δx = '+dx,[0,0,0],blue,a)
@@ -839,8 +945,10 @@ function geosum(k,[q,n],s){
   if(s===2)measure(k,[[row?0:w,0,.266],[row?length-w*residue:length,0,.266]],{parent:base})
   const tray=k.group(undefined,base)
   k.soft([length+.054,.733,.161],ink,[length/2,0,-.119],tray,.021)
-  k.soft([length-.156,.166,.047],slate,[length/2,0,-.223],tray,.021)
-  for(const x of [.172,length-.172])disc(k,.046,.014,steel,[x,0,-.2535],tray,16)
+  studyPart(k.soft([length-.156,.166,.047],slate,[length/2,0,-.223],tray,.021),
+   '背面加固条','翻到背面可以看到加固条。下排平移时，它和底托、色条一起移动，各段长度保持不变。')
+  studyPart([.172,length-.172].map(x=>disc(k,.046,.014,steel,[x,0,-.2535],tray,16)),
+   '底托固定扣','两枚扣子固定在加固条两端。比较长度时应看正面色条的首尾，扣子之间的距离较短。')
   studyPart(tray,row?'缩放排底托':'原数列底托',
    row?'下排各项都缩为原来的 q 倍，整排长度也从 Sₙ 变成 qSₙ。':'把前 n 项从左到右首尾相接，色条的总长就表示部分和 Sₙ。')
   let end=0
@@ -850,7 +958,7 @@ function geosum(k,[q,n],s){
    const color=exponent===0?blue:exponent===n?orange:shades[(exponent+1)%shades.length]
    const bar=named(k.box([span,.623,.148],enamel(k,color),[end+.5*span,0,.0355],base),'q-'+row+'-'+j,{amount,exponent})
    const term=[bar]
-   if(span>.015)term.push(k.box([min(.014,.075*span),.638,.026],ink,[end,0,.1225],base))
+   term.push(k.box([min(.014,.075*span),.623,.026],ink,[end,0,.1225],base))
    if(exponent===0)studyPart(term,'首项 1','从长度 1 起步。两排错开一项后，下排没有与首项相消的色条。')
    else if(exponent===n)studyPart(term,'下排末项 qⁿ','原末项再乘一次 q 得到 qⁿ。它伸出上排右端，相减时要带负号。')
    else if(row)studyPart(term,'下排对应项','下排从 q 开始，向右移动一个首项的长度后，前 n−1 段分别对齐上排的后 n−1 段。')
@@ -875,21 +983,42 @@ function geosum(k,[q,n],s){
  }
  if(s>=2)for(let i=0;i<n;i++){
   const x=x0+w*(1-q**(i+1))/(1-q)
-  const width=min(.009,.24*w*q**min(i+1,n-1))
+  const width=min(.009,.24*w*q**(i+1))
   studyPart(k.rod([x,.0325,.1225],[x,.4775,.1225],width,slate),'同幂对齐线','对齐线连接两排相同的分界位置，帮助找出上下等长、相减时抵消的各项。')
  }
- studyDrawing(k.root,'长度对照尺','在同一幅图里比较色条的相对长度。项数或公比改变时，画面会自动缩放。',()=>tickRail(k,x0,-.988,6.227,10))
+ const mid=-.988,front=-.022
+ studyPart(k.soft([6.457,.32,.136],ink,[0,mid,front-.068],undefined,.018),
+  '长度对照尺','在同一幅图里比较色条的相对长度。项数或公比改变时，画面会自动缩放。')
+ const ticks=new T.InstancedMesh(new T.BoxGeometry(1,1,.012),k.mat(snow),51)
+ const matrix=new T.Matrix4()
+ for(let i=0;i<=50;i++){
+  const major=i%5===0
+  matrix.makeScale(major?.027:.011,major?.226:.099,1).setPosition(x0+6.227*i/50,mid+(major?.026:.0895),front+.006)
+  ticks.setMatrixAt(i,matrix)
+  ticks.setColorAt(i,new T.Color(i%10===0?gold:major?snow:pale))
+ }
+ k.root.add(ticks)
+ studyPart(ticks,'对照尺刻度','两道相邻长刻线之间有五个小格。读出首项占几格，再比较其他项与首项的长度比。')
  k.label('首段 1',[x0+w*.38,.789,.164],blue)
  if(s>0)k.label('末段 '+(residue<.001?residue.toExponential(2):fmt(residue,5)),[w*(q*sum-.5*residue),0,.166],orange,lower)
  if(s>1)k.label('重合部分相消',[x0+w*(1+sum)*.5,.27,.16],purple)
- studyDrawing(k.root,'公比调节尺','拖动标记或点选刻度改变 q。首项仍表示 1，后续每段按同一比例缩短。',()=>
-  selector(k,{key:'ratio',index:0,value:q,lo:.25,hi:.75,step:.25,x:-1.59,w:3.18,y:-1.717,name:'q = '+q,c:teal}))
+ const y=-1.717,z=.16,seat=z-.035-.195*.129
+ studyPart(k.soft([3.392,.184,.058],slate,[0,y,seat-.07],undefined,.018),
+  '公比调节尺','拖动标记或点选刻度改变 q。首项仍表示 1，后续每段按同一比例缩短。')
+ for(const value of [.25,.5,.75]){
+  const stop=disc(k,.066,.041,value===q?gold:steel,[(value-.5)*6.36,y,seat-.0205],undefined,24)
+  studyPart(stop,'公比档位','三个档位从左到右依次取 0.25、0.5 和 0.75。点选一个档位，比较相邻两段的长度。')
+  k.bind(stop,0,value)
+ }
+ const knob=diagramPin(k,(q-.5)*6.36,y,z,teal,.129,undefined,'ratio',x=>({0:.5+x/6.36}))
+ studyPart(knob,'公比滑钮','把滑钮移向右侧，公比增大，后一段相对于前一段就更长。')
+ k.label('q = '+q,[0,0,.08],teal,knob)
 }
 function trigsum(k,[a,b],s){
  k.view(.094,.14,1.014)
  const r=1.766,u=a*deg,v=b*deg
  const [ux,uy]=polar(1,u)
- const A=polar(r,u,.104),B=polar(r,u+PI*.5,.104),end=polar(r,u+v,.201)
+ const A=polar(r,u),B=polar(r,u+PI*.5),end=polar(r,u+v,.201)
  const pivot=[ux*r*cos(v),uy*r*cos(v),.201]
  const h=k.group([-.633,-.575,0])
  if(s===0)for(const offset of [0,PI/2])trace(k,t=>polar(r,offset+u*t,.568),{parent:h})
@@ -906,25 +1035,41 @@ function trigsum(k,[a,b],s){
   h.add(ticks)
   studyPart(ticks,'角度刻度','从水平正向逆时针读角，每个小格是 5°，相邻长刻度之间是 15°。')
  }
- studyPart([k.arrow([-2.384,0,0],[2.37,0,0],ink,.018,h),k.arrow([0,-.55,0],[0,2.311,0],ink,.018,h)],'原坐标轴','横轴向右为正，纵轴区分横坐标的正负。两个单位向量转动时这对轴保持不动。')
- studyPart(k.arrow([0,0,.104],A,blue,.034,h),'单位向量 u','把水平单位向量逆时针转 α，得到 u＝(cos α，sin α)。')
- studyPart(k.arrow([0,0,.104],B,teal,.034,h),'单位向量 v','把 u 再逆时针转 90°，得到 v＝(−sin α，cos α)，它的水平分量向左。')
- studyPart(arc(k,.532,0,u,blue,[0,0,.11],h,.027),'初始转角 α','从横轴正向转到 u 的方向，这段弧标出新坐标轴相对原坐标轴的转角。')
+ // Flatten the arrow depth so the heads clear their neighbouring layers.
+ const flatArrow=(p,q,color,radius,z)=>{
+  const arrow=k.arrow(p,q,color,radius,h)
+  arrow.scale.z=.4
+  arrow.position.z=z
+  return arrow
+ }
+ studyPart(flatArrow([-2.384,0,0],[2.37,0,0],ink,.018,-.102),'原横坐标轴','原横轴向右为正。合角终点向这条轴作垂线，就能读出合角的余弦。')
+ studyPart(flatArrow([0,-.55,0],[0,2.311,0],ink,.018,-.054),'原纵坐标轴','原纵轴将平面分成左右两侧。终点在轴上时，合角余弦为 0。')
+ const origin=k.box([.068,.068,.0272],ink,[0,0,.106],h)
+ origin.rotation.z=u
+ studyPart(origin,'基向量原点','两根单位向量从同一个点出发，转动坐标轴时这个点保持不动。')
+ studyPart(flatArrow(polar(.034,u),A,blue,.034,.106),'单位向量 u','把水平单位向量逆时针转 α，得到 u＝(cos α，sin α)。')
+ studyPart(flatArrow(polar(.034,u+PI/2),B,teal,.034,.106),'单位向量 v','把 u 再逆时针转 90°，得到 v＝(−sin α，cos α)，它的水平分量向左。')
+ studyPart(arc(k,.532,0,u,blue,O,h,.027),'初始转角 α','从横轴正向转到 u 的方向，这段弧标出新坐标轴相对原坐标轴的转角。')
  k.label('α = '+a+'°',polar(.722,u/2,.146),blue,h)
  if(s>=1){
-  studyPart(arc(k,.779,u,u+v,orange,[0,0,.158],h,.027),'追加转角 β','从 u 的方向再逆时针转 β，终边相对原横轴的方向角就变为 α＋β。')
+  studyPart(arc(k,.779,u,u+v,orange,O,h,.027),'追加转角 β','从 u 的方向再逆时针转 β，终边相对原横轴的方向角就变为 α＋β。')
   k.label('β = '+b+'°',polar(.877,u+v/2,.173),orange,h)
-  studyPart(k.rod([0,0,.201],pivot,.052,blue,h),'沿 u 的分量','从原点沿 u 走 cos β 个单位，得到第一段位移 u cos β。')
-  studyPart(k.rod(pivot,end,.052,teal,h),'沿 v 的分量','从直角转折点沿 v 走 sin β 个单位，第二段位移 v sin β 使终点向左偏移。')
+  // Stop the rods at adjacent faces of the right-angle joint.
+  const at=(a,b)=>[pivot[0]-ux*a-uy*b,pivot[1]-uy*a+ux*b,pivot[2]]
+  const half=.052
+  studyPart(k.rod([0,0,.201],at(half,0),half,blue,h),'沿 u 的分量','从原点沿 u 走 cos β 个单位，得到第一段位移 u cos β。')
+  studyPart(k.rod(at(0,half),end,half,teal,h),'沿 v 的分量','从直角转折点沿 v 走 sin β 个单位，第二段位移 v sin β 使终点向左偏移。')
   const tracer=studyDrawing(h,'合角终边','从原点指向两段位移合成的终点，转动完成时它与横轴正向成 α＋β 角。',()=>beam(k,.021,orange,h))
   const turn=t=>tracer([0,0,.278],polar(r,u+v*(s===1?ease(t):1),.278))
   turn(0);k.tick(turn)
-  studyDrawing(h,'垂直分解点','终点沿 v 的方向投到 u 轴上的垂足，把两段互相垂直的分量接在一起。',()=>{
-   cap(k,pivot[0],pivot[1],.194,teal,.069,h)
-   const at=(a,b)=>[pivot[0]-ux*a-uy*b,pivot[1]-uy*a+ux*b,.244]
-   outline(k,[at(.164,0),at(.164,.164),at(0,.164)],slate,.011,h)
+  const joint=k.box([2*half,2*half,2*half],teal,pivot,h)
+  joint.rotation.z=u
+  studyPart(joint,'垂直分解点','终点沿 v 的方向投到 u 轴上的垂足，把两段互相垂直的分量接在一起。')
+  studyDrawing(h,'分量直角标记','短线与两个分量围成小正方形。即使 α 和 β 改变，这两段位移也始终互相垂直。',()=>{
+   k.box([.022,.101,.022],slate,at(.164,.1025),h).rotation.z=u
+   k.box([.123,.022,.022],slate,at(.1135,.164),h).rotation.z=u
   })
-  // The rear of the draggable knob protrudes through the collar bore.
+  // Seat the draggable button on the annular collar.
   const front=.381-.035-.129*.195
   const collar=new T.LatheGeometry([[.066,-.017],[.154,-.017],[.154,0],[.066,0],[.066,-.017]]
    .map(([x,y])=>new T.Vector2(x,y)),36).rotateX(PI/2)
@@ -951,13 +1096,13 @@ function trigsum(k,[a,b],s){
   studyPart(k.arrow([0,y1,.214],[pivot[0],y1,.214],blue,.018,h),'向右投影','第一段位移的长度是 cos β，再乘 u 的横坐标，得到正项 cos α cos β。')
   studyPart(k.arrow([pivot[0],y2,.214],[end[0],y2,.214],teal,.018,h),'向左投影','第二段位移向左投影，水平位移为 −sin α sin β，和角公式的减号由此产生。')
   measure(k,[[0,y1,.364],[pivot[0],y1,.364],[pivot[0],y2,.364],[end[0],y2,.364]],{parent:h})
-  studyPart(cap(k,end[0],0,.424,coral,.085,h),'合角余弦读数点','两段水平位移带符号相加，得到 cos(α＋β)。点落在原点左侧时余弦为负。')
+  studyPart(diagramPin(k,end[0],0,.424,coral,.085,h),'合角余弦读数点','两段水平位移带符号相加，得到 cos(α＋β)。点落在原点左侧时余弦为负。')
   k.label('横坐标 '+fmt(cos(u+v),4),[end[0],0,.505],coral,h)
  }
- const o=handle(k,'rotate-alpha',-.633+A[0],-.575+A[1],.384,(x,y)=>({0:Math.atan2(y+.575,x+.633)/deg}),blue)
+ const o=diagramPin(k,-.633+A[0],-.575+A[1],.384,blue,.129,undefined,'rotate-alpha',(x,y)=>({0:Math.atan2(y+.575,x+.633)/deg}))
  studyPart(o,'初始角调节点','拖动 u 的端点改变 α，观察与它垂直的 v 怎样一起旋转。')
  if(s>0){
-  const p=handle(k,'rotate-beta',-.633+end[0],-.575+end[1],.381,(x,y)=>({1:Math.atan2(y+.575,x+.633)/deg-a}))
+  const p=diagramPin(k,-.633+end[0],-.575+end[1],.381,orange,.129,undefined,'rotate-beta',(x,y)=>({1:Math.atan2(y+.575,x+.633)/deg-a}))
   studyPart(p,'追加角调节点','拖动橙色终点调节 β，保持 α 不变，比较两段分量长度的变化。')
  }
  k.label('v',[...B.slice(0,2),.19],teal,h)
@@ -979,10 +1124,10 @@ function pascalpath(k,[n,r],s){
  k.view(-.151,.149,.993)
  const pitch=min(.862,6.48/n),dy=min(.694,3.647/n),rad=dy*.38
  const pos=(row,col,z=0)=>[(col-row*.5)*pitch,(n*.5-row)*dy,z]
- const link=[],active=[]
+ const link=[],active=[[],[]]
  for(let i=0;i<n;i++)for(let j=0;j<=i;j++)for(let right=0;right<=1;right++){
   const possible=j+right<=r&&j+right+n-i-1>=r
-  const h=possible&&s>0?active:link
+  const h=possible||!s?active[right]:link
   h.push([pos(i,j),pos(i+1,j+right)])
  }
  // Each branch terminates on the rear shoulder of a counter. Trim
@@ -1000,9 +1145,10 @@ function pascalpath(k,[n,r],s){
   k.root.add(rods)
   return rods
  }
- studyPart(links(link,.008,slate),s?'偏离目标的支路':'逐层选择路径',s?
-  '走过这些支路后，向右下的次数已超过目标，或剩下的步数不足以到达目标列。':'从每个结点可以向左下或右下走一步，每走一步就对应展开式中一个括号的选择。')
- if(active.length)studyPart(links(active,.015,sky),'通往目标的支路','亮线包含所有能走到目标结点的路径，每走一次右下支路就多选一次 b。')
+ if(link.length)studyPart(links(link,.008,slate),'偏离目标的支路','走过这些支路后，向右下的次数已超过目标，或剩下的步数不足以到达目标列。')
+ const branches=pairs=>links(pairs,s?.015:.008,s?sky:slate)
+ studyPart(branches(active[0]),'向左下选 a','从当前结点向左下走一步，层号加一，列号不变。这一步在括号里取 a。')
+ studyPart(branches(active[1]),'向右下选 b','向右下走一步，层号和列号各加一。路径走到第几列，就已经取了几次 b。')
  const base=new T.LatheGeometry([[0,-.103],[rad*.45,-.103],[rad*.45,-.0575],
   [rad,-.0575],[rad,.0575],[0,.0575]].map(p=>new T.Vector2(...p)),24).rotateX(PI/2)
  const face=new T.CylinderGeometry(rad*.86,rad*.896,.043,24).rotateX(PI/2)
@@ -1029,23 +1175,40 @@ function pascalpath(k,[n,r],s){
   else if(i>=4&&i!==n)k.bind(o,0,i)
   if(feeder&&s>0)k.label(count+' 条',[0,0,.155],teal,o)
   if(goal){
-   k.mesh(new T.TorusGeometry(rad+.024,.024,8,48),gold,O,o)
+   studyPart(k.mesh(new T.TorusGeometry(rad+.024,.024,8,24),gold,O,o),'目标结点外圈','金圈标出第 '+n+' 层第 '+r+' 列。到这里的每条路径都选了 '+r+' 次 b。')
    k.label('系数 '+count,[0,0,.166],orange,o)
   }
   list.push({i,o})
  }
  if(s===0||s===3){
-  const route=k.ball(.106,gold,pos(0,0,.305))
-  studyPart(route,'选取顺序示例',s===0?'小球先走完所有右下步，再走左下步。它演示的是先取 b 再取 a 的一种选法。':'小球先走左下步，再走右下步。调整选取次序不改变 a、b 各自出现的次数。')
+  // An open cursor leaves even the two-digit counters readable.
+  const route=k.mesh(new T.TorusGeometry(rad*.925,rad*.055,8,40),gold,pos(0,0,.218))
+  studyPart(route,'选取顺序示例',s===0?'光圈先走完所有右下步，再走左下步。它演示的是先取 b 再取 a 的一种选法。':'光圈先走左下步，再走右下步。调整选取次序不改变 a、b 各自出现的次数。')
   k.tick(t=>{
    const column=i=>s===0?min(i,r):max(0,i-(n-r))
    const v=t*n,i=min(n-1,Math.floor(v)),a=column(i),b=column(i+1)
-   route.position.fromArray(pos(v,mix(a,b,v-i),.305))
+   route.position.fromArray(pos(v,mix(a,b,v-i),.218))
   })
  }
- if(s===1)for(const j of [r-1,r])measure(k,[pos(n-1,j,.298),pos(n,r,.298)],{radius:.054})
+ if(s===1)for(const j of [r-1,r]){
+  // Travel from rim to rim so the two incoming markers never merge.
+  const from=pos(n-1,j,.271),to=pos(n,r,.271),trim=rad/hypot(pitch/2,dy)
+  const at=t=>from.map((v,i)=>mix(v,to[i],t))
+  measure(k,[at(trim),at(1-trim)],{radius:.043})
+ }
  if(s===2)k.tick(t=>list.forEach(({i,o})=>{const z=1+.125*max(0,1-abs(t*n-i));o.scale.set(z,z,1)}))
  k.label('第 0 层',pos(0,0,.22),blue)
+}
+// Flush-mounted controls need a shallow lens, since a full sphere would
+// protrude through the back of the disk into the parts supporting it.
+function seatedStud(control){
+ const [base,bezel,lens]=control.children
+ const face=base.position.z+base.geometry.parameters.height/2
+ const {radius}=lens.geometry.parameters
+ const angle=Math.acos((face-lens.position.z)/radius)
+ lens.geometry=new T.SphereGeometry(radius,32,16,0,tau,0,angle).rotateX(PI/2)
+ bezel.position.z=face+bezel.geometry.parameters.tube
+ return control
 }
 function focalparabola(k,[p,x],s){
  k.view(-.139,.116,1.011)
@@ -1075,10 +1238,10 @@ function focalparabola(k,[p,x],s){
  // Both studs seat on the front of the equal-length links. Offset the
  // centre of each control by the backing disk's own depth.
  const face=P[2]+a.geometry.parameters.radiusTop,seat=r=>face+.035+.39*r/2
- const focus=cap(k,F[0],F[1],seat(.11),orange,.11)
+ const focus=seatedStud(cap(k,F[0],F[1],seat(.11),orange,.11))
  studyPart(focus,'焦点 F','焦点位于 (0，p)。点选它改变 p，准线也会相应移动，顶点始终在两者正中。')
  k.bind(focus,0,p===3?1:p+1)
- const marker=handle(k,'parabola-point',P[0],P[1],seat(.129),x=>({1:x/scale}),blue)
+ const marker=seatedStud(handle(k,'parabola-point',P[0],P[1],seat(.129),x=>({1:x/scale}),blue))
  studyPart(marker,'抛物线上的点','拖动 P 改变横坐标 x，纵坐标随 x²/(4p) 改变。两段距离同步变化且保持相等。')
  studyDrawing(k.root,'垂足直角标记','PH 与准线在 H 处成直角。若斜着连到准线的其他点，所得线段会更长。',()=>{
   // Turn the square inward so that it fits even at x = ±4.
@@ -1190,14 +1353,14 @@ function arearate(k,[x,h],s){
  k.view(-.119,.141,1.019)
  const {area,increment,rate,derivative}=calc.arearate(x,h)
  const u=1.78,v=.423,left=-3.08,floor=-1.58
- const pos=(x,y,z=.118)=>[left+x*u,floor+y*v,z]
+ const pos=(x,y,z=.089)=>[left+x*u,floor+y*v,z]
  const grid=[]
  for(let j=0;j<8;j++)grid.push([pos(j*.5,0,-.322),pos(j*.5,8,-.322)])
  for(let j=0;j<=8;j++)grid.push([pos(0,j,-.322),pos(3.5,j,-.322)])
  studyPart(lattice(k,grid,steel,.655),'面积读数网格','相邻竖线横向相差 0.5，相邻横线高度相差 1。用两个方向各自的刻度计算梯形面积。')
- studyPart(k.arrow(pos(-.15,0),pos(3.735,0),ink,.025),'积分变量轴','沿横轴从 0 走到 x，得到原积分区间。再向右走 h，就到达新的上限 x＋h。')
- studyPart(k.arrow(pos(0,-.22),pos(0,8.55),ink,.025),'函数高度轴','纵坐标表示被积函数的高度。原点正上方高度为 1 的位置就是直线的截距点。')
- const A=pos(x,derivative,.147),B=pos(x+h,derivative+2*h,.147)
+ studyPart(k.arrow(pos(-.15,0),pos(3.735,0),ink,.014),'积分变量轴','沿横轴从 0 走到 x，得到原积分区间。再向右走 h，就到达新的上限 x＋h。')
+ studyPart(k.arrow(pos(0,-.22,.117),pos(0,8.55,.117),ink,.014),'函数高度轴','纵坐标表示被积函数的高度。原点正上方高度为 1 的位置就是直线的截距点。')
+ const A=pos(x,derivative,.213),B=pos(x+h,derivative+2*h,.213)
  if(s===0)measure(k,[pos(0,0,.556),pos(x,0,.556),pos(x,derivative,.556),pos(0,1,.556),pos(0,0,.556)])
  if(s===1)measure(k,[pos(x,0,.556),pos(x+h,0,.556),pos(x+h,derivative+2*h,.556),pos(x,derivative,.556),pos(x,0,.556)])
  if(s===3)measure(k,[pos(x,0,.556),pos(x,derivative,.556)])
@@ -1211,23 +1374,32 @@ function arearate(k,[x,h],s){
   '从新增梯形的右上角切下一小块，留下的橙色部分与转移后的三角形合成等面积矩形。':
   '上限从 x 增至 x＋h，新增梯形的宽为 h，两端高度之差为 2h，面积为 h(2x＋1＋h)。')
  if(s===0){block.material.transparent=true;block.material.opacity=.149}
- studyPart(k.rod(pos(0,1,.147),pos(3.5,8,.147),.042,ink),'被积函数直线','直线 f(t)＝2t＋1 的斜率为 2，横坐标增加 h 时，高度增加 2h。')
- studyPart(k.rod(pos(x,0,.142),A,.022,snow),'左端高度','新增区间左端高为 f(x)。当 h 趋近零时，面积增量除以 h 的结果趋近这一高度。')
- studyPart(k.rod(pos(x+h,0,.142),B,.022,coral),'右端高度','在新上限处，直线的高度为 f(x＋h)，比新增区间的平均高度大 h。')
- const marker=handle(k,'upper-bound',A[0],A[1],.344,m=>({0:(m-left)/u}),teal)
- const endpoint=handle(k,'extra-width',left+(x+h)*u,floor,.344,m=>({1:(m-left)/u-x}),orange)
+ // Stack crossing rods on their tangent planes. Keep the sides of the
+ // comparison frame narrower than the two heights visible behind them.
+ studyPart(k.rod(pos(0,1,.164),pos(3.5,8,.164),.033,ink),'被积函数直线','直线 f(t)＝2t＋1 的斜率为 2，横坐标增加 h 时，高度增加 2h。')
+ studyPart(k.rod(pos(x,0,A[2]),A,.016,snow),'左端高度','新增区间左端高为 f(x)。当 h 趋近零时，面积增量除以 h 的结果趋近这一高度。')
+ studyPart(k.rod(pos(x+h,0,B[2]),B,.016,coral),'右端高度','在新上限处，直线的高度为 f(x＋h)，比新增区间的平均高度大 h。')
+ const size=s<2?1:min(1,4*h),seat=.035+.129*.39/2
+ const marker=seatedStud(handle(k,'upper-bound',A[0],A[1],(s<2?.229:.301)+size*seat,m=>({0:(m-left)/u}),teal))
+ marker.scale.setScalar(size)
+ marker.children[3].scale.setScalar(1/size) // keep the full drag target
+ const endpoint=seatedStud(handle(k,'extra-width',left+(x+h)*u,floor,(s<2?.229:.283)+seat,m=>({1:(m-left)/u-x}),orange))
  studyPart(marker,'积分上限','拖动直线上的点改变 x，同时比较蓝色区域面积和直线在 x 处的高度。')
  studyPart(endpoint,'新增宽度','沿横轴拖动右端点调节 h。保持 x 不变，观察新增区间变窄时的平均高度。')
  k.label('x = '+x,[0,0,.093],teal,marker)
  k.label('h = '+h,[0,0,.093],orange,endpoint)
  k.label('A = '+fmt(area),pos(x/2,.49+ .29*x,.157),blue)
  if(s>=2){
-  const H=pos(x,rate,.235),T=pos(x+h,rate,.235)
+  const H=pos(x,rate,.276),T=pos(x+h,rate,.276)
   studyDrawing(k.root,'等面积矩形边界','矩形宽仍为 h，高为新增面积除以 h，恰好等于直线在区间中点的高度。',()=>{
-   k.rod(H,T,.033,teal)
-   outline(k,[H,pos(x,0,.235),pos(x+h,0,.235),T],teal,.019)
-   disc(k,min(.042,h*.24),.028,ink,[middle[0],middle[1],.265],undefined,24)
+   k.rod(H,T,.025,teal)
+   k.rod(pos(x,rate,.24),pos(x,0,.24),.011,teal)
+   k.rod(pos(x,0,.267),pos(x+h,0,.267),.016,teal)
+   k.rod(pos(x+h,0,.24),pos(x+h,rate,.24),.011,teal)
   })
+  studyPart(disc(k,min(.042,h*.24),.014,ink,[middle[0],middle[1],.308],undefined,24),
+   '斜边中点','移补三角形绕这个点转半圈。它的横坐标是 x＋h/2，高度正好等于新增区间的平均高度。')
+  k.rod([0,0,-seat-.05/size],[0,0,-seat],.012/size,steel,marker)
   k.label('平均高度 '+fmt(rate),T,teal)
   {
    // Turn in the clear channel behind the area plates, in front of
@@ -1356,7 +1528,7 @@ function cavsphere(k,[r,f],s){
  for(let j=0;j<=10;j++)ticks.setMatrixAt(j,shift.makeTranslation(0,base+j*a/10,front+bar/2))
  k.root.add(ticks)
  studyPart(ticks,'高度等分刻度','从底到顶分成十格，每升高一格，截面相对高度就增加 10 个百分点。')
- const control=handle(k,'section-height',0,plane,.251,(_,yy)=>({1:100*(yy-base)/a}))
+ const control=seatedStud(handle(k,'section-height',0,plane,.251,(_,yy)=>({1:100*(yy-base)/a})))
  const back=control.children[0]
  k.rod([0,0,front+bar-control.position.z],[0,0,back.position.z-back.geometry.parameters.height/2],.011,steel,control)
  studyPart(control,'截面高度','上下拖动标记，改变两侧截面的高度 z。对照圆面和圆环面积如何一起趋于零。')
@@ -1371,15 +1543,21 @@ function taylorcos(k,[x,d],s){
  for(let j=-4;j<=4;j++)lines.push([point(j*.5,-1.12,-.093),point(j*.5,1.17,-.093)])
  for(let j=-2;j<=2;j++)lines.push([point(-2.13,j*.5,-.093),point(2.13,j*.5,-.093)])
  studyPart(lattice(k,lines,steel,.86),'函数比较网格','沿同一条竖线比较两个函数值。网格横向每格为 0.5 弧度，纵向每格为 0.5。')
- studyPart(k.arrow(point(-2.235,0),point(2.308,0),ink,.023),'弧度横轴','展开点在横坐标 0 处。横坐标 x 用弧度表示，代入多项式之前不需要换成角度。')
- studyPart(k.arrow(point(0,-1.19),point(0,1.357),ink,.023),'函数值纵轴','余弦和各次近似多项式都在 x＝0 处取值 1，因此都经过纵轴上的同一点。')
- for(const t of [-2,-1,1,2])studyPart(k.rod(point(t,-.045),point(t,.045),.017,ink),'整弧度刻度','左右刻度对应 ±1 和 ±2 弧度。取互为相反数的横坐标，比较两侧对称的函数值。')
- // Align the curve vertices with all quarter-radian sample positions.
+ studyPart(k.arrow(point(-2.235,0,-.066),point(2.308,0,-.066),ink,.02),'弧度横轴','展开点在横坐标 0 处。横坐标 x 用弧度表示，代入多项式之前不需要换成角度。')
+ studyPart(k.arrow(point(0,-1.19),point(0,1.357),ink,.02),'函数值纵轴','余弦和各次近似多项式都在 x＝0 处取值 1，因此都经过纵轴上的同一点。')
+ for(const t of [-2,-1,1,2])studyPart(k.rod(point(t,-.045,-.029),point(t,.045,-.029),.017,ink),'整弧度刻度','左右刻度对应 ±1 和 ±2 弧度。取互为相反数的横坐标，比较两侧对称的函数值。')
+ // Sample by x, not arc length, so all three tubes have a complete
+ // cross-section at every quarter-radian stop of the sampler.
  const trace=(fn,c,z,r)=>{
-  const pts=around(129,i=>{const u=i/32-2;return point(u,fn(u),z)})
-  const line=track(k,pts,c,r)
+  const path=new T.Curve()
+  path.getUtoTmapping=t=>t
+  path.getPoint=(t,p=new T.Vector3())=>{
+   const u=4*t-2
+   return p.set(X(u),Y(fn(u)),z)
+  }
+  const line=k.mesh(new T.TubeGeometry(path,256,r,8,false),c)
   const tip=new T.SphereGeometry(r,12,8)
-  for(const p of [pts[0],pts.at(-1)])k.mesh(tip,c,p,line)
+  for(const t of [0,1])k.mesh(tip,c,path.getPoint(t),line)
   return line
  }
  const {value,actual,error}=taylorAt(x,d)
@@ -1392,7 +1570,7 @@ function taylorcos(k,[x,d],s){
  const span=abs(Y(actual)-Y(value))
  const delta=k.rod(point(x,actual,.312),point(x,value,.312),min(.032,.0015+.32*span),coral)
  studyPart(delta,'实际误差线段','两条曲线在同一横坐标处的高度差取绝对值，得到实际误差。它与余项给出的上界要分开读。')
- const measured=handle(k,'cosine-sample',X(x),Y(actual),.416,xx=>({0:xx/1.505}),blue)
+ const measured=seatedStud(handle(k,'cosine-sample',X(x),Y(actual),.416,xx=>({0:xx/1.505}),blue))
  studyPart(measured,'余弦采样点','沿蓝线拖动采样点，在指定的 x 处读取 cos x，并与同一位置的多项式值比较。')
  k.label('cos x '+(x===0?'= ':'≈ ')+fmt(actual,4),[0,0,.104],blue,measured)
  if(s>=2)k.label('误差 '+(error===0?'0':error.toExponential(2)),point(x,value,.359),orange)
@@ -1403,8 +1581,15 @@ function taylorcos(k,[x,d],s){
   const u=mix(-2,2,t)
   cursor.position.fromArray(point(u,taylorAt(u,d).value,.59))
  })
- studyDrawing(k.root,'多项式次数调节尺','从 2、4、6、8 次中选一档。每升一档就多保留一个非零项，比较误差怎样变化。',()=>
-  selector(k,{key:'degree',value:d,index:1,lo:2,hi:8,step:2,name:d+' 次',y:-1.728,x:-1.67,w:3.34,c:purple}))
+ const y=-1.728,step=3.34/6,slot=n=>(n-5)*step
+ studyPart(k.rod([slot(2),y,.078],[slot(8),y,.078],.029,slate),'多项式次数调节尺','相邻两档的次数相差 2。余弦在 0 处的奇数阶导数都为零，每升一档只增加一个非零项。')
+ for(const n of [2,4,6,8]){
+  const stop=disc(k,n===d?.166:.066,.041,n===d?gold:steel,[slot(n),y,.1275],undefined,28)
+  studyPart(k.bind(stop,1,n),'偶数次档位','四个位置从左到右依次取 2、4、6、8 次。点选档位后，观察橙线怎样靠近蓝线。')
+ }
+ const knob=seatedStud(handle(k,'degree',slot(d),y,.148+.035+.129*.39/2,xx=>({1:5+xx/step}),purple))
+ studyPart(knob,'次数滑块','拖动滑块改变多项式的次数。固定观察点，比较每次多保留一项后实际误差的大小。')
+ k.label(d+' 次',[0,0,.08],purple,knob)
 }
 export const proofsModels={
  commonbase,fracproduct,doubletriangle,trapezoid,rimroll,

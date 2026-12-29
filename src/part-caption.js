@@ -87,8 +87,10 @@ export function framePart(item,w,h,zoom){
  }
  const width=right-left+allowance(e[0],e[4],e[8])
  const height=top-bottom+allowance(e[1],e[5],e[9])
- // Keep end-on rods inside the depth range even at the 5x zoom limit.
- const scale=zoom*Math.min(.86*w/width,.86*h/height,3.6*Math.max(w,h)/diameter)
+ // End-on rods and separated hinge lugs can project to a very short span.
+ // At 5x zoom the half-depth is at most 22.5 viewport lengths, inside
+ // the inspection camera's 24-length range on either side of the part.
+ const scale=zoom*Math.min(.86*w/width,.86*h/height,9*Math.max(w,h)/diameter)
  pivot.scale.setScalar(scale)
  pivot.position.set(-(right+left)*scale/2,-(top+bottom)*scale/2,0)
 }

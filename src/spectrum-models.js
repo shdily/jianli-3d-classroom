@@ -98,14 +98,17 @@ function dialPins(k){
  }
 }
 function squarelaw(k,[a,b],step){
+ // The fixed ruler sits lower than the board and supports the whole model.
+ k.grounded=true
  k.view(.218,.247,.998)
  const u=3.318/(a+b),tiles=[],grids=[],badges=[]
  studyPart([
   k.soft([3.646,3.646,.193],paint(k,navy),[0,0,-.248],undefined,.083),
-  k.soft([3.531,3.531,.067],paint(k,steel),[0,0,-.118],undefined,.03),
-  copies(k.root,new T.CylinderGeometry(.049,.059,.016,8).rotateX(PI/2),paint(k,steel),[0,1,2,3],
-   (o,i)=>o.position.set(i%2?1.635:-1.635,i<2?1.635:-1.635,-.3525))
+  k.soft([3.531,3.531,.067],paint(k,steel),[0,0,-.118],undefined,.03)
  ],'正方形拼板底座','四块拼片合拢后围成边长 a + b 的正方形。算面积时只数拼片，不把底座外沿算进去。')
+ studyPart(copies(k.root,new T.CylinderGeometry(.049,.059,.016,8).rotateX(PI/2),paint(k,steel),[0,1,2,3],
+  (o,i)=>o.position.set(i%2?1.635:-1.635,i<2?1.635:-1.635,-.3525)),
+ '底座背面垫脚','四个垫脚支住底板背面。翻到背面看，拼片分开时底板和垫脚仍留在原位。')
  for(let i=0;i<2;i++)for(let j=0;j<2;j++){
   const width=i?b:a,height=j?b:a
   const p=[i?a*u/2:-b*u/2,j?a*u/2:-b*u/2,0]
@@ -116,15 +119,19 @@ function squarelaw(k,[a,b],step){
   else studyPart(g,'右下乘积块','这一块横向长 b，竖向长 a。它与左上那块面积相等，两块合计 2ab。')
   const m=paint(k,[[teal,blue],[blue,amber]][i][j])
   k.soft([u*width,u*height,.169],m,O,g,.033)
+  const size=min(.392,u*min(height,width)*.667,(width*u/2-.052)/.678)
+  // Stop at the flat edges of the tile and leave the badge footprint clear.
   const ruling=[]
-  for(let x=1;x<width;x++)ruling.push([[(x-width/2)*u,-height*u/2+.019,.092],[(x-width/2)*u,height*u/2-.019,.092]])
-  for(let y=1;y<height;y++)ruling.push([[-width*u/2+.019,(y-height/2)*u,.092],[width*u/2-.019,(y-height/2)*u,.092]])
-  if(ruling.length){
-   const grid=segments(k,ruling,snow,.49,g)
-   grid.position.z=-.0065
-   grids.push(grid)
+  for(const vertical of [true,false]){
+   const n=vertical?width:height,limit=(vertical?height:width)*u/2-.034
+   const inset=size*(vertical?.5:.678)+.005
+   for(let m=1;m<n;m++){
+    const offset=(m-n/2)*u,point=t=>vertical?[offset,t,.0855]:[t,offset,.0855]
+    if(Math.abs(offset)<size*(vertical?.678:.5)+.005)ruling.push([point(-limit),point(-inset)],[point(inset),point(limit)])
+    else ruling.push([point(-limit),point(limit)])
+   }
   }
-  const size=min(.392,u*min(height,width)*.667)
+  if(ruling.length)grids.push(segments(k,ruling,snow,.49,g))
   badges.push(k.soft([size*1.356,size,.04],navy,[0,0,.1045],g,.017),
    engraving(k,[[width*height,0,0,.126,size*.573]],snow,g))
   k.bind(g,i,next(i?b:a,i?1:2,i?4:6))
@@ -132,67 +139,111 @@ function squarelaw(k,[a,b],step){
  }
  studyPart(grids,'拼片方格线','沿拼片边缘数白线分出的行和列。每个小格占 1 平方厘米，用行数乘列数就能核对这块拼片的面积。')
  studyPart(badges,'拼片面积牌','四张牌都以平方厘米为单位。两块蓝片各占 '+a*b+' 平方厘米，求和时要把这个数加两次，所以展开式里有 2ab。')
- const gauge=[k.soft([3.54,.186,.117],steel,[0,-1.961,-.108],undefined,.026)]
- for(const sign of [-1,1])gauge.push(k.soft([.123,.264,.122],navy,[sign*1.513,-1.825,-.215],undefined,.022))
+ const rulerY=-2.182,gauge=[k.soft([3.54,.186,.295],steel,[0,rulerY,-.197],undefined,.026)]
+ for(const sign of [-1,1])gauge.push(k.soft([.123,.552,.04],navy,[sign*1.47,-1.923,-.3645],undefined,.012))
+ const split=(a-b)*u/2
  for(const [x,width,color] of [[-b*u/2,a,teal],[a*u/2,b,amber]]){
-  gauge.push(k.rod([x-width*u/2,-1.979,-.031],[x+width*u/2,-1.979,-.031],.021,color))
+  const strip=k.box([width*u-.022,.044,.009],color,[x,rulerY-.02,-.045])
+  if(color===teal)studyPart(strip,'边长 a','从左端到竖缝是 '+a+' 厘米。这个长度也是左边两块拼片的宽。')
+  else studyPart(strip,'边长 b','从竖缝到右端是 '+b+' 厘米。把它接在 a 后面就得到大正方形的边长。')
  }
- const marks=[-1.659,(a-b)*u/2,1.659].map(x=>k.rod([x,-2.031,0],[x,-1.897,0],.014,navy))
+ const marks=[-1.659,split,1.659].map(x=>k.box([.022,.126,.009],navy,[x,rulerY,-.045]))
+ const ticks=[]
+ for(let j=1;j<a+b;j++)if(j!==a)ticks.push(-1.659+j*u)
+ studyPart(copies(k.root,new T.BoxGeometry(.013,.033,.009),k.basic(navy),ticks,
+  (o,x)=>o.position.set(x,rulerY+.032,-.045)),'厘米刻度','相邻两条刻线相距一厘米，和拼片上每个方格的边长一致。数一数两段分别有几格。')
  studyPart(gauge,'边长分段尺','沿下边先量 a，再量 b，总长为 '+(a+b)+' 厘米。竖边也这样分段，交叉切开便得到四块。')
  studyPart(marks,'边长分界线','尺上中间的短线对准合拢后的竖缝。它到左端刻线的距离是 '+a+' 厘米，到右端刻线是 '+b+' 厘米，只有 a 和 b 相等时才平分底边。')
- k.label('a = '+a+' cm',[-b*u/2,-1.968,0],teal)
- k.label('b = '+b+' cm',[a*u/2,-1.968,0],amber)
+ k.label('a = '+a+' cm',[-b*u/2,rulerY,0],teal)
+ k.label('b = '+b+' cm',[a*u/2,rulerY,0],amber)
  if(step===2)k.label('两块各 '+a*b+' cm²',[0,0,.21],blue)
  animate(k,t=>{
   const gap=[0,ease(t),1,1-ease(t)][step]
   for(const {g,p,i,j} of tiles)g.position.set(p[0]+(2*i-1)*.176*gap,p[1]+(2*j-1)*.176*gap,(i!==j?.126:.013)*gap+(step===2&&i!==j?.382*sin(PI*t):.052*sin(t*PI)))
  })
 }
+// Flat-ended bearings for the overlapping strips on the two geometry boards.
+// The domed button and the trim sit on the same shoulder.
+function plotPins(k){
+ const foot=new T.CylinderGeometry(1,1,.034,32).rotateX(PI/2)
+ const trim=new T.TorusGeometry(.854,.102,8,32)
+ const button=new T.SphereGeometry(.695,24,8,0,tau,0,PI/2).rotateX(PI/2)
+ const edge=paint(k,cream)
+ return (p,r,c,z=0)=>{
+  const g=k.group(p)
+  k.mesh(foot,navy,[0,0,z+.017],g).scale.set(r,r,1)
+  k.mesh(trim,edge,[0,0,z+.034+.102*r],g).scale.setScalar(r)
+  k.mesh(button,paint(k,c,.18),[0,0,z+.034],g).scale.setScalar(r)
+  return g
+ }
+}
 function inscribed(k,[a,q],step){
  k.view(0,0,1.054)
  const R=1.84,start=-PI/2-a*D/2,end=start+a*D,A=polar(R,start),B=polar(R,end),P=polar(R,PI/2+q*D)
- const pin=dialPins(k),chordZ=.166
- // A chord can pass through O in projection. It runs over the centre
- // button, while the two radii are in the lower plane on the dial.
- const hinge=(p,r,c)=>{
-  const g=pin(add(p,[0,0,.181]),r,c)
-  disc(k,.052,.18,steel,[0,0,-.122],g,18)
+ const pin=plotPins(k)
+ const hinge=(p,z,r,c,top)=>{
+  const g=pin([p[0],p[1],z],r,c)
+  disc(k,.044,top+.031,steel,[0,0,(top-.031)/2-z],g,24)
   return g
  }
+ const strip=(p,t,z,w,h,m)=>{
+  const dx=t[0]-p[0],dy=t[1]-p[1]
+  const o=k.box([w,hypot(dx,dy),h],m,[(t[0]+p[0])/2,(t[1]+p[1])/2,z+h/2])
+  o.rotation.z=atan2(-dx,dy)
+  return o
+ }
+ const band=(from,to,color)=>{
+  const shape=new T.Shape()
+  shape.absarc(0,0,R+.059,from,to,false)
+  shape.absarc(0,0,R-.059,to,from,true)
+  shape.closePath()
+  const geometry=new T.ExtrudeGeometry(shape,{depth:.049,bevelEnabled:false,curveSegments:Math.ceil((to-from)*14)})
+  return k.mesh(geometry,paint(k,color),[0,0,-.08])
+ }
  studyPart([
-  disc(k,R,.126,k.mat('#a8d8e5',.279,.27,.261),[0,0,-.094],undefined,112),
-  k.mesh(new T.TorusGeometry(R,.047,10,128,tau-a*D).rotateZ(end),paint(k,navy)),
-  rim(k,R-.061,.014,steel,[0,0,-.021])
+  disc(k,R+.078,.108,k.mat('#a8d8e5',.279,.27,.261),[0,0,-.134],undefined,144),
+  rim(k,R-.093,.012,steel,[0,0,-.068])
  ],'圆面与圆周','圆周上的每一点到圆心的距离都相等。A、B 和 P 都在这条圆周上。')
- const marked=named(k.mesh(new T.TorusGeometry(R,.064,10,96,a*D).rotateZ(start),paint(k,amber)),'arc',{a,A,B,P})
+ studyPart(band(end,start+tau,navy),'经过 P 的弧','蓝色弧连接 A 和 B，动点 P 在这段弧上移动。读圆周角时，要看另一段橙色弧。')
+ const marked=named(band(start,end,amber),'arc',{a,A,B,P})
  studyPart(marked,'所对的弧 AB','从 A 到 B 有两段弧。这里选不经过 P 的一段，圆心角和圆周角都对着它。')
  k.bind(marked,0,next(a,40,180,20))
- for(const p of [A,B]){
-  studyPart(k.rod(O,p,.032,amber),'半径 OA、OB','两条半径从圆心伸向弧的两端。它们的方向相反时，AB 就是一条直径。')
-  studyPart(k.rod(add(p,[0,0,chordZ]),add(P,[0,0,chordZ]),.029,paint(k,teal)),'弦 PA、PB','两条弦在圆周上的 P 点相交。移动 P 时，弦长可以变，所对的弧仍是原来那一段。')
-  const endpoint=studyPart(hinge(p,.089,gold),'弧的两个端点','端点 A 和 B 把圆周分成两段。改变圆心角时，两端点沿圆周对称移动。')
+ // Stack OA below OB and PA below PB. The spacers end at the two
+ // mating faces instead of passing through the centre of either strip.
+ const spacers=[]
+ for(const [i,p] of [A,B].entries()){
+  const low=-.004+i*.016,high=.146+i*.02
+  studyPart(strip(O,p,low,.062,.016,amber),'半径 OA、OB','两条半径从圆心伸向弧的两端。它们的方向相反时，AB 就是一条直径。')
+  studyPart(strip(p,P,high,.056,.02,paint(k,teal)),'弦 PA、PB','两条弦在圆周上的 P 点相交。移动 P 时，弦长可以变，所对的弧仍是原来那一段。')
+  spacers.push(disc(k,.044,high-low-.016,steel,[p[0],p[1],(low+.016+high)/2],undefined,24))
+  const endpoint=hinge(p,high+.02,.089,gold,low)
+  if(i)studyPart(endpoint,'弧端点 B','B 是橙色弧的右端。沿 OB 看圆心角的一边，沿 PB 看圆周角的一边。')
+  else studyPart(endpoint,'弧端点 A','A 是橙色弧的左端。OA 和 PA 连到同一位置，分别从圆心和圆周出发。')
   k.bind(endpoint,0,next(a,40,180,20))
  }
+ studyPart(spacers,'端点隔柱','两根隔柱把弦架在半径上方。从正面看，弦与半径仍准确对准同一个端点。')
  const s=atan2(A[1]-P[1],A[0]-P[0])
  function wedge(center,from,span,r,c,name,note){
-  const z=center===O?.026:chordZ+.023
-  const ps=seq(42,u=>add(center,polar(r,from+u*span,z)))
-  const face=named(panel(k,[add(center,[0,0,z]),...ps],c,.54),'wedge',{span})
-  const arc=k.mesh(new T.TorusGeometry(r,.018,7,42,span).rotateZ(from),c,add(center,[0,0,z]))
+  const z=center===O?.042:.202
+  const shape=new T.RingGeometry(center===O?.091:.142,r,42,1,from,span)
+  const face=named(k.mesh(shape,k.basic(c,.54),add(center,[0,0,z])),'wedge',{span})
+  const arc=k.mesh(new T.TorusGeometry(r,.018,8,42,span).rotateZ(from),c,add(center,[0,0,z+.018]))
   studyPart([face,arc],name,note)
  }
  wedge(O,start,a*D,.407,amber,'圆心角 AOB','角的顶点在 O。两条半径张开的角是 '+a+'°，对应下方选出的弧。')
  wedge(P,s,a*D/2,.561,teal,'圆周角 APB','顶点 P 在另一段弧上。这个角等于同弧圆心角的一半，当前为 '+a/2+'°。')
- studyPart(pin(O,.08,navy),'圆心 O','圆心是两条半径共同的起点。把它和圆周上的 P 区分开，才能认准两种角。')
- const pointer=studyPart(hinge(P,.127,coral),'圆周动点 P','拖动 P 会改变两条弦的方向。只要它留在同一段弧上，且 A、B 不动，圆周角就不变。')
+ const origin=pin([0,0,.028],.08,navy)
+ disc(k,.044,.076,steel,[0,0,-.07],origin,24)
+ studyPart(origin,'圆心 O','圆心是两条半径共同的起点。把它和圆周上的 P 区分开，才能认准两种角。')
+ const pointer=studyPart(hinge(P,.186,.127,coral,.146),'圆周动点 P','拖动 P 会改变两条弦的方向。只要它留在同一段弧上，且 A、B 不动，圆周角就不变。')
  k.dragXY(pointer,Object.assign((x,y)=>({1:clamp(15*Math.round(atan2(-x,y)/D/15),-60,60)}),{planeZ:pointer.position.z}))
  const glow=studyPart(k.ball(.057,k.basic(cream)),'沿弧光点','光点从 A 沿所选弧走向 B，帮助辨认圆周角所对的那段弧。')
  k.label('O · '+a+'°',[0,0,.112],amber)
  k.label('P · '+a/2+'°',P,coral)
  k.label('A',A,teal);k.label('B',B,teal)
  animate(k,t=>{
-  glow.position.fromArray(polar(R,start+ease(t)*a*D,.088))
-  pointer.scale.x=pointer.scale.y=1+(step===2?.187:.07)*sin(PI*t)
+  glow.position.fromArray(polar(R,start+ease(t)*a*D,.357))
+  pointer.children[2].scale.z=.127*(1+(step===2?.32:.12)*sin(PI*t))
  })
 }
 function expo(k,[period,t],step){
@@ -203,10 +254,10 @@ function expo(k,[period,t],step){
  const support=copies(k.root,new T.CylinderGeometry(.176,.208,.1,32),paint(k,gray),seq(6,(_,j)=>j),
   (o,j)=>o.position.set(X(j),-1.485,0))
  const tube=new T.CylinderGeometry(.174,.174,1,36)
- const cap=new T.CylinderGeometry(.201,.202,.013,40)
- const edge=new T.TorusGeometry(.18,.008,8,44).rotateX(PI/2)
+ const cap=new T.CylinderGeometry(.202,.202,.017,40)
+ const edge=new T.CylinderGeometry(.202,.202,.008,40)
  const stems=[teal,amber].map(c=>k.mat(c,.491,.163,.241)),lids=[paint(k,blue),paint(k,gold)]
- const scale=[],digits=[]
+ const scale=[],digits=[],lips=[]
  for(let j=0;j<=6;j++){
   const h=Y(j)+1.435,g=named(k.group([X(j),-1.435,0]),'sample',{h,j})
   if(j===0)studyPart(g,'初始值柱','经过时间为零时，指数为零。最左一柱的高度代表初始值 1，所有倍数都以它为基准。')
@@ -216,30 +267,46 @@ function expo(k,[period,t],step){
   // Even the shortest stem has its cap entirely below the value plane.
   const stem=h-.025,i=Number(j===t)
   k.mesh(tube,stems[i],[0,stem/2,0],g).scale.y=stem
-  k.mesh(cap,lids[i],[0,stem+.0065,0],g)
-  k.mesh(edge,snow,[0,h-.008,0],g)
+  k.mesh(cap,lids[i],[0,stem+.0085,0],g)
+  lips.push(k.mesh(edge,snow,[0,h-.004,0],g))
   k.bind(g,1,j)
-  digits.push([j,X(j),-1.662,.538,.159])
-  scale.push([[X(j),-1.435,-.246],[X(j),1.691,-.246]])
+  digits.push([j,X(j),-1.662,.5365,.159])
+  scale.push([[X(j),-1.435,-.251],[X(j),1.691,-.251]])
  }
- for(let i=0;i<5;i++)scale.push([[X(0),-1.435+i*.753,-.25],[X(6),-1.435+i*.753,-.25]])
- const grid=[segments(k,scale,'#8daeb6',.66),
-  k.soft([6.158,3.296,.046],k.mat(sky,.095),[.004,.113,-.275],undefined,.019)]
+ studyPart(lips,'整点柱顶刻线','白色顶面标出每根柱的准确高度。从相同的起点量到顶面，才可以比较两个整点的读数。')
+ for(let i=0;i<5;i++)scale.push([[X(0),-1.435+i*.753,-.251],[X(6),-1.435+i*.753,-.251]])
+ const grid=[k.soft([6.09,3.296,.046],k.mat(sky,.095),[.004,.113,-.275],undefined,.019)]
  for(const side of [-1,1])grid.push(k.soft([.068,3.308,.104],steel,[.004+side*3.079,.119,-.275],undefined,.022))
- studyPart(grid,'线性读数网格','横向每格是一小时，纵向等距代表等量增加。更换倍增时间后，纵向比例会随之调整。')
- studyPart([base,support,engraving(k,digits,snow)],'小时刻度座','从 0 到 6 标的是经过的小时数。相邻数字间的时间一样长，柱高的增加量却越来越大。')
+ studyPart(grid,'网格背板与立柱','两侧立柱托住竖直背板。正对背板观察，可以减小曲线和柱顶前后错开造成的读数偏差。')
+ studyPart(segments(k,scale,'#8daeb6',.66),'线性读数网格','横向每格是一小时，纵向等距代表等量增加。更换倍增时间后，纵向比例会随之调整。')
+ studyPart([base,support],'小时刻度座','七个柱座的上沿在同一水平面，表示读数零点。最左一柱从这个平面向上量出的高度代表初始值 1。')
+ studyPart(engraving(k,digits,snow),'经过小时数','从 0 到 6 标的是经过的小时数。相邻数字间的时间一样长，柱高的增加量却越来越大。')
  const point=x=>[X(x),Y(x),.246]
- const curve=named(k.tube(seq(99,i=>point(i*6)),.034,paint(k,teal)),'exponential')
+ const curve=named(k.tube(seq(102,i=>point(i*6)),.034,paint(k,teal)),'exponential')
  studyPart(curve,'指数增长曲线','整点之间也在连续增长。时间增加 T 小时，指数 t/T 就增加 1，曲线高度随之翻倍。')
  k.bind(curve,0,next(period,1,4))
- const peg=named(dialPins(k)(point(t),.122,coral),'reading',{t})
+ // Short links bridge the cap fronts at z=.202 and the back of the tube.
+ const links=copies(k.root,new T.CylinderGeometry(.006,.006,.01,16).rotateX(PI/2),paint(k,steel),seq(6,(_,j)=>j),
+  (o,j)=>o.position.set(X(j),Y(j)-.003,.207))
+ studyPart(links,'整点连接销','每根短销把一个柱顶与曲线上的整点位置连起来。整点之间虽然没有柱子，曲线上仍能读出对应时刻的值。')
+ const peg=named(k.group(point(t)),'reading',{t})
+ disc(k,.122,.016,navy,[0,0,.042],peg)
+ const trim=new T.TorusGeometry(.113,.006,8,48)
+ studyPart(k.mesh(trim,paint(k,cream),[0,0,.056],peg),'读数定位环','环心对准所选时刻的曲线位置。光点经过时，仍可从外环辨认当前选中的整点。')
+ const lens=new T.SphereGeometry(.104,32,10,0,tau,0,PI/2).rotateX(PI/2).scale(1,1,.02/.104)
+ k.mesh(lens,paint(k,coral,.18),[0,0,.05],peg)
  studyPart(peg,'时刻读数点','沿横向拖动可选整点。即使时间不是 T 的整数倍，也能用 2 的 t/T 次幂求读数。')
  k.dragXY(peg,Object.assign(x=>({1:clamp(Math.round((x-X(0))/.984),0,6)}),{planeZ:peg.position.z}))
- k.label('t = '+t+' h'+(t===0?' · 初始值 1':t===period?' · 翻倍':''),point(t),coral)
+ k.label('t = '+t+' h'+(t===0?' · 初始值 1':t===period?' · 翻倍':''),[0,0,.07],coral,peg)
  if(t!==0)k.label('初始值 1',[X(0),Y(0),.135],teal)
  if(t!==period&&(step===1||t===0))k.label('翻倍',[X(period),Y(period),.189],amber)
  const p=studyPart(k.ball(.059,k.basic(gold)),'增长轨迹光点','从初始值沿曲线追踪变化。光点经过两个相邻整点之间的位置时，强度也在连续改变。')
- animate(k,u=>p.position.fromArray(point(ease(u)*(step===1?period:step===3?t:6))))
+ animate(k,u=>{
+  p.position.fromArray(point(ease(u)*(step===1?period:step===3?t:6)))
+  // Keep the plotted coordinates exact while crossing the raised reader.
+  const distance=p.position.distanceTo(peg.position)
+  p.position.z+=.1+.04*ease((.28-distance)/.095)
+ })
 }
 function logscale(k,[a,b],step){
  k.grounded=true
@@ -450,23 +517,25 @@ function arithmetic(k,[n,d],step){
  k.grounded=true
  k.view(.173,.164,1.035)
  const {last}=arithmeticValue(n,d),height=last+2,unit=3.045/height,pitch=min(.976,5.88/n),base=-1.599
- const plate=k.soft([pitch*n+.45,.273,1.004],paint(k,navy),[0,base-.1365,0],undefined,.059)
+ const plate=k.soft([pitch*n+.45,.273,1.004],paint(k,navy),[0,base-.1365,0],undefined,.024)
  k.bind(plate,1,next(d,1,3))
  const cube=new RoundedBoxGeometry(pitch*.891,unit*.943,.706,1,min(unit*.142,.037))
  const metal=[paint(k,blue),paint(k,gold)],groups=[]
  const marker=[],indices=Array.from({length:n},(_,i)=>i)
- const spine=[paint(k,navy),paint(k,amber)],cores=[],badges=[]
- const badge=new RoundedBoxGeometry(1.91,1.511,.204,1,.089).scale(1,1,.157)
+ const spine=[paint(k,navy),paint(k,amber)],cores=[[],[]],badges=[[],[]]
+ const badgeDepth=.032,badge=new RoundedBoxGeometry(1.91,1.511,.204,1,.089).scale(1,1,badgeDepth/.204)
  const ink=k.mat(navy),lettering=k.basic(snow),numbers=new Map()
  for(let i=0;i<n;i++){
   const x=(i-(n-1)/2)*pitch,length=2+i*d
-  marker.push([i+1,x,base-.143,.509,.127])
+  marker.push([i+1,x,base-.146,.5025,.123])
   const pair=[]
   for(let layer=0;layer<(step===0?1:2);layer++){
    const count=layer?height-length:length
    const y=base+(layer?length*unit:0)
    const col=named(k.group([x,y,0]),'column',{i,layer,count,unit,base})
-   if(layer)studyPart(col,'倒序副本柱','把同一组数字反向排列，每向右一列就少 '+d+' 个单位，正好抵消下方蓝柱增加的高度。')
+   if(layer&&i===0)studyPart(col,'倒序末项柱','金色的末项 '+last+' 移到最左边，和蓝色的首项 2 配成一列，合计 '+height+'。')
+   else if(layer&&i===n-1)studyPart(col,'倒序首项柱','倒序后，金色的首项 2 位于最右边。它和下面的末项 '+last+' 相加，与最左列的总高相同。')
+   else if(layer)studyPart(col,'倒序副本柱','把同一组数字反向排列，每向右一列就少 '+d+' 个单位，正好抵消下方蓝柱增加的高度。')
    else if(i===0)studyPart(col,'首项柱','数列从 2 起步。首项还没有经历任何一次递增，和末项配成一列时总高是 '+height+'。')
    else if(i===n-1)studyPart(col,'末项柱','从第一列到第 '+n+' 列只增加了 '+(n-1)+' 次。因此末项是 2 + '+(n-1)+' × '+d+' = '+last+'。')
    else if(2*i===n-1)studyPart(col,'居中项柱','项数为奇数，倒序后正中间仍是这一项。把两个 '+length+' 相加，正好也是首末两项的和 '+height+'。')
@@ -476,28 +545,32 @@ function arithmetic(k,[n,d],step){
    // Its end faces are the exact integer multiples used by the lesson.
    const core=k.box([pitch*.726,1,.565],spine[layer],[0,unit*count/2,0],col)
    core.scale.y=unit*count
-   cores.push(core)
+   cores[layer].push(core)
    const labelY=count*unit/2,size=min(.157,count*unit*.421)
    // A column and its reversed copy use the same number at the same
    // local height. Keep the two faces in their own movable column.
-   const plates=copies(col,badge,ink,[-1,1],(o,side)=>o.position.z=side*.367)
+   const plates=copies(col,badge,ink,[-1,1],(o,side)=>o.position.z=side*(.353+badgeDepth/2))
    plates.scale.set(size,size,1);plates.position.y=labelY
-   if(!numbers.has(count))numbers.set(count,engravingShape([[count,0,labelY,.385,size]]))
-   badges.push(plates,copies(col,numbers.get(count),lettering,[0,PI],(o,q)=>o.rotation.y=q))
+   if(!numbers.has(count))numbers.set(count,engravingShape([[count,0,labelY,.3855,size]]))
+   badges[layer].push(plates,copies(col,numbers.get(count),lettering,[0,PI],(o,q)=>o.rotation.y=q))
    k.bind(col,layer?1:0,layer?next(d,1,3):next(n,3,9))
    pair.push({col,y})
   }
   groups.push(pair)
  }
- studyPart(cores,'柱芯','柱芯把同一项的方块连在一起。对齐蓝柱底端，比较相邻柱芯的上端，向右每次都升高 '+d+' 个单位，这就是公差。')
- studyPart(badges,'双面项值牌',step===0?
-  '同一根柱前后的数字相同，只读一次。从左到右核对蓝柱上的数，第 k 项要在首项 2 上加上 k − 1 个公差。':
-  '同一根柱前后的数字相同，只读一次。把同列蓝柱和金柱的牌面数相加，得到的都是 '+height+'，因为一边增加的量恰好等于另一边减少的量。')
+ studyPart(cores[0],'原列柱芯','柱芯把同一项的方块连在一起。对齐蓝柱底端，比较相邻柱芯的上端，向右每次都升高 '+d+' 个单位，这就是公差。')
+ studyPart(badges[0],'原列双面项值牌','同一根柱前后的数字相同，只读一次。从左到右核对蓝柱上的数，第 k 项要在首项 2 上加上 k − 1 个公差。')
+ if(step){
+  studyPart(cores[1],'倒序柱芯','金柱向右逐根缩短。两组柱芯对接时，金柱的上端落在同一条水平线上。')
+  studyPart(badges[1],'倒序双面项值牌','把同列蓝柱和金柱的牌面数相加，得到的都是 '+height+'，因为一边增加的量恰好等于另一边减少的量。')
+ }
  const divisions=copies(k.root,new T.BoxGeometry(.012,.136,.01),metal[1],indices.slice(1),(o,i)=>{
-  o.position.set((i-n/2)*pitch,base-.136,.504)
+  o.position.set((i-n/2)*pitch,base-.136,.507)
  })
- const guide=k.soft([pitch*n+.264,.047,.094],gray,[0,base-.032,.532],undefined,.014)
- studyPart([plate,divisions,engraving(k,marker,cream)],'项序标尺','底座上的数字从 1 数到 '+n+'，表示各项在数列中的位置。柱身上的数字才是每项的值。')
+ const railZ=.502+.094/2
+ const guide=k.soft([pitch*n+.264,.047,.094],gray,[0,base-.032,railZ],undefined,.014)
+ studyPart([plate,engraving(k,marker,cream)],'项序标尺','底座上的数字从 1 数到 '+n+'，表示各项在数列中的位置。柱身上的数字才是每项的值。')
+ studyPart(divisions,'项间分界线','每条分界线隔开相邻的两项。从首项走到末项，一共跨过 '+(n-1)+' 条线，所以只需加 '+(n-1)+' 次公差。')
  const left=groups[0][0].col,right=groups[n-1][0].col
  k.label('首项 2',[0,2*unit,.25],blue,left)
  k.label('末项 '+last,[0,last*unit,.25],teal,right)
@@ -505,55 +578,71 @@ function arithmetic(k,[n,d],step){
  const high=named(k.group(),'scanner')
  studyPart(high,'配对总高标杆','标杆依次经过各列，每列叠好后总高都为 '+height+'。用这个高度乘列数，得到原数列总和的两倍。')
  const red=paint(k,coral)
- const shoe=k.soft([.136,.062,.106],red,[0,.022,0],high,.018)
- studyPart([guide,shoe],'标杆导轨','看底座前沿的横轨。最后一步，标杆沿轨道逐列平移，杆底始终与蓝柱底端等高，才能用同一根标杆比较各列总高。')
- k.rod([0,0,0],[0,3.045,0],.018,red,high)
- k.ball(.052,gold,[0,3.045,0],high)
- k.rod([0,3.045,0],[-.213*pitch,3.045,0],.013,red,high)
+ const shoe=k.soft([.136,.062,.106],red,[0,.0225,0],high,.018)
+ studyPart(guide,'标杆导轨','底座前沿的横轨与蓝柱底边平行。最后一步，标杆沿轨道逐列平移，比较各列的总高。')
+ studyPart(shoe,'标杆滑座','滑座贴着横轨前进，让标杆的起点保持在同一高度。各列都从相同的基准量起。')
+ k.rod([0,.0535,0],[0,3.045-.052,0],.018,red,high)
+ const head=k.ball(.052,gold,[0,3.045,0],high)
+ const pointer=k.rod([-.052,3.045,0],[-.213*pitch,3.045,0],.013,red,high)
+ studyPart([head,pointer],'总高指针','短针与金色柱芯的上端等高。移到下一列时，指针无需升降，说明配对后的和相同。')
  animate(k,t=>{
   const gap=step===1?.379:step===2?.379*(1-ease(t)):0
   const selected=min(n-1,Math.floor(n*t))
   for(const pair of groups)for(const {col,y} of pair){
    const {i,layer}=col.userData
    col.position.y=y+layer*gap
-   col.position.z=i===selected?.072*sin(PI*(n*t-selected)):0
+   col.position.z=i===selected?.072*sin(PI*(n*t-selected))**2:0
   }
   high.visible=step===3
-  high.position.set((selected+.5-n*.5)*pitch+.474*pitch,base,.532)
+  // Dwell at each column, then glide across the gap with zero end speed.
+  const cursor=clamp(n*t-.5,0,n-1),i=Math.floor(cursor)
+  const station=i+ease((cursor-i-.2)/.6)
+  high.position.set((station+.5-n*.5+.474)*pitch,base,railZ)
  })
 }
 
 function hyperbola(k,[a,c],step){
  k.view(.007,.006,1.032)
  const s=.429,oy=.38,unit=x=>x*s
- const xy=(x,y,z=.252)=>[unit(x),oy+unit(y),z],pin=dialPins(k)
+ const xy=(x,y,z=.254)=>[unit(x),oy+unit(y),z],pin=plotPins(k)
  const left=xy(-c,0),right=xy(c,0),edges=[]
- for(let j=-7;j<=7;j++)edges.push([xy(j,-3.374,-.042),xy(j,3.374,-.042)])
- for(let j=-3;j<=3;j++)edges.push([xy(-7.38,j,-.042),xy(7.38,j,-.042)])
+ for(let j=-7;j<=7;j++)if(j)edges.push([xy(j,-3.374,-.042),xy(j,3.374,-.042)])
+ for(let j=-3;j<=3;j++)if(j)edges.push([xy(-7.38,j,-.042),xy(7.38,j,-.042)])
  const grid=[segments(k,edges,'#8ea4af',.44),k.soft([6.452,3.04,.055],k.mat(sky,.085),[0,.3675,-.0725],undefined,.022)]
- for(const side of [-1,1])grid.push(k.soft([.056,3.094,.128],steel,[side*3.23,.3945,-.11],undefined,.022))
+ const frame=[],vertical=[]
+ for(const side of [-1,1]){
+  frame.push(k.soft([.056,3.094,.128],steel,[side*3.254,.3945,-.11],undefined,.022))
+  const half=unit(3.33)-.015
+  vertical.push(k.box([.03,half,.008],gray,[0,oy+side*(.015+half/2),-.041]))
+ }
+ studyPart(frame,'坐标板边框','两根立边把方格板固定在标尺上。边框在方格以外，读横坐标时从中间的纵轴开始数。')
  studyPart(grid,'单位方格网','相邻格线相距一个长度单位。横向和纵向用同一比例，焦半径可以直接比较。')
- studyPart(k.rod(xy(-7.52,0,-.026),xy(7.52,0,-.026),.015,gray),'实轴所在直线','横轴同时经过两个顶点和两个焦点。顶点间距为 2a，焦点间距为 2c。')
- studyPart(k.rod(xy(0,-3.33,-.026),xy(0,3.33,-.026),.015,gray),'纵向对称轴','纵轴垂直平分两焦点的连线。沿它翻折，左右两支重合，到两个焦点的距离互换。')
+ studyPart(k.box([6.4,.03,.008],gray,[0,oy,-.041]),'实轴所在直线','横轴同时经过两个顶点和两个焦点。顶点间距为 2a，焦点间距为 2c。')
+ studyPart(vertical,'纵向对称轴','纵轴垂直平分两焦点的连线。沿它翻折，左右两支重合，到两个焦点的距离互换。')
  for(const dir of [-1,1]){
   const branch=k.tube(seq(64,u=>{const {x,y}=hyperPoint(a,c,6.26*u-3.13,dir);return xy(x,y,.031)}),.037,paint(k,(step===3)===(dir<0)?teal:blue))
   if(dir<0)studyPart(branch,'双曲线左支','这支上的点离左焦点更近。用较长的 PF₂ 减去较短的 PF₁，差始终为 2a。')
   else studyPart(branch,'双曲线右支','这支上的点离右焦点更近。用较长的 PF₁ 减去较短的 PF₂，差始终为 2a。')
-  const vertex=studyPart(pin(xy(dir*a,0,.084),.085,gold),'实轴顶点','曲线和横轴交于两个顶点。每个顶点离中心 a 个单位，到两焦点的距离分别为 c − a 和 c + a。')
+  const vertex=studyPart(pin(xy(dir*a,0,.068),.085,gold),'实轴顶点','曲线和横轴交于两个顶点。每个顶点离中心 a 个单位，到两焦点的距离分别为 c − a 和 c + a。')
   k.bind(vertex,0,next(a,1,3))
  }
  const tones=[paint(k,coral),paint(k,blue)],strips=[],paths=[]
  const trackLength=5.76,railX=-2.905,railY=[-1.379,-1.718]
- const rails=[k.soft([6.479,.803,.24],paint(k,navy),[0,-1.554,-.17],undefined,.075)]
+ const rails=[k.soft([6.62,.803,.24],paint(k,navy),[0,-1.554,-.17],undefined,.022)]
+ const posts=[],ticks=[]
  for(const [i,p] of [left,right].entries()){
   const x=railX,y=railY[i]
-  const focus=studyPart(pin(p,.124,tones[i].color),'焦点 F₁、F₂','两焦点位于横坐标 −c 和 c 处。因 c 大于 a，它们在两个顶点的外侧。')
-  disc(k,.052,.265,steel,[0,0,-.1645],focus,18)
+  // One strip bears on each focal post. The two free ends meet under P.
+  const low=.222+.016*i
+  const focus=studyPart(pin(p,.124,tones[i].color,low+.016-p[2]),'焦点 F₁、F₂','两焦点位于横坐标 −c 和 c 处。因 c 大于 a，它们在两个顶点的外侧。')
+  posts.push(disc(k,.052,low+.037,steel,[p[0],oy,(low-.037)/2],undefined,24))
   k.bind(focus,1,next(c,4,6))
   k.label(i?'F₂':'F₁',p,tones[i].color)
   rails.push(k.soft([trackLength,.172,.033],gray,[x+trackLength/2,y,-.0335],undefined,.016),
-   k.rod([x,y-.12,0],[x,y+.12,0],.014,cream))
-  const strip=named(beam(k,.063,tones[i]),'distance',{i}),path=beam(k,.028,tones[i])
+   k.box([.022,.252,.008],cream,[x-.011,y,-.046]))
+  for(let j=1;j*s<trackLength;j++)ticks.push([x+j*s,y+.114,-.046])
+  const strip=named(beam(k,.063,tones[i]),'distance',{i})
+  const path=k.box([.056,1,.016],tones[i],[0,0,low+.008])
   if(i){
    studyPart(path,'右焦半径 PF₂','连接动点和右焦点。P 在右支时它是较短的焦半径，换到左支就成为较长的一条。')
    studyPart(strip,'PF₂ 对照条','下排把线段 PF₂ 的长度平放到标尺上，起点与上排对齐，便于看出谁更长。')
@@ -563,6 +652,9 @@ function hyperbola(k,[a,c],step){
   }
   strips.push(strip);paths.push(path)
  }
+ studyPart(posts,'焦点支柱','两根支柱把焦半径架到曲线上方。沿支柱看回横轴，落点分别是 −'+c+' 和 '+c+'。')
+ studyPart(copies(k.root,new T.BoxGeometry(.014,.041,.008),k.basic(cream),ticks,(o,p)=>o.position.fromArray(p)),
+  '标尺单位刻度','每个短刻度间隔等于图上的一格。沿两条竖线数刻度，间距始终为 '+2*a+' 个单位。')
  studyPart(rails,'等起点标尺','两排标尺的左端对齐。把两条焦半径按原长放上去，就能从右端看出多出的长度。')
  const difference=studyPart(beam(k,.016,paint(k,gold)),'距离差标线','两条对照条末端之间的水平距离就是 |PF₁ − PF₂|。本次实半轴长为 '+a+'，所以差的绝对值为 '+2*a+'。')
  if(step===1)for(const i of [0,1]){
@@ -582,10 +674,13 @@ function hyperbola(k,[a,c],step){
   marker.position.fromArray(p)
   for(const [i,focus] of [left,right].entries()){
    const len=hypot(p[0]-focus[0],p[1]-focus[1]),v=railY[i]
-   paths[i].move(focus,p);strips[i].move([railX,v,.048],[railX+len,v,.048])
+   const path=paths[i]
+   path.position.x=(p[0]+focus[0])/2;path.position.y=(p[1]+focus[1])/2
+   path.rotation.z=atan2(focus[0]-p[0],p[1]-focus[1]);path.scale.y=len
+   strips[i].move([railX,v,.048],[railX+len,v,.048])
    stopper[i].position.x=railX+len
   }
-  difference.move([stopper[0].position.x,-1.55,.152],[stopper[1].position.x,-1.55,.152])
+  difference.move([stopper[0].position.x,-1.55,.174],[stopper[1].position.x,-1.55,.174])
  })
 }
 
