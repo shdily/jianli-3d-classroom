@@ -327,7 +327,9 @@ function timezone(k,[h,z],s){
   disk(k,.309,.051,steel,[0,0,-.3455],shell)
   disk(k,.203,.08,teal,[0,0,-.411],shell)
   part(disk(k,1.484,.048,'#243f4d',[0,0,.124],g),j?'当地时间表盘':'UTC 基准表盘',j?'右盘给出基准时刻加上时区偏移后的当地时间，跨过零时还要核对日期。':'左盘采用协调世界时，一圈表示二十四小时。点选刻度可设定基准时刻。')
-  part([k.mesh(outer,teal,undefined,g),k.mesh(inner,steel,undefined,g)],'读时内圈','两条同心圆围出时数标注区，沿同一半径向外可找到对应的整点刻度。')
+  const tracks=[k.mesh(outer,teal,undefined,g),k.mesh(inner,steel,undefined,g)]
+  for(const track of tracks)track.userData.detached={side:T.DoubleSide}
+  part(tracks,'读时内圈','两条同心圆围出时数标注区，沿同一半径向外可找到对应的整点刻度。')
   // Only the left face has individual hit targets.
   const fixed=j?new T.InstancedMesh(new T.BoxGeometry(),k.mat('#ffffff'),23):null
   if(fixed){

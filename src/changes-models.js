@@ -1043,6 +1043,7 @@ function canopy(k,[a,b],step){
  const turf=new T.SphereGeometry(1,12,5,0,turn,0,PI/2)
  const cover=seq(10,j=>{
   const o=k.mesh(turf,j%2?lime:mint,[-1.279+.267*j,ground,.951],forest)
+  o.userData.detached={side:T.DoubleSide}
   o.scale.set(.083,.105,.098)
   return o
  })
@@ -1082,6 +1083,7 @@ function canopy(k,[a,b],step){
    '蓝色亮点表示最后到达林下的光。用它除以层间光量得到下层透光率，除以上方光量得到两层总透光率。'
   ][j])
   const dim=beadBatch(k,tile,'暗格 '+name,points.slice(n),[.031,.031,.026],steel,bead)
+  for(const dots of [lit,dim])if(dots)dots.userData.detached={side:T.DoubleSide}
   if(dim)studyPart(dim,'未透光暗格','每个暗格表示上方入射光中未到达这一高度的一份。它可能被吸收，也可能被反射。')
   if(j===2){
    // Only mark positions that were lit on the middle panel. Keep the full

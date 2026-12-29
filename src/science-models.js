@@ -1326,6 +1326,7 @@ function moleculeShaft(k,parts,group,p,q,r,from,to,radii){
   parts.shafts.set(key,geometry)
  }
  const rod=k.mesh(parts.shafts.get(key),parts.metal,mid,group)
+ rod.userData.detached={side:T.DoubleSide}
  rod.name='键杆'
  rod.quaternion.copy(turn)
  return rod

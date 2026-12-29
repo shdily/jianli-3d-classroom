@@ -548,6 +548,7 @@ function dryparcel(k,[t,h],step){
   const foot=k.mesh(new T.CylinderGeometry(r*.258,r,height*.742,7,1,true),'#516d88',[cx,soil+height*.371,z])
   const top=k.mesh(new T.ConeGeometry(r*.258,height*.258,7,1,true),'#eaf6ff',[cx,soil+height*.871,z])
   foot.scale.z=top.scale.z=depth
+  foot.userData.detached=top.userData.detached={side:T.DoubleSide}
   peaks.push(foot,top)
  }
  for(const [cx,z] of [[-2.67,.582],[-2.12,.747],[-1.625,.68],[-.195,.64],[1.19,-.412]])ground.push(pine(k,[cx,soil+.023,z],.52+.07*sin(cx*17)))

@@ -5,6 +5,28 @@ import {guideFor} from './field-guide.js'
 
 export function installInspection(stage,{interact,pause,resume,operation}){
  const button=$('#disassemble'),shelf=$('#partShelf'),bar=$('#partBar'),panel=$('.stage')
+ // Immediately after a two-finger gesture Chromium may deliver the reset
+ // tap without a click. Forward only a short, stationary, single tap.
+ const reset=$('#reset')
+ let tap
+ reset.addEventListener('touchstart',e=>{
+  tap=stage?.inspection?.selected&&e.touches.length===1?{point:e.touches[0],time:e.timeStamp}:null
+ },{passive:true})
+ reset.addEventListener('touchmove',e=>{
+  const finger=e.touches[0]
+  if(tap&&(e.touches.length!==1||Math.hypot(finger.clientX-tap.point.clientX,finger.clientY-tap.point.clientY)>8))tap=null
+ },{passive:true})
+ reset.addEventListener('touchcancel',()=>{tap=null})
+ reset.addEventListener('touchend',e=>{
+  const start=tap
+  tap=null
+  if(!start||!stage?.inspection?.selected||e.touches.length||e.timeStamp-start.time>500)return
+  const end=e.changedTouches[0]
+  if(end.identifier!==start.point.identifier||Math.hypot(end.clientX-start.point.clientX,end.clientY-start.point.clientY)>8)return
+  if(!reset.contains(document.elementFromPoint(end.clientX,end.clientY)))return
+  e.preventDefault()
+  reset.click()
+ },{passive:false})
  let playback=null,terms=[]
  const observer=new ResizeObserver(()=>stage?.ask())
  observer.observe(shelf)

@@ -54,6 +54,10 @@ try{
  const initial=await rendered()
  assert.equal(initial?.length,16)
  await check('100%')
+ await q('#reset').evaluate(button=>{
+  window.resetClicks=0
+  button.addEventListener('click',()=>window.resetClicks++)
+ })
  const area=await q('#partShelf').boundingBox()
  const x=Math.round(area.x+area.width/2),y=Math.round(area.y+area.height/2)
  const half=Math.floor(Math.min(45,area.width/12))
@@ -77,10 +81,22 @@ try{
  await check('400%')
  released.forEach((v,i)=>near(v,moved[i]))
  await q('#reset').tap()
+ // A touch-generated click can arrive after the next animation frame.
+ await page.waitForFunction(()=>document.querySelector('#scale').textContent==='100%')
  const reset=await rendered()
  await check('100%')
  reset.forEach((v,i)=>near(v,initial[i]))
+ assert.equal(await page.evaluate(()=>window.resetClicks),1)
+ // Leaving the reset button during a drag must not trigger a second click.
+ const r=await q('#reset').boundingBox()
+ const point={id:1,x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}
+ await send('touchStart',[point])
+ await send('touchMove',[{...point,x:point.x-58}])
+ await send('touchEnd',[])
+ await rendered()
+ assert.equal(await page.evaluate(()=>window.resetClicks),1)
  await q('#disassemble').tap()
+ await q('#partShelf').waitFor({state:'hidden'})
  await rendered()
  assert.equal(await q('#disassemble').getAttribute('aria-pressed'),'false')
  assert(await q('#partShelf').isHidden())

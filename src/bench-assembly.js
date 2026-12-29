@@ -53,6 +53,54 @@ function surfaceAnchor({body}){
 
 const projectedAnchor=new T.Vector3()
 
+// In an exact side view a sheet, or a pipe seen along its axis, can
+// project to lines only. Test the drawn triangles in part coordinates.
+// Closed solids usually exit as soon as we see their first facing patch.
+const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),local=new T.Matrix4()
+function edgeOn(mesh,axis){
+ const {index,attributes,drawRange}=mesh.geometry
+ const p=attributes.position,end=Math.min(index?.count??p.count,drawRange.start+drawRange.count)
+ const vertex=(v,i)=>v.fromBufferAttribute(p,index?index.getX(i):i).applyMatrix4(local)
+ let seen=false
+ for(let n=0;n<(mesh.isInstancedMesh?mesh.count:1);n++){
+  if(mesh.isInstancedMesh){mesh.getMatrixAt(n,local);local.premultiply(mesh.matrix)}
+  else local.copy(mesh.matrix)
+  for(let i=drawRange.start;i+2<end;i+=3){
+   vertex(a,i);vertex(b,i+1);vertex(c,i+2)
+   b.sub(a).cross(c.sub(a))
+   if(!b.lengthSq())continue
+   if(b.getComponent(axis)**2>1e-12*b.lengthSq())return false
+   seen=true
+  }
+ }
+ return seen
+}
+
+// The gizmo stops just short of the poles. Use the same profile there.
+// Only an isolated part needs the extra check. Reuse its line material
+// on repeated zooms and restore the original as soon as the orbit changes.
+function viewingAxis({x,y}){
+ if(Math.abs(Math.cos(x))<.0011)return 1
+ if(Math.abs(Math.sin(x))>1e-6)return -1
+ if(Math.abs(Math.cos(y))<1e-6)return 0
+ return Math.abs(Math.sin(y))<1e-6?2:-1
+}
+function profile(item,solo,lines){
+ const axis=solo?viewingAxis(item.pivot.rotation):-1
+ if(axis===(item.profileAxis??-1))return
+ item.profiles??=[]
+ for(const {mesh,m} of item.profiles[item.profileAxis]??[])mesh.material=m
+ item.profileAxis=axis
+ if(axis<0)return
+ const edges=item.profiles[axis]??=item.body.children.filter(mesh=>
+  mesh.isMesh&&!Array.isArray(mesh.material)&&!mesh.material.wireframe&&edgeOn(mesh,axis)
+ ).map(mesh=>({mesh,m:mesh.material}))
+ for(const {mesh,m} of edges){
+  if(!lines.has(m))lines.set(m,new T.MeshBasicMaterial({color:m.color??0x497bac,wireframe:true}))
+  mesh.material=lines.get(m)
+ }
+}
+
 // Trajectories and swept surfaces keep spare vertices for the rest of the
 // animation. Bound only this snapshot's drawn range. The shared geometry
 // must retain its full bounds for the next frame of the live model.
@@ -143,6 +191,7 @@ export class AssemblySheet{
   // Paint and cut faces lose their backing when isolated. Only override
   // the marked snapshots, keeping live materials and shared maps intact.
   this.finishes=new Map()
+  if(resolve)this.lines=new Map()
   if(resolve)for(const {body} of this.list)for(const mesh of body.children){
    const m=mesh.material,finish=mesh.userData.detached??m.userData?.detached
    if(!finish||Array.isArray(m))continue
@@ -181,6 +230,7 @@ export class AssemblySheet{
    if(!p.visible)return
    if(item.faceCamera)p.rotation.set(0,0,0)
    else p.rotation.set(pitch,(item.offset??0)-turn,0,'XYZ')
+   if(this.lines&&!item.faceCamera)profile(item,solo,this.lines)
    if(solo){
     framePart(item,w,h,zoom)
     if(zoom>1){
@@ -201,6 +251,8 @@ export class AssemblySheet{
   this.layer.removeFromParent()
   for(const m of this.finishes.values())m.dispose()
   this.finishes.clear()
+  this.lines?.forEach(m=>m.dispose())
+  this.lines?.clear()
   for(const {pivot} of this.snapshots)pivot.traverse(node=>{if(node.isInstancedMesh)node.dispose()})
  }
 }
