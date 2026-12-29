@@ -6,6 +6,8 @@ import {AssemblySheet} from './bench-assembly.js'
 import {overviewBounds} from './bench-framing.js'
 
 const clamp=T.MathUtils.clamp
+// Two lines of text plus button padding and border in experiment.css.
+const captionHeight=()=>34
 // Project the actual text surfaces, including numbers wrapped around a
 // micrometer drum. No extra meshes, raycasts or DOM measurements are needed.
 function readoutBoxes(marks,camera,w,h){
@@ -101,12 +103,16 @@ export class BenchView extends Museum {
   this.k.flush?.()
   this.beforeSplit={yaw:this.yaw,pitch:this.pitch,scale:this.scale}
   this.sheet=new AssemblySheet(this.k.root)
+  // Invisible meshes are still visited by updateMatrixWorld. Keep the
+  // frozen model off the render tree until it is assembled again.
+  this.scene.remove(this.k.root)
   this.scene.add(this.sheet.layer);this.k.root.visible=false
   this.scale=1
  }
  assemble(){
   if(!this.sheet)return
   this.sheet.dispose();this.sheet=null
+  this.scene.add(this.k.root)
   this.k.root.visible=true
   Object.assign(this,this.beforeSplit)
  }
@@ -156,8 +162,15 @@ export class BenchView extends Museum {
   if(!this.k||!this.dimensions)return
   if(this.sheet){
    if(this.overlay)this.overlay.hidden=true
-   this.sheet.arrange(this.dimensions,this.yaw,this.pitch,this.scale)
-   this.renderer.render(this.scene,this.sheet.camera)
+   const sheet=this.sheet
+   if(sheet.displayed!==sheet.selected){
+    sheet.displayed=sheet.selected
+    sheet.layer.clear()
+    if(sheet.selected)sheet.layer.add(sheet.selected.pivot)
+    else for(const part of sheet.list)sheet.layer.add(part.pivot)
+   }
+   sheet.arrange(this.dimensions,this.yaw,this.pitch,this.scale,captionHeight)
+   this.renderer.render(this.scene,sheet.camera)
    return
   }
   this.k.flush?.()

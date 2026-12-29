@@ -1,23 +1,96 @@
-import {terrain,vessel,parameter as p,preset as test,reading as read,camera as lens,pal as C,tau,PI,Z,trees,barrier} from './landscape-kit.js'
+import * as T from 'three'
+import {terrain,parameter as p,preset as test,reading as read,camera as lens,pal as C,tau,PI,Z,trees,barrier} from './landscape-kit.js'
 import {unit} from './workshop-units.js'
 
 export function lockVolume([lift,fraction,length,width]){
  const rise=lift*fraction/100,total=length*width*lift,used=total*fraction/100
  return {rise,used,total,remaining:total-used}
 }
+
+function lockBoat(w,level,parent){
+ const {box,soft,group,rod,drum,torus}=w
+ const boat=group([0,level+.011,0],parent,[0,PI,0])
+ boat.name='lock vessel'
+ unit(boat,'过闸船舶','看船身的橙色边。水面升高时，船也升高，船身露出水面的高度却没有变。')
+ // One plan and three stacked sections keep the gunwale and deck flush
+ // along the curved bow. The boat origin stays at the same waterline.
+ const plan=new T.Shape()
+ plan.moveTo(-1.134,-.397)
+ plan.lineTo(.673,-.397)
+ plan.quadraticCurveTo(1.126,-.352,1.299,0)
+ plan.quadraticCurveTo(1.126,.352,.673,.397)
+ plan.lineTo(-1.134,.397)
+ plan.closePath()
+ const hull=new T.ExtrudeGeometry(plan,{depth:1,bevelEnabled:false,curveSegments:7}).rotateX(-PI/2)
+ for(const [y,h,color] of [[-.189,.245,C.navy],[.056,.132,C.orange],[.188,.05,C.snow]]){
+  w.put(hull,color,[0,y,0],[1,h,1],undefined,boat)
+ }
+ const deck=.238
+ box([-.41,.373,0],[.788,.27,.59],C.snow,boat)
+ box([-.41,.598,0],[.72,.18,.594],C.navy,boat)
+ soft([-.41,.72,0],[.854,.064,.669],C.orange,boat)
+ for(const sign of [-1,1]){
+  for(let j=0;j<4;j++)box([-.746+j*.224,.598,sign*.307],[.028,.18,.02],C.snow,boat)
+  for(const z of [-.14,.14])box([-.41+sign*.37,.598,z],[.02,.18,.028],C.snow,boat)
+  for(let j=0;j<6;j++)rod([-1.04+j*.36,deck,sign*.337],[-1.04+j*.36,.352,sign*.337],.009,C.steel,boat,12)
+  rod([-1.051,.363,sign*.337],[.789,.363,sign*.337],.011,C.snow,boat,12)
+  for(let j=0;j<3;j++){
+   const x=-.809+j*.734
+   torus([x,.063,sign*.426],.078,.028,C.ink,boat,Z,undefined,20)
+   box([x,.248,sign*.399],[.072,.02,.088],C.steel,boat)
+   rod([x,.169002,sign*.426],[x,deck,sign*.426],.009,C.silver,boat,12)
+  }
+  drum([.674,.3095,sign*.157],.067,.143,C.steel,boat,undefined,12)
+ }
+ rod([-1.04,.363,-.326],[-1.04,.363,.326],.011,C.snow,boat,12)
+ const cargo=unit(group([0,deck,0],boat),'甲板货物','从进闸到出闸，船上一直有这四桶货物。船和货物的总重量不变，漂浮时排开的水就一样多。')
+ for(let j=0;j<4;j++)drum([.588+.131*j,.098,0],.052,.196,j%2?C.amber:C.teal,cargo,undefined,16)
+ for(const sign of [-1,1])box([.7845,.022,sign*.062],[.517,.044,.02],C.steel,cargo)
+ // The radar turns between the two ends of the mast.
+ const mast=group([-.434,.752,0],boat)
+ drum([0,.071,0],.024,.142,C.steel,mast,undefined,16)
+ drum([0,.231,0],.024,.062,C.steel,mast,undefined,16)
+ w.ball([0,.306,0],.044,C.orange,mast,'light')
+ const radar=group([0,.171,0],mast)
+ radar.name='ship radar'
+ box([0,0,0],[.399,.058,.061],C.snow,radar)
+ w.actions.push(t=>{radar.rotation.y=t*2.185})
+ return boat
+}
+
+function lockControl(w,p,parent){
+ const {box,soft,rod,group}=w
+ const room=group(p,parent)
+ room.name='lock control room'
+ box([0,.481,0],[1.18,.96,.83],C.snow,room)
+ soft([0,1.012,0],[1.287,.102,.928],C.blue,room)
+ for(const s of [-1,1]){
+  for(let j=-2;j<=2;j++)box([j*.224,.702,s*.431],[.184,.306,.032],C.navy,room)
+  box([0,.534,s*.436],[1.096,.03,.042],C.silver,room)
+  box([s*.605,.702,0],[.03,.306,.593],C.navy,room)
+  box([s*-.168,.25,s*.434],[.296,.498,.038],C.steel,room)
+  box([s*-.168,.363,s*.461],[.218,.164,.016],C.sky,room)
+  box([s*-.074,.213,s*.465],[.034,.065,.024],C.amber,room)
+ }
+ rod([.44,1.063,.043],[.44,1.431,.043],.022,C.steel,room)
+ w.ball([.44,1.48,.043],.049,C.red,room)
+ return room
+}
+
 function build(k,vs){
  const [lift,pct,length,width]=vs
  const {used,rise,remaining}=lockVolume(vs)
  const w=terrain(k,12.104,7.315)
  const {soft,box,group,drum,torus,rod,floor,tag,display,scale}=w
- const base=.668,level=base+.611*rise,top=base+.611*lift
+ const base=.668,level=base+.611*rise,top=base+.611*lift,deckY=.008
  const half=.083*length,bank=.12*width,capRise=.032+.106/2
  const basin=group([0,0,0]),cut=group([0,0,0]),hardware=group(),mid=group(),river=group()
  mid.name='chamber';cut.name='section wall'
- const wall=o=>unit(o,'闸墙与控制室','两侧闸墙围出固定的底面积。上升同样高度时，面积越大，需要补入的水越多。')
+ unit(floor,'船闸底座','把底座当作固定的参照，比较两端水面的高度。改变水位时，船会上升，两岸和闸墙留在原处。')
+ const wall=o=>unit(o,'闸墙与控制室','从控制室沿闸墙看，两侧墙壁笔直。闸室越宽，水面同样升高一米，要补的水就越多。')
  wall(basin);wall(cut)
- unit(river,'上下游河段','左岸水位高，右岸水位低。两侧的高度差决定整次过闸需要升高多少。')
- unit(mid,'闸室水体','长和宽的乘积是闸室底面积。水面每升高一米，就要补入底面积乘一米的水量。')
+ unit(river,'上下游河段','全景里左边是上游，右边是下游。船从右往左过闸，要升高的距离就是两端水面的高度差。')
+ unit(mid,'闸室水体','把新补的水想成铺满闸室的一层水。水层有多长、多宽、多厚？把这三个长度相乘，就能算出补水量。')
  // Three separate level bodies meet the horizontal sliding gates.
  function water(g,x,y,dx,dz,tone){
   box([x,y/2,0],[dx,y,dz],tone,g)
@@ -32,17 +105,8 @@ function build(k,vs){
  water(river,-(5.864+half+up)/2,top,5.864-half-up,2*bank,C.teal)
  water(mid,(up-down)/2,level,half*2-up-down,2*bank,C.blue)
  water(river,(5.864+half+down)/2,base,5.864-half-down,2*bank,'#159ee4')
- const yacht=vessel(w,[0,level+.011,0],hardware,C.orange)
- unit(yacht,'过闸船舶','船随水面升高。载重保持不变，开始和结束时的排水体积相同，两次相减时这部分抵消。')
- yacht.rotation.y=PI
- yacht.name='lock vessel';k.bind(yacht,1,pct===100?0:pct+10)
- for(let j=0;j<4;j++)drum([.588+.131*j,.336,0],.052,.196,j%2?C.amber:C.teal,yacht,undefined,16)
- // Lash the side fenders to the deck. The ties follow the hull's waterline.
- for(const side of [-1,1])for(let j=0;j<3;j++){
-  const x=-.809+j*.734
-  box([x,.241,side*.374],[.073,.019,.065],C.steel,yacht)
-  rod([x,.14,side*.426],[x,.244,side*.396],.01,C.silver,yacht)
- }
+ const yacht=lockBoat(w,level,hardware)
+ k.bind(yacht,1,pct===100?0:pct+10)
  for(const side of [-1,1]){
   const g=group([0,0,side*(bank+.17)],side<0?basin:cut)
   const z=side*(bank+.339)
@@ -75,42 +139,44 @@ function build(k,vs){
  // difference on its two sides is zero. Flow is shown through a bypass path.
  for(const [direction,open] of [[-1,pct===100],[1,pct===0]]){
   const x=direction*half
-  const gate=o=>unit(o,direction<0?'上游闸门':'下游闸门',direction<0?'闸室升到上游水位后，门两边水压平衡，门叶才可以沿门槽退出。':'进闸时闸室与下游等高。补水前关好下游门，才能把上游来水留在闸室。')
+  const gate=o=>unit(o,direction<0?'上游闸门':'下游闸门',direction<0?'上游水面较高时，水推门的力更大。等两边水面一样高，推力平衡，闸门才向两侧退开。':'进闸时闸室与下游水面一样高。补水前先关好下游门，否则水会从这里流回低处。')
   for(const side of [-1,1]){
    const frame=gate(group([x,0,side*(bank+.213)],side<0?basin:cut))
-   for(const sign of [-1,1])soft([.212*sign,(top+.459)/2,0],[.109,top+.459,.423],C.steel,frame)
+   const beam=top+.362
+   for(const sign of [-1,1])soft([.212*sign,(beam+deckY)/2,0],[.109,beam-deckY,.423],C.steel,frame)
    soft([0,top+.45,0],[.54,.176,.592],C.navy,frame)
-   drum([0,top+.608,0],.137,.219,open?C.lagoon:C.orange,frame,undefined,16,'light')
+   drum([0,top+.6475,0],.137,.219,open?C.lagoon:C.orange,frame,undefined,16,'light')
    // An enclosed lintel track carries the outer end of the leaf through
    // the jambs into a braced pocket. Size the pocket for the full stroke.
    const stop=2.067*bank+.061
    const rail=(a,b,y,dx,dy,tone,offset=0)=>{
     box([offset,y,side*((a+b)/2-bank-.213)],[dx,dy,b-a],tone,frame)
    }
-   rail(bank-.098,stop-.037,top+.323,.245,.078,C.steel)
-   rail(stop-.041,stop+.041,(top+.374)/2,.491,top+.362,C.navy)
+   rail(bank-.098,stop-.041,top+.323,.245,.078,C.steel)
+   rail(stop-.041,stop+.041,(top+.376)/2,.491,top+.36,C.navy)
    for(const f of [-1,1]){
-    rail(bank+.411,stop-.038,.081,.083,.147,C.steel,.202*f)
-    rail(bank+.411,stop-.038,top+.306,.083,.092,C.silver,.202*f)
+    rail(bank+.4245,stop-.041,.0815,.083,.147,C.steel,.202*f)
+    rail(bank+.4245,stop-.041,top+.306,.083,.092,C.silver,.202*f)
    }
    const leaf=group([x,.009,side*bank*(open?1.567:.501)],side<0?hardware:cut)
    gate(leaf)
    leaf.name=(direction<0?'upper':'lower')+' gate '+side
    k.bind(leaf,1,direction<0?100:0)
    const H=top+.138
-   box([0,H/2,0],[.145,H,bank],C.blue,leaf)
-   for(let j=0;j<5;j++)box([0,.144+j*(H-.288)/4,0],[.206,.081,bank-.017],C.sky,leaf)
+   const clear=bank-.094
+   box([0,H/2,0],[.145,H,clear],C.blue,leaf)
    for(const f of [-1,1]){
+    for(let j=0;j<5;j++)box([.08775*f,.144+j*(H-.288)/4,0],[.0305,.081,clear],C.sky,leaf)
     box([0,H/2,(bank/2-.0235)*f],[.201,H,.047],C.snow,leaf)
-    rod([.117*f,.11,-.4*bank],[.117*f,H-.118,.4*bank],.031,C.amber,leaf)
+    rod([.12*f,.11,-.4*bank],[.12*f,H-.118,.4*bank],.017,C.amber,leaf,12)
    }
-   box([0,H+.015,0],[.213,.093,bank],open?C.aqua:C.amber,leaf)
+   box([0,H+.03025,0],[.213,.0605,bank],open?C.aqua:C.amber,leaf)
    box([0,H+.098,side*(bank/2-.041)],[.166,.075,.073],C.silver,leaf)
+   if(side<0)tag((direction<0?'上游门':'下游门')+(open?'开':'关'),[0,top+.663,0],direction<0?C.teal:C.orange,[1,3],leaf)
   }
  }
- const sill=top+.259+capRise,landing=top+.436,deckY=.008
- const control=w.cabin([-.081,landing-.001,-bank-.92],basin)
- for(const x of [-.309,0,.309])box([x,.679,-.419],[.246,.348,.027],C.navy,control)
+ const sill=top+.259+capRise,landing=top+.436
+ const control=lockControl(w,[-.081,landing-.001,-bank-.92],basin)
  soft([-.081,(sill+landing)/2,-bank-.92],[1.788,landing-sill,1.315],C.steel,basin)
  for(const dx of [-.72,.72])box([dx,(sill+deckY)/2,-bank-.93],[.129,sill-deckY,.169],C.steel,basin)
  k.bind(control,0,lift===4?1:lift+1)
@@ -119,10 +185,11 @@ function build(k,vs){
  for(const y of [0,top-base])box([0,y,-.059],[.152,.058,.065],C.steel,mark.parent)
  const marker=scale(base,top,-half+.43,bank+.11,10,pct/100,mid)
  marker.name='section pointer'
+ for(const pointer of [mark,marker])unit(pointer.parent,'升程标尺','从下游水位到上游水位一共十格。橙色指针走到第五格，船就升高了两端水位差的一半。')
  box([0,.034-base,0],[.243,.056,.194],C.navy,marker.parent)
  box([0,.331-base,0],[.131,.56,.077],C.steel,marker.parent)
  const bypass=group([0,0,0],floor)
- unit(bypass,'旁通水路','两扇闸门关闭时，水经旁路从高处流到低处，直至闸室与上游水位相同。')
+ unit(bypass,'旁通水路','两端闸门都关好后，水沿旁通管从高处流进闸室。跟着亮环找出水口，再看水位齐平时亮环是否还在移动。')
  const bypassZ=bank*2+.38
  // End just inside the chamber wall, outside the ship's draft at low water.
  w.route([[-half-1.221,.472,.262],[-half-1.221,.472,bypassZ],[.379,.472,bypassZ],[.379,.472,bank-.16]],.082,C.teal,bypass,C.aqua,pct>0&&pct<100?8:0,.199)
@@ -144,14 +211,13 @@ function build(k,vs){
  unit(volume,'补水量读数屏','上行显示已经补入闸室的水量，下行显示还需补入的水量。两数相加，就是船升到上游水位一共需要的水量。')
  for(const x of [-1.193,1.193])soft([x,-.389,-.038],[.213,.09,.171],C.steel,volume,[.327,0,0])
  const upper=w.buoy([-4.331,top,.303],basin,C.lemon)
- w.buoy([4.247,base,-.259],basin,C.orange)
+ const lower=w.buoy([4.247,base,-.259],basin,C.orange)
+ for(const buoy of [upper,lower])unit(buoy,'水位浮标','黄色浮标在上游，橙色浮标在下游。两端河面保持原来的高度，只有中间闸室的水面升高。')
  k.bind(upper,0,lift===4?2:4)
- tag('上游',[-4.455,top+.33,.259],C.teal,[0,2])
- tag('下游',[4.298,base+.221,-.355],C.blue,[0,2])
- tag('已升 '+Number(rise.toFixed(2))+' m',[.475,level+1.167,0],C.navy,[0,1,2])
- tag('上游门'+(pct===100?'开':'关'),[-half,top+.672,.424],C.teal,[1,3])
- tag('下游门'+(pct===0?'开':'关'),[half,top+.672,.424],C.orange,[1,3])
- tag('旁通水路',[-1.513,.91,bypassZ],C.teal,[2,3]).pin=[0,1]
+ tag('上游',[-.124,.33,-.044],C.teal,[0,2],upper)
+ tag('下游',[.051,.221,-.096],C.blue,[0,2],lower)
+ tag('已升 '+Number(rise.toFixed(2))+' m',[-.475,1.156,0],C.navy,[0,1,2],yacht)
+ tag('旁通水路',[-half+.399,.91,bypassZ],C.teal,[2,3],bypass).pin=[0,1]
  return w.finish(i=>{cut.visible=i!==2&&i!==3;marker.parent.visible=!cut.visible})
 }
 
@@ -161,13 +227,13 @@ export const lock={
  params:[p('两侧水位差',1,4,1,3,'m'),p('已升比例',0,100,10,50,'%'),p('闸室长',20,30,5,25,'m'),p('闸室宽',6,10,1,8,'m')],
  views:[
   lens('船闸全景',.299,.937,[0,1.375,0],11.228,'想象船从右边驶向左边。先比较两侧的水位，点船可再升一格。'),
-  lens('两端闸门',.102,.819,[0,1.883,.013],6.019,'改变已升比例。闸室还没有与上游等高时，上游闸门保持关闭。绿色灯表示对应闸门打开。'),
-  lens('切开河岸',.086,.211,[0,1.415,0],8.189,'移去近侧河岸，沿青色旁通管观察水进入闸室。船随水面升起，观察前方标尺。'),
-  lens('上游来水',.21,.463,[-1.726,1.362,.715],6.542,'移去近岸，观察橙色旁通阀。选择升至上游，观察闸门横移后的空位，旁通管的亮点停止。')
+  lens('两端闸门',.102,.819,[0,1.883,.013],6.019,'依次选进入闸室、升到一半、升至上游。绿灯表示门开了。哪一步两端的门都关着？'),
+  lens('切开河岸',.086,.211,[0,1.415,0],8.189,'看橙色指针和船身一起上升。水位差是 3 米时，指针走过五格，船升高了几米？'),
+  lens('上游来水',.21,.463,[-1.726,1.362,.715],6.542,'沿青色管道看水流向哪里。选升至上游，比较闸门两边的水位，看门退到哪里去了。')
  ],
  measure(v){const a=lockVolume(v);return [read('已补水量',a.used,'m³',1),read('船上升了',a.rise,'m',1),read('还需补水',a.remaining,'m³',1),read('全程补水',a.total,'m³',0)]},
  presets:[test('进入闸室',3,0,25,8),test('升到一半',3,50,25,8),test('升至上游',3,100,25,8),test('闸室加宽',3,100,25,10)],
- explain:'先把船送进与下游一样高的水面，关上两端闸门。上游的水从旁路进入，闸室水面慢慢上升。到达上游水位时，可以打开上游闸门。长 25 米、宽 8 米的闸室，每升高 1 米需要补入 200 立方米水。漂着的船前后排开的水量相同，计算补水量时会抵消。',
+ explain:'船从下游进闸后，先关好下游门。上游的水沿旁通管流进闸室，水面托着船一起升高。等闸室和上游水面齐平，就能开上游门。长 25 米、宽 8 米的闸室，水面每升高 1 米，要补 200 立方米水。升高 3 米，正好是三层这样的水，共 600 立方米。船和货物的总重量没变，升高前后排开的水一样多，所以不用扣去船的体积。',
  formula:'上升高度 = 水位差 × 已升比例。补水量 = 闸室长 × 闸室宽 × 上升高度。还需补水 = 闸室底面积 × 剩余高度差。',
  limit:'等截面的长方体闸室，船全程漂浮、质量不变。上游和下游水面固定，忽略漏水与管道体积。闸门为横移示意，纵横比例不同。亮点只提示水流方向，百分比表示升高进度，不表示用时。',
  challenge:{question:'水位差 3 米，长 25 米的闸室由 8 米加宽到 10 米。升完整程要多用多少水？',answer:'增加的底面积为 25 × 2 = 50 平方米。每平方米要补 3 立方米水，共多用 150 立方米。'},

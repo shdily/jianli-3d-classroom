@@ -54,7 +54,7 @@ body.workshop{background:#fff;overflow:auto}
 #partNav button{min-width:34px}
 #partAll{padding-inline:10px}
 #partLabels{position:absolute;inset:0;pointer-events:none}
-#partLabels button{position:absolute;transform:translate(-50%,-50%);display:block;pointer-events:auto;border:1px solid #cedef4;background:#fffffff2;border-radius:7px;font-size:12px;line-height:23px;font-weight:560;padding:0 9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 2px 7px #21466a0a;color:#1a4679}
+#partLabels button{position:absolute;transform:translate(-50%,-50%);display:block;width:max-content;pointer-events:auto;border:1px solid #cedef4;background:#fffffff2;border-radius:7px;font-size:12px;line-height:14px;font-weight:560;padding:2px 6px;min-height:24px;white-space:normal;text-wrap:balance;overflow-wrap:anywhere;box-shadow:0 2px 7px #21466a0a;color:#1a4679}
 #partLabels button:hover,#partLabels button:focus-visible{background:#1a4dbd;color:white;border-color:#1a4dbd}
 #viewNote strong{color:#134eae}
 #bench #partNotice{margin:0 0 0 30px}
@@ -220,7 +220,7 @@ body.focused{overflow:hidden}
  .hintRow .modelKind{display:none}
  .hintRow #splitBench{padding:0 9px;font-size:12px}
  .hintRow #gesture{gap:4px}
- #partLabels button{font-size:11px;padding:3px 6px;line-height:12px;max-height:30px;white-space:normal;text-wrap:balance}
+ #partLabels button{font-size:11px;padding:2px 4px;line-height:13px}
  body:not(.focused) #bench[data-inspect=grid] .visual{min-height:clamp(330px,93vw,405px)}
  #partNav button{font-size:12px}
  #bench #partNotice{margin-left:1px}

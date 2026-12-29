@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {terrain,parameter as p,options,preset as test,reading as read,camera as lens,pal as C,PI,tau,scaleBar} from './landscape-kit.js'
 import {unit} from './workshop-units.js'
 
@@ -42,9 +43,15 @@ function build(k,vs){
  const horizontal=4.45/Math.sqrt(area),vertical=7
  function ice(p,parent,name,floating){
   const g=group(p,parent);g.name=name
-  if(side<=0){g.visible=false;return}
+  const views=[0,floating?1:2],color=floating?C.blue:C.orange
+  if(side<=0){
+   g.visible=false
+   tag(floating?'浮冰已融尽':'陆冰已融尽',p,color,views,parent)
+   return
+  }
   unit(g,floating?'浮冰':'陆冰',floating?'吃水深度由浮力平衡决定。蓝色浸水部分原本已排开与整块浮冰等重的水。':'冰由岸上的托架承重。融化前没有占用水槽容积，流进槽里的每一份融水都增加水量。')
   g.scale.set(horizontal*side,vertical*side,horizontal*side)
+  tag(floating?'浮冰 · 已排开池水':'陆冰 · 未先排水',[0,1,0],color,views,g)
   // Parallel strata keep each block an exact unit cube. Fine lines on the cut
   // faces are visual marks only. The volume used above is never rounded.
   let y=0
@@ -81,43 +88,72 @@ function build(k,vs){
   k.bind(g,1,Math.min(100,percent+10))
  }
  function feet(panel,width,z){
-  // Undo the display tilt for its feet without detaching them in the
-  // exploded view. Each brace ends on the panel's rear face.
+  // The two end rings of each brace lie in different planes. Seat one
+  // horizontally on the shoe and the other directly on the tilted back.
   const upright=group([0,0,0],panel,[-panel.rotation.x,0,0])
   const y=.008-panel.position.y
-  for(const x of [-width,width]){
-   const end=new T.Vector3(x,-.26,-.0495).applyEuler(panel.rotation)
-   box([x,y+.027,z],[.15,.054,.184],C.navy,upright)
-   rod([x,y+.054,z],end.toArray(),.038,C.steel,upright)
+  const brace=new T.CylinderGeometry(.038,.038,1,10)
+  const v=brace.attributes.position
+  for(let i=0;i<v.count;i++){
+   const dz=v.getZ(i)
+   if(v.getY(i)<0)v.setXYZ(i,v.getX(i),y+.054,z+dz)
+   else{
+    const tip=new T.Vector3(v.getX(i),-.26-dz,-.0495).applyEuler(panel.rotation)
+    v.setXYZ(i,tip.x,tip.y,tip.z)
+   }
   }
+  brace.computeVertexNormals()
+  for(const x of [-width,width]){
+   box([x,y+.027,z],[.15,.054,.184],C.navy,upright)
+   w.put(brace,C.steel,[x,0,0],undefined,undefined,upright)
+  }
+  // Vented rear panel fits between the braces in all three displays.
+  box([0,.041,-.0625],[2*width-.18,.331,.026],C.navy,panel)
+  for(let j=-2;j<=2;j++)box([0,.041+j*.053,-.0785],[2*width-.343,.018,.006],C.steel,panel)
  }
  const displays=[]
+ const plinth=new RoundedBoxGeometry(4.788,.161,4.775,1,.018)
+ const skin=new T.CylinderGeometry(1,1,1,48,1,true)
+ const annulus=new T.RingGeometry(.051,.208,48)
+ const band=new T.LatheGeometry([[.208,-.015],[.23,-.015],[.237,-.008],[.237,.008],
+  [.23,.015],[.208,.015]].map(p=>new T.Vector2(...p)),48)
  for(const [index,rise] of [seaMM,landMM].entries()){
   const x=index?2.731:-2.731,waterline=surface+rise*.007
   const tank=group([x,0,-.164],floor)
   const body=group([0,0,0],tank);body.name=index?'land pool':'floating pool'
-  unit(tank,index?'陆冰池与托架':'浮冰池与标尺',index?'托架高于最高水面。融水顺导流槽流入池中，除以池面面积就得到水位升幅。':'橙色基准线标出初始水位。每小格表示 5 毫米，浮冰融化后要比较融水体积与原排水体积。')
+  unit(tank,index?'陆冰池与标尺':'浮冰池与标尺',index?'橙色横线是起始水位。看右前方的指针从零向上移了多少格，每小格表示水位上升 5 毫米。':'橙色横线标出起始水位，每小格表示 5 毫米。把原池水换成淡水，观察浮冰融化时指针是否离开零刻度。')
   unit(body,index?'陆冰池水体':'浮冰池水体',index?'池水增加的体积等于全部流入的融水体积。相同融水量分摊到更大面积上，升幅更小。':'淡水融化后刚好填补原排开的体积。咸水密度较大，同质量融水占的体积略大于原排开的体积。')
   const tint=index?C.orange:C.teal
-  soft([0,.0885,0],[4.788,.161,4.775],C.navy,tank)
+  w.put(plinth,C.navy,[0,.0885,0],undefined,undefined,tank)
   box([0,.179,0],[4.45,.02,4.45],C.blue,tank)
+  // Flat-sided sockets let every rail terminate on a face, clear of the
+  // square pool below. Only the front right post carries the upper clamp.
+  const post=2.302,socket=.063,reach=post-socket,cap=.078
   for(const sx of [-1,1])for(const sz of [-1,1]){
-   const a=sx*2.285,b=sz*2.285
-   rod([a,.37,b],[a,3.37,b],.061,C.steel,tank)
-   drum([a,.2695,b],.114,.201,tint,tank,'y',16)
-   drum([a,3.449,b],.098,.158,C.navy,tank,'y',16)
+   const a=sx*post,b=sz*post
+   let y=.37
+   for(const level of sx>0&&sz>0?[surface,surface+.7]:[surface]){
+    rod([a,y,b],[a,level-.04,b],.055,C.steel,tank)
+    box([a,level,b],[2*socket,.08,2*socket],C.steel,tank)
+    y=level+.04
+   }
+   // The short stem above the ruler clamp has flats like the cap bolt.
+   rod([a,y,b],[a,3.37,b],.055,C.steel,tank,sx>0&&sz>0?6:10)
+   box([a,.2695,b],[2*socket,.201,2*socket],tint,tank)
+   box([a,3.449,b],[2*cap,.158,2*cap],C.navy,tank)
    drum([a,3.5655,b],.057,.075,C.silver,tank,'y',6)
   }
   // Frame only, so the thin surface and the displacement can be viewed intact.
   for(const sx of [-1,1]){
-   box([2.274*sx,3.423,0],[.08,.091,4.568],C.silver,tank)
+   box([2.274*sx,3.423,0],[.08,.091,2*(post-cap)],C.silver,tank)
    for(const angle of [0,PI/2]){
     const at=(y)=>angle===0?[0,y,2.266*sx]:[2.266*sx,y,0]
-    box(at(.313),[4.489,.087,.042],C.silver,tank,[0,angle,0])
-    box(at(surface),[4.485,.026,.032],C.amber,tank,[0,angle,0],'light')
+    box(at(.313),[2*reach,.087,.042],C.silver,tank,[0,angle,0])
+    box(at(surface),[2*reach,.026,.032],C.amber,tank,[0,angle,0],'light')
    }
   }
-  box([0,3.43,-2.281],[4.57,.079,.075],C.silver,tank)
+  box([0,3.43,-2.281],[2*(post-cap),.079,.075],C.silver,tank)
+  if(!index)tag('起始水位线 · 橙色',[2.221,surface,2.266],C.navy,[3],tank).pin=[1,0]
   const waterH=waterline-.189
   // The solid pool floor already closes the bottom. Cut the surface
   // around both the guide and the floating ice.
@@ -136,27 +172,41 @@ function build(k,vs){
   const plane=k.mesh(new T.ShapeGeometry(shape).rotateX(-PI/2),k.mat('#39e7f7',.38,.12,.23),[0,waterline,0],body)
   plane.name='water surface '+index
   for(const sign of [-1,1]){
-   box([0,waterline,sign*2.235],[4.463,.027,.022],C.aqua,body,undefined,'light')
-   box([sign*2.235,waterline,0],[.026,.027,4.459],C.aqua,body,undefined,'light')
+   box([0,waterline,sign*2.231],[4.474,.027,.012],C.aqua,body,undefined,'light')
+   box([sign*2.231,waterline,0],[.012,.027,4.45],C.aqua,body,undefined,'light')
   }
-  const marker=w.scale(surface,surface+.7,1.889,2.329,20,rise/100,tank)
+  // The indicator rides on a guide beside the printed ticks. Both ties
+  // run from its outside edge to the flat face of a post clamp.
+  const scale=group([1.889,surface,2.329],tank)
+  scale.name='tank ruler '+index
+  box([0,.35,0],[.183,.822,.076],C.ink,scale)
+  box([.1055,.35,.00725],[.028,.822,.0905],C.steel,scale)
+  for(let j=0;j<=20;j++)box([j%5?-.026:0,j*.035,.043],[j%5?.085:.145,.017,.01],C.snow,scale,undefined,'light')
+  const marker=group([0,rise*.007,.069],scale)
   marker.name='tank pointer '+index
-  marker.scale.y=.43
-  for(const h of [surface,surface+.7])box([2.1055,h,2.303],[.25,.054,.045],C.steel,tank)
+  box([0,0,0],[.282,.02064,.033],C.orange,marker,undefined,'light')
+  const edge=scale.position.x+.1195
+  for(const h of [surface,surface+.7])box([(edge+reach)/2,h,2.307],[reach-edge,.054,.03],C.steel,tank)
   const label=display('water change '+index,[0,.772,2.7],2.898,.934,'+'+rise.toFixed(2)+' mm',index?C.lemon:C.aqua,tank,.18,index?'陆冰融水入池':'浮冰原位融化')
   unit(label,index?'陆冰池水位屏':'浮冰池水位屏',index?'屏幕显示陆冰池相对初始水位的升幅。流入相同体积的融水时，池面面积越大，水位上升越少。':'读数是浮冰融化后水位的变化量。对比淡水和咸水，留意融水体积与浮冰原先排水体积的差别。')
   feet(label,1.005,-.139)
   displays.push(label)
   const gauge=group([-1.926,0,1.834],tank)
-  unit(gauge,'导杆与浮标','浮标套在竖直导杆外。对比两只浮标和固定基准线，判断水面变化。波纹只提示读数位置。')
+  gauge.name='float guide '+index
+  unit(gauge,'浮标导杆','看池底固定的竖杆和顶端的橙色小球。改变融化比例时，杆顶高度不变，浮标沿杆上下移动。')
   drum([0,.227,0],.112,.076,C.navy,gauge,'y',16)
   rod([0,.265,0],[0,3.558,0],.039,C.steel,gauge)
   drum([0,3.629,0],.112,.142,C.navy,gauge,'y',16)
   ball([0,3.773,0],.073,C.orange,gauge,'light')
   const disc=group([0,waterline,0],gauge)
   disc.name='float '+index
-  w.shell([0,.014,0],.208,.092,.157,C.snow,disc,'y',0,tau)
-  w.torus([0,.027,0],.221,.016,tint,disc,'y',undefined,32)
+  unit(disc,'水面浮标','白色圆环的下沿贴着水面。增大融化比例，比较两只浮标离杆顶还有多远。波纹只标出观察位置。')
+  // The inside and outside share a cylindrical mesh and finish. Align
+  // both annular end faces and the band to the same 48 contact edges.
+  const sleeve=group([0,.046,0],disc)
+  for(const r of [.051,.208])w.put(skin,r<.1?C.steel:C.snow,[0,0,0],[r,.092,r],undefined,sleeve)
+  for(const sign of [-1,1])w.put(annulus,C.snow,[0,sign*.046,0],undefined,[-sign*PI/2,0,0],sleeve,'metal')
+  w.put(band,tint,[0,.046,0],undefined,undefined,disc)
 
   // The sentinel floats move along vertical guides. Only rings animate.
   const ripple=group([0,.013,0],disc)
@@ -166,12 +216,15 @@ function build(k,vs){
   if(!index)ice([0,waterline-draft*vertical,0],tank,'floating ice',true)
   else{
    // The ice on the ledge does not touch or displace the water.
-   const shelf=group([0,3.612,-.603],tank)
+   const rack=group([0,0,0],tank)
+   rack.name='ice support'
+   unit(rack,'陆冰托架与导流槽','从侧面看，托架在水面上方，冰块融化前不排开池水。把融化比例调到一半，沿斜槽观察融水流入右池的位置。')
+   const shelf=group([0,3.612,-.603],rack)
    shelf.name='ice ledge'
    for(const j of [-1,1]){
     for(const z of [-1.889,.662]){
-     box([1.9845*j,3.423,z],[.499,.091,.195],C.silver,tank)
-     box([1.725*j,3.429,z],[.02,.122,.24],C.steel,tank)
+     box([1.9845*j,3.423,z],[.499,.091,.195],C.silver,rack,undefined,'metal')
+     box([1.725*j,3.429,z],[.02,.122,.24],C.steel,rack,undefined,'metal')
     }
    }
    box([0,-.061,0],[3.579,.122,3.237],'#bda27f',shelf)
@@ -198,21 +251,19 @@ function build(k,vs){
     strip(0,depth/2,section(width,depth),C.lagoon)
     const start=shelf.position.y+depth-grade*run-.018
     const edge=shelf.position.z+lip.position.z+run
-    w.pulseDots('meltwater',22,.039,C.sky,tank,(node,i,t)=>{
+    w.pulseDots('meltwater',22,.039,C.sky,rack,(node,i,t)=>{
      const q=(t*.989+i/22)%1
      node.position.set(lip.position.x+Math.sin(i*19.22)*.18,start-(start-waterline-.071)*q*q,edge+.039+.156*q)
      node.scale.y*=1.8
     })
    }
   }
-  tag(side?(index?'陆冰 · 未先排水':'浮冰 · 已排开池水'):(index?'陆冰已融尽':'浮冰已融尽'),[x,index?3.62+side*7:waterline+side*7-draft*7,-.29],index?C.orange:C.blue,[0,index?2:1])
  }
  const bar=group([0,.0095,0],floor)
  scaleBar(w,bar,0,2.745,1.59,percent/100,C.orange,C.sky)
  const meter=display('melt fraction',[0,.752,2.62],1.083,.748,percent+'%',C.snow,floor,.216,'已融')
  for(const node of [bar,meter])unit(node,'融化比例表','橙色段表示每块冰已经融化的质量占初始质量的比例。每小格代表 10%，可以和屏幕上的百分数对照。')
  feet(meter,.346,-.148)
- tag('起始水位线 · 橙色',[-.215,surface,2.114],C.navy,[3]).pin=[1,0]
  return w.finish(i=>{meter.visible=displays[0].visible=displays[1].visible=i===0||i===3})
 }
 export const ice={

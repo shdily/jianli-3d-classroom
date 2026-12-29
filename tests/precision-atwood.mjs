@@ -59,7 +59,7 @@ function scene(values){
    assert(parent?.userData.assembly.note)
    names.add(parent.userData.assembly.name)
   })
-  assert.equal(names.size,7)
+  assert.equal(names.size,12)
   for(const [i,load] of loads.entries()){
    assert.equal(k.controls.get(load).index,i)
    const stack=find('stack-'+i),m=new Matrix4()

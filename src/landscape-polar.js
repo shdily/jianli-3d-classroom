@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {terrain,parameter as p,options,preset as test,reading as read,camera as lens,pal as C,PI,tau,rad,clamp} from './landscape-kit.js'
-import {panel,type} from './element-tools.js'
+import {batch,panel,type} from './element-tools.js'
 import {unit} from './workshop-units.js'
 
 const sunDE=[23.44,0,-23.44]
@@ -13,7 +13,7 @@ export function dayCurve([latitude,season,hour]){
 function build(k,vs){
  const [latitude,season,hour]=vs
  const q=dayCurve(vs),{phi,dec,duration,sun}=q
- const w=terrain(k,11.116,5.167),{soft,group,box,drum,torus,rod,ball,tag,display,floor}=w
+ const w=terrain(k,11.116,5.167),{soft,group,box,torus,rod,ball,tag,display,floor}=w
  unit(floor,'仪器底座','底板承托地球仪、曲线屏和两块读数牌。翻到底面可以看到四个支脚。')
  const deckTop=.008,axis=new T.Vector3(1,0,0)
  // Put a level foot under a tilted instrument without detaching it from
@@ -22,13 +22,8 @@ function build(k,vs){
  const foot=(g,x,z,width,height,depth)=>{
   soft(local(g,x,height/2,z),[width,height,depth],C.steel,g,[-g.rotation.x,0,0])
  }
- const strut=(g,x,base,z,top,back,width)=>{
-  const a=local(g,x,base,z),b=new T.Vector3(x,top,back)
-  const angle=Math.atan2(b.z-a.z,b.y-a.y)
-  soft(a.clone().lerp(b,.5),[width,a.distanceTo(b),.067],C.silver,g,[angle,0,0])
- }
  const R=2.137,core=group([-2.627,2.848,-.262],floor)
- unit(core,'地球与自转轴','将自转轴竖直固定，比较地轴与入射光的相对方向。蓝紫色半球处在夜晚，青色半球得到光照。')
+ unit(core,'昼夜球面与经纬网','青色是白昼，蓝紫色是夜晚。选北纬 70°，切换六月和十二月至日，观察这条纬圈会不会进入暗面。')
  core.name='polar clock'
  // The rotation axis is held upright. Rays point from (+cos δ, +sin δ, 0)
  // to the origin. A parallel is on the day side exactly where x·s > 0.
@@ -67,26 +62,40 @@ function build(k,vs){
   rod([2.731,dy,0],[3.034,dy,0],.017,C.amber,ray)
   w.taper([2.641,dy,0],.082,0,.192,C.orange,ray,'x',10)
  }
- // Match the cap opening to the spindle rim and keep the original overall height.
+ // The shaft and sleeves share a 32-sided bore. The lower end of the
+ // spindle and both edges of the lower sleeve sit on the pedestal face.
  const axleR=.052,headR=.077,headY=2.674-headR,cutAngle=PI-Math.asin(axleR/headR)
- const jointY=headY+headR*Math.cos(cutAngle)
- rod([0,-2.77,0],[0,jointY,0],axleR,C.steel,core,32)
+ const jointY=headY+headR*Math.cos(cutAngle),seatY=-2.4205
+ const spindle=o=>unit(o,'地轴与轴套','红色轴帽指向北极。沿地轴看，两端的轴套和球心在一条直线上。切换季节，地轴保持竖直，太阳光相对地轴的方向改变。')
+ spindle(batch(k,'自转轴',new T.CylinderGeometry(1,1,1,32),[
+  [[0,(jointY+seatY)/2,0],[axleR,jointY-seatY,axleR],C.steel]
+ ],core))
  const head=new T.SphereGeometry(1,32,8,0,tau,0,cutAngle)
- w.put(head,C.red,[0,headY,0],[headR,headR,headR],undefined,core)
- for(const s of [-1,1]){
-  drum([0,s*2.158,0],.114,.058,C.steel,core)
-  drum([0,s*2.244,0],.103,.14,C.silver,core)
-  drum([0,s*2.342,0],.083,.134,C.navy,core)
- }
- drum([0,deckTop-core.position.y+.018,0],1.278,.036,C.navy,core)
- drum([0,-2.717,0],1.331,.195,C.steel,core)
- for(let j=0;j<6;j++){
+ spindle(batch(k,'北极轴帽',head,[[[0,headY,0],[headR,headR,headR],C.red]],core))
+ const profile=[[axleR,R],[.114,R],[.114,2.187],[.103,2.187],[.103,2.314],[.083,2.314],[.083,-seatY],[axleR,-seatY],[axleR,R]]
+ const collar=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),32)
+ const tint=[C.steel,C.steel,C.steel,C.silver,C.silver,C.navy,C.navy,C.navy,C.steel].map(c=>new T.Color(c))
+ const colorsAtRim=new T.BufferAttribute(new Float32Array(collar.attributes.position.count*3),3)
+ for(let i=0;i<colorsAtRim.count;i++)colorsAtRim.setXYZ(i,...tint[i%tint.length].toArray())
+ collar.setAttribute('color',colorsAtRim)
+ const metal=k.mat('#ffffff',1,.46,.29)
+ metal.vertexColors=true
+ spindle(batch(k,'两极轴套',collar,[0,PI].map(a=>[[0,0,0],[1,1,1],'#ffffff',[a,0,0]]),core,metal))
+ const pedestal=o=>unit(o,'地球仪支座','六枚螺钉围着中央轴座。转到背面，沿下方轴套向下看，地轴落在圆形支座的正中央。')
+ const bottom=deckTop-core.position.y,plateY=-2.5655
+ const layer=(r,a,b,c)=>[[0,(a+b)/2,0],[r,b-a,r],c]
+ pedestal(batch(k,'支座叠层',new T.CylinderGeometry(1,1,1,48),[
+  layer(1.278,bottom,bottom+.036,C.navy),
+  layer(1.331,bottom+.036,-2.6195,C.steel),
+  layer(1.18,-2.6195,plateY,C.silver),
+  layer(.538,plateY,-2.526,C.navy),
+  layer(.561,-2.526,-2.47,C.orange),
+  layer(.538,-2.47,seatY,C.navy)
+ ],core))
+ pedestal(batch(k,'支座螺钉',new T.CylinderGeometry(1,1,1,6),Array.from({length:6},(_,j)=>{
   const a=tau*j/6
-  drum([.868*Math.cos(a),-2.56,.868*Math.sin(a)],.046,.029,C.steel,core,'y',6)
- }
- drum([0,-2.598,0],1.18,.065,C.silver,core)
- drum([0,-2.498,0],.538,.155,C.navy,core)
- torus([0,-2.498,0],.519,.042,C.orange,core)
+  return [[.868*Math.cos(a),plateY+.0145,.868*Math.sin(a)],[.046,.029,.046],C.steel]
+ }),core))
  const track=group([0,0,0],core)
  unit(track,'昼夜纬圈','橙色弧长占整圈的比例乘 24 小时就是几何昼长。整圈在亮面为极昼，整圈在暗面为极夜。')
  track.name='selected parallel'
@@ -134,30 +143,38 @@ function build(k,vs){
  ball([0,0,0],.04,C.lemon,probe,'light')
  w.actions.push(t=>{probe.position.set(...at(phi,(t*2)%24,R+.154))})
  const board=group([2.986,2.823,.089],floor,[-.068,0,0]);board.name='altitude instrument'
- unit(board,'太阳高度曲线','图上高度为零的横线对应理想地平线。找出曲线高于这条线的时段，把它们的时长相加。')
+ unit(board,'太阳高度曲线','横轴从午夜走到下一次午夜。沿黄点看曲线，高于 0° 线时太阳在地平线上方。把这段时间与昼长读数对照。')
  const W=4.366,H=2.996,bezelH=3.651,glassH=H+.045
- soft([0,0,-.13],[4.841,3.792,.266],C.steel,board)
+ const frontFace=.032+.129/2,backFace=-.263,seam=.032-.129/2
+ soft([0,0,(backFace+seam)/2],[4.841,3.792,seam-backFace],C.steel,board)
  soft([0,0,.032],[4.737,bezelH,.129],C.navy,board)
- // Back cover and louvres between the two load-bearing posts.
- soft([0,.14,-.271],[3.297,1.849,.055],C.navy,board)
- for(let j=0;j<9;j++)box([0,.86-.18*j,-.303],[3.082,.067,.059],C.steel,board,[-.28,0,0])
+ // The forward edge of each angled louvre sits on the rear cover.
+ const rear=backFace-.055,ventZ=rear-(.067*Math.sin(.28)+.059*Math.cos(.28))/2
+ soft([0,.14,backFace-.0275],[3.297,1.849,.055],C.navy,board)
+ for(let j=0;j<9;j++)box([0,.86-.18*j,ventZ],[2.91,.067,.059],C.steel,board,[-.28,0,0])
  // A flat of each hexagon faces the glass. The opposing ends of each
  // tie bolt share an axis and sit on the flat part of the two bezels.
  const hex=new T.CylinderGeometry(1,1,1,6,1,false,PI/6)
- const frontFace=.032+.129/2,backFace=-.13-.266/2
  const boltY=(glassH/2+bezelH*(.5-.052))/2
  for(const x of [-2.042,2.042])for(const y of [-boltY,boltY]){
   w.put(hex,C.silver,[x,y,backFace-.043/2],[.076,.043,.076],[PI/2,0,0],board)
   w.put(hex,C.silver,[x,y,frontFace+.053/2],[.066,.053,.066],[PI/2,0,0],board,'metal')
  }
+ // The flat ends of the rounded sections extend to 0.448 of the depth
+ // either side of their centres. Seat the low edge on the level foot.
+ const post=(x,z,top,width,depth,color)=>{
+  const t=board.rotation.x
+  const bottom=(deckTop+.105-board.position.y+(z-.448*depth)*Math.sin(t))/Math.cos(t)
+  soft([x,(top+bottom)/2,z],[width,top-bottom,depth],color,board)
+ }
  for(const s of [-1,1]){
   foot(board,s*1.833,.052,.542,.105,.859)
-  soft([s*1.833,-2.248,-.143],[.192,1.101,.244],C.steel,board)
-  soft([s*1.833,-.114,-.271],[.189,3.554,.18],C.navy,board)
-  soft([s*1.833,-.129,-.354],[.11,3.419,.064],C.silver,board)
-  strut(board,s*1.833,.078,-.31,-1.828,-.29,.106)
+  post(s*1.833,-.143,-1.896,.192,.18,C.steel)
+  soft([s*1.833,0,backFace-.09],[.189,3.26,.18],C.navy,board)
+  soft([s*1.833,0,backFace-.212],[.11,2.9,.064],C.silver,board)
+  post(s*1.833,backFace-.09,-1.63,.106,.067,C.silver)
  }
- box([0,0,.102],[W+.045,glassH,.032],C.ink,board)
+ box([0,0,(frontFace+.118)/2],[W+.045,glassH,.118-frontFace],C.ink,board)
  const ux=t=>.103+.856*t/24,uy=a=>.487-.327*a/90
  panel(k,'altitude per hour',[0,0,.119],[W,H],[1048,720],(ctx,width,height)=>{
   const X=h=>ux(h)*width,Y=a=>uy(a)*height
@@ -194,14 +211,24 @@ function build(k,vs){
  unit(total,'昼长读数牌','上排给出一天中太阳中心高于地平线的小时数。下排标明所选纬度，出现极昼或极夜时也会标出。')
  unit(marker,'太阳赤纬读数牌','读出太阳直射点的纬度。正值表示北纬，负值表示南纬，春分和秋分时读数为零。')
  for(const [readout,width,height] of [[total,2.989,.839],[marker,2.838,.718]]){
-  const support=readout.position.y-deckTop-(height+.125)*Math.cos(readout.rotation.x)/2+.009
+  const tilt=-readout.rotation.x,c=Math.cos(tilt),s=Math.sin(tilt)
+  const support=readout.position.y-deckTop-(height+.125)*c/2-.448*.099*s
   foot(readout,0,.08,width+.098,support,.355)
-  for(const side of [-1,1])strut(readout,side*width*.371,support*.61,-.052,height*.163,-.035,.089)
+  const top=readout.position.y-deckTop-.055*c-.0495*s
+  // The diagonal facet of the rounded post can touch first. Project
+  // its three corner samples onto the normal of the sloping readout.
+  const slope=(top-support)*s/c,diag=.448+.052*Math.SQRT1_2
+  const reach=Math.max(.448*.067,.5*.067-.052*slope,diag*.067-(.5-diag)*slope)
+  const z=.055*s-.0495*c-reach
+  for(const side of [-1,1]){
+   const center=local(readout,side*width*.371,(support+top)/2,z)
+   soft(center,[.089,top-support,.067],C.silver,readout,[tilt,0,0])
+  }
  }
  k.bind(marker,1,(season+1)%3)
  const strip=group([0,.094,2.233],floor)
  unit(strip,'逐时昼夜色带','从左到右每格代表一小时，按该小时中点的太阳高度着色。橙色表示白昼，紫色表示夜晚，精确昼长请查看读数牌。')
- box([0,-.055,0],[9.053,.062,.262],C.navy,strip)
+ box([0,-.058,0],[9.053,.056,.262],C.navy,strip)
  for(let n=0;n<24;n++)box([(n-11.5)*.374,0,0],[.341,.06,.178],q.altitude(n+.5)>0?C.amber:C.indigo,strip)
  tag('北极',[-2.627,5.54,-.262],C.blue,[0,1])
  tag('当地 '+hour+' 时',selected.position.clone().add(core.position).toArray(),C.red,[0,1])

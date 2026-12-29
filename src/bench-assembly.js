@@ -4,6 +4,37 @@ import {framePart} from './part-caption.js'
 
 const rest={name:'其余结构',note:'这组保留画面中未单列的结构和辅助图示。合拢后，观察它与各组件的相对位置。'}
 
+// The centre of a ring or a pair of uprights is empty. On the first
+// magnification choose a real point near the centre in part coordinates.
+// Reuse it through rotation instead of jumping between opposite sides.
+function surfaceAnchor({body}){
+ const frame=new T.Matrix4(),matrix=new T.Matrix4()
+ const triangle=new T.Triangle(),origin=new T.Vector3(),point=new T.Vector3(),anchor=new T.Vector3()
+ let best=Infinity
+ body.updateMatrix()
+ for(const mesh of body.children){
+  if(!mesh.isMesh)continue
+  const {index,attributes,drawRange}=mesh.geometry
+  const p=attributes.position,end=Math.min(index?.count??p.count,drawRange.start+drawRange.count)
+  frame.multiplyMatrices(body.matrix,mesh.matrix)
+  const vertex=(v,j)=>v.fromBufferAttribute(p,index?index.getX(j):j).applyMatrix4(matrix)
+  for(let n=0;n<(mesh.isInstancedMesh?mesh.count:1);n++){
+   if(mesh.isInstancedMesh){mesh.getMatrixAt(n,matrix);matrix.premultiply(frame)}
+   else matrix.copy(frame)
+   for(let j=drawRange.start;j+2<end;j+=3){
+    vertex(triangle.a,j);vertex(triangle.b,j+1);vertex(triangle.c,j+2)
+    if(!triangle.getArea())continue
+    triangle.closestPointToPoint(origin,point)
+    const d=point.lengthSq()
+    if(d<best){best=d;anchor.copy(point)}
+   }
+  }
+ }
+ return anchor
+}
+
+const projectedAnchor=new T.Vector3()
+
 // Trajectories and swept surfaces keep spare vertices for the rest of the
 // animation. Bound only this snapshot's drawn range. The shared geometry
 // must retain its full bounds for the next frame of the live model.
@@ -91,6 +122,7 @@ export function partition(count,width,height,captionHeight){
 export class AssemblySheet{
  constructor(root,resolve){
   this.list=assemblies(root,resolve)
+  this.anchorZoom=!resolve
   // A paged view can detach any pivot, including one with GPU buffers.
   this.snapshots=this.list
   this.layer=new T.Group()
@@ -118,7 +150,17 @@ export class AssemblySheet{
    p.visible=!solo||item===solo
    if(!p.visible)return
    p.rotation.set(pitch,-turn,0,'XYZ')
-   if(solo){framePart(item,w,h,zoom);return}
+   if(solo){
+    framePart(item,w,h,zoom)
+    if(this.anchorZoom&&zoom>1){
+     const anchor=item.anchor??=surfaceAnchor(item)
+     projectedAnchor.copy(anchor).multiply(p.scale).applyQuaternion(p.quaternion).add(p.position)
+     const correction=1-1/(zoom*zoom)
+     p.position.x-=correction*projectedAnchor.x
+     p.position.y-=correction*projectedAnchor.y
+    }
+    return
+   }
    const cell=this.cells[i],size=Math.min(cell.w,cell.h-cell.foot)
    p.position.set(cell.x-w/2,h/2-cell.y+cell.foot/2,0)
    p.scale.setScalar(.94*size/item.diameter)

@@ -1,6 +1,7 @@
 import * as T from 'three'
+import {panel,type} from './element-tools.js'
 import {unit} from './workshop-units.js'
-import {terrain,trees,elbow,parameter as p,preset as test,reading as read,camera as lens,pal as C,PI,Y,tau,scaleBar} from './landscape-kit.js'
+import {terrain,trees,elbow,parameter as p,preset as test,reading as read,camera as lens,pal as C,PI,Y,tau} from './landscape-kit.js'
 
 export function budget([depth,area,yieldPct,capacity]){
  const rain=depth*area,delivered=rain*yieldPct/100
@@ -10,9 +11,10 @@ export function budget([depth,area,yieldPct,capacity]){
 function build(k,values){
  const [depth,area]=values,a=budget(values)
  const w=terrain(k,11.6,6.28)
- const {box,soft,drum,group,ball,rod,torus,tag,scale,pulseDots,display,floor}=w
+ const {box,soft,drum,group,ball,rod,tag,pulseDots,floor}=w
  const ground=.113
- soft([0,.061,0],[11.24,.104,5.93],'#a6dcc6',floor)
+ unit(floor,'校园地面与树木','从上方找出屋顶、树木和小路。落在树下和小路上的雨不会进入屋顶的集水槽，算水量时只量屋顶盖住的那块地。')
+ soft([0,.0605,0],[11.24,.105,5.93],'#a6dcc6',floor)
  for(let j=0;j<23;j++){
   box([-5.27+j*.478,ground+.0155,1.88],[.449,.031,.349],j%2?C.snow:'#ddedee',floor)
  }
@@ -21,7 +23,7 @@ function build(k,values){
   trees(w,floor,-5.1+i*1.04,ground-.005*size,-2.56,size)
  }
  const length=area*.04,cx=-.74-length*.5,roof=group([cx,ground,-.312])
- unit(roof,'集雨屋顶','雨滴竖直落下，覆盖面积按屋顶的水平投影计算。屋面坡度帮助排水。')
+ unit(roof,'集雨屋顶','雨竖直落下，从正上方看屋顶盖住了多少平方米。点楼房改变屋顶大小，保持雨量不变，比较两次接到的水量。')
  // Horizontal projected area grows with room count. Rain is vertical.
  const shed=group([0,0,0],roof)
  shed.name='catchment building'
@@ -33,11 +35,12 @@ function build(k,values){
   for(const y of [.589,1.461]){
    box([x,y,1.49],[.297,.583,.035],C.steel,shed)
    box([x,y+.02,1.5295],[.244,.503,.044],j===2?C.lemon:'#8edcf9',shed)
-   box([x,y+.034,1.5645],[.261,.033,.026],C.snow,shed)
+   for(const side of [-1,1])box([x+side*.07225,y+.034,1.5645],[.1165,.033,.026],C.snow,shed)
    box([x,y+.036,1.567],[.028,.523,.031],C.snow,shed)
    box([x,y,-1.4905],[.294,.531,.036],C.navy,shed)
    box([x,y,-1.52],[.24,.476,.023],C.sky,shed)
-   box([x,y+.098,-1.543],[.265,.031,.023],C.snow,shed)
+   for(const side of [-1,1])box([x+side*.07325,y+.098,-1.543],[.1185,.031,.023],C.snow,shed)
+   box([x,y,-1.543],[.028,.476,.023],C.snow,shed)
   }
  }
  for(const sign of [-1,1]){
@@ -66,20 +69,24 @@ function build(k,values){
  }
  const edge=group([0,2.125,1.72],shed)
  edge.name='eave gutter'
- const gutter=o=>unit(o,'集水槽与进水管','把檐口径流汇入水箱。收集比例已经扣除屋面湿润、飞溅等损失。')
- gutter(edge)
+ unit(edge,'檐口集水槽','沿着屋顶的斜面往低处看，雨水汇进这条长槽。顺着槽内的亮点找到右端的小圆孔，水从这里流进管道。')
  // Leave an open trough under the low eave, ending at the pipe mouth.
  box([0,-.096,0],[length+.046,.036,.252],C.navy,edge)
  for(const sign of [-1,1])box([0,.011,sign*.111],[length+.046,.178,.03],C.navy,edge)
  box([-length/2-.0115,.011,0],[.023,.178,.192],C.steel,edge)
  box([0,-.055,0],[length,.046,.192],depth?C.aqua:C.steel,edge)
+ // The end of each brace sits flat against the blue fascia. Its other
+ // end meets the underside of the shelf without protruding through it.
+ const braces=group(undefined,edge)
+ const profile=new T.Shape([[-.216,-.219],[-.216,-.195],[-.065,-.16],[.076,-.16]].map(([z,y])=>new T.Vector2(z,y)))
+ const brace=new T.ExtrudeGeometry(profile,{depth:.036,bevelEnabled:false}).rotateY(-PI/2)
  for(let i=0;i<=bays;i++){
   const x=(i/bays-.5)*(length-.39)
   box([x,-.137,-.066],[.052,.046,.372],C.steel,edge)
-  rod([x,-.219,-.216],[x,-.16,.076],.018,C.steel,edge,8)
+  w.put(brace,C.steel,[x+.018,0,0],undefined,undefined,braces)
  }
  const count=depth?Math.floor(5+depth*.6):0
- const feed=gutter(group())
+ const feed=unit(group(),'进水管','有些雨水留在屋面上或溅到槽外。这场雨中，每接到 100 升雨水，就有 '+values[2]+' 升顺着管道到达水箱。')
  feed.name='inlet pipe'
  const start=[-.717,ground+edge.position.y,roof.position.z+edge.position.z]
  // Both pipes meet 16-sided openings. Use the same section at the join
@@ -114,7 +121,7 @@ function build(k,values){
   drum([x,ground+.0295,z],.104,.059,C.navy,feed,Y,16)
  }
  const rain=group([0,0,0],roof);rain.name='rain streaks'
- unit(rain,'云与雨滴','雨量表示一次降雨积成的水层厚度。模型用雨滴标出路径，读数按整场降雨结算。')
+ unit(rain,'云与雨滴','想象雨水在平地上积成一层。每平方米积 1 毫米深，就有 1 升水。看雨滴落在哪里，整场雨的水量要用雨深和面积来算。')
  if(depth){
   const cloud=group([0,3.98,0],rain)
   for(let i=0;i<19;i++){
@@ -143,7 +150,7 @@ function build(k,values){
   })
  }
  const tank=group([1.287,ground,-.3])
- unit(tank,'储水箱与标尺','满格对应当前容量。实际存水量取到达量与容量中较小的一个，空余容量不能增加来水。')
+ unit(tank,'储水箱','剖开的这一面能看到水位。水没到箱口时，来多少就存多少。换大水箱再比较读数，水箱有空位也要有水流进来才有用。')
  tank.name='water cistern';k.bind(tank,3,a.capacity===3000?6000:3000)
  drum([0,.1275,0],1.015,.255,C.steel,tank,Y,64)
  const ratio=a.collected/a.capacity
@@ -157,7 +164,8 @@ function build(k,values){
  }
  const cut=PI*.396,stop=cut+PI*1.205
  w.shell([0,.987,0],.961,1.464,.062,C.silver,tank,Y,cut,stop-cut,'#557398')
- torus([0,.287,0],.986,.032,C.navy,tank)
+ const foot=[[1.015,.255],[1.015,.303],[1.008,.319],[.961,.319],[.961,.255]]
+ w.put(new T.LatheGeometry(foot.map(p=>new T.Vector2(...p)),64),C.navy,undefined,undefined,undefined,tank)
  // The lip at full scale is open to a side catch box. The visible
  // drain can leave the box below the crest without draining the tank.
  const collar=group([0,1.719,0],tank)
@@ -168,28 +176,66 @@ function build(k,values){
  }
  for(let j=0;j<9;j++){
   const th=cut+(stop-cut)*(j+.25)/9
-  rod([Math.sin(th)*.984,.319,Math.cos(th)*.984],[Math.sin(th)*.984,1.719,Math.cos(th)*.984],.024,C.steel,tank)
+  drum([Math.sin(th)*.985,1.019,Math.cos(th)*.985],.024,1.4,C.steel,tank,Y,10)
  }
  const lid=[[.078,1.747],[.975,1.747],[.975,1.839],[.953,1.859],[.078,1.859],[.078,1.747]]
  w.put(new T.LatheGeometry(lid.map(p=>new T.Vector2(...p)),64),C.silver,undefined,undefined,undefined,tank)
- w.rim([0,1.922,0],.282,.126,C.teal,tank,Y,8,.025,.078)
- const marker=scale(.255,1.719,-.558,.953,10,ratio,tank)
+ w.shell([0,1.922,0],.282,.126,.204,C.teal,tank,Y,0,tau)
+ for(let i=0;i<8;i++)drum([.242*Math.sin(i*PI/4),1.997,.242*Math.cos(i*PI/4)],.025,.024,C.snow,tank,Y,6,'metal')
+
+ const gauge=unit(group(undefined,tank),'水位标尺','从底部的零刻度往上数，每格代表 '+a.capacity/10+' 升。橙色指针与水面齐平。换水箱时先看容量，每格代表的升数也会改变。')
+ const ruler=group([-.558,.255,.953],gauge)
+ box([0,.732,0],[.183,1.586,.08],C.ink,ruler)
+ for(let j=0;j<=10;j++)box([j%5?-.026:0,1.464*j/10,.045],[j%5?.085:.145,.017,.01],C.snow,ruler,undefined,'light')
+ const marker=group([0,1.464*ratio,.0665],ruler)
  marker.name='tank fill marker'
- for(const y of [.212,1.765])box([-.558,y,.837],[.085,.03,.152],C.steel,tank)
- function supported(panel,name,note){
-  unit(panel,name,note)
-  const anchor=group([0,0,0],panel,[-panel.rotation.x,0,0])
+ box([0,0,0],[.282,.048,.033],C.orange,marker,undefined,'light')
+ for(const sign of [-1,1])box([sign*.1075,0,-.0515],[.032,.041,.07],C.orange,marker,undefined,'light')
+ // A flat-ended bracket intersects a round wall. Match both collars'
+ // actual 64-sided edges all the way to the back face of the scale.
+ for(const [y,r] of [[.212,1.015],[1.765,.975]]){
+  const arc=Array.from({length:33},(_,i)=>new T.Vector2(r*Math.sin((i-16)*tau/64),r*Math.cos((i-16)*tau/64)))
+  const edge=x=>{
+   const i=arc.findIndex(p=>p.x>=x),a=arc[i-1],b=arc[i]
+   return new T.Vector2(x,T.MathUtils.lerp(a.y,b.y,(x-a.x)/(b.x-a.x)))
+  }
+  const l=-.6005,h=-.5155
+  const profile=new T.Shape([edge(l),...arc.filter(p=>p.x>l&&p.x<h),edge(h),new T.Vector2(h,.913),new T.Vector2(l,.913)])
+  const support=new T.ExtrudeGeometry(profile,{depth:.03,bevelEnabled:false}).rotateX(PI/2)
+  w.put(support,C.steel,[0,y+.015,0],undefined,undefined,gauge)
+ }
+ // Both slim displays face the aisle. Their low supports have a level
+ // sole and a sloping top cut to the angle of the front housing.
+ function readout(id,x,z,width,text,caption,color,name,note){
+  const height=width*.28,tilt=.25,s=Math.sin(tilt),c=Math.cos(tilt)
+  const screen=unit(group([x,ground,z],floor,[0,.165,0]),name,note)
+  screen.name=id
+  const y=.046+height*c/2
+  const face=group([0,y+.011*s,0],screen,[-tilt,0,0])
+  box([0,y,-.011*c],[width,height,.022],C.navy,screen,[-tilt,0,0])
+  soft([0,0,-.036],[width-.08,height-.057,.028],C.steel,face)
+  const display=panel(k,id+' face',[0,0,0],[width,height],[560,157],(ctx,w,h)=>{
+   ctx.fillStyle=C.navy;ctx.fillRect(0,0,w,h)
+   ctx.fillStyle=C.ink;ctx.fillRect(5,5,w-10,h-10)
+   type(ctx,text,w/2,h*.323,h*.481,color,750,'center',w*.94)
+   type(ctx,caption,w/2,h*.79,h*.267,C.snow,570,'center',w*.94)
+  },face)
+  display.material.polygonOffset=true
+  display.material.polygonOffsetFactor=-1;display.material.polygonOffsetUnits=-1
+  ;(k.readouts??=[]).push(display)
+  const leg=new T.BoxGeometry(.074,.03,.018),p=leg.attributes.position
+  for(let i=0;i<p.count;i++)if(p.getY(i)>0)p.setY(i,.015+p.getZ(i)*s/c)
+  leg.computeVertexNormals()
   for(const x of [-.49,.49]){
-   const end=new T.Vector3(x,-.087,-.0495).applyEuler(panel.rotation)
-   const y=ground-panel.position.y
-   box([x,y+.022,-.142],[.112,.044,.165],C.navy,anchor)
-   rod([x,y+.044,-.142],end.toArray(),.029,C.steel,anchor,8)
+   const footZ=height*s/2-.011*c
+   box([x,.008,footZ],[.134,.016,.134],C.navy,screen)
+   w.put(leg,C.steel,[x,.031,footZ],undefined,undefined,screen)
   }
  }
- supported(display('tank output',[1.658,.407,1.249],1.498,.374,a.collected+' L',C.aqua,floor,.17,'可存 '+a.capacity+' L'),
+ readout('tank output',1.658,1.249,1.58,a.collected+' L','可存 '+a.capacity+' L',C.aqua,
   '储水量读数屏','上行显示雨后存水量 '+a.collected+' 升，下行显示水箱容量 '+a.capacity+' 升。水箱标尺分成十格，每格代表 '+a.capacity/10+' 升。')
  // The second path only carries the excess beyond the storage capacity.
- const drain=unit(group(),'溢流管','水箱盛满后才有溢流，溢流量等于到达量减去已存的水量。')
+ const drain=unit(group(),'溢流管','找到箱口旁的小槽。水位到达满格后，再流来的水才会越过槽口，沿管道排出。刚好装满时，管口还没有水滴。')
  const sump=group([1.287,ground,-.3],drain)
  sump.name='overflow box'
  // Match the round shell up to the exact full-scale lip.
@@ -209,7 +255,7 @@ function build(k,values){
  const nozzle=[3.609,.616,-.3]
  pipe([[2.451,ground+1.63,-.3],[2.84,ground+1.63,-.3],[2.84,.845,-.3],[3.609,.845,-.3],nozzle],.081,C.steel,drain,C.lemon,a.overflow?Math.ceil(a.overflow/500):0,.354)
  const wet=group([4.149,ground,-.351])
- unit(wet,'雨水花园','承接溢流管排出的水。把总降水量分成途中损失、实际存水和溢流三份，可核对水量收支。')
+ unit(wet,'雨水花园','看花园上方的管口有没有水滴。换大水箱后再看，有多少水留在了水箱里，流到花园的水又少了多少？')
  soft([0,.0775,0],[2.249,.155,2.256],C.rock,wet)
  soft([0,.181,0],[2.015,.052,2.04],a.overflow?'#19bfce':'#ad9562',wet)
  for(let j=0;j<16;j++){
@@ -222,15 +268,20 @@ function build(k,values){
   const start=nozzle[1]-ground-.046
   o.position.set(nozzle[0]-wet.position.x+.024*Math.cos(i*3.1),start-(start-.207-.046)*u*u,nozzle[2]-wet.position.z+.019*Math.sin(i))
  })
- supported(display('spill output',[4.096,.457,1.145],1.787,.467,a.overflow+' L',C.lemon,floor,.314,'溢出'),
+ readout('spill output',4.096,1.145,1.86,a.overflow+' L','溢出',C.lemon,
   '溢流量读数屏','看雨水花园前的读数。到达水箱的 '+a.delivered+' 升减去存下的 '+a.collected+' 升，得到溢流量 '+a.overflow+' 升。')
- const share=a.rain?(a.collected/a.rain):0
- scaleBar(w,group([0,.122,0],floor),0,2.508,7.72,share,C.blue,C.steel)
- tag('屋顶投影 '+area+' m²',[cx,ground+roofY+.116,roof.position.z],C.blue,[0,1])
- tag('集水槽',[-1.118,start[1]+.1,start[2]],C.navy,[1])
- tag('水箱 '+(100*ratio).toFixed(1)+'%',[1.269,1.849,.385],C.teal,[0,2])
- tag('溢流口',[3.511,.943,-.31],C.orange,[0,2,3])
- tag('雨水花园',[4.447,.563,.263],C.pine,[3])
+ const share=a.rain?a.collected/a.rain:0
+ const bar=unit(group([0,ground,2.508],floor),'储水占比条','把落到屋顶的全部雨水分成十份，蓝色表示最后存下的那部分。比如蓝色占六格，就是每 10 升存下 6 升。没有下雨时不显示蓝色。')
+ bar.name='storage share'
+ soft([0,.0365,0],[7.9,.073,.258],C.navy,bar)
+ if(share>0)box([-3.86*(1-share),.0815,0],[7.72*share,.017,.15],C.blue,bar,undefined,'light')
+ if(share<1)box([3.86*share,.0815,0],[7.72*(1-share),.017,.15],C.steel,bar,undefined,'light')
+ for(let j=1;j<10;j++)box([.772*(j-5),.0965,0],[.013,.013,j===5?.15:.074],C.navy,bar,undefined,'light')
+ tag('屋顶投影 '+area+' m²',[0,roofY+.116,0],C.blue,[0,1],roof)
+ tag('集水槽',[length/2-.378,.1,0],C.navy,[1],edge)
+ tag('水箱 '+(100*ratio).toFixed(1)+'%',[-.018,1.736,.685],C.teal,[0,2],tank)
+ tag('溢流口',[3.511,.943,-.31],C.orange,[0,2,3],drain)
+ tag('雨水花园',[.298,.45,.614],C.pine,[3],wet)
  return w.finish(i=>{rain.visible=i!==1})
 }
 

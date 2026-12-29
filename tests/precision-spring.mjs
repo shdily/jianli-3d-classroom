@@ -139,7 +139,7 @@ function inspect(m,index,g){
    }
    if([0,300,500].includes(m)&&g===10){
     const sheet=new AssemblySheet(k.root)
-    assert.equal(sheet.list.length,(m?7:6)-(i===2?2:0))
+    assert.equal(sheet.list.length,(m?12:11)-(i===2?3:0))
     sheet.arrange([380,320],-.35,.42,1)
     sheet.layer.updateMatrixWorld(true)
     for(const item of sheet.list)assert(item.note.length>5&&item.diameter>0&&!box(item.pivot).isEmpty())

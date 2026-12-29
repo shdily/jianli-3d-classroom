@@ -131,7 +131,7 @@ try{
    }
    if(i===0||i===2){
     const groups=assemblies(k.root)
-    assert.equal(groups.length,6)
+    assert.equal(groups.length,i===0?12:11)
     assert(groups.every(g=>g.note&&g.name!=='其余结构'))
     for(const g of groups)g.body.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
    }

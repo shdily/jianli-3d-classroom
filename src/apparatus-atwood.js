@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {apparatus,named,joinRod,view,val,param,preset,tau,g} from './apparatus-parts.js'
 import {assemblies} from './instrument-assemblies.js'
 function measure([left,right,t]){
@@ -25,47 +26,100 @@ export const atwood={
  build(k,v){
   const [left,right,duration]=v,a=measure(v)[0].value
   const {group,mesh,box,soft,mat,steel,gold,chrome,navy,ink,deep,cream,red,aqua,graphite,bolt,marine,
-   cyl,ring,fluted,text,deck,stand,collar,button,rearPanel,pack}=apparatus(k)
+   cyl,text,deck,stand,button,rearPanel,pack}=apparatus(k)
   const R=.681,Y=1.224,H=-.341,U=3.264,target=H-.5*a*duration*duration*U
   const orange=mat('#ff8345',1,.31,.27)
   const profile=(points,n)=>new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),n)
+  function cut(shapes,depth,curveSegments=12){
+   const blank=new T.ExtrudeGeometry(shapes,{depth,curveSegments,bevelEnabled:false})
+   const result=mergeVertices(blank).translate(0,0,-depth/2)
+   blank.dispose()
+   return result
+  }
+  // The posts pass through these collars. Flat front and side faces give
+  // the axle, diagonal stays and timer brackets real mounting surfaces.
+  function clamp(w,d,h,bore){
+   const b=.019
+   const shape=new T.Shape([[w-b,d],[-w+b,d],[-w,d-b],[-w,b-d],[b-w,-d],[w-b,-d],
+    [w,b-d],[w,d-b]].map(p=>new T.Vector2(...p)))
+   const hole=new T.Path()
+   hole.absarc(0,0,bore,0,tau,true)
+   shape.holes.push(hole)
+   return cut(shape,h,24).rotateX(Math.PI/2)
+  }
   deck(4.053,1.864,-1.818,'02   /   ACCELERATION',orange)
   stand(0,-.329,-1.818,3.298,.119)
+  const brace=new T.Shape([[.5,-1.749],[.636,-1.749],[.169,-1.16],[.169,-1.285]].map(p=>new T.Vector2(...p)))
+  const gusset=cut(brace,.078)
+  mesh(clamp(.169,.153,.16,.119),graphite,[0,-1.2225,-.329])
   for(const s of [-1,1]){
-   cyl('y',.102,.069,graphite,[s*.568,-1.784,-.337],undefined,.084,20)
-   k.rod([s*.568,-1.772,-.337],[0,-1.152,-.337],.051,steel)
+   cyl('y',.102,.069,graphite,[s*.568,-1.7835,-.329],undefined,.084,20)
+   mesh(gusset,steel,[0,0,-.329]).rotation.y=s<0?Math.PI:0
   }
-  // The collar screw faces the rear. The front retaining nut and spindle
-  // are fixed to the stand, with a through-bore in the moving hub.
-  collar([0,Y,-.329],undefined,.193).rotation.y=Math.PI
-  cyl('z',.192,.138,deep,[0,Y,-.212])
-  named(cyl('z',.061,.37,graphite,[0,Y,-.03],undefined,.061,32),'atwood-axle')
-  fluted('z',.089,.075,graphite,[0,Y,.181],undefined,22)
-  bolt([0,Y,.218],undefined,.056)
+  const bearing=named(group([0,Y,0]),'atwood-bearing')
+  named(mesh(clamp(.193,.147,.318,.119),deep,[0,0,-.329],bearing),'atwood-block')
+  cyl('z',.098,.021,steel,[0,0,-.4865],bearing,.098,32)
+  cyl('z',.075,.042,gold,[0,0,-.518],bearing,.079,6)
+  box([.019,.086,.004],graphite,[0,0,-.541],bearing)
+  named(cyl('z',.061,.35,graphite,[0,0,-.007],bearing,.061,32),'atwood-axle')
+  for(const s of [-1,1]){
+   const edge=s<0?.182:.168
+   const stop=profile([[.061,.132],[.108,.132],[.117,.141],[.117,edge],[.061,edge],[.061,.132]],32)
+   mesh(stop,graphite,[0,0,0],bearing).rotation.x=s*Math.PI/2
+  }
+  cyl('z',.094,.045,steel,[0,0,.1905],bearing,.088,6)
+  cyl('z',.052,.008,deep,[0,0,.217],bearing,.052,12)
+  pack(bearing)
   const wheel=named(group([0,Y,0]),'atwood-wheel')
-  // Both halves use the same angular samples, so the cable seats exactly
-  // on the groove floor at R − 0.012, tangent to both straight drops.
-  const groove=profile([[.604,-.039],[.675,-.039],[.687,-.032],[.687,-.021],
+  // Keep the axisymmetric groove sampled in the rope's frame. Flat lips
+  // straddle the rotating rim without clipping its polygon at half steps.
+  const groove=profile([[.604,-.03],[.596,-.03],[.596,-.039],[.675,-.039],[.687,-.032],[.687,-.021],
    [.681,-.016],[.672,-.01],[R-.012,-.005],[R-.012,.005],[.672,.01],
-   [.681,.016],[.687,.021],[.687,.032],[.675,.039],[.604,.039],[.604,-.039]],128)
-  named(mesh(groove,gold,[0,0,0],wheel),'atwood-groove').rotation.x=Math.PI/2
-  ring('z',.579,.043,deep,[0,0,0],wheel,80)
-  ring('z',.175,.031,gold,[0,0,0],wheel,36)
-  const rivet=new T.CylinderGeometry(.032,.034,.022,12).rotateX(Math.PI/2)
+   [.681,.016],[.687,.021],[.687,.032],[.675,.039],[.596,.039],[.596,.03],[.604,.03],[.604,-.03]],128)
+  const track=named(mesh(groove,gold,[0,Y,0]),'atwood-groove')
+  track.rotation.x=Math.PI/2
+  const rim=profile([[.532,-.03],[.603,-.03],[.603,.03],[.532,.03],[.532,-.03]],64)
+  named(mesh(rim,deep,[0,0,0],wheel),'atwood-rim').rotation.x=Math.PI/2
+  const edge=(r,i)=>new T.Vector2(r*Math.sin(i*tau/64),r*Math.cos(i*tau/64))
+  const spoke=cut(new T.Shape([...[ -2,-1,0,1,2].map(i=>edge(.181,i)),
+   ...[1,0,-1].map(i=>edge(.532,i))]),.052)
+  const rivet=new T.CylinderGeometry(.021,.026,.016,8).rotateX(Math.PI/2)
   for(let j=0;j<8;j++){
    const q=group([0,0,0],wheel);q.rotation.z=tau*j/8
-   soft([.079,.441,.079],marine,[0,.361,0],q,.024)
-   k.rod([-.013,.193,0],[-.098,.541,0],.022,steel,q)
-   bolt([0,.565,.043],q,.032)
-   mesh(rivet,steel,[0,.565,-.05],q)
+   mesh(spoke,marine,[0,0,0],q)
+   for(const side of [-1,1]){
+    box([.019,.286,.009],steel,[0,.355,side*.0305],q)
+    mesh(rivet,chrome,[0,.565,side*.038],q).rotation.y=side<0?Math.PI:0
+   }
   }
-  const hub=profile([[.066,-.096],[.181,-.096],[.181,.096],[.066,.096],[.066,-.096]],40)
+  const hub=profile([[.066,-.096],[.164,-.096],[.181,-.079],[.181,.079],[.164,.096],[.066,.096],[.066,-.096]],64)
   named(mesh(hub,deep,[0,0,0],wheel),'atwood-hub').rotation.x=Math.PI/2
-  const race=profile([[.066,-.016],[.129,-.016],[.129,.016],[.066,.016],[.066,-.016]],32)
-  for(const sign of [-1,1])mesh(race,steel,[0,0,sign*.112],wheel).rotation.x=Math.PI/2
-  named(mesh(new T.SphereGeometry(.036,18,12),red,[0,.649,.05],wheel),'atwood-marker')
+  const race=profile([[.066,-.016],[.129,-.016],[.129,.016],[.066,.016],[.066,-.016]],64)
+  const marks=named(group([0,.637,0],wheel),'atwood-marks')
+  const cap=new T.SphereGeometry(.029,16,5,0,tau,0,Math.PI/2)
+  for(const sign of [-1,1]){
+   mesh(race,gold,[0,0,sign*.112],wheel).rotation.x=Math.PI/2
+   cyl('z',.034,.007,graphite,[0,0,sign*.0425],marks,.034,16)
+   const dot=mesh(cap,red,[0,0,sign*.046],marks)
+   dot.rotation.x=sign*Math.PI/2
+   dot.scale.y=.61
+   if(sign>0)named(dot,'atwood-marker')
+  }
+  pack(marks)
   const wrapped=named(mesh(new T.TorusGeometry(R,.012,12,64,Math.PI),ink,[0,Y,0]),'atwood-wrap')
-  const lines=[],loads=[]
+  const lines=[],loads=[],eyes=[]
+  // A through-eye with flat seats. The top crimp has the same twelve
+  // bore edges as the wire, whose lower end bears on the upper flat.
+  const opening=new T.Shape(),theta=Math.asin(.071/.078)
+  opening.absarc(0,0,.078,Math.PI-theta,Math.PI+theta,false)
+  opening.absarc(0,0,.078,-theta,theta,false)
+  opening.closePath()
+  const hole=new T.Path()
+  hole.absarc(0,0,.043,0,tau,true)
+  opening.holes.push(hole)
+  const eyelet=cut(opening,.055)
+  const crimp=profile([[.012,0],[.026,0],[.026,.018],[.018,.05],[.012,.05],[.012,0]],12)
+  const strand=new T.CylinderGeometry(.012,.012,1,12,1,true)
   // Closed stack: only the outer bevels are exposed between the two
   // washers. One continuous inside wall replaces all hidden mating faces.
   const plate=profile([[.218,-.019],[.228,-.013],[.228,.013],[.218,.019]],28)
@@ -85,10 +139,12 @@ export const atwood={
   for(const [i,m] of [left,right].entries()){
    const side=i===0?-1:1,color=side===1?orange:aqua
    const load=named(group([side*R,H,0]),'atwood-mass-'+i)
-   lines.push(named(cyl('y',.012,1,ink,[0,0,0],undefined,.012,12),'atwood-cable-'+i))
-   ring('z',.062,.017,graphite,[0,.303,0],load,32)
-   cyl('y',.027,.054,steel,[0,.404,0],load,.019,16)
-   cyl('y',.042,.077,steel,[0,.214,0],load,.033,20)
+   lines.push(named(mesh(strand,ink,[0,0,0]),'atwood-cable-'+i))
+   const eye=named(group([0,.294,0],load),'atwood-eye-'+i)
+   mesh(eyelet,graphite,[0,0,0],eye)
+   mesh(crimp,steel,[0,.071,0],eye)
+   cyl('y',.041,.035,steel,[0,-.0885,0],eye,.026,16)
+   eyes.push(eye);pack(eye)
    const n=m/25
    // A continuous drawbar connects the two clamping washers. Adjacent
    // bevels make individual 25 g plates legible without floating gaps.
@@ -103,7 +159,7 @@ export const atwood={
    }
    load.add(stack)
    for(const y of [top+.0245,top-height-.0245])cyl('y',.241,.049,color,[0,y,0],load,.241,36)
-   cyl('y',.074,.023,steel,[0,top-height-.059,0],load,.081,6)
+   cyl('y',.074,.023,steel,[0,top-height-.0605,0],load,.081,6)
    const seats=named(new T.InstancedMesh(saddle,steel,i+1),'atwood-seats-'+i)
    const seatY=top-3.5*pitch
    seats.setMatrixAt(0,transform.makeTranslation(0,seatY,0))
@@ -117,42 +173,44 @@ export const atwood={
   }
   const pointer=named(group([0,0,0],loads[1]),'atwood-pointer')
   const shoulder=front+.016,head=.435-.103/2
-  box([.016,.028,.046],orange,[front+.008,.002,.049],pointer)
-  box([head-shoulder,.017,.028],orange,[(head+shoulder)/2,0,.049],pointer)
-  cyl('x',.038,.103,orange,[.435,0,.049],pointer,0,20)
+  box([.016,.024,.046],orange,[front+.008,.006,.049],pointer)
+  const blade=new T.Shape([[shoulder,-.005],[shoulder,.014],[.294,.009],[head,.009],
+   [head,-.009],[.294,-.009]].map(p=>new T.Vector2(...p)))
+  mesh(cut(blade,.028),orange,[0,0,.049],pointer)
+  cyl('x',.035,.103,orange,[.435,0,.049],pointer,0,20)
   pack(pointer)
   const ruler=named(group([1.339,H,-.08]),'atwood-ruler')
-  soft([.44,2.021,.114],cream,[0,0,0],ruler)
+  soft([.44,2.021,.114],cream,[0,0,0],ruler,.006)
   for(let j=-25;j<=25;j++){
    const w=j%5?.063:.136,y=-U*j/100
-   box([w,.008,.009],j===0?aqua:ink,[-.216+w*.5,y,.0605],ruler)
+   if(j)box([w,.008,.009],ink,[-.213+w*.5,y,.0615],ruler)
    if(j%5===0)text(j+'',.187,.097,[.055,y,.069],ruler,'#143b56')
   }
   text('cm',.181,.096,[0,.909,.059],ruler,'#143b56')
   // Mount the rule from behind. Keep the end flag clear of the number
   // column and behind the moving pointer even when both marks read zero.
-  soft([.181,1.31,.119],steel,[1.339,-1.121,-.222])
-  soft([.442,.09,.311],deep,[1.339,-1.774,-.222],undefined,.022)
-  for(const sign of [-1,1])bolt([1.339+sign*.153,-1.729,-.222],undefined,.038,'y')
+  soft([.181,1.262,.119],steel,[1.339,-1.097,-.222],undefined,.012)
+  soft([.442,.09,.311],deep,[1.339,-1.773,-.222],undefined,.022)
+  for(const sign of [-1,1])bolt([1.339+sign*.153,-1.722,-.222],undefined,.038,'y')
   for(const y of [-1.22,-.581]){
-   box([.363,.113,.042],graphite,[1.339,y,-.154])
-   for(const sign of [-1,1])cyl('z',.028,.022,chrome,[1.339+sign*.139,y,-.183],undefined,.028,6)
+   box([.363,.113,.0255],graphite,[1.339,y,-.14975])
+   for(const sign of [-1,1])cyl('z',.028,.022,chrome,[1.339+sign*.139,y,-.1735],undefined,.028,6)
   }
-  const goal=named(box([.062,.021,.017],orange,[1.528,target,-.015]),'atwood-end')
-  const origin=named(box([.122,.021,.017],aqua,[1.181,H,-.007]),'atwood-start')
+  const goal=named(box([.059,.021,.017],orange,[1.523,target,-.0145]),'atwood-end')
+  const origin=named(box([.133,.021,.017],aqua,[1.1925,H,-.0145]),'atwood-start')
   // Numeric time is read from two stepped decimal digits.
   const read=group([-1.406,-.322,0])
-  stand(-1.404,-.265,-1.82,1.851,.069)
+  stand(-1.404,-.265,-1.818,2.03,.069)
   soft([.861,1.018,.261],deep,[0,0,0],read)
-  rearPanel(read,[0,0,-.136],.69,.781,'TIMER  /  s')
+  rearPanel(read,[0,0,-.1465],.69,.781,'TIMER  /  s')
   // Stand-off clamps reach the case on either side of the vent panel.
-  const clamp=profile([[.069,-.036],[.096,-.036],[.096,.036],[.069,.036],[.069,-.036]],48)
-  for(const y of [-.44,.256]){
-   mesh(clamp,steel,[.002,y,-.265],read)
-   box([.778,.066,.02],graphite,[0,y,-.185],read)
+  const clip=clamp(.098,.088,.072,.069)
+  for(const y of [-.431,.431]){
+   mesh(clip,steel,[.002,y,-.265],read)
+   box([.796,.066,.019],graphite,[0,y,-.1675],read)
    for(const sign of [-1,1]){
-    box([.049,.088,.07],steel,[sign*.376,y,-.16],read)
-    cyl('z',.027,.017,gold,[sign*.376,y,-.202],read,.027,6)
+    box([.044,.066,.0275],steel,[sign*.367,y,-.14425],read)
+    cyl('z',.026,.017,gold,[sign*.367,y,-.1855],read,.026,6)
    }
   }
   text('TIME  /  s',.68,.128,[0,.344,.147],read)
@@ -170,16 +228,21 @@ export const atwood={
   }
   button('0.1 s',[-.182,-.303,.174],2,.1,.305,marine,read)
   button('0.3 s',[.182,-.303,.174],2,.3,.305,marine,read)
-  k.label('轻质滑轮',[0,Y+.608,.014],'#174663')
-  k.label('末位移标记',[1.501,target,.035],'#ae5722')
+  k.label('轻质滑轮',[0,0,.065],'#174663',marks)
+  k.label('末位移标记',[0,0,.01],'#ae5722',goal)
   pack(wheel);pack(ruler);pack(read);pack()
-  assemblies(k,['底座与支架','立柱固定轮轴和刻度尺。先检查绳两端能否自由升降，再从相同的起点释放。'],
-   [wheel,'轻质滑轮','轮缘的红点用来追踪转动。绳不打滑时，红点扫过的角度乘以轮半径就是绳端的位移大小。'],
-   [[wrapped,...lines],'不可伸长的轻绳','上半圈弧长固定。一边变长多少，另一边就缩短多少，所以两端速度大小相同。'],
-   [loads[0],'左侧钩码','这里把左端向上定为正。绳张力减去左侧重力等于左侧质量乘以加速度。'],
-   [loads[1],'右侧钩码与指针','这里把右端向下定为正。右侧重力减去绳张力是右端合力，橙色指针随钩码一起移动。'],
-   [[ruler,origin,goal],'位移刻度尺','蓝线是零点，橙线给出选定时长的末位置。若左侧较重，右端向上，读到负位移。'],
-   [read,'计时器','从静止释放时计时。在质量不变的条件下把观察时长加倍，末速度翻倍，末位移变成四倍。'])
+  assemblies(k,['底座与支架','两根斜撑托住立柱。释放钩码时，观察轮心和刻度尺相对底座的位置，二者都保持不动。'],
+   [bearing,'轮轴与轴座','轴座把水平轮轴固定在立柱上。前后挡肩限制滑轮沿轴窜动，轮毂可绕轴转动。模型忽略轴摩擦。'],
+   [[wheel,track],'轻质滑轮','绳槽使轻绳绕过轮顶，改变拉力方向。模型忽略滑轮的转动惯量和轴摩擦，因此两侧绳张力大小相等。'],
+   [marks,'轮缘转动标记','从正面看，右侧较重时红点顺时针转动。绳与轮不打滑，转角大小乘以绳中心线到轮轴的距离，就得到绳端移动的距离。转角用弧度表示。'],
+   [[wrapped,...lines],'不可伸长的轻绳','上半圈的绳长固定。一侧直绳伸长多少，另一侧就缩短多少。比较两端，速度大小相同、方向相反。'],
+   [eyes,'绳端吊环','绳端通过吊环向上拉钩码。观察两只吊环到轮轴的竖直距离，一边增大时，另一边等量减小。'],
+   [loads[0],'左侧钩码','取左端向上为正，绳张力减去重力等于左侧质量乘以加速度。若左端下降得越来越快，说明重力大于张力。'],
+   [loads[1],'右侧钩码','取右端向下为正，重力减去张力等于右侧质量乘以加速度。保持两侧相差 50 g，给两端各加相同质量，观察加速度怎样变化。'],
+   [pointer,'位移指针','指针夹在右侧钩码上，针尖与钩码一起升降。正对尺面看针尖经过哪条刻线，可减小斜看造成的读数误差。'],
+   [ruler,'位移刻度尺','相邻小刻线相差 1 cm。从零点向下读正值，向上读负值。先判断右端移动的方向，再读位移。'],
+   [[origin,goal],'起点与末位标记','蓝线标出释放时的零点，橙线标出选定时刻的末位置。两边质量相等时，两个标记在同一高度。'],
+   [read,'计时器','从静止释放时开始计时，示数单位是秒。固定两侧质量，把观察时长加倍，比较末速度和末位移分别变为原来的几倍。'])
   let stop=false
   return {setView(i){stop=i===1},update(t){
    const time=stop?duration:Math.min(duration,(t%(8*duration+1.22))/8)

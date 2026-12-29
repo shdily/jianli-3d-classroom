@@ -72,7 +72,7 @@ function fixture(k,get){
   assert(p?.userData.assembly.note)
   parts.add(p.userData.assembly.name)
  })
- assert.equal(parts.size,7)
+ assert.equal(parts.size,12)
 }
 
 function inspect(w,R,m){

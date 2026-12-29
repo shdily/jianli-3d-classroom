@@ -48,18 +48,29 @@ export const rings={
  build(k,v){
   const [wave,R,m]=v,rad=measure(v)[0].value
   const {group,mesh,shape,mat,basic,soft,box,cyl,ring,bolt,fluted,gold,steel,chrome,deep,graphite,cream,marine,
-   ink,opal,deck,stand,collar,lcd,button,rearPanel,pack,face,text}=apparatus(k)
+   ink,opal,deck,stand,collar,rearPanel,pack,face,text}=apparatus(k)
   const X=-1.148,Y=-.869,C=1.368,Z=.103,U=.904/3.2
   const hue=tint(wave),beam=basic(hue,.51),pointer=basic('#ff8b28')
+  // The unlit beam has the same colour on both faces.
+  beam.forceSinglePass=true
   const postZ=-1.155
   deck(5.741,2.596,-1.394,'04   /   INTERFERENCE',marine,0,-.203)
-  const post=named(stand(X,postZ,-1.394,2.787,.091),'rings-support')
   const housing=named(group(),'rings-housing')
-  for(const [h,seat] of [[.424,-.358],[1.227,-.265]]){
+  stand(X,postZ,-1.394,2.787,.091,housing)
+  for(const [h,seat] of [[.424,-.358],[1.227,-.274]]){
    // Leave the radial lock screw accessible beside the support arm.
    collar([X,h,postZ],housing,.144).rotation.y=Math.PI/2
-   k.rod([X,h,postZ+.128],[X,h,seat-.052],.052,chrome,housing)
-   cyl('z',.078,.074,steel,[X,h,seat-.037],housing,.078,24)
+   k.rod([X,h,postZ+.133],[X,h,seat-.074],.052,chrome,housing)
+   if(h<1)cyl('z',.078,.074,steel,[X,h,seat-.037],housing,.078,24)
+   else{
+    // Match the barrel facets along the whole height of the saddle.
+    const jaw=new T.Shape(),half=.274*Math.sin(3*tau/48)
+    jaw.moveTo(-half,seat-.024)
+    for(let i=-3;i<=3;i++)jaw.lineTo(.274*Math.sin(i*tau/48),-.274*Math.cos(i*tau/48))
+    jaw.lineTo(half,seat-.024);jaw.closePath()
+    named(shape(jaw,.156,steel,[X,h,0],housing,0),'rings-receiver-seat').rotation.x=Math.PI/2
+    cyl('z',.078,.05,steel,[X,h,seat-.049],housing,.078,24)
+   }
   }
   // Lens and plate are coaxial; both split at z=0 for the inspection view.
   const front=named(group([X,Y,0]),'film-front')
@@ -107,38 +118,55 @@ export const rings={
   // The toes of the two bridge clamps bear on the flat annulus. The
   // threaded posts sit on radial lugs outside the rim of the glass plate.
   annulus(.765,.844,.024,chrome,[X,Y+.441,0],clamp)
-  ring('y',.845,.011,gold,[X,Y+.441,0],clamp)
+  ring('y',.855,.011,gold,[X,Y+.441,0],clamp)
   for(const s of [-1,1]){
    const bridge=group([X,Y,0],clamp)
    bridge.rotation.y=Math.PI/2-s*.988
-   soft([.176,.089,.16],deep,[1,-.196,0],bridge,.021)
-   cyl('y',.065,.057,steel,[1.002,-.123,0],bridge,.065,24)
+   // Follow the facets of the pedestal instead of burying a rectangular
+   // lug in the rim. The post bears on both flush upper faces.
+   const rim=[]
+   for(let j=0;j<48;j++){
+    const a=j*tau/48-bridge.rotation.y
+    if(Math.sin(a)>0)rim.push(new T.Vector2(.966*Math.sin(a),.966*Math.cos(a)))
+   }
+   rim.sort((a,b)=>a.y-b.y)
+   function edge(y){
+    const j=rim.findIndex(p=>p.y>=y),a=rim[j-1],b=rim[j]
+    return a.clone().lerp(b,(y-a.y)/(b.y-a.y))
+   }
+   const lug=new T.Shape([edge(-.08),...rim.filter(p=>Math.abs(p.y)<.08),edge(.08)])
+   lug.lineTo(1.067,.08);lug.lineTo(1.088,.059)
+   lug.lineTo(1.088,-.059);lug.lineTo(1.067,-.08);lug.closePath()
+   named(shape(lug,.092,deep,[0,-.196,0],bridge,0),'rings-clamp-lug').rotation.x=Math.PI/2
+   cyl('y',.065,.0555,steel,[1.002,-.12225,0],bridge,.065,24)
    cyl('y',.048,.5685,chrome,[1.002,.18975,0],bridge,.048,24)
    cyl('y',.032,.021,steel,[.804,.4635,0],bridge,.032,24)
    soft([.338,.07,.148],graphite,[.918,.509,0],bridge,.017)
    fluted('y',.087,.08,gold,[1.002,.584,0],bridge,16)
   }
   const optics=named(group(),'rings-optics')
-  const divider=group([X,.424,0],optics)
+  const divider=named(group([X,.424,0],optics),'rings-divider')
   divider.rotation.z=-Math.PI/4
-  box([.735,.03,.689],mat('#57ccde',.45,.37,.09),[0,0,0],divider)
+  named(box([.728,.03,.664],mat('#57ccde',.45,.37,.09),[0,0,0],divider),'rings-coated-plate')
   for(const s of [-1,1]){
-   box([.757,.04,.026],steel,[0,0,.345*s],divider)
-   box([.026,.041,.699],graphite,[.377*s,0,0],divider)
+   box([.728,.04,.026],steel,[0,0,.345*s],divider)
+   box([.026,.041,.716],graphite,[.377*s,0,0],divider)
   }
   // A recessed objective leaves an open entrance pupil below the glass.
-  annulus(.109,.142,.145,graphite,[X,.8445,0],optics)
-  cyl('y',.109,.018,marine,[X,.837,0],optics)
+  const objective=named(group([X,0,0],optics),'rings-objective')
+  annulus(.109,.142,.145,graphite,[0,.8445,0],objective)
+  const pupil=named(cyl('y',.109,.018,marine,[X,.837,0],optics,.109,64),'rings-pupil')
   for(const [radius,bottom,top,color] of [[.221,.917,1.039,chrome],[.274,1.039,1.3315,deep],[.191,1.4285,1.518,gold],[.213,1.518,1.6865,graphite]]){
-   cyl('y',radius,top-bottom,color,[X,(top+bottom)/2,0],optics)
+   cyl('y',radius,top-bottom,color,[0,(top+bottom)/2,0],objective)
   }
-  fluted('y',.271,.097,steel,[X,1.38,0],optics,36,graphite)
-  ring('y',.161,.017,chrome,[X,1.691,0],optics)
-  cyl('y',.143,.012,ink,[X,1.6925,0],optics)
+  fluted('y',.271,.097,steel,[0,1.38,0],objective,36,graphite)
+  ring('y',.161,.017,chrome,[0,1.7035,0],objective)
+  cyl('y',.143,.012,ink,[0,1.6925,0],objective)
   // The saddle follows eight actual facets of the lamp barrel. Leave its
   // full width free of cooling fins, including at the rear of the stand.
   const lampX=-2.419,axisY=.424,barrel=.27,seatY=.109,segments=48
-  stand(lampX,0,-1.394,seatY+1.394-.023,.087,optics)
+  const lamp=named(group([lampX,axisY,0],optics),'rings-source')
+  stand(0,0,-1.394-axisY,seatY+1.394-.023,.087,lamp)
   const saddle=new T.Shape(),half=barrel*Math.sin(4*tau/segments)
   saddle.moveTo(-half,0)
   for(let i=-4;i<=4;i++){
@@ -146,11 +174,16 @@ export const rings={
    saddle.lineTo(barrel*Math.sin(a),axisY-seatY-barrel*Math.cos(a))
   }
   saddle.lineTo(half,0);saddle.closePath()
-  named(shape(saddle,.202,graphite,[lampX,seatY,0],optics,0),'rings-source-seat').rotation.y=-Math.PI/2
+  named(shape(saddle,.202,graphite,[0,seatY-axisY,0],lamp,0),'rings-source-seat').rotation.y=-Math.PI/2
   for(const [radius,left,right,color] of [[barrel,-2.644,-2.17,deep],[.241,-2.17,-2.0855,gold],[.18,-2.0855,-1.925,steel],[.147,-1.925,-1.895,basic(hue)]]){
-   cyl('x',radius,right-left,color,[(left+right)/2,axisY,0],optics,radius,segments)
+   cyl('x',radius,right-left,color,[(left+right)/2-lampX,0,0],lamp,radius,segments)
   }
-  for(const dx of [-.183,-.131,.126,.174,.222])ring('x',.273,.014,steel,[lampX+dx,axisY,0],optics)
+  for(const dx of [-.183,-.131,.126,.174,.222])ring('x',.273,.014,steel,[dx,0,0],lamp)
+  // Seat the rear cap against the barrel and keep the ventilation slots
+  // and retaining screws accessible when the lamp is viewed from behind.
+  cyl('x',.253,.032,graphite,[-.241,0,0],lamp,.253,segments)
+  for(const s of [-1,1])cyl('x',.028,.009,steel,[-.2615,0,s*.204],lamp,.028,12)
+  for(let i=-2;i<=2;i++)box([.004,.018,.285],ink,[-.259,i*.047,0],lamp)
   // Separate the two paths gradually inside the lens for visibility.
   // The ray and the tracer share the contact point, not the top of the lens.
   const path=[[-1.895,.424,0],[X,.424,0],[X,Y,0],[X+.063,Y+.429,0],[X+.063,.828,0]]
@@ -170,39 +203,63 @@ export const rings={
   const times=[0,.302,.588,split,1]
   // Independent screen coordinate in millimetres, including the dark centre.
   const board=named(group([C,Z,.211]),'rings-monitor')
-  soft([2.354,2.537,.368],deep,[0,0,0],board,.134)
-  rearPanel(board,[0,0,-.193],1.955,2.138,'REFLECTION    /    mm')
+  soft([2.354,2.537,.321],deep,[0,0,-.0235],board,.134)
+  const cover=rearPanel(board,[0,0,-.2],1.955,2.138,'REFLECTION    /    mm')
   soft([2.276,2.444,.104],cream,[0,0,.189],board,.045)
   for(const i of [-1,1])for(const j of [-1,1])bolt([i*1.023,j*1.094,.24],board,.049)
   // Keep the whole calibrated disk together, .005 above the LCD bezel.
   const dialY=.172
-  cyl('z',1.036,.121,graphite,[0,dialY,.289],board)
-  ring('z',.987,.027,gold,[0,dialY,.342],board)
-  cyl('z',.96,.035,ink,[0,dialY,.35],board)
-  face(1.808,1.808,imageOfRings(wave,R),[0,dialY,.37],board,0,0,0,435)
+  const rim=named(cyl('z',1.036,.1085,graphite,[0,dialY,.29525],board),'rings-bezel')
+  const trim=named(ring('z',.987,.023,gold,[0,dialY,.3725],board),'rings-bezel-trim')
+  const disk=named(cyl('z',.96,.0205,ink,[0,dialY,.35975],board),'rings-screen')
+  const image=face(1.808,1.808,imageOfRings(wave,R),[0,dialY,.37],board,0,0,0,435)
+  if(image){
+   image.material.polygonOffset=true
+   image.material.polygonOffsetUnits=-1
+  }
+  const marks=[]
   for(const s of [-1,1]){
    const tip=named(group([s*rad*U,dialY,.376],board),'rings-edge-'+s)
    box([.012,.222,.012],opal,undefined,tip)
+   marks.push(tip)
   }
   const dot=named(mesh(new T.SphereGeometry(.019,16,12),pointer,[0,dialY,.406],board),'rings-dot')
-  lcd('m '+m,.401,.171,[-.649,-.99,.302],board)
-  lcd('r '+rad.toFixed(4)+' mm',.973,.171,[.111,-.99,.302],board)
-  button('+',[.813,-.992,.303],2,m>=9?1:m+1,.183,marine,board)
-  for(const s of [-1,1])soft([.396,.2285,.496],graphite,[C+s*.755,-1.27975,.169])
+  function readout(str,w,x){
+   const q=group([x,-.99,.241],board)
+   soft([w+.068,.242,.051],graphite,[0,0,.0255],q,.025)
+   soft([w+.015,.186,.025],ink,[0,0,.0635],q,.012)
+   text(str,w*.931,.139,[0,0,.077],q,'#92ffec')
+   return pack(q)
+  }
+  const order=readout('m '+m,.401,-.649),radius=readout('r '+rad.toFixed(4)+' mm',.973,.111)
+  const next=m>=9?1:m+1,key=named(group([.813,-.992,.241],board),'select-2-'+next)
+  soft([.217,.231,.065],graphite,[0,0,.0325],key,.026)
+  soft([.183,.193,.0525],marine,[0,0,.09125],key,.026)
+  text('+',.155,.139,[0,0,.121],key)
+  k.bind(key,2,next)
+  const feet=[-1,1].map(s=>soft([.396,.2285,.496],graphite,[C+s*.755,-1.27975,.169]))
   k.bind(board,0,wave===650?450:wave+20)
   k.label('反射暗环',[0,dialY+.885,.389],'#234564',board)
-  k.label('分光片',[X,.644,.054],'#0b7367',optics)
+  k.label('分光片',[-.294,0,.054],'#0b7367',divider)
   k.label('空气薄膜',[0,.027,.03],'#904723',section)
-  k.label('接收镜头',[X,1.524,.143],'#225d89',optics)
-  for(const obj of [board,optics,front,back,clamp,section,housing,post])pack(obj)
+  k.label('接收镜头',[0,1.524,.143],'#225d89',objective)
+  // Front and rear fasteners share the case. Independent optical and
+  // measurement assemblies keep their own transforms for inspection.
+  for(const obj of [board,lamp,divider,objective,optics,front,back,clamp,section,housing])pack(obj)
+  named(cover,'rings-monitor-back')
   pack()
-  assemblies(k,['底座与支架','立柱支承分光片和接收镜头。玻璃组合件水平放置，中央接触点决定暗环中心。'],
+  assemblies(k,['底座与玻璃托台','托台让平玻璃板保持水平。顺着台阶向上看，最上层承托平板，平板中央的接触点对应图样中心。'],
+   [housing,'立柱与横臂','下横臂固定斜放的分光片，上横臂托住接收镜头。从背面看两臂的高度，再找出它们共同对准的竖直光路。'],
+   [lamp,'单色光源','灯筒沿水平方向发出近似单色光。点选显示器外壳改变波长，保持曲率半径和级次不变时，波长越长，暗环半径越大。'],
+   [optics,'分光片与光路','沿光点看，水平入射光在倾斜 45° 的分光片处折向下方。空气膜两面的反射光返回时，部分光透过分光片向上进入镜头。'],
+   [[objective,pupil],'接收镜头','从镜筒下方找出接收回光的小圆孔。空气膜两个界面的反射光在这里叠加。两束光相互减弱的位置，对应屏上的暗环。'],
    [lenses,'平凸透镜','凸面朝下，中心接触平板。离中心越远，表面越高。固定半径位置时，曲率半径越大，空气膜越薄。'],
-   [plates,'平玻璃板','玻璃板上表面构成空气膜的下界。光从空气反射回空气时发生半波损失，使理想接触点呈暗色。'],
+   [plates,'平玻璃板','平板上表面是空气膜的下界。光从空气射向玻璃时，反射光的相位改变半个周期。理想接触处两束反射光相互抵消，中心呈暗色。'],
    [clamp,'压环与夹具','压环保持透镜就位。若中心混入灰尘，空气膜起始厚度改变，中央暗点与理想计算可能不符。'],
-   [[optics,housing],'光源与分光镜组','分光片把水平入射光折向空气膜。两界面的反射光在回程叠加，其中一部分透过分光片进入上方镜头。'],
    [section,'空气膜截面','橙色标记给出同一级暗环两端的膜厚。向外跨过一个暗环，空气膜的往返光程就增加一个波长。'],
-   [board,'干涉图与读数屏','两条短白线之间相隔一个暗环直径。记录相邻两级的半径平方差，可用它除以波长估计曲率半径。'])
+   [[board,...feet],'显示器外壳与支脚','支脚把显示器固定在底座上。转到背面能看到散热槽和固定螺钉。合拢后点选外壳可以切换光源波长。'],
+   [[rim,trim,disk,image,...marks,dot].filter(Boolean),'反射暗环与直径标记','中央暗点为零级，向外数第一道暗圆为第一级。两条白线对准同一暗环，橙点从一端移到另一端的距离等于直径。'],
+   [[order,radius,key],'级次与半径读数','按加号切换暗环级次 m，右窗显示半径 r，单位为毫米。保持波长和曲率不变，比较相邻两级的半径平方差。'])
   function update(t){
    dot.position.x=rad*U*Math.sin(t*1.7)
    const s=(t*.358)%1

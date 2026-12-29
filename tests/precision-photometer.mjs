@@ -41,7 +41,7 @@ function scene(values){
   })
   stats.draws=Math.max(stats.draws,draws)
   stats.triangles=Math.max(stats.triangles,triangles)
-  assert.equal(groups.size,7)
+  assert.equal(groups.size,12)
   assert.equal(k.controls.size,4)
   const [left,right]=[0,1].map(i=>find('lux-source-'+i))
   const [u,v]=[left,right].map(o=>world(o).x)

@@ -108,7 +108,7 @@ function inspect(input,length){
   if(o.userData.assembly){assert.ok(o.userData.assembly.note);nodes.push(o.userData.assembly.name)}
  })
  peak=Math.max(peak,triangles)
- assert.equal(new Set(nodes).size,7)
+ assert.equal(new Set(nodes).size,12)
  const tick=t=>{lab.update(t);k.root.updateMatrixWorld(true);frames++}
  const snapshot=()=>list.flatMap(o=>[o.visible,...o.matrixWorld.elements])
  lab.setView(0);tick(0)
