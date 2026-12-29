@@ -302,6 +302,7 @@ export const scope={
    [gun,'电子枪','电子枪发射并聚焦电子，形成细束。细束通过两组偏转板后，在荧光屏上形成光点。'],
    [plates,'垂直偏转板','上下两块金色极板形成竖直电场。电子带负电，偏向电势较高的一侧。竖直通道把输入电压的变化转换为光点的上下移动。'],
    [horizontal,'水平偏转板','左右两块绿色极板接收时基电路产生的扫描电压。扫描电压随时间均匀变化，光点便从左向右匀速移动。'])
+  rear.userData.assembly.readFromBack=true
   return {
    setView(a){shell.visible=a!==3;CRT.visible=a===3;labels[0].anchor.visible=labels[1].anchor.visible=a!==3},
    update(t){

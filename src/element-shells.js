@@ -62,7 +62,8 @@ function indexHardware(){
 }
 
 function rearCharge(k,rear,p,index,accent){
- const g=unit(k.group([0,0,0],rear),'背面电荷核算窗','转到背面，按质子数减电子数核算净电荷数。结果为正表示阳离子，为负表示阴离子，为零表示电中性。')
+ const g=unit(k.group([0,0,0],rear),'背面电荷核算窗','用质子数减去电子数，核对下方的净电荷数。结果为正表示阳离子，为负表示阴离子，为零表示电中性。')
+ g.userData.assembly.readFromBack=true
  annulus(k,g,'rear boss',.806,.85,0,.035,accent)
  const cap=k.cyl(.794,.794,.018,k.basic(C.ink),[0,0,.009],g)
  cap.material.toneMapped=false

@@ -68,11 +68,11 @@ export function assemblies(root,resolve){
   if(![node.material].flat().some(m=>m.visible&&m.opacity>0))return
   const info=resolve?resolve(node):inherited(node,'assembly')||rest
   if(!info)return
-  const {name,note}=info
+  const {name,note,readFromBack}=info
   if(!parts.has(name)){
    const pivot=new T.Group(),body=new T.Group()
    pivot.add(body)
-   parts.set(name,{name,note,pivot,body})
+   parts.set(name,{name,note,readFromBack,pivot,body})
   }
   const copy=node.clone(false)
   copy.layers.set(0)
@@ -147,9 +147,12 @@ export class AssemblySheet{
   const turn=yaw+.24*Math.sin(this.time*.86)
   this.list.forEach((item,i)=>{
    const p=item.pivot
+   // A detached rear panel should initially show its markings. Pick the
+   // offset just once so subsequent drags can freely reveal both faces.
+   if(item.readFromBack)item.offset??=Math.cos(yaw)>0?Math.PI:0
    p.visible=!solo||item===solo
    if(!p.visible)return
-   p.rotation.set(pitch,-turn,0,'XYZ')
+   p.rotation.set(pitch,(item.offset??0)-turn,0,'XYZ')
    if(solo){
     framePart(item,w,h,zoom)
     if(this.anchorZoom&&zoom>1){

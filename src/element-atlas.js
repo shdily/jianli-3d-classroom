@@ -175,7 +175,8 @@ function datumFrame(k,pick,chosen,mode){
  k.soft([10.58,5.92,.189],C.navy,[0,0,-.2375],k.root,.094)
  k.soft([10.51,5.83,.104],k.mat('#96b7ce',1,.65,.25),[0,0,-.091],k.root,.05)
  k.soft([10.37,5.674,.0975],k.mat('#e8f1f5',1,.22,.42),[0,.021,.00975],k.root,.048)
- const back=unit(k.group([0,0,-.332]),'背面周期对照图','翻到背面，上排列出每个周期有多少种元素。下排每格代表一种元素，白色长线标出 '+chosen.symbol+'。第六、第七周期把表外的十五个元素算进去，各有 32 个。')
+ const back=unit(k.group([0,0,-.332]),'背面周期对照图','上排列出每个周期有多少种元素。下排每格代表一种元素，白色长线标出 '+chosen.symbol+'。第六、第七周期把表外的十五个元素算进去，各有 32 个。')
+ back.userData.assembly.readFromBack=true
  back.rotation.y=Math.PI
  const rails=[[[0,0,.008],[3.669,1.329,.016],C.ink]]
  const screws=[]
