@@ -343,7 +343,7 @@ $('nav').onclick=e=>{const el=e.target.closest('[data-tab]');if(el)setTab(+el.da
 $('#chapters').onclick=e=>{
  const b=e.target.closest('[data-step]')
  if(!b)return
- stop();interact();if(tab)setTab(0);seek(+b.dataset.step)
+ stop();interact();if(tab)setTab(0);selectStep(+b.dataset.step)
 }
 board.onclick=e=>{
  const pick=e.target.closest('[data-answer]')
@@ -359,7 +359,11 @@ function nextCourse(){
  const list=prefs.playlist.includes(course.id)?prefs.playlist.map(find):lessons
  const idx=list.indexOf(course);go(list[(idx+1)%list.length].id)
 }
-$('.back').onclick=()=>{if(tab)return setTab(0);interact();stop();seek(Math.max(step-1,0))}
+function selectStep(index){
+ seek(index)
+ if(player.hint)player.play(values)
+}
+$('.back').onclick=()=>{if(tab)return setTab(0);interact();stop();selectStep(Math.max(step-1,0))}
 $('.next').onclick=()=>{
  if(tab===3&&missionState!=='ok'){
   interact()
@@ -376,7 +380,7 @@ $('.next').onclick=()=>{
  if(tab)return nextCourse()
  stop();interact()
  if(step===3){seek(4);setTab(1)}
- else seek(step+1)
+ else selectStep(step+1)
 }
 function clock(n){return num(Math.floor(n/60))+':'+num(Math.floor(n%60))}
 function progress(){
@@ -400,7 +404,10 @@ function seek(time,fit=true,automatic=false){
   }
   loadScene(fit)
   displayStep()
-  if(playing&&speech&&!automatic)speak()
+  if(playing&&!automatic){
+   if(player.hint)player.play(values)
+   if(speech)speak()
+  }
  }
  progress()
  if(time===4){
@@ -439,7 +446,13 @@ function start(auto,report=true){
  cancelAnimationFrame(strikeFrame)
  playing=true;preview=auto
  playbackIcon()
- if(!auto){if(report)send('play');speak()}
+ if(!auto){
+  if(report){
+   send('play')
+   if(player.hint)player.play(values)
+  }
+  speak()
+ }
  schedule()
 }
 function advance(t){
@@ -466,6 +479,8 @@ play.onclick=()=>{
  start(false)
 }
 $('#timeline').oninput=e=>{stop();interact();seek(+e.target.value/1000)}
+// Audition the final position once, not every pixel of a scrub.
+$('#timeline').onchange=()=>{if(player.hint)player.play(values)}
 $('#rate').onclick=()=>{const speeds=[1,1.25,1.5,2,.75];speed=speeds[(speeds.indexOf(speed)+1)%speeds.length];$('#rate').textContent=speed+'×';if(playing)speak()}
 $('#voice').onclick=()=>{
  voice=tts?.getVoices().find(v=>/^zh[-_]CN/i.test(v.lang)&&v.localService)||tts?.getVoices().find(v=>/^zh/i.test(v.lang)&&v.localService)
@@ -508,8 +523,8 @@ window.addEventListener('keydown',e=>{
  if(e.target.tagName==='BUTTON'||inspection.key(e))return
  if(e.key==='Escape'){if(app.classList.contains('expanded'))$('#full').click()}
  if(e.code==='Space'){e.preventDefault();play.click()}
- if(e.key==='ArrowRight'&&step<3){stop();seek(step+1)}
- if(e.key==='ArrowLeft'&&step>0){stop();seek(step-1)}
+ if(e.key==='ArrowRight'&&step<3){stop();selectStep(step+1)}
+ if(e.key==='ArrowLeft'&&step>0){stop();selectStep(step-1)}
 })
 function close(){
  comparison?.clear();comparison=null

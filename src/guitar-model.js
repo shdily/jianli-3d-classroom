@@ -280,6 +280,24 @@ function sounding(k,start,end,r,m,g,name){
   pos.needsUpdate=true
  }
  mesh.geometry.computeBoundingSphere();mesh.geometry.boundingSphere.radius+=.252
+ // A string can project to less than a pixel on a phone. Follow the
+ // deformed centreline for picking, without thickening the rendered wire.
+ const a=new T.Vector3(),b=new T.Vector3(),onRay=new T.Vector3(),onWire=new T.Vector3()
+ mesh.raycast=function({ray,near,far},hits){
+  let nearest=Infinity
+  for(let i=0;i<=64;i++){
+   b.fromBufferAttribute(pos,i*8)
+   b.y-=r
+   b.applyMatrix4(this.matrixWorld)
+   if(i){
+    const gap=ray.distanceSqToSegment(a,b,onRay,onWire)
+    const distance=ray.origin.distanceTo(onRay)
+    if(gap<.16**2&&distance>=near&&distance<=far&&distance<nearest)nearest=distance
+   }
+   a.copy(b)
+  }
+  if(Number.isFinite(nearest))hits.push({distance:nearest,point:ray.at(nearest,new T.Vector3()),object:this})
+ }
  return {mesh,deform}
 }
 
@@ -515,6 +533,7 @@ export function guitar(k,[fret,tension],step){
  const guide=section('基频振型示意','青线是放大并减速的横向位移。两端固定为波节，中央是波腹。音高以赫兹读数和试听为准。')
  const y=1.61,z=.54
  const wave=sounding(k,[bridge,y,z],[stop,y,z],.019,cyan,guide,'magnified-mode')
+ k.bind(wave.mesh,0,fret)
  const dashes=[],nodes=[marker]
  for(const x of [bridge,stop]){
   nodes.push(k.ball(.045,brass,[x,y,z],guide))

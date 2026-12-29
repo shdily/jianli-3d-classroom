@@ -30,20 +30,33 @@ export function measuredTone(ctx,id,{frequency,force,closed=true}){
   g.linearRampToValueAtTime(amplitude,t+attack)
   if(pipe)g.linearRampToValueAtTime(.88*amplitude,end-.24)
   g.exponentialRampToValueAtTime(.0001,end)
-  oscillator.connect(envelope).connect(volume)
+  oscillator.connect(envelope)
+  envelope.connect(volume)
   oscillator.onended=()=>{oscillator.disconnect();envelope.disconnect();if(ratio===1)volume.disconnect()}
   oscillator.start(t);oscillator.stop(end+.01)
  }
  return ()=>{
   const now=ctx.currentTime
+  // While the device is suspended, its clock is frozen. A fade would
+  // otherwise let the old attack through on the next lesson's first note.
+  if(ctx.state!=='running'){volume.disconnect();return}
   volume.gain.cancelScheduledValues(now)
   volume.gain.setTargetAtTime(0,now,.008)
  }
 }
 export function createPlayer(choose){
  const strip=$('#toneStrip'),keys=$('#toneKeys'),listen=$('#listen'),mute=$('#muteInstrument')
- let ctx,release,muted=false,id,token=0
- function silence(){token++;release?.();release=null}
+ let ctx,release,watchdog,muted=false,id,token=0
+ function silence(){
+  token++
+  clearTimeout(watchdog)
+  release?.();release=null
+ }
+ function closeAudio(){
+  const old=ctx
+  ctx=null
+  if(old&&old.state!=='closed')old.close()?.catch(()=>{})
+ }
  function toggle(off){
   muted=off
   mute.innerHTML=icon(off?'VolumeX':'Volume2')
@@ -78,21 +91,34 @@ export function createPlayer(choose){
   const label=id==='panpipes'&&harmonic>1?harmonic+' 次谐波':note+(cents?' '+(cents>0?'+':'')+cents+' 音分':'')
   $('#pitch').textContent=label+' · '+frequency.toFixed(1)+' Hz'
  }
- async function play(values){
-  if(muted||strip.hidden)return
+ function play(values){
+  if(muted||strip.hidden||document.hidden)return
   silence()
   const order=token
-  try{
-   ctx??=new AudioContext()
-   if(ctx.state!=='running')await ctx.resume()
-   if(order===token&&!document.hidden)release=soundTone(ctx,id,values)
-  }catch{
-   toggle(true)
-   toast('当前设备无法播放合成音，仍可观察模型和频率。')
+  function failed(){
+   // A delayed rejection from a previous note must not mute its successor.
+   if(order!==token)return
+   silence()
+   closeAudio()
+   toast('乐器声音未启动。请检查浏览器声音权限，再点“'+setup[id][0]+'”试听。')
   }
+  try{
+   const Audio=window.AudioContext||window.webkitAudioContext
+   if(!ctx||ctx.state==='closed')ctx=new Audio()
+   if(ctx.state!=='running'){
+    // Start the source in this same gesture. Some browsers defer resume()
+    // until a source starts, and a denied request can stay pending.
+    const device=ctx
+    watchdog=setTimeout(()=>{if(device.state!=='running')failed()},1800)
+    device.resume()?.then(()=>{
+     if(order===token&&device.state==='running')clearTimeout(watchdog)
+    },failed)
+   }
+   release=soundTone(ctx,id,values)
+  }catch{failed()}
  }
- mute.onclick=()=>toggle(!muted)
+ mute.onclick=()=>{toggle(!muted);if(!muted)choose({})}
  listen.onclick=()=>{toggle(false);choose({})}
- window.addEventListener('pagehide',e=>{silence();if(!e.persisted)ctx?.close()})
+ window.addEventListener('pagehide',e=>{silence();if(!e.persisted)closeAudio()})
  return {play,refresh,load,silence,get hint(){return setup[id]?.[2]}}
 }

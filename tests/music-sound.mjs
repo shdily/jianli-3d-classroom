@@ -60,6 +60,17 @@ try{
   return sample
  }
  const press=n=>()=>page.click('[data-tone="'+n+'"]')
+ const audition=async hz=>{
+  await check(hz,()=>page.click('#play'))
+  await page.click('#play')
+  await check(hz,()=>page.click('#chapters [data-step="1"]'))
+  await check(hz,()=>page.locator('#timeline').press('ArrowRight'))
+  await page.click('#muteInstrument')
+  const before=await count()
+  await page.click('#chapters [data-step="0"]')
+  assert.equal(await count(),before,'静音后切换步骤不发声')
+  await check(hz,()=>page.click('#muteInstrument'))
+ }
  const slide=v=>()=>page.locator('[data-idx="1"]').evaluate((e,v)=>{
   e.value=v
   e.dispatchEvent(new Event('input',{bubbles:true}))
@@ -88,6 +99,7 @@ try{
  await open('xylophone')
  assert.equal(await count(),0,'进课前不自行发声')
  assert.equal(await page.locator('[data-tone]').count(),8)
+ await audition(523.2511)
  await check(523.2511,()=>page.click('#listen'))
  await check(1046.5023,press(8))
  await check(1046.5023,press(8))
@@ -96,12 +108,14 @@ try{
  await fit()
  await open('panpipes')
  assert.equal(await page.locator('[data-tone]').count(),8)
+ await audition(261.6256)
  await check(261.6256,press(1))
  await check(784.8767,slide(2))
  await check(1308.1278,slide(3))
  await fit()
  await open('guitar')
  assert.equal(await page.locator('[data-tone]').count(),13)
+ await audition(110)
  await check(110,press(0))
  await check(220,press(12))
  await check(220*Math.sqrt(48/64),slide(48))

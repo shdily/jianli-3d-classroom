@@ -113,6 +113,9 @@ for(let fret=0;fret<=12;fret++)for(let tension=48;tension<=80;tension+=4){
  assert(ray.intersectObject(board,false).length>0,'音孔外应有面板')
  const chord=kit.root.getObjectByName('vibrating-string')
  const mode=kit.root.getObjectByName('magnified-mode')
+ for(const wire of [chord,mode]){
+  assert.equal(kit.controls.get(wire)?.value,fret,'实弦和示意弦都可重播当前音')
+ }
  assert.equal(chord.parent.name,'第五弦')
  const p=chord.geometry.attributes.position,q=mode.geometry.attributes.position
  const start=chord.position.x,end=start+4.56*2**(-fret/12)
@@ -133,6 +136,13 @@ for(let fret=0;fret<=12;fret++)for(let tension=48;tension<=80;tension+=4){
  for(let n=0;n<=131;n++){
   const t=n/131
   kit.ticks.forEach(fn=>fn(t))
+  if(n%17===0)for(const wire of [chord,mode]){
+   const mid=new T.Vector3().fromBufferAttribute(wire.geometry.attributes.position,32*8)
+   ray.ray.origin.copy(wire.localToWorld(mid.add(new T.Vector3(0,.08,1))))
+   assert.equal(ray.intersectObject(wire,false).length,1,'触点应随琴弦振动')
+   ray.ray.origin.y+=.32
+   assert.equal(ray.intersectObject(wire,false).length,0,'弦外拖动不应拨弦')
+  }
   for(let j=0;j<p.count;j++){
    const x=start+p.getX(j),dy=p.getY(j)-original[3*j+1]
    // The whole cross section stays fixed at each bearing, including in Z.
