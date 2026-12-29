@@ -368,7 +368,7 @@ function derivative(k,[a,h],step){
  const at=(x,y,z=0)=>[x,y-1.36,z],point=x=>at(x,x*x)
  const grid=k.basic('#5895ff',.37),axis=k.basic(ice,.72)
  const gridlines=part('函数坐标网格','网格的横纵间距各为半个单位。对照网格，读出两点之间的水平距离和竖直变化量。')
- const board=part('坐标板与背撑','从侧面可以看到板面和两根背撑。正面的方格、函数曲线和测量线分层显示，读数时正对板面。')
+ const board=part('坐标板与背撑','两面显示同一组坐标。翻到背面时，沿横轴箭头读出 x 增大的方向，再比较两点的高度。')
  board(k.soft([5.314,3.86,.075],k.mat('#192c34',1,.36,.36),[0,.01,-.166]))
  for(const side of [-1,1])board(k.box([.095,3.6,.042],deep,[2.47*side,.01,-.2245]))
  const ticks=[]
@@ -408,20 +408,71 @@ function derivative(k,[a,h],step){
  k.label('y = x²',point(-1.72),ice)
  if(step<3)k.label('Q',O,ice,Q)
  else k.label('切线斜率 '+slope,at(a+(a>0?-.6:.6),py+(a>0?-.6:.6)*slope),amber)
- const end=(m,sign)=>{
+ const end=(m,sign,reach=2.52)=>{
    const span=m*sign>0?(3.18-py)/(sign*m):m*sign<0?(-.49-py)/(sign*m):10
-   const dx=sign*min(span,2.52-sign*a)
+   const dx=sign*min(span,reach-sign*a)
    return at(a+dx,py+m*dx,lineZ)
  }
  if(step===3)measure(k,[-1,1].map(side=>plus(end(slope,side),[0,0,.19])))
+ // Rear plotting surface, inside the two braces. Keep world x unchanged:
+ // from behind the board the positive x arrow points to the viewer's left.
+ k.rearZ=-.22
+ const back=board(k.group()),marks=[]
+ const tint=color=>{const m=k.basic(color);m.side=T.BackSide;return m}
+ for(let i=-4;i<=4;i++)if(i)marks.push([at(i/2,-.49),at(i/2,3.2),.009,-.207,'#245668'])
+ for(let i=-1;i<=6;i++)if(i)marks.push([at(-2.34,i/2),at(2.34,i/2),.009,-.207,'#245668'])
+ for(let i=-23;i<=23;i++)if(i)marks.push([at(i/10,0),at(i/10,i%5?.046:.098),.011,-.208,ice])
+ const axisMark=(a,b)=>marks.push([a,b,.019,-.209,'#72cfc9'])
+ axisMark(at(-2.34,0),at(2.34,0));axisMark(at(0,-.49),at(0,3.2))
+ for(const s of [-1,1]){
+  axisMark(at(2.22,.064*s),at(2.34,0))
+  axisMark(at(.064*s,3.08),at(0,3.2))
+ }
+ const increments=step===1||step===2
+ const strokes=new T.InstancedMesh(new T.PlaneGeometry(),tint('#ffffff'),marks.length+(increments?3:1))
+ const pose=new T.Matrix4()
+ function stroke(i,start,finish,width,z){
+  const dx=finish[0]-start[0],dy=finish[1]-start[1],s=width/(Math.hypot(dx,dy)||1)
+  pose.set(dx,-dy*s,0,start[0]+dx/2,dy,dx*s,0,start[1]+dy/2,0,0,1,z,0,0,0,1)
+  strokes.setMatrixAt(i,pose)
+ }
+ marks.forEach(([p,q,w,z,c],i)=>{stroke(i,p,q,w,z);strokes.setColorAt(i,new T.Color(c))})
+ const index=marks.length
+ strokes.setColorAt(index,new T.Color(amber))
+ if(increments){
+  strokes.setColorAt(index+1,new T.Color(ivory))
+  strokes.setColorAt(index+2,new T.Color(peach))
+ }
+ strokes.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ back.add(strokes)
+ const rearCurve=k.mesh(core.geometry,k.basic('#01e9ff'),[0,0,-.214],back)
+ rearCurve.scale.z=.055
+ const rearP=k.mesh(new T.CircleGeometry(.104,32),tint(ivory),[0,0,-.227],hold)
+ const rearQ=k.mesh(new T.CircleGeometry(.07,32),tint(ice),[0,0,-.23],Q)
+ // Pick the visible face without moving the original drag anchors.
+ strokes.onBeforeRender=(_renderer,_scene,camera)=>{
+  const rear=camera.position.z<-.204
+  k.controls.get(hold).project.planeZ=rear?rearP.position.z:0
+  k.controls.get(Q).project.planeZ=rear?rearQ.position.z:0
+ }
  k.tick(t=>{
   const dh=step===3?0:step===2?h*(1-.99*sweep(t)):h
   const m=slope+dh
   line(end(m,-1),end(m,1))
   const q=point(a+dh),right=at(a+dh,py,deltaZ)
   Q.visible=step!==3;Q.position.set(...q)
-  if(step===1||step===2){run(at(a,py,deltaZ),right);rise(right,at(a+dh,(a+dh)**2,deltaZ))}
+  stroke(index,end(m,-1,2.34),end(m,1,2.34),.032,k.rearZ)
+  if(increments){
+   run(at(a,py,deltaZ),right);rise(right,at(a+dh,(a+dh)**2,deltaZ))
+   stroke(index+1,P,right,.021,-.222)
+   strokes.count=index+2
+   if(Math.abs(right[1]-q[1])>1e-6){
+    stroke(index+2,right,q,.021,-.224)
+    strokes.count++
+   }
+  }
   else{run(O,O);rise(O,O)}
+  strokes.instanceMatrix.needsUpdate=true
  })
 }
 

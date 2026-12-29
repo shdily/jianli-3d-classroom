@@ -3,6 +3,7 @@ import {academyCalc as calc} from './academy.js'
 import {round,equal} from './courses.js'
 import {studyGeometry} from './college-models.js'
 import {studyPart} from './study-part.js'
+import {texture} from './primitives.js'
 
 const {ruling,enamel,sheet}=studyGeometry
 const {sin,cos,PI,atan2,max,min,abs,hypot,sqrt}=Math,turn=2*PI
@@ -42,7 +43,7 @@ function faceplate(k,x,y,step,complex=false){
  const lines=[]
  for(let j=-Math.floor(x/step);j<=Math.floor(x/step);j++)lines.push([[j*step,-y,-.049],[j*step,y,-.049]])
  for(let j=-Math.floor(y/step);j<=Math.floor(y/step);j++)lines.push([[-x,j*step,-.049],[x,j*step,-.049]])
- studyPart(ruling(k,lines,stone,.35),'单位方格','每格边长表示一个坐标单位。从原点向两轴正负方向数格，就能读出端点坐标。')
+ const grid=studyPart(ruling(k,lines,stone,.35),'单位方格','每格边长表示一个坐标单位。从原点向两轴正负方向数格，就能读出端点坐标。')
  const inset=k.basic(orange)
  for(const d of [-1,1]){
   board.push(k.box([2*x+.085,.107,.034],metal,[0,d*y,-.168]))
@@ -57,6 +58,7 @@ function faceplate(k,x,y,step,complex=false){
   studyPart(board,'复平面底板','两轴的交点表示复数零。从正面观察，逆时针旋转对应辐角增加。')
   studyPart(horizontal,'实轴','实轴上的点都满足虚部为零。把乘积的端点投到实轴上，读出它的实部。')
   studyPart(vertical,'虚轴','虚轴正向朝上。把端点投到虚轴上，读出的有符号坐标就是 i 的系数。')
+  return grid
  }else{
   studyPart(board,'向量坐标板','把原向量、矩阵作用的结果和候选倍数向量放在同一坐标系内，比较它们的终点。')
   studyPart(horizontal,'第一分量轴','比较两个结果的横坐标。若 Av＝λv，由第一分量可得 λ＝2＋b。')
@@ -150,6 +152,60 @@ function spherecut(k,[R,d],step){
  })
 }
 
+// A single rear print shares world XY with the front. Only the heading
+// turns over, so its lettering stays readable without reversing the data.
+function rearDiagram(k,grid,z,title,draw){
+ k.rearZ=z
+ const group=k.group([0,0,z])
+ group.userData.assembly=grid.userData.assembly
+ const vertices=[],colors=[],paint=new T.Color()
+ const triangle=(a,b,c,color,layer)=>{
+  paint.set(color)
+  for(const [x,y] of [a,b,c]){
+   vertices.push(x,y,-layer*.001)
+   colors.push(paint.r,paint.g,paint.b)
+  }
+ }
+ function line(a,b,color='#3c5362',width=.012,layer=0,head=false){
+  const x=b[0]-a[0],y=b[1]-a[1],length=hypot(x,y)
+  if(length<1e-6)return
+  const p=(u,v)=>[a[0]+(x*u-y*v)/length,a[1]+(y*u+x*v)/length]
+  const end=head?length-min(.14,length*.24):length,h=width/2
+  const l=p(0,-h),r=p(end,-h),s=p(end,h),t=p(0,h)
+  triangle(l,r,s,color,layer);triangle(l,s,t,color,layer)
+  if(head)triangle(p(end,-.063),b,p(end,.063),color,layer)
+ }
+ function dashed(a,b,color){
+  const n=Math.ceil(hypot(a[0]-b[0],a[1]-b[1])/.15)
+  const p=i=>[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]
+  for(let j=0;j<n;j++)line(p(j),p(j+.55),color,.019,2)
+ }
+ function arc([x,y],r,a,b,color,width,layer=1){
+  const pts=seq(Math.ceil((b-a)*r/.09),t=>[x+r*cos(a+t*(b-a)),y+r*sin(a+t*(b-a))])
+  for(let i=1;i<pts.length;i++)line(pts[i-1],pts[i],color,width,layer)
+ }
+ function dot(p,color,r=.068,layer=4){
+  const v=i=>[p[0]+r*cos(i*turn/20),p[1]+r*sin(i*turn/20)]
+  for(let i=0;i<20;i++)triangle(p,v(i),v(i+1),color,layer)
+ }
+ draw({line,dashed,arc,dot})
+ const ink=new T.BufferGeometry()
+ ink.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ ink.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ k.mesh(ink,new T.MeshBasicMaterial({side:T.BackSide,vertexColors:true,toneMapped:false}),O,group)
+ if(typeof document!=='undefined'){
+  const map=texture(384,80,c=>{
+   c.fillStyle='#133f4b';c.fillRect(0,0,384,80)
+   c.fillStyle='#85f0d7';c.fillRect(0,0,7,80)
+   c.font='bold 44px sans-serif';c.textAlign='center';c.textBaseline='middle'
+   c.fillStyle='#defcf7';c.fillText('背面 · '+title,196,42)
+  })
+  k.mesh(new T.PlaneGeometry(1.68,.35),new T.MeshBasicMaterial({map,toneMapped:false}),
+   [2.11,1.755,-.005],group).rotation.y=PI
+ }
+ return k.mesh(new T.RingGeometry(.078,.104,32),new T.MeshBasicMaterial({color:'#ffbd80',side:T.BackSide,toneMapped:false}),[0,0,-.006],group)
+}
+
 function dotproduct(k,[b,t],step){
  const {projection,height,theta,dot}=calc.dotproduct(b,t)
  k.view([.16,.02,-.14,.02][step],[.11,.03,.14,.05][step],1.07)
@@ -161,7 +217,7 @@ function dotproduct(k,[b,t],step){
  const runners=[-1,1].map(d=>k.box([.082,3.72,.046],metal,[d*3.18,.096,-.2695]))
  studyPart(board,'单位方格板','从正面观察，两个向量共用同一个起点。向量 a 的方向规定了横坐标的正向。')
  studyPart(runners,'背面支条','两根支条贴在方格板背面，与投影方向垂直。转动模型可看清基线、向量和动点的前后位置。')
- studyPart(ruling(k,grid,stone,.47),'投影方格线','每格边长代表一个单位。从共同起点向左或向右数格，可以估读投影数。')
+ const lattice=studyPart(ruling(k,grid,stone,.47),'投影方格线','每格边长代表一个单位。背面和正面各点对齐，从背面看，向量 a 的正向朝左。')
  studyPart(k.rod([-3.18,-1.48,-.126],[3.18,-1.48,-.126],.011,stone),'投影基线','沿向量 a 所在直线取向右为正。垂足落在起点左侧时，投影数为负。')
  studyPart(k.arrow(P,A,enamel(k,orange),.032),'向量 a','向量 a 的长度固定为 3。用这个长度乘 b 在 a 方向上的投影数，就得到数量积。')
  studyPart(k.arrow(P,B,enamel(k,jade),.032),'向量 b','两个向量共用起点。保持夹角不变，b 的长度加倍，数量积也变为原来的两倍。')
@@ -185,13 +241,26 @@ function dotproduct(k,[b,t],step){
  studyPart(marker.children.filter(o=>o.isMesh),'投影动点','动点沿虚线落到基线，横坐标保持不变。夹角为直角时，落点与两个向量的起点重合。')
  k.label('a',A,orange);k.label('b · 拖动',B,jade)
  k.label(step>1?'数量积 '+fmt(dot):'投影数 '+fmt(projection),F,coral)
- k.tick(u=>marker.position.y=F[1]+(1-u)*(B[1]-F[1]))
+ const follower=rearDiagram(k,lattice,-.249,'向量投影',({line,dashed,arc,dot})=>{
+  for(let i=-3;i<=3;i++)line([i*s,-1.68],[i*s,1.91])
+  for(let i=1;i<=4;i++)line([-3.06,i*s+P[1]],[3.06,i*s+P[1]])
+  line([-3.06,P[1]],[3.06,P[1]],stone,.018,1,true)
+  arc(P,.51,0,theta,'#ffbf64',.024)
+  dashed(F,B,'#ffe8c7')
+  line(P,A,orange,.044,3,true);line(P,B,jade,.044,3,true)
+  if(projection)line([0,-1.67],[F[0],-1.67],coral,.035,3,true)
+  dot(B,'#65f4d1');dot(F,coral);dot(P,'#fff1da',.043,5)
+ })
+ k.tick(u=>{
+  marker.position.y=F[1]+(1-u)*(B[1]-F[1])
+  follower.position.set(F[0],marker.position.y,follower.position.z)
+ })
 }
 
 function argand(k,[factor,degrees],step){
  const {x,y,arg,theta}=calc.argand(factor,degrees)
  k.view([.16,-.07,.08,0][step],[.16,.06,.13,.02][step],1.03)
- faceplate(k,2.92,2.06,.666,true)
+ const lattice=faceplate(k,2.92,2.06,.666,true)
  const s=.666,A=[s,s,.04],B=[x*s,y*s,.19],mod=s*factor*sqrt(2)
  studyPart(k.arrow([0,0,A[2]],A,enamel(k,orange),.021),'原复数','复数 1＋i 对应点 (1, 1)。从原点连到它的线段长 √2，与实轴正向成 45° 角。')
  studyPart(k.arrow([0,0,B[2]],B,enamel(k,jade),.034),'乘积向量','箭头长为 k√2，方向角为 45°＋θ。角度达到 360° 时，减去一整圈就回到 0°。')
@@ -221,11 +290,27 @@ function argand(k,[factor,degrees],step){
  k.dragXY?.(end,readProduct)
  k.label('1 + i',A,orange)
  k.label('方向 '+arg+'°',B,jade)
+ const follower=rearDiagram(k,lattice,-.156,'复数乘法',({line,dashed,arc:trace,dot})=>{
+  for(let i=-4;i<=4;i++)if(i)line([i*s,-1.95],[i*s,1.95])
+  for(let i=-2;i<=2;i++)if(i)line([-2.86,i*s],[2.86,i*s])
+  line([-2.86,0],[2.86,0],stone,.019,1,true)
+  line([0,-1.94],[0,1.96],stone,.019,1,true)
+  for(const r of new Set([s*sqrt(2),mod]))trace(O,r,0,turn,'#688395',.015)
+  if(degrees)trace(O,mod,PI/4,PI/4+theta,coral,.028,2)
+  if(factor!==1)line(A,arc(0),coral,.023,2)
+  if(abs(x*y)>1e-6){
+   dashed(B,[B[0],0],'#a8efdb')
+   dashed(B,[0,B[1]],'#a8efdb')
+  }
+  line(O,A,orange,.048,2,true);line(O,B,jade,.033,3,true)
+  dot(O,'#fff1da',.047);dot(A,orange,.073);dot(B,'#65f4d1',.055,5)
+ })
  k.tick(t=>{
   const u=min(1,3*t)
   const sc=s*(1+(factor-1)*u)
   const pos=t<1/3?[sc,sc,depth]:arc((3*t-1)/2)
   cursor.position.set(...pos)
+  follower.position.set(pos[0],pos[1],follower.position.z)
  })
 }
 
@@ -875,7 +960,81 @@ function eigen(k,[b,lambda],step){
  if(!matches)k.label('λv',L,coral)
  const dot=tip(k,O,jade,.041)
  studyPart(dot,'变换前后对照点','动点从 v 的终点移到 Av 的终点。若它始终在原向量所在直线上，说明两向量共线。')
- k.tick(t=>dot.position.set(V[0]+t*(A[0]-V[0]),V[1]+t*(A[1]-V[1]),.483))
+ // A registered diagram on the back keeps the same XY coordinates. Seen
+ // through the reverse side the positive first axis points to the left.
+ const back=k.rearZ=-.166,parts=new Map()
+ k.root.traverse(o=>{
+  const part=o.userData.assembly
+  if(part)parts.set(part.name,part)
+ })
+ const grid=[]
+ for(let j=-Math.floor(2.85/s);j<=Math.floor(2.85/s);j++)grid.push([[s*j,-1.9,back+.011],[s*j,1.9,back+.011]])
+ for(let j=-Math.floor(1.9/s);j<=Math.floor(1.9/s);j++)grid.push([[-2.85,s*j,back+.011],[2.85,s*j,back+.011]])
+ ruling(k,grid,stone,.42).userData.assembly=parts.get('单位方格')
+
+ // Keep each marking with its existing inspection group, but submit one
+ // vertex-coloured mesh for all static arrows, endpoints and the residual.
+ const points=[],colors=[]
+ function print(name,geo,color,z){
+  geo.translate(0,0,z)
+  const material=k.basic(color)
+  material.side=T.BackSide
+  const mark=k.mesh(geo,material)
+  mark.userData.assembly=parts.get(name)
+  mark.layers.set(1);mark.userData.batchSource=true
+  const q=geo.attributes.position
+  for(const i of geo.index.array){
+   points.push(q.getX(i),q.getY(i),q.getZ(i))
+   colors.push(material.color.r,material.color.g,material.color.b)
+  }
+  return mark
+ }
+ function stroke(name,from,to,width,color,z,head=0){
+  const dx=to[0]-from[0],dy=to[1]-from[1],length=hypot(dx,dy)
+  const path=new T.Shape()
+  path.moveTo(0,width);path.lineTo(length-head,width)
+  if(head){
+   path.lineTo(length-head,width*2.7);path.lineTo(length,0)
+   path.lineTo(length-head,-width*2.7)
+  }
+  path.lineTo(length-head,-width);path.lineTo(0,-width);path.closePath()
+  print(name,new T.ShapeGeometry(path).rotateZ(atan2(dy,dx)).translate(from[0],from[1],0),color,z)
+ }
+ stroke('第一分量轴',[-2.8,0],[2.81,0],.014,stone,back+.009,.11)
+ stroke('第二分量轴',[0,-1.89],[0,1.9],.014,stone,back+.007,.11)
+ stroke('原向量所在直线',pos(-extent,-extent*b),pos(extent,extent*b),.01,brass,back+.005)
+ stroke('变换结果 Av',O,A,.043,jade,back+.003,min(.216,hypot(A[0],A[1])*.32))
+ stroke('原向量 v',O,V,.027,orange,back+.001,.113)
+ if(lambda)stroke('候选向量 λv',O,L,.016,'#ff4672',back-.001,.09)
+ if(!matches)stroke('两终点的偏差',A,L,.013,coral,back-.003)
+ const end=print('原向量终点',new T.CircleGeometry(.083,32).translate(V[0],V[1],0),orange,back-.005)
+ const ring=print('候选终点环',new T.RingGeometry(.087,.131,48).translate(L[0],L[1],0),coral,back-.007)
+ const drawing=new T.BufferGeometry()
+ drawing.setAttribute('position',new T.Float32BufferAttribute(points,3))
+ drawing.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ const batch=k.mesh(drawing,new T.MeshBasicMaterial({vertexColors:true,side:T.BackSide}))
+ batch.userData.helper=true
+ const cursor=k.mesh(new T.CircleGeometry(.049,24),k.basic('#93ffef'))
+ cursor.material.side=T.BackSide
+ cursor.userData.assembly=dot.userData.assembly
+ // Use the printed controls only when picking from behind. Forward the
+ // hit to the original binding and keep its drag plane on the visible disk.
+ for(const [control,reverse] of [[handle,end],[mark,ring]]){
+  const project=k.controls.get(control)?.project
+  control.raycast=(ray,hits)=>{
+   const rear=ray.ray.direction.z>0
+   if(project)project.planeZ=rear?reverse.geometry.attributes.position.getZ(0):V[2]
+   if(!rear)return
+   const first=hits.length
+   reverse.raycast(ray,hits)
+   for(let i=first;i<hits.length;i++)hits[i].object=control
+   return false
+  }
+ }
+ k.tick(t=>{
+  dot.position.set(V[0]+t*(A[0]-V[0]),V[1]+t*(A[1]-V[1]),.483)
+  cursor.position.set(dot.position.x,dot.position.y,back-.009)
+ })
 }
 
 function cyclotron(k,[sign,field],step){

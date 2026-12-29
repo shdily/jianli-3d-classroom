@@ -879,6 +879,59 @@ function pythagoras(k,[a,b],step){
  })
 }
 
+// The back is a registration print of the front plot. Keep world X and Y
+// unchanged, including the direction arrows, without printing reversed type.
+function graphBack(k,{board,lattice,scaleX,scaleY,curve,cursor,pts,guide,plotZ,lo,hi,point}){
+ board.geometry.computeBoundingBox()
+ const back=k.group(),base=board.position.z+board.geometry.boundingBox.min.z
+ k.rearZ=base-.017
+ back.name='graph-back'
+ const attach=(node,source)=>{
+  node.userData.assembly=source.userData.assembly
+  return node
+ }
+ const lines=(src,depth,extra=[])=>{
+  const p=src.geometry.attributes.position,z=p.getZ(0)
+  const geometry=extra.length?new T.BufferGeometry().setAttribute('position',
+   new T.Float32BufferAttribute([...p.array,...extra.flatMap(([x,y])=>[x,y,z])],3)):src.geometry
+  const line=attach(new T.LineSegments(geometry,src.material),src)
+  line.position.z=base-depth-z;back.add(line)
+ }
+ lines(lattice,.003)
+ lines(scaleX,.006,[[-2.83,0],[3.015,0],[2.914,.052],[3.015,0],[2.914,-.052],[3.015,0]])
+ lines(scaleY,.006,[[0,-1.87],[0,2.016],[.052,1.915],[0,2.016],[-.052,1.915],[0,2.016]])
+ if(guide)lines(guide,.009)
+ // Reuse the actual plotted tube or rod. Compress only its depth so that
+ // its full width survives grazing views and its back clears the guides.
+ const trace=attach(k.mesh(curve.geometry,k.basic('#ffc45d'),curve.position,back),curve)
+ trace.name='rear-plot'
+ trace.quaternion.copy(curve.quaternion)
+ trace.scale.z=.05
+ trace.position.z=base-.013-(plotZ-curve.position.z)*trace.scale.z
+ // Sample at integer abscissas, leaving the key points for their own rings.
+ const xs=[]
+ for(let x=Math.ceil(lo);x<=hi;x++)if(!pts.some(([u])=>x===u))xs.push(x)
+ if(xs.length){
+  const samples=attach(new T.InstancedMesh(new T.RingGeometry(.025,.047,20),trace.material,xs.length),curve)
+  const matrix=new T.Matrix4()
+  xs.forEach((x,i)=>samples.setMatrixAt(i,matrix.makeTranslation(...point(x,k.rearZ))))
+  back.add(samples)
+ }
+ const ring=new T.RingGeometry(.5,1,32)
+ for(const [,,,handle] of pts){
+  const {x,y}=handle.position
+  const pin=attach(k.mesh(ring,handle.children[0].material,[x,y,k.rearZ],back),handle)
+  pin.rotation.y=PI
+  pin.scale.setScalar(.084)
+ }
+ const dot=attach(k.mesh(new T.CircleGeometry(1,24),cursor.material,[0,0,base-.021],back),cursor)
+ dot.name='rear-cursor'
+ k.tick(()=>{
+  dot.position.x=cursor.position.x;dot.position.y=cursor.position.y
+  dot.scale.setScalar(.051*cursor.scale.x)
+ })
+}
+
 function graph(k,[a,b],step,quad){
  const d=.306,f=x=>quad?(x-a)**2+b:a*x+b
  // Keep the guides above the axis marks but below the plotted trace.
@@ -900,21 +953,22 @@ function graph(k,[a,b],step,quad){
   if(j%2===0)numbersY.push([j,-2.962,d*j,.017,.131])
  }
  studyPart(board,'坐标方格板','方格板只显示图像的一部分。图线到达方格边界时，函数在边界外仍有对应的点。')
- studyPart(batch(k,grid,silver,.327),'单位方格线','横竖每小格都表示一个单位。沿竖线向下读横坐标，沿横线向左读纵坐标。')
+ const lattice=batch(k,grid,silver,.327),scaleX=batch(k,ticksX,cream,.91),scaleY=batch(k,ticksY,cream,.91)
+ studyPart(lattice,'单位方格线','横竖每小格都表示一个单位。沿竖线向下读横坐标，沿横线向左读纵坐标。')
  const axis=k.basic(cream)
  studyPart([
-  batch(k,ticksX,cream,.91),marks(k,numbersX,cream),marks(k,[['x',3.004,-.16,.019,.223]],jade),
+  scaleX,marks(k,numbersX,cream),marks(k,[['x',3.004,-.16,.019,.223]],jade),
   k.arrow([-2.83,0,.005],[3.015,0,.005],axis,.011)
  ],'横轴与刻度','横轴上各点的纵坐标都是 0。向右每走一格，横坐标就增加 1。下沿的数字每隔两格标一次。')
  studyPart([
-  batch(k,ticksY,cream,.91),marks(k,numbersY,cream),marks(k,[['y',.156,1.923,.019,.214]],jade),
+  scaleY,marks(k,numbersY,cream),marks(k,[['y',.156,1.923,.019,.214]],jade),
   k.rod([0,-1.87,.005],[0,-.011,.005],.011,axis),
   k.arrow([0,.011,.005],[0,2.016,.005],axis,.011)
  ],'纵轴与刻度','纵轴上各点的横坐标都是 0。向上每走一格，纵坐标就增加 1。左沿的数字每隔两格标一次。')
  const lo=quad?a-sqrt(6-b):max(-9,min((6-b)/a,(-6-b)/a))
  const hi=quad?a+sqrt(6-b):min(9,max((6-b)/a,(-6-b)/a))
  const paint=enamel(k,honey,.253,.177)
- let curve
+ let curve,guide
  if(quad){
   // The Bézier midpoint is the vertex. Both branches are sampled from the
   // exact quadratic, with flush end caps at the limits of the plot.
@@ -936,7 +990,7 @@ function graph(k,[a,b],step,quad){
   const ring=handle.children[1]
   ring.geometry.computeBoundingBox()
   ring.position.z-=ring.geometry.boundingBox.min.z
-  pts.push([x,f(x),r])
+  pts.push([x,f(x),r,handle])
   return handle
  }
  const makeHandle=(x,col,project,name)=>{
@@ -952,7 +1006,7 @@ function graph(k,[a,b],step,quad){
   studyPart(vertex,'顶点','当 x＝'+a+' 时，平方项为零，纵坐标最小，为 '+b+'。拖动顶点能平移整条曲线。')
   k.label('顶点 ('+a+', '+b+')',O,jade,vertex)
   const axis=Array.from({length:24},(_,i)=>[xy(a,-6+12*i/23.55),xy(a,-6+12*(i+.55)/23.55)])
-  studyPart(batch(k,axis,'#77fbce',.96),'抛物线对称轴','这条竖直虚线经过顶点。沿 x＝'+a+' 对折，抛物线的左右两半正好重合。')
+  guide=studyPart(batch(k,axis,'#77fbce',.96),'抛物线对称轴','这条竖直虚线经过顶点。沿 x＝'+a+' 对折，抛物线的左右两半正好重合。')
   k.label('x = '+a,xy(a,5.172),jade)
   if(step===3){
    const left=point(a-1,guideZ),right=point(a+1,guideZ)
@@ -996,6 +1050,7 @@ function graph(k,[a,b],step,quad){
   cursor.scale.setScalar(radius/.058)
   cursor.position.set(x*d,y*d,plotZ+.026+.064*lift+radius)
  })
+ graphBack(k,{board,lattice,scaleX,scaleY,curve,cursor,pts,guide,plotZ,lo,hi,point})
 }
 
 export const mathModels={

@@ -5,7 +5,7 @@ import {createFootprint} from './studio-light.js'
 import {dispose,makeKit} from './primitives.js'
 import {handLabel,layoutLabels,obstacles} from './label-layout.js'
 import {makeGizmo} from './gizmo.js'
-import {facePoint,lessonBack} from './model-faces.js'
+import {boardLabelPoint,facePoint,lessonBack} from './model-faces.js'
 import {lessonFrame} from './bench-framing.js'
 
 const clamp=(v,m,M)=>Math.max(m,Math.min(v,M))
@@ -184,6 +184,7 @@ export class Stage {
    const el=label.el
    if(label.offset)v.copy(facePoint(label.text,label.offset,yaw,label.anchor)).applyMatrix4(label.anchor.matrixWorld)
    else label.anchor.getWorldPosition(v)
+   if(rear)boardLabelPoint(v,label,this.k)
    v.project(this.camera)
    const x=(1+v.x)*w/2,y=(1-v.y)*h/2
    let show=Math.abs(v.x)<1&&Math.abs(v.z)<1&&y>0&&y<bottom+3

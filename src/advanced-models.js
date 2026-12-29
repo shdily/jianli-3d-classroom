@@ -137,6 +137,73 @@ function cosine(k,[a,theta],step){
  move(0);k.tick(move)
  k.label('a = '+a+' km',A,cLabel);k.label('4 km',B,oLabel);k.label(theta+'°',P,white)
  if(step>=2)k.label('c '+val(c)+' km',mul(plus(A,B),.5),pLabel)
+
+ // Print the same XY construction on the reverse. Back-face culling
+ // keeps it out of the translucent front. Retain separate source meshes
+ // for inspection but submit the stationary ink in one coloured batch.
+ const assemblies=new Map(),vertices=[],colors=[],indices=[]
+ k.root.traverse(o=>{
+  const part=o.userData.assembly
+  if(part)assemblies.set(part.name,part)
+ })
+ const ink=new T.MeshBasicMaterial({side:T.BackSide,vertexColors:true})
+ k.rearZ=-.184
+ function print(name,color,z,...shapes){
+  const positions=[],rgb=[],order=[],tint=new T.Color(color)
+  for(const shape of shapes){
+   const offset=positions.length/3,pos=shape.attributes.position
+   for(let i=0;i<pos.count;i++){
+    positions.push(pos.getX(i),pos.getY(i),z)
+    rgb.push(tint.r,tint.g,tint.b)
+   }
+   for(const i of shape.index.array)order.push(i+offset)
+   shape.dispose()
+  }
+  const source=k.mesh(colored(positions,rgb,order),ink)
+  source.userData.assembly=assemblies.get(name)
+  source.layers.set(1);source.userData.batchSource=true
+  for(const i of order)indices.push(i+vertices.length/3)
+  vertices.push(...positions);colors.push(...rgb)
+ }
+ function colored(pos,rgb,index){
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+  geo.setIndex(index)
+  return geo
+ }
+ const stroke=([x,y],[u,v],width)=>new T.PlaneGeometry(Math.hypot(u-x,v-y),width)
+  .rotateZ(Math.atan2(v-y,u-x)).translate((x+u)/2,(y+v)/2,0)
+ const disc=([u,v],r)=>new T.CircleGeometry(r,24).translate(u,v,0)
+ const lines=grid.map(([a,b])=>stroke([max(a[0],-3.08),a[1]],[min(b[0],3.08),b[1]],.008))
+ print('千米方格网','#20465a',-.166,...lines)
+ print('航线夹角','#694426',-.168,new T.CircleGeometry(.96*.57,40,0,angle).translate(...P))
+ print('夹角圆弧',white,-.17,new T.RingGeometry(.53,.56,40,1,0,angle).translate(...P))
+ for(const [name,point,color] of [['可调航线',A,cyan],['基准航线',B,orange]]){
+  print(name,color,point===A?-.172:-.174,stroke(P,point,.049))
+  print('终点标记环',color,-.182,new T.RingGeometry(.124,.153,32).translate(...point))
+  print(name,color,k.rearZ,disc(point,.089))
+ }
+ print('终点连线',pink,-.176,stroke(A,B,.043))
+ if(step>=2)print('终点连线',pink,k.rearZ,disc(mul(plus(A,B),.5),.052))
+ if(step>0){
+  const foot=p(x,0)
+  const dashes=(start,end)=>{
+   const count=Math.ceil(Math.hypot(end[0]-start[0],end[1]-start[1])/.144)
+   const at=i=>plus(mul(start,1-i/count),mul(end,i/count))
+   return Array.from({length:count},(_,i)=>stroke(at(i+.14),at(i+.86),.023))
+  }
+  if(abs(x)>1e-8)print('水平投影',cLabel,-.178,...dashes(P,foot))
+  const q=x+(x>4?-.17:.17),corner=p(q,.17)
+  print('垂线与直角标',cLabel,-.18,...dashes(foot,A),stroke(p(x,.17),corner,.018),stroke(corner,p(q,0),.018))
+ }
+ print('出发港口',white,k.rearZ,disc(P,.077))
+ const reverse=k.mesh(colored(vertices,colors,indices),ink)
+ reverse.userData.helper=true
+ const cursor=k.mesh(new T.RingGeometry(.049,.079,24),new T.MeshBasicMaterial({color:white,side:T.BackSide}))
+ cursor.userData.assembly=mover.userData.assembly
+ const follow=()=>cursor.position.set(mover.position.x,mover.position.y,k.rearZ-.003)
+ follow();k.tick(follow)
 }
 
 // Fit the bearing to the actual facets of the axle. The same profile,

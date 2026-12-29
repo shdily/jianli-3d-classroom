@@ -88,6 +88,7 @@ function badge(k,text,p,w,h,c,g){
 // Two ten-frames keep the five-plus-five grouping visible even when one side is empty.
 function split(k,[n],step){
  k.view(.046,.124,1.075)
+ k.rearZ=-.4565
  const star=new T.Shape(samples(9,(_,i)=>new T.Vector2(...polar(i*PI/5,i%2?.126:.251))))
  star.closePath()
  const stars=[]
@@ -100,20 +101,37 @@ function split(k,[n],step){
  const hub=new T.CylinderGeometry(.036,.036,.025,16).rotateX(PI/2)
  const shaft=new T.CylinderGeometry(.037,.037,1,16).rotateX(PI/2)
  const joint=new T.SphereGeometry(.037,24,10,0,tau,0,PI/2).rotateX(PI/2)
+ const rearRim=new T.TorusGeometry(.204,.023,8,28)
+ const stamp=new T.Matrix4(),rearInk=k.basic(snow)
  for(const dir of [-1,1]){
   const count=dir<0?n:10-n,shade=dir<0?blue:orange,ink=dir<0?'#074c92':'#b94317'
   const tray=name(k.group([1.777*dir,-.13,0]),'ten-frame',{count,dir})
-  studyPart(tray,'十格框','左边的框放蓝星，右边的框放橙星。每个框有两排，每排能放 5 颗星。')
+  studyPart(tray,'十格框','蓝框放蓝星，橙框放橙星。翻到背面，看白星落在哪个框里。每个框有两排，每排能放 5 颗星。')
   k.soft([3.376,2.739,.206],paint(k,ink),[0,0,-.3305],tray,.021)
   k.soft([3.333,2.67,.114],paint(k,shade),[0,0,-.1705],tray,.047)
   k.soft([3.202,2.468,.099],k.basic(dir<0?'#d9efff':'#ffefd3'),[0,-.009,-.064],tray,.049)
-  studyPart(trim(k,tray,ink,[-1,1].flatMap(sign=>[
-   [0,sign*1.123,-.4655,2.964,.121,.064],
-   [sign*1.416,0,-.4655,.132,2.125,.064],
-   [sign*1.416,sign*1.123,-.516,.258,.203,.037],
-   [-sign*1.416,sign*1.123,-.516,.258,.203,.037]
-  ])),'框背支架','翻到背面找出四个角。支架托住整块板，数星星时只看正面两排圆格。')
-  const side=dir<0?'左边':'右边'
+  const back=studyPart(k.group(O,tray),'框背支架','背面的白星标出正面放星星的位置，每排有五个圈。数数空圈，看看它们和另一块板上的白星是不是一样多。')
+  trim(k,back,ink,[-1,1].flatMap(sign=>[
+   [0,sign*1.123,-.4655,3.15,.121,.064],
+   [sign*1.519,0,-.4655,.112,2.125,.064],
+   [sign*1.519,sign*1.123,-.516,.246,.203,.037],
+   [-sign*1.519,sign*1.123,-.516,.246,.203,.037]
+  ]))
+  // The rear circles share the front wells' physical centres. Leave
+  // empty wells open and reuse the star relief, facing outwards.
+  const rings=name(new T.InstancedMesh(rearRim,paint(k,dir<0?sky:brass,.55),10),'rear-wells')
+  const marks=count?name(new T.InstancedMesh(inset,rearInk,count),'rear-stars'):null
+  back.add(rings)
+  if(marks){
+   back.add(marks)
+   k.bind(marks,0,n+dir)
+   // Back and front overlap only in a straight-on view. Don't let a
+   // hidden star catch a click through the board at an oblique angle.
+   marks.raycast=(ray,hits)=>{
+    if(ray.ray.direction.z>0)T.InstancedMesh.prototype.raycast.call(marks,ray,hits)
+   }
+  }
+  const side=dir<0?'蓝框':'橙框'
   studyPart(badge(k,count,[0,1.292,.0325],.805,.607,ink,tray),side+'数字牌',
    count===0?side+'一颗星也没有，牌上就写 0。看看另一个框，10 颗星都到那里去了。':
    count>5?side+'上排有 5 颗，下排有 '+(count-5)+' 颗。两排合起来是 '+count+' 颗，和牌上的数一样。':
@@ -123,6 +141,7 @@ function split(k,[n],step){
   const fill=k.basic(dir<0?sky:brass)
   for(let j=0;j<10;j++){
    const x=(j%5-2)*.608,y=.382-floor(j/5)*.899
+   rings.setMatrixAt(j,stamp.makeTranslation(x,y,-.4565))
    const seat=name(k.mesh(well,recess,[x,y,.0045],tray),'star-seat')
    const rim=name(k.mesh(lip,snow,[x,y,.0355],tray),'seat-lip')
    studyPart(rim,'圆格白圈','沿着白圈看，每排有 5 个位置。上排放满了，就从 5 接着数下排的星星，空圈跳过去。')
@@ -130,7 +149,8 @@ function split(k,[n],step){
    else studyPart(seat,'空圆格','每个框刚好能放 10 颗星。数一数这个框还空着几格，另一个框就有几颗星。')
    if(j>=count)continue
    const token=name(k.group([x,y,.063],tray),'star',{dir,index:j})
-   studyPart(token,dir<0?'左边的蓝星':'右边的橙星',dir<0?'点一颗蓝星，左边就少 1 颗，右边多 1 颗。再数一数，两边合起来还是 10 颗。':'点一颗橙星，右边就少 1 颗，左边多 1 颗。移到左边以后，它就变成蓝星了。')
+   token.raycast=ray=>ray.ray.direction.z<=0
+   studyPart(token,dir<0?'蓝框的星星':'橙框的星星',dir<0?'点一颗蓝星，蓝框就少 1 颗，橙框多 1 颗。两个框合起来还是 10 颗。':'点一颗橙星，橙框就少 1 颗，蓝框多 1 颗。翻到背面，点橙框里的白星也能试。')
    // A rounded tip supports the rocking star. Its back plane stays
    // tangent to the tip under both rotations, even at full extension.
    k.mesh(shell,polished,[0,0,.051],token)
@@ -142,11 +162,11 @@ function split(k,[n],step){
    studyPart([stem,tip],'托星杆','从侧面看，杆顶的小圆头托着星星。星星向前摇一下又退回原来的圆格，这颗星只数一次。')
    // Removing one from the left decreases n, removing one from the right increases it.
    k.bind(token,0,dir<0?n-1:n+1)
-   stars.push({token,stem,tip})
+   stars.push({token,stem,tip,marks})
   }
-  k.label((dir<0?'左边 ':'右边 ')+count+' 颗',[0,-1.286,.119],shade,tray)
+  k.label((dir<0?'蓝框 ':'橙框 ')+count+' 颗',[0,-1.286,.119],shade,tray)
  }
- const move=t=>stars.forEach(({token:o,stem,tip},j)=>{
+ const move=t=>stars.forEach(({token:o,stem,tip,marks},j)=>{
   const active=step===0||step===3||(step===1?o.userData.dir<0:o.userData.dir>0)
   const slot=step===2?j-n:j,total=step===1?n:step===2?10-n:10
   const wave=active?Math.exp(-((t*(total+1)-slot-1)**2)*1.187):0
@@ -156,6 +176,9 @@ function split(k,[n],step){
   stem.scale.z=o.position.z-.0235
   stem.position.z=.0235+stem.scale.z/2
   tip.position.z=o.position.z
+  const size=.52+.15*wave
+  marks.setMatrixAt(o.userData.index,stamp.makeScale(-size,size,-1).setPosition(o.position.x,o.position.y,-.4395))
+  marks.instanceMatrix.needsUpdate=true
  })
  move(0);k.tick(move)
 }

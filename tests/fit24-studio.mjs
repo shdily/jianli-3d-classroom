@@ -29,7 +29,7 @@ for(const n of [0,4,10])run('split',[n],0,(root,sample)=>{
   const [back,band,panel]=tray.children.slice(0,3).map(box)
   near(back.max.z,band.min.z)
   near(band.max.z,panel.min.z)
-  near(box(parts(tray,tray.userData.dir<0?'左边数字牌':'右边数字牌')[0]).min.z,panel.max.z)
+  near(box(parts(tray,tray.userData.dir<0?'蓝框数字牌':'橙框数字牌')[0]).min.z,panel.max.z)
   assert.equal(parts(tray,'框背支架').length,1)
   const seats=all(tray,'star-seat'),lips=all(tray,'seat-lip')
   for(const [j,seat] of seats.entries()){

@@ -1,5 +1,17 @@
 import {Vector3} from 'three'
 
+// A label can follow a handle nested in a translated or rotating group.
+// Project the live position onto the print in the board's own coordinates.
+// Do not move the handle, its drag plane or its original front label.
+export function boardLabelPoint(point,label,kit){
+ const z=label.rearZ??kit.rearZ
+ if(z===undefined)return point
+ kit.root.worldToLocal(point)
+ point.z=z
+ if(label.rearY!==undefined)point.y=label.rearY
+ return kit.root.localToWorld(point)
+}
+
 // Surface samples from the backs of the assemblies. Keep them local to the
 // picked part, so animation and the spread slider move the label with it.
 export const rearLabels={
