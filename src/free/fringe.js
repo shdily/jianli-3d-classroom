@@ -81,23 +81,45 @@ function solve(values){
 }
 
 const at=(position,span)=>span*.5*(1+position/plane)
+// Only pool identical stationary fittings on the same selectable part.
+function fittings(items){
+ const {geometry,material,parent}=items[0]
+ const batch=new T.InstancedMesh(geometry,material,items.length)
+ items.forEach((part,i)=>{
+  part.updateMatrix()
+  batch.setMatrixAt(i,part.matrix)
+  part.removeFromParent()
+ })
+ parent.add(batch)
+}
+function displayFace(k,color){
+ // Print flush with the bezel. A depth bias keeps the coplanar image
+ // readable at grazing angles without a floating gap around the edge.
+ const face=k.basic(color)
+ face.polygonOffset=true
+ face.polygonOffsetFactor=-1
+ face.polygonOffsetUnits=-1
+ return face
+}
 function monitor(k,t,color,moves,navy,steel){
  const {root,group,mesh,box,soft,basic,ball}=k
  const panel=group([0,1.275,-1.035])
  panel.name='强度分析仪'
  panel.userData.slot=5
+ const feet=[],posts=[],clips=[],screws=[]
  for(const side of [-1,1]){
-  soft([.57,.087,.56],navy,[side*3.12,-1.605,-1.035],root,.038)
-  soft([.16,1.8165,.17],steel,[side*3.12,-.65325,-1.035],root,.034)
+  feet.push(soft([.57,.087,.56],navy,[side*3.12,-1.605,-1.035],root,.038))
+  posts.push(soft([.16,1.8165,.17],steel,[side*3.12,-.65325,-1.035],root,.034))
   // Clamp the rear of the analyser to the posts below the panel seam.
-  box([.133,.19,.0325],steel,[side*3.12,.16,-1.13625],root)
+  clips.push(box([.133,.19,.0325],steel,[side*3.12,.16,-1.13625],root))
   box([.214,.559,.045],navy,[side*3.12,.3445,-1.175],root)
-  for(const y of [.16,.528])box([.092,.053,.012],steel,[side*3.12,y,-1.2035],root)
+  for(const y of [.16,.528])screws.push(box([.092,.053,.012],steel,[side*3.12,y,-1.2035],root))
  }
+ for(const set of [feet,posts,clips,screws])fittings(set)
  soft([7.65,2.04,.235],navy,[0,0,0],panel,.095)
  soft([7.49,1.91,.052],steel,[0,0,.1435],panel,.024)
- for(const y of [-.63,.63])box([5.65,.071,.039],steel,[0,y,-.137],panel)
- const face=basic('#0b2139')
+ fittings([-.63,.63].map(y=>box([5.65,.071,.039],steel,[0,y,-.137],panel)))
+ const face=displayFace(k,'#0b2139')
  if(typeof document!=='undefined'){
   face.color.set('#ffffff')
   face.map=texture(1480,360,(g,w,h)=>{
@@ -146,7 +168,7 @@ function monitor(k,t,color,moves,navy,steel){
    g.beginPath();g.arc(1300,180,102,0,Math.PI*2);g.stroke()
   })
  }
- const surface=.172
+ const surface=.1435+.052/2
  mesh(new T.PlaneGeometry(7.4,1.8),face,[0,0,surface],panel).name='条纹图'
  if(!t.measurable)return
  // 表针依次贴合表盘，轴帽随实际针数落在最上层，斜视时也共用同一读数原点。
@@ -192,7 +214,7 @@ function create(values){
   g.name=name;g.userData.slot=slot
   soft([.815,.184,.88],blue,[0,-.878,0],g,.032).name='滑座'
   mesh(guide,brass,[0,-.97,0],g).name='滑座导向块'
-  for(const side of [-1,1])for(const z of [-.28,.28])cap(g,side*.29,-.7725,z,.053,.027,brass)
+  for(const z of [-.28,.28])fittings([-1,1].map(side=>cap(g,side*.29,-.7725,z,.053,.027,brass)))
   cyl(.114,.132,.103,navy,[0,-.7345,0],g)
   return g
  }
@@ -210,15 +232,17 @@ function create(values){
  // 左、右两个支脚和后立柱都落在同一块台面上，轨道与滑座相切。
  soft([7.84,.231,2.82],navy,[0,-1.824,0],root,.06)
  soft([7.89,.06,2.86],ivory,[0,-1.6785,0],root,.026)
+ const feet=[],endCaps=[[],[]]
  for(const s of [-1,1]){
-  for(const z of [-1.01,1.01])cyl(.179,.197,.133,navy,[s*3.33,-2.006,z])
+  for(const z of [-1.01,1.01])feet.push(cyl(.179,.197,.133,navy,[s*3.33,-2.006,z]))
   box([7.47,.044,.135],blue,[0,-1.6265,Z+s*railOffset])
   rod([-3.74,-1.54725,Z+s*railOffset],[3.74,-1.54725,Z+s*railOffset],railRadius,steel).name='滑轨'+s
   for(const sign of [-1,1]){
    box([.112,.211,.173],navy,[sign*3.796,-1.543,Z+s*railOffset]).name='挡块'+sign+'／'+s
-   cap(root,sign*3.796,-1.4295,Z+s*railOffset,.04,.016,brass)
+   endCaps[sign<0?0:1].push(cap(root,sign*3.796,-1.4295,Z+s*railOffset,.04,.016,brass))
   }
  }
+ for(const set of [feet,...endCaps])fittings(set)
  const dial=(id,x,option,position)=>{
   const g=group([x,-1.824,1.41])
   g.userData.slot=id;g.name=lab.slots[id].name
@@ -285,11 +309,11 @@ function create(values){
    box([.057,t.a*scale,.008],t.mask>=3&&y>0?gold:signal,[0,y,side*.529],plate).name='缝位标记'
   }
  }
- const screen=station('接收屏',4,detector+.08)
+ const screen=station('接收屏',4,detector+.08),faceX=.082
  mount(screen,t.L?-.65:null)
  if(t.L){
-  soft([.16,1.3,1.36],navy,[0,0,0],screen,.046)
-  const face=basic('#0a1d30')
+  soft([2*faceX,1.3,1.36],navy,[0,0,0],screen,.046)
+  const face=displayFace(k,'#0a1d30')
   if(typeof document!=='undefined'){
    face.color.set('#ffffff')
    face.map=texture(256,768,(g,w,h)=>{
@@ -307,7 +331,7 @@ function create(values){
     }
    })
   }
-  const edge=.68,faceX=.082,clearance=.02
+  const edge=.68,clearance=.02
   const probe=group([0,.57*t.y/plane,edge],screen)
   probe.name='探针';probe.userData.slot=5
   soft([.211,.067,.073],gold,[0,0,.0365],probe,.021)
@@ -330,15 +354,25 @@ function create(values){
  }
  if(t.lambda){
   const start=source.position.x+.496
-  const stop=t.mask?X-.052:detector-.003
+  const target=screen.position.x-faceX,stop=t.mask?X-.052:target
   const glow=basic(color,.15)
+  glow.forceSinglePass=true
   const incident=rod([start,Y,Z],[stop,Y,Z],.47,glow)
   incident.name='入射光束'
   if(t.mask)incident.scale.z=.376/.47 // 光束略窄于两侧夹框之间的净空。
   const pulse=basic('#fff5cd')
   function ray(x0,y0,x1,y1,r,outgoing=false){
    const a=new T.Vector3(x0,Y+y0,Z),b=new T.Vector3(x1,Y+y1,Z)
-   rod(a,b,.012*r,signal).name=outgoing?'出射线':'入射线'
+   const line=rod(a,b,.012*r,signal)
+   line.name=outgoing?'出射线':'入射线'
+   if(outgoing){
+    // Shear the two end rings onto the vertical aperture and detector
+    // planes. A perpendicular cut leaves the sloped beam protruding.
+    const geometry=line.geometry=line.geometry.clone(),v=geometry.attributes.position
+    const slope=(y1-y0)/(x1-x0)
+    for(let j=0;j<v.count;j++)v.setY(j,v.getY(j)-slope*v.getX(j))
+    geometry.computeVertexNormals()
+   }
    const bead=new T.SphereGeometry(.036*r,12,8)
    for(const offset of [0,.5]){
     const dot=mesh(bead,pulse,a)
@@ -351,16 +385,22 @@ function create(values){
     })
    }
   }
-  for(const y of t.mask?centers:[0])ray(start,y,stop,y,1)
+  for(const y of t.mask?centers:[0]){
+   const film=y>0&&t.mask>=3
+   ray(start,y,t.mask?X+(film?-.0095:.052):stop,y,1)
+   if(film)rod([.0095,y,0],[.052,y,0],t.mask===3?.006:.012,signal,plate).name='调制片后光线'
+  }
   for(const y of centers){
-   // 有半径的斜光线在两端留出边距，避免越过缝片端面或接收屏。
-   const x0=X+.059,x1=detector-.009
+   // Keep a sub-pixel separation between coplanar end faces.
+   const x0=X+.052+1e-7,x1=target-1e-7
    const factor=y>0&&t.mask===3?.5:1
    const fan=new T.BufferGeometry()
    fan.setAttribute('position',new T.Float32BufferAttribute([
     x0,Y+y,Z, x1,Y-.57,Z, x1,Y+.57,Z
    ],3))
-   mesh(fan,basic(color,.116*factor)).name='衍射范围'
+   const light=basic(color,.116*factor)
+   light.forceSinglePass=true
+   mesh(fan,light).name='衍射范围'
    ray(x0,y,x1,t.L?.57*t.y/plane:y,factor,true)
   }
  }

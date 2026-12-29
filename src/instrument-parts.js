@@ -5,6 +5,64 @@ import {texture} from './primitives.js'
 export const tau=2*Math.PI,rad=Math.PI/180
 export const range=(count,fn)=>Array.from({length:count},(_,i)=>fn(i))
 export const move=(node,p)=>{node.position.set(...p);return node}
+
+// Bake only explicitly fixed branches. Unlike workshop.pack, this retains
+// the original named meshes and control ancestry for picking. The common
+// parent can move, but transforms within these branches must stay rigid.
+export function batchFixed(parent,roots,name='固定件合批'){
+ const buckets=new Map(),seen=new Set(),batches=[]
+ parent.updateWorldMatrix(true,true)
+ const inverse=parent.matrixWorld.clone().invert()
+ for(const root of roots)root.traverseVisible(o=>{
+  if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||o.userData.helper||
+     !o.layers.isEnabled(0)||seen.has(o))return
+  const {material:m,geometry:g}=o
+  if(Array.isArray(m)||!m.visible||m.transparent||m.map||m.opacity<1||
+     !g.attributes.position||g.drawRange.start||g.drawRange.count<(g.index?.count??g.attributes.position.count)||
+     Object.keys(g.morphAttributes).length)return
+  let p=o
+  while(p!==parent&&p?.visible)p=p.parent
+  if(p!==parent)return
+  const matrix=new T.Matrix4().multiplyMatrices(inverse,o.matrixWorld)
+  if(matrix.determinant()<=0)return
+  const attributes=Object.keys(g.attributes).sort().map(key=>{
+   const a=g.attributes[key]
+   return [key,a.itemSize,a.normalized,a.array.constructor.name].join('/')
+  })
+  const id=[m.id,o.renderOrder,o.castShadow,o.receiveShadow,...attributes].join('|')
+  if(!buckets.has(id))buckets.set(id,[])
+  buckets.get(id).push({o,matrix})
+  seen.add(o)
+ })
+ for(const entries of buckets.values()){
+  if(entries.length<2)continue
+  const {o:first}=entries[0]
+  const parts=entries.map(({o,matrix})=>{
+   const g=o.geometry.clone().applyMatrix4(matrix)
+   if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i))
+   return g
+  })
+  const geo=mergeGeometries(parts,false)
+  for(const g of parts)g.dispose()
+  if(!geo)continue
+  const batch=new T.Mesh(geo,first.material)
+  batch.name=name
+  batch.userData.helper=true
+  batch.renderOrder=first.renderOrder
+  batch.castShadow=first.castShadow
+  batch.receiveShadow=first.receiveShadow
+  const sources=entries.map(({o})=>o)
+  for(const o of sources){o.layers.set(1);o.userData.batchSource=true}
+  // Museum enables both layers. For a camera-layer-only ray forward hits
+  // exactly once, with the original mesh and its original face index.
+  batch.raycast=(ray,hits)=>{
+   if(!ray.layers.isEnabled(1))for(const o of sources)o.raycast(ray,hits)
+  }
+  parent.add(batch)
+  batches.push(batch)
+ }
+ return batches
+}
 export const named=(obj,name)=>{obj.name=name;return obj}
 export const view=(name,yaw,pitch,focus,height,note)=>({name,yaw,pitch,focus,height,note})
 export const val=(label,value,unit,digits=1)=>({label,value,unit,digits})

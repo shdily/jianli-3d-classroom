@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
+import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit} from '../primitives.js'
 import {workshop,named,tau} from '../instrument-parts.js'
 
@@ -133,10 +134,23 @@ function beltPaint(){
  map.needsUpdate=true
  return map
 }
+// The running surface is axisymmetric. Sample the contact arc in the
+// belt's frame, including both tangent endpoints. The spoke assembly and
+// retaining shoulders turn below it. The uncovered arc needs fewer facets.
+function tread(radius,core,edge,start,wrap){
+ const freeSteps=64,free=tau-wrap
+ const bore=core/Math.cos(Math.max(free/freeSteps,wrap/arcSteps)/2)
+ const section=[[bore,-edge],[radius,-edge],[radius,edge],[bore,edge],[bore,-edge]].map(p=>new T.Vector2(...p))
+ const arcs=[new T.LatheGeometry(section,arcSteps,start,wrap),
+  new T.LatheGeometry(section,freeSteps,start+wrap,free)]
+ const shape=mergeGeometries(arcs).rotateX(Math.PI/2)
+ for(const arc of arcs)arc.dispose()
+ return shape
+}
 function create(values){
  const m=measure(values),{left,right,gap,rpm,output,installed,speed,length,angle,sign}=m
  const k=makeKit(),{root}=k
- const {group,mesh,box,soft,mat,basic,chrome,steel,gold,rubber,white,marine,cyl,sleeve,ring,shape,bolt,text,pack}=workshop(k)
+ const {group,mesh,box,soft,mat,basic,chrome,steel,gold,rubber,white,marine,cyl,sleeve,shape,bolt,text,pack}=workshop(k)
  const tag=(o,i)=>{o.userData.slot=i;return o}
  const navy=mat('#14334e',1,.43,.31),orange=mat('#fc772c',1,.33,.33),teal=mat('#0ca492',1,.34,.29)
  const dark=mat('#0d2032'),ice=basic('#93d5e2'),amber=basic('#ffad55'),aqua=basic('#5ff7db')
@@ -170,10 +184,12 @@ function create(values){
   shape(head,.02,aqua,[0,0,.01],symbol,0)
  }else text(installed?'停机':'离带',.746,.26,[0,0,.046],signal)
  const captions=['主 '+cmLabel(left*2),'从 '+cmLabel(right*2),rpmLabel(rpm),slots[3].options[values[3]],'距 '+cmLabel(gap),installed?'已装带':'未装带']
+ const keyBase=new RoundedBoxGeometry(1.196,.423,.053,1,.026)
+ const keyFace=new RoundedBoxGeometry(1.146,.371,.023,1,.011)
  for(const [i,label] of captions.entries()){
   const plate=tag(named(group([(i-2.5)*1.266,deck-.314,.965]),slots[i].name),i)
-  soft([1.196,.423,.053],marine,[0,0,.0265],plate,.026)
-  soft([1.146,.371,.023],dark,[0,0,.0645],plate,.011)
+  mesh(keyBase,marine,[0,0,.0265],plate)
+  mesh(keyFace,dark,[0,0,.0645],plate)
   text(label,1.014,.24,[0,0,.08],plate,i===1?'#82ffe7':i===0?'#ffbf79':'#edf6fb')
  }
  const post=pedestal()
@@ -243,11 +259,16 @@ function create(values){
   bush(shaftR,.158,shaftBack-axisZ,-.8055-axisZ,tone,rotor,0)
   cyl('z',.127,.057,chrome,[0,0,shaftBack-axisZ-.0285],rotor,.137,6)
   box([.028,.113,.008],dark,[0,.022,shaftBack-axisZ-.061],rotor)
-  // Inscribe the running surface in the innermost belt chord at every
-  // phase. Spoke roots and tips follow the actual 96-sided hub and rim.
+  // Leave .005 on either side of the belt before the retaining lips.
   const outer=(r-halfThick)*Math.cos(wrap/(2*arcSteps)),inner=outer-.109,hub=.19
   named(sleeve('z',.091,hub,.332,tone,[0,0,0],rotor),prefix+'轮毂')
-  named(sleeve('z',inner,outer,.318,tone,[0,0,0],rotor),prefix+'轮缘')
+  const core=outer-.019,edgeZ=halfWidth+.005
+  const lip=[[inner,-.159],[outer,-.159],[outer,-edgeZ],[core,-edgeZ],[core,edgeZ],
+   [outer,edgeZ],[outer,.159],[inner,.159],[inner,-.159]]
+  const rim=new T.LatheGeometry(lip.map(p=>new T.Vector2(...p)),96).rotateX(Math.PI/2)
+  named(mesh(rim,tone,[0,0,0],rotor),prefix+'轮缘')
+  const lining=tread(r-halfThick,core,edgeZ,Math.PI/2+(i?-angle:angle),wrap)
+  tag(named(mesh(lining,tone,[x,axisY,axisZ]),prefix+'带面'),i)
   const edge=(rad,j)=>new T.Vector2(rad*Math.sin(j*tau/96),rad*Math.cos(j*tau/96))
   const outline=new T.Shape([
    ...Array.from({length:11},(_,j)=>edge(hub,j-5)),
@@ -268,14 +289,15 @@ function create(values){
    ...Array.from({length:7},(_,j)=>edge(hub+.009,j-3)),
    ...Array.from({length:3},(_,j)=>edge(inner-.009,1-j))
   ])
+  const stripe=mergeVertices(new T.ExtrudeGeometry(inlay,{depth:.008,bevelEnabled:false})).translate(0,0,-.004)
   for(const s of [-1,1]){
-   shape(inlay,.008,white,[0,0,s*.095],rotor,0)
+   mesh(stripe,white,[0,0,s*.095],rotor)
    sleeve('z',inner+.009,outer-.009,.016,navy,[0,0,s*.167],rotor)
-   ring('z',inner+.029,.009,chrome,[0,0,s*.184],rotor,72)
+   bush(inner+.02,inner+.038,s*.1825-.0075,s*.1825+.0075,chrome,rotor,0)
    box([.087,.044,.013],white,[0,outer-.039,s*.1815],rotor)
   }
   bush(.092,.169,.166,.205,navy,rotor,0)
-  ring('z',.148,.011,gold,[0,0,.216],rotor)
+  bush(.137,.159,.205,.225,gold,rotor,0)
   named(bush(.092,.128,.205,.2355,steel,rotor,0),prefix+'压套')
   cyl('z',.122,.054,chrome,[0,0,.2625],rotor,.116,6)
   cyl('z',.061,.007,dark,[0,0,.293],rotor,.061,6)

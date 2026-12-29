@@ -101,6 +101,17 @@ function makeBase(p,paint,values){
  const {group,box,soft,cyl,bolt,text,steel,chrome,rubber,marine,pack}=p
  const {navy,ink,amber,trim,moss}=paint
  const stand=named(group(),'拼装台')
+ // Stack the washer, head and head insert from the mounting face, including
+ // when the fitting is turned onto the side of the bench.
+ function fasten(...args){
+  const fitting=bolt(...args)
+  let offset=0
+  for(const piece of fitting.children){
+   const height=piece.geometry.parameters.height
+   piece.position.z=offset+height/2
+   offset+=height
+  }
+ }
  named(soft([8.06,.58,front*2],navy,[0,deck-.29,0],stand,.071),'底座')
  for(const dx of [-1,1])for(const dz of [-1,1]){
   const x=3.647*dx,z=dz*1.796
@@ -112,12 +123,12 @@ function makeBase(p,paint,values){
   for(const end of [-1,1]){
    const lug=group([side*4.03,deck-.294,end*1.77],stand)
    lug.rotation.y=side*Math.PI/2
-   bolt([0,0,0],lug,.066)
+   fasten([0,0,0],lug,.066)
   }
  }
  named(soft([4.972,.078,4.126],trim,[garden,deck+.039,0],stand,.037),'黄铜托边')
  named(soft([4.878,.05,4.026],moss,[garden,deck+.103,0],stand,.022),'花台底板')
- for(const dx of [-1,1])for(const dz of [-1,1])bolt([garden+dx*2.337,deck+.128,dz*1.914],stand,.041,'y')
+ for(const dx of [-1,1])for(const dz of [-1,1])fasten([garden+dx*2.337,deck+.128,dz*1.914],stand,.041,'y')
  pack(stand)
 
  const key=(i,x,w)=>{
@@ -184,14 +195,27 @@ function counter(p,paint,panel,x,name,unit,color){
   return [[0,1],[1,.5],[1,-.5],[0,-1],[-1,-.5],[-1,.5],[0,0]].map(([x,y])=>
    box(x?[.048,.141,.01]:[.185,.042,.01],dim,[x*.127,y*.196,.005],groupOfBars))
  })
+ // One illuminated batch per readout. Only the segment colours change.
+ const lights=named(new T.InstancedMesh(new T.BoxGeometry(),basic('#ffffff'),14),name+'数码段阵列')
+ meter.add(lights)
+ for(const [i,bar] of digits.flat().entries()){
+  const {width,height,depth}=bar.geometry.parameters
+  const pos=bar.position.clone().add(bar.parent.position)
+  lights.setMatrixAt(i,new T.Matrix4().makeScale(width,height,depth).setPosition(pos))
+  bar.visible=false
+ }
  return n=>{
   if(meter.userData.count===n)return
   meter.userData.count=n
   const value=String(n).padStart(2,' ')
   for(const [i,bars] of digits.entries()){
    const mask=masks[value[i]]||0
-   bars.forEach((bar,j)=>bar.material=mask&(1<<j)?lit:dim)
+   bars.forEach((bar,j)=>{
+    bar.material=mask&(1<<j)?lit:dim
+    lights.setColorAt(7*i+j,bar.material.color)
+   })
   }
+  lights.instanceColor.needsUpdate=true
  }
 }
 
@@ -421,6 +445,33 @@ function makeGarden(p,paint,data){
  return {duration,advance}
 }
 
+// Static key shells and scales have different dimensions but share finishes.
+// Keep the picking layer intact so a key still selects its own slot/value.
+function packControls(k){
+ const groups=new Map()
+ k.root.updateMatrixWorld(true)
+ k.root.traverseVisible(o=>{
+  if(!o.isMesh||o.name||o.isInstancedMesh||o.material.transparent||o.material.map)return
+  if(!groups.has(o.material))groups.set(o.material,[])
+  groups.get(o.material).push(o)
+ })
+ for(const [material,nodes] of groups){
+  if(nodes.length<2)continue
+  const geometries=nodes.map(o=>{
+   const g=o.geometry.clone().applyMatrix4(o.matrixWorld)
+   if(!g.index)g.setIndex(range(g.attributes.position.count,i=>i))
+   o.layers.set(1);o.userData.batchSource=true
+   return g
+  })
+  const fixed=named(k.mesh(mergeGeometries(geometries),material),'拼装台固定件')
+  fixed.userData.helper=true
+  fixed.raycast=(ray,hits)=>{
+   if(!ray.layers.isEnabled(1))for(const o of nodes)o.raycast(ray,hits)
+  }
+  for(const g of geometries)g.dispose()
+ }
+}
+
 function create(values){
  const k=makeKit(),p=workshop(k),data=layout(values)
  const paint={
@@ -432,6 +483,7 @@ function create(values){
  makeKeys(p,paint,values)
  const show=makeConsole(p,paint,values)
  const {duration,advance}=makeGarden(p,paint,data)
+ packControls(k)
  const update=t=>advance(T.MathUtils.clamp(t,0,duration),show)
  update(0)
  return {root:k.root,update,duration,stops}

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {makeKit,texture} from '../primitives.js'
-import {named,tau,workshop} from '../instrument-parts.js'
+import {named,tau,workshop,batchFixed} from '../instrument-parts.js'
 import {setupListening} from './beat-listening.js'
 
 const frequencies=[96,98,99,100,101,102,103,104,106,108]
@@ -149,6 +149,8 @@ function cabinet(k,p){
   cyl('z',.04,.004,p.vent,[x,y,.087],back,.04,6)
  }
  pack(back);pack(chassis)
+ // Preserve the chassis and foot plates as individual bearing surfaces.
+ return chassis.children.filter(o=>o.name!=='机壳'&&o.name!=='机脚')
 }
 
 function rotaryBank(k,p,values){
@@ -172,10 +174,10 @@ function rotaryBank(k,p,values){
   cyl('z',.296,.085,p.shell,[0,0,.1365],dial,.275)
   cyl('z',.272,.025,glow,[0,0,.1915],dial)
   cyl('z',.244,.016,p.dark,[0,0,.212],dial)
-  const dot=named(cyl('z',.035,.013,glow,point(.207,index,.2265),dial),'指示点'+i)
+  const dot=named(cyl('z',.028,.013,glow,point(.207,index,.2265),dial),'指示点'+i)
   dot.userData.index=index
   const value=row===0?frequencies[index]:row===1?amplitudes[index]:degrees[index]+'°'
-  text(String(value),.355,.164,[0,0,.226],dial,ivory)
+  text(String(value),.316,.154,[0,0,.226],dial,ivory)
   dial.userData.label=options[index]
   pack(dial)
  }
@@ -184,6 +186,7 @@ function rotaryBank(k,p,values){
   box([.046,.01,.004],p.vent,[x,y,.102],panel)
  }
  pack(panel)
+ return panel
 }
 
 function slider(k,p,index){
@@ -206,19 +209,20 @@ function slider(k,p,index){
  const grip=.61
  const handle=control(named(group([at(index),.077,grip],rail),'调频手柄'),1)
  handle.userData.slide=true
- named(soft([.344,.184,.064],k.silver,[0,0,.165-grip],handle,.026),'调频滑座')
- k.cyl('z',.082,.276,steel,[0,0,.335-grip],handle,.063,24)
- k.cyl('z',.099,.042,p.dark,[0,0,.494-grip],handle,.106,24)
- soft([.409,.292,.19],p.signal[1],[0,.033,0],handle,.048)
+ // Both ends of the spindle sit on flats, clear of the rounded edges.
+ named(soft([.344,.224,.064],k.silver,[0,0,.165-grip],handle,.026),'调频滑座')
+ named(k.cyl('z',.082,.276,steel,[0,0,.335-grip],handle,.063,24),'手柄支柱')
+ named(k.cyl('z',.099,.042,p.dark,[0,0,.494-grip],handle,.09,24),'手柄套环')
+ named(soft([.409,.292,.19],p.signal[1],[0,.006,0],handle,.048),'调频握块')
  for(const x of [-.097,0,.097]){
-  box([.027,.176,.012],p.dark,[x,.033,.101],handle)
-  box([.024,.009,.08],p.dark,[x,.1835,0],handle)
+  box([.027,.176,.012],p.dark,[x,.006,.101],handle)
+  box([.024,.009,.08],p.dark,[x,.1565,0],handle)
  }
  pack(handle)
  rail.updateWorldMatrix(true,false)
  const stops=frequencies.map((_,i)=>new T.Vector3(at(i),.077,grip).applyMatrix4(rail.matrixWorld))
  pack(rail)
- return stops
+ return {rail,stops}
 }
 
 const screenWidth=5.53,screenHeight=3.52
@@ -372,9 +376,12 @@ function create(values){
   })
  }
  const source=beats(values)
- cabinet(parts,paint)
- rotaryBank(parts,paint,values)
- const stops=slider(parts,paint,values[1])
+ const casing=cabinet(parts,paint)
+ const bank=rotaryBank(parts,paint,values)
+ const {rail,stops}=slider(parts,paint,values[1])
+ // The control positions are fixed for this setting. Exclude the scope
+ // and its live traces from the combined geometry.
+ batchFixed(root,[...casing,bank,rail],'机箱与控制台')
  const display=oscilloscope(parts,paint,source)
  const duration=source.a.amplitude||source.b.amplitude?1/clockScale:0
  let previous=-1

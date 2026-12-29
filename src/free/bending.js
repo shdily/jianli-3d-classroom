@@ -1,5 +1,7 @@
 import * as T from 'three'
-import {makeKit} from '../primitives.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {makeKit,texture} from '../primitives.js'
+import {batchRigidParts} from '../batches.js'
 import {named,rad,tau,workshop} from '../instrument-parts.js'
 
 const indices=[1,4/3,1.5,2.42],media=['空气','水','玻璃','金刚石']
@@ -61,8 +63,53 @@ const deck=-1.79,front=.91,ox=-1.89,oy=.37,beamZ=.18,tip=1.27,rim=1.78
 const point=(r,a,z)=>[r*Math.cos(a),r*Math.sin(a),z]
 function control(o,slot,value){
  o.userData.slot=slot
- if(value!==undefined)o.userData.value=value
+ if(value!==undefined){
+  o.userData.value=value
+  // Batched key faces stay on the picking layer. A default-layer
+  // raycaster can still pick an individual key through its own group.
+  o.raycast=(ray,hits)=>{
+   for(const face of o.children)if(face.userData.batchSource&&!ray.layers.test(face.layers))face.raycast(ray,hits)
+  }
+ }
  return o
+}
+
+// Keep the original pixel density, font and depth of every printed label.
+// The controls are fixed for the life of a layout, so they share one atlas.
+function packLabels(k){
+ const labels=k.readouts
+ if(!labels?.length||!labels[0].material.map.image.getContext('2d').drawImage)return
+ const width=1536,pad=10
+ let x=pad,y=pad,line=0
+ const cells=labels.map(label=>{
+  const image=label.material.map.image,w=image.width,h=image.height
+  if(x+w+pad>width){x=pad;y+=line+2*pad;line=0}
+  const cell={label,image,x,y,w,h}
+  x+=w+2*pad
+  line=Math.max(line,h)
+  return cell
+ })
+ const height=y+line+pad
+ const paint=labels[0].material.clone()
+ paint.map=texture(width,height,ctx=>{
+  for(const {image,x,y} of cells)ctx.drawImage(image,x,y)
+ })
+ paint.map.anisotropy=4
+ k.root.updateMatrixWorld(true)
+ const geometry=mergeGeometries(cells.map(({label,x,y,w,h})=>{
+  const quad=label.geometry.applyMatrix4(label.matrixWorld),uv=quad.attributes.uv
+  for(let i=0;i<uv.count;i++)uv.setXY(i,(x+w*uv.getX(i))/width,1-(y+h*(1-uv.getY(i)))/height)
+  return quad
+ }))
+ for(const label of labels){
+  label.removeFromParent()
+  label.material.map.dispose()
+  label.material.dispose()
+  label.geometry.dispose()
+ }
+ labels.length=0
+ const print=named(k.mesh(geometry,paint),'控制台与角度档印字')
+ print.raycast=()=>{}
 }
 
 function base(p,colors,index){
@@ -122,8 +169,8 @@ function consolePanel(p,colors,v,data){
  const panel=named(group([2.25,.34,0]),'测角控制台')
  const shell=group([0,0,0],panel)
  for(const x of [-1.35,1.35]){
-  soft([.526,.049,.746],steel,[x,-2.1055,-.17],shell,.022)
-  cyl('y',.179,.051,marine,[x,-2.0555,-.17],shell)
+  soft([.526,.049,.746],steel,[x,-2.1055,-.274],shell,.022)
+  cyl('y',.179,.051,marine,[x,-2.0555,-.274],shell,.103)
  }
  named(soft([3.69,4.06,.39],navy,[0,0,-.274],shell,.086),'控制台箱体')
  soft([3.611,3.975,.079],marine,[0,0,-.0395],shell,.039)
@@ -317,6 +364,8 @@ function rays(p,colors,d,dial){
  const glint=basic(d.light===1?'#ffab69':'#84ffd4',.93)
  glint.vertexColors=true
  const core=basic('#fff9cc',.94)
+ // Each luminous layer is a single sheet, including the halo disc.
+ glow.forceSinglePass=glint.forceSinglePass=core.forceSinglePass=true
  // Arrows share a direction convention with the actual ray segments.
  // At normal incidence the return uses the very same physical line.
  function ray(name,a,length,reverse=false,retrace=false){
@@ -339,12 +388,11 @@ function rays(p,colors,d,dial){
   return (enabled,t)=>{
    pulse.visible=front.visible=enabled
    pulse.position.x=front.position.x=length*(reverse?1-t:t)
-   if(reverse||retrace){
-    // Stop the glow at the emitting face, including a returning pulse.
-    const clearance=length-pulse.position.x
-    pulse.scale.x=Math.min(1,clearance/.068)
-    front.scale.x=Math.min(1,clearance/.19)
-   }
+   // Keep the luminous head out of the degree labels. The measured
+   // centre still reaches the last graduation, or the source on return.
+   const clearance=length-pulse.position.x+(reverse||retrace?0:.014)
+   pulse.scale.x=Math.min(1,clearance/.068)
+   front.scale.x=Math.min(1,clearance/.19)
    const span=length*t
    // Keep the incident segment illuminated while the outgoing fronts
    // travel. A returning pulse at normal incidence reuses this segment.
@@ -384,10 +432,13 @@ function create(values){
  }
  const duration=d.light?7.5:0
  const stops=base(p,colors,values[2])
+ const lamps=consolePanel(p,colors,values,d)
+ packLabels(k)
+ // Only fixed hardware. Optical components are built after this upload.
+ batchRigidParts(k,k.root)
  const dial=protractor(p,colors,d)
  laser(p,colors,d,dial)
  const light=rays(p,colors,d,dial)
- const lamps=consolePanel(p,colors,values,d)
  function update(seconds){
   const phase=duration?T.MathUtils.clamp(seconds/duration,0,1):0
   lamps(light(phase))

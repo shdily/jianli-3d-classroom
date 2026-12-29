@@ -1,6 +1,7 @@
 import * as T from 'three'
-import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
+import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
+import {batchRigidParts} from '../batches.js'
 import {named,workshop} from '../instrument-parts.js'
 
 const inputs=[0,3,4,6],outputs=[0,4,6,8,12],weights=[0,48,96,144,192]
@@ -111,6 +112,27 @@ function gaugeSaddle(housing,flatX,baseY){
  return mergeVertices(shell.translate(0,0,-.174).rotateY(Math.PI/2))
 }
 
+// Each set has a single rigid parent. The instance transforms stay local
+// when the tray travels, while the named originals remain pickable.
+function fixedSet(root,items){
+ batchRigidParts({root},{traverse:visit=>items.forEach(visit)})
+}
+
+// The socket and the clamp follow the facets of the case and pressure line.
+function gaugeFittings(){
+ const arc=(r,n,y)=>[-2,-1,0,1,2].map(i=>{
+  const a=i*2*Math.PI/n
+  return new T.Vector2(r*Math.sin(a),y+r*Math.cos(a))
+ })
+ const rim=arc(.881,64,0).map(p=>new T.Vector2(p.x,1.239-p.y))
+ const shoulder=.337,edge=arc(.09,24,sensorZ),back=edge[0].y
+ const pad=(profile,depth)=>new T.ExtrudeGeometry(new T.Shape(profile),{depth,bevelEnabled:false}).translate(0,0,-depth/2)
+ const socket=pad([...rim,new T.Vector2(rim.at(-1).x,shoulder),new T.Vector2(rim[0].x,shoulder)],.276)
+ const clamp=pad([...edge,new T.Vector2(.2205,back),new T.Vector2(.2205,-.532),
+  new T.Vector2(-.2205,-.532),new T.Vector2(-.2205,back)],.134).rotateX(Math.PI/2)
+ return {socket,clamp,back,shoulder}
+}
+
 function create(values){
  const {input,output,weight,stroke,speed,pressure,force,duration}=measure(values)
  const kit=makeKit(),{root}=kit
@@ -121,16 +143,16 @@ function create(values){
  const orange=mat('#ff7726',1,.27,.28),teal=mat('#00b6a0',1,.31,.24)
  const amber=basic('#ffaf44'),mint=basic('#48ffdb'),ice=basic('#e1f5ff'),blue=basic('#39627d')
  const oil=mat('#008bd4',.84,.11,.2),glass=mat('#79cae4',.115,.2,.12)
- const frame=named(group(),'机架')
+ const frame=named(group(),'机架'),stationary=[]
  named(soft([8.54,.52,2.24],navy,[0,deck-.26,0],frame,.082),'底座')
  for(const s of sides)for(const t of sides)cyl('y',.167,.076,rubber,[s*3.786,deck-.558,t*.76],frame)
  const labels=[input?'左 '+area(input):'安装左缸',output?'右 '+area(output):'安装右缸',
   weight?'载荷 '+weight+' N':'空载','行程 '+stroke+' cm',speed+' cm/s']
  for(const [i,label] of labels.entries()){
   const key=tag(named(group([(i-2)*1.658,deck-.259,1.12]),slots[i].name),i)
-  soft([1.565,.422,.069],marine,[0,0,.0345],key,.03)
+  stationary.push(soft([1.565,.422,.069],marine,[0,0,.0345],key,.03))
   soft([1.511,.37,.024],face,[0,0,.081],key,.012)
-  box([.047,.205,.01],i===1||i===2?mint:amber,[-.664,0,.098],key)
+  stationary.push(box([.047,.205,.01],i===1||i===2?mint:amber,[-.664,0,.098],key))
   text(label,1.205,.25,[.059,0,.098],key)
  }
 
@@ -146,7 +168,7 @@ function create(values){
   mesh(saddle,marine,[s*.759,0,0],panel)
  }
  // Back of the dial case and the receiver for the pressure line.
- cyl('z',.881,.276,marine,[0,1.239,sensorZ],panel,.881,64)
+ named(cyl('z',.881,.276,marine,[0,1.239,sensorZ],panel,.881,64),'后表盘壳')
  cyl('z',.802,.032,steel,[0,1.239,-.824],panel,.843,64)
  cyl('z',.698,.016,navy,[0,1.239,-.848],panel,.698,64)
  for(let i=0;i<8;i++){
@@ -158,13 +180,16 @@ function create(values){
   const g=new T.LatheGeometry(path.map(([a,b])=>new T.Vector2(a,b-h/2)),24)
   const o=mesh(g,m,p,panel)
   if(axis==='z')o.rotation.x=Math.PI/2
+  return o
  }
- cyl('y',.117,.114,steel,[0,receiverY+.057,sensorZ],panel,.139,6)
+ const {socket,clamp,back,shoulder}=gaugeFittings()
+ named(cyl('y',.117,shoulder-receiverY,steel,[0,(receiverY+shoulder)/2,sensorZ],panel,.135,6),'测压接头')
+ named(mesh(socket,steel,[0,0,sensorZ],panel),'测压接头座')
  collar('y',.091,.043,gold,[0,receiverY-.0215,sensorZ])
  // The rear clamp holds the tube clear of the instrument housing.
- box([.441,.134,.06],marine,[0,-.988,-.562],panel)
- for(const s of sides)bolt([s*.164,-.988,-.598],panel,.031).rotation.y=Math.PI
- collar('y',.09,.132,steel,[0,-.988,sensorZ])
+ named(mesh(clamp,marine,[0,-.988,0],panel),'抱箍支座')
+ for(const s of sides)bolt([s*.164,-.988,back-.006],panel,.031).rotation.y=Math.PI
+ named(collar('y',.09,.132,steel,[0,-.988,sensorZ]),'测压管抱箍')
  collar('z',.095,.113,marine,[0,lineY,-.232],.087)
  collar('z',.1,.045,gold,[0,lineY,-.311])
  soft([2.073,1.444,.07],marine,[0,-.558,.147],panel,.035)
@@ -173,7 +198,7 @@ function create(values){
  const dial=named(group([0,1.239,.112],panel),'压强表')
  cyl('z',1.041,.105,steel,[0,0,.0525],dial)
  cyl('z',.979,.038,white,[0,0,.124],dial)
- ring('z',1.004,.024,chrome,[0,0,.13],dial)
+ ring('z',1.004,.024,chrome,[0,0,.129],dial)
  const angle=n=>(210-n/2)*Math.PI/180
  for(let j=0;j<=24;j++){
   const a=angle(j*20),x=Math.cos(a),y=Math.sin(a),major=j%6===0,r=major?.606:.639
@@ -183,12 +208,13 @@ function create(values){
  }
  text('表压 / kPa',.934,.199,[0,-.713,.155],dial,'#31546a')
  if(duration){
+  cyl('z',.035,.0125,navy,[0,0,.14925],dial,.035,24)
   const pointer=named(group([0,0,.166],dial),'表针')
   pointer.rotation.z=angle(pressure)
   const hand=new T.Shape([new T.Vector2(-.14,-.052),new T.Vector2(-.14,.052),new T.Vector2(.596,0)])
   shape(hand,.021,basic('#ef4e22'),[0,0,0],pointer,0)
  }
- cyl('z',.112,.038,navy,[0,0,.196],dial)
+ cyl('z',.112,.0385,navy,[0,0,.19575],dial)
  cyl('z',.062,.021,chrome,[0,0,.2255],dial)
  const digits=named(group([0,-.411,.143],dial),'压强读数')
  soft([.626,.275,.014],navy,[0,0,.007],digits,.007)
@@ -205,6 +231,7 @@ function create(values){
   }
   for(let i=0;i<=6;i++)box([.015,.038,.012],ice,[(i/6-.5)*span,y-.306,.216],panel)
  }
+ pack(dial)
  pack(panel)
  const stops=strokes.map(n=>new T.Vector3(-4.051,zero(-1)-n*cm,.43))
  for(const s of sides){
@@ -218,6 +245,7 @@ function create(values){
    const y=zero(s)+s*j*cm,major=j%2===0
    const tick=named(box([major?.198:.11,major?.022:.014,.011],major?ice:blue,
     [-s*(major?.263:.307),y,.2405],tower),name+'刻'+j)
+   stationary.push(tick)
    if(major){
     const num=text(String(j),.228,.192,[s*.005,y,.252],tower)
     if(left&&j)for(const o of [tick,num])if(o)Object.assign(o.userData,{slot:3,value:j/2-1})
@@ -230,6 +258,7 @@ function create(values){
    slider.userData.slide=true
    soft([.235,.211,.086],orange,[0,0,.007],slider,.028)
    for(const dy of [-.036,0,.036])box([.134,.014,.011],amber,[0,dy,.0555],slider)
+   pack(slider)
   }else text('上升',.574,.216,[0,.367,.24],tower,'#5dffe1')
   const slot=left?4:2
   text(left?'速度':'载荷',.582,.232,[0,.03,.212],tower,left?'#ffbb62':'#63f9de')
@@ -238,12 +267,13 @@ function create(values){
    const key=tag(named(group([0,left?-.405-j*.523:-.292-j*.341,.198],tower),name+'按钮'+j),slot)
    key.userData.value=j
    const active=values[slot]===j,h=left?.433:.306
-   soft([.697,h,.063],active?accent:marine,[0,0,.0315],key,.031)
+   stationary.push(soft([.697,h,.063],active?accent:marine,[0,0,.0315],key,.031))
    soft([.629,h-.06,.028],face,[0,0,.077],key,.014)
    text(left?n+' cm/s':n?n+' N':'空载',.56,.192,[0,0,.097],key)
   }
  }
  pack(frame)
+ fixedSet(root,stationary)
  const movers=[]
  // A through-bore in each bottom flange leads to a quarter-turn elbow.
  // The central span and both bends share their inner and outer radii.
@@ -300,12 +330,14 @@ function create(values){
   const shell=named(sleeve('y',r,r+.048,top-floor,glass,[0,(floor+top)/2,0],body),name+'缸壁')
   shell.renderOrder=2
   // Narrow specular strips leave the liquid boundary and seals visible.
-  for(const [a,w] of [[-.874,.094],[-.715,.032],[1.111,.046]]){
-   const strip=new T.CylinderGeometry(r+.05,r+.05,top-floor-.12,6,1,true,a,w)
-   mesh(strip,basic('#dffaff',.49),[0,(floor+top)/2,0],body).renderOrder=3
-  }
+  const strips=[[-.874,.094],[-.715,.032],[1.111,.046]].map(([a,w])=>
+   new T.CylinderGeometry(r+.05,r+.05,top-floor-.165,6,1,true,a,w))
+  const highlight=mesh(mergeGeometries(strips),basic('#dffaff',.49),[0,(floor+top+.045)/2,0],body)
+  highlight.material.forceSinglePass=true
+  highlight.renderOrder=3
+  highlight.name=name+'缸壁高光'
   sleeve('y',r+.048,r+.091,.071,steel,[0,floor+.0355,0],body)
-  sleeve('y',r+.048,r+.061,.028,paint,[0,floor+.085,0],body)
+  named(sleeve('y',r+.048,r+.061,.028,paint,[0,floor+.085,0],body),name+'压圈')
   named(sleeve('y',.148,r+.09,.065,marine,[0,top+.0325,0],body),name+'导向盖')
   named(sleeve('y',.148,.246,.033,steel,[0,top+.0815,0],body),name+'导套')
   sleeve('y',r+.048,r+.067,.035,steel,[0,top-.0175,0],body)
@@ -336,10 +368,10 @@ function create(values){
   soft([1.584,.04,1.303],navy,[0,.13,0],tray,.019)
   // Capture the pointer tail in a shoe on the moving platform. The
   // leading edge remains clear of the ruler along the whole stroke.
-  box([.074,.084,.132],navy,[s*.871,.067,.422],tray)
+  named(box([.074,.084,.132],navy,[s*.871,.067,.422],tray),name+'针座')
   bolt([s*.871,.067,.494],tray,.025)
   const needle=named(group([s*(3.406-X),.075,.422],tray),name+'针')
-  const arrow=new T.Shape([[0,0],[-.154,.078],[-.154,.028],[-.327,.028],[-.327,-.028],[-.154,-.028],[-.154,-.078]]
+  const arrow=new T.Shape([[0,0],[-.154,.078],[-.154,.028],[-.253,.028],[-.253,-.028],[-.154,-.028],[-.154,-.078]]
    .map(([x,y])=>new T.Vector2(s*x,y)))
   shape(arrow,.048,accent,[0,0,0],needle,0)
   if(left){
@@ -350,15 +382,19 @@ function create(values){
    for(const rad of [.155,.289,.425])ring('y',rad,.011,steel,[0,.489,0],tray)
    text('下压',.662,.132,[0,.055,.696],tray,'#152d3b')
   }else if(duration){
+   const blocks=[]
    for(let j=0;j<values[2];j++){
     const y=.15+j*.099
     const plate=named(group([0,y,0],tray),'砝码'+j)
     soft([1.294,.013,1.034],rubber,[0,.0065,0],plate,.006)
     soft([1.424,.086,1.134],gold,[0,.056,0],plate,.022)
     for(const side of sides)box([.123,.04,.009],navy,[side*.49,.056,.5715],plate)
+    blocks.push(...plate.children)
    }
+   fixedSet(tray,blocks)
    if(weight)text('每块 48 N',1.14,.257,[0,.154+values[2]*.099,0],tray,'#503400',-Math.PI/2)
   }
+  pack(tray)
   pack(piston)
   const ratio=left?1:input/output
   movers.push(x=>{

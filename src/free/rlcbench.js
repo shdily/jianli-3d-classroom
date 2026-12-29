@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {named,rad,tau,workshop} from '../instrument-parts.js'
 
@@ -74,6 +75,58 @@ function control(node,name,slot,value){
  return node
 }
 
+// Build the render copies once in bench coordinates. Keep each original
+// under its own switch or socket so a pick still resolves to that control.
+function batchBench(k,moving){
+ const finishes=new Map()
+ k.root.updateMatrixWorld(true)
+ function collect(o){
+  if(moving.has(o)||o.userData.slide)return
+  if(o.isMesh){
+   // Avoid duplicating the dense windings and oscilloscope traces.
+   if(o.material.transparent||o.material.map||!o.geometry.attributes.uv||o.geometry.type==='TubeGeometry')return
+   if(!finishes.has(o.material))finishes.set(o.material,[])
+   finishes.get(o.material).push(o)
+  }
+  o.children.forEach(collect)
+ }
+ collect(k.root)
+ function attach(batch,sources){
+  named(batch,'谐振台固定件')
+  batch.userData.helper=true
+  for(const o of sources){o.layers.set(1);o.userData.batchSource=true}
+  batch.raycast=(ray,hits)=>{
+   // Museum already includes layer 1. A plain layer 0 ray needs the
+   // same hit records, including the owner of an individual keypad key.
+   if(!ray.layers.isEnabled(1))for(const o of sources)o.raycast(ray,hits)
+  }
+  k.root.add(batch)
+ }
+ for(const [material,sources] of finishes){
+  const shapes=new Map(),rest=[]
+  for(const node of sources){
+   if(!shapes.has(node.geometry))shapes.set(node.geometry,[])
+   shapes.get(node.geometry).push(node)
+  }
+  for(const [shape,copies] of shapes){
+   // Preserve the shared rounded key mesh instead of copying its many
+   // fillet triangles into a large static buffer for every button.
+   if(copies.length<4||shape.attributes.position.count<300){rest.push(...copies);continue}
+   const batch=new T.InstancedMesh(shape,material,copies.length)
+   copies.forEach((o,i)=>batch.setMatrixAt(i,o.matrixWorld))
+   attach(batch,copies)
+  }
+  if(rest.length<2)continue
+  const pieces=rest.map(o=>{
+   const g=new T.BufferGeometry().copy(o.geometry).applyMatrix4(o.matrixWorld)
+   if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i))
+   return g
+  })
+  attach(new T.Mesh(mergeGeometries(pieces),material),rest)
+  for(const g of pieces)g.dispose()
+ }
+}
+
 function makeBase(parts,values,paint){
  const {group,soft,cyl,box,marine,ink,chrome,steel,rubber,text,pack}=parts
  const {navy,trim,gold,grid}=paint
@@ -96,7 +149,6 @@ function makeBase(parts,values,paint){
   for(let i=-3;i<=3;i++)box([.016,.484,.064],rubber,[.008*s,0,i*.178],rail)
  }
  for(let j=-7;j<=7;j++)box([2.65,.042,.012],rubber,[2.239,.46+j*.139,back-.431],base)
- pack(base)
  // In plan view the keypad is visible behind the slider. Its rear row
  // labels the units, and the front row selects a value without a menu.
  for(let slot=0;slot<4;slot++){
@@ -122,7 +174,6 @@ function makeBase(parts,values,paint){
   for(const dy of [-.062,.062])box([.064,.045,.063],navy,[x,dy,.0315],track)
   cyl('z',.022,.012,chrome,[x,0,.107],track,.022,6)
  }
- pack(track)
  const stops=rates.map((omega,j)=>{
   const x=-.825+(j-4)*.736,selected=j===values[4]
   const key=control(group([x,-.367,0],track),'调频键'+j,4,j)
@@ -214,7 +265,7 @@ function trace(path,n,r,sides,seat){
 }
 
 function circuit(parts,values,paint){
- const {group,soft,box,cyl,mesh,text,shape,mat,chrome,steel,brass,marine,ink,pack}=parts
+ const {group,soft,box,cyl,mesh,text,shape,mat,chrome,steel,brass,marine,ink}=parts
  const {navy,gold,teal,orange}=paint
  const circuit=named(group([cx,cy,wireZ]),'串联回路')
  const wire=mat('#d97c39',1,.74,.236),copper=mat('#ff9134',1,.57,.248)
@@ -233,19 +284,21 @@ function circuit(parts,values,paint){
    cyl('z',.041,.012,chrome,[0,0,.208],contact,.041,6)
   }
   const label=slots[j].options[values[j]]
-  const badge=control(group(horizontal?[0,j?-.512:.442,0]:[0,-.427,0],unit),slots[j].name,j)
-  const w=horizontal?1.317:1.011,h=horizontal?.318:.218
-  const z=horizontal?baseZ:.27
+  const side=j===2?1:-1,offset=.43*side
+  const badge=control(group(horizontal?[0,j?-.512:.442,0]:[offset,-.427,0],unit),slots[j].name,j)
+  const w=horizontal?1.317:.621,h=horizontal?.318:.218
+  const z=horizontal?baseZ:.133
   if(!horizontal){
-   // The lower lead terminates at either end of this conducting block.
-   // The nameplate is mounted on its front, away from the lead axis.
-   named(box([.124,.118,.124],brass,[0,0,0],badge),'标牌接头'+j)
-   box([.114,.099,.208],navy,[0,0,.166],badge)
+   // Leave the short lower lead visible. A side arm carries the plaque
+   // while the square contact stays on the conductor axis.
+   named(box([.124,.118,.124],brass,[-offset,0,0],badge),'标牌接头'+j)
+   named(box([.198,.092,.092],brass,[side*.161-offset,0,0],badge),'标牌横臂'+j)
+   named(box([.104,.088,z-.046],navy,[side*.208-offset,0,(z+.046)/2],badge),'标牌支柱'+j)
   }
   const depth=horizontal?.685:.052
   soft([w,h,depth],marine,[0,0,z+depth/2],badge,.024)
   soft([w-.055,h-.041,.019],ink,[0,0,z+depth+.0095],badge,.0095)
-  text(label,w-.123,h-.072,[0,0,z+depth+.024],badge,shades[j])
+  text(label,w-(horizontal?.123:.048),h-.072,[0,0,z+depth+.024],badge,shades[j])
  }
  const direction=[]
  for(const sx of [-1,1])for(const sy of [-1,1]){
@@ -259,6 +312,7 @@ function circuit(parts,values,paint){
   const arrow=named(group([sx*1.309,sy*(Y+.17),.068],circuit),'电流方向'+sx+','+sy)
   const sign=new T.Shape([[-.179,-.032],[.054,-.032],[.054,-.089],[.179,0],[.054,.089],[.054,.032],[-.179,.032]].map(p=>new T.Vector2(...p)))
   shape(sign,.017,teal,[0,0,0],arrow,0)
+  parts.moving.add(arrow)
   direction.push([sy,arrow])
  }
  if(values[0]){
@@ -299,7 +353,6 @@ function circuit(parts,values,paint){
  const sine=new T.Curve()
  sine.getPoint=(t,p=new T.Vector3())=>p.set(.349*(t-.5),.084*Math.sin(tau*t),.299)
  mesh(trace(sine,48,.021,10,.278),values[3]?orange:steel,[0,0,0],source)
- pack(circuit)
  return q=>{
   for(const [sy,arrow] of direction){
    arrow.visible=!!q.i
@@ -312,7 +365,7 @@ function circuit(parts,values,paint){
 // The frequency sweep shows the steady power at each possible drive
 // frequency. A filled strip avoids a folded tube at very narrow peaks.
 function response(parts,m,paint){
- const {group,soft,box,text,cyl,mesh,marine,ink,basic,pack}=parts
+ const {group,soft,box,text,cyl,mesh,marine,ink,basic}=parts
  const panel=control(group([cx,cy,0]),'功率响应图',4)
  named(soft([2.223,1.507,.16-back],marine,[0,0,(back+.16)/2],panel,.083),'响应表外壳')
  soft([2.138,1.414,.056],ink,[0,0,.188],panel,.028)
@@ -327,7 +380,6 @@ function response(parts,m,paint){
  }
  for(const y of [0,1])box([width,.012,.006],paint.grid,[0,base+height*y,.224],panel)
  for(let j=0;j<21;j++)box([.048,.012,.006],paint.grid,[(j-10)*.089,base+height/2,.248],panel)
- pack(panel)
  if(!m.duration)return
  const curve=new T.BufferGeometry(),pos=[],indices=[],color=[]
  const low=new T.Color('#11424d'),high=new T.Color('#29dcc6')
@@ -351,7 +403,7 @@ function response(parts,m,paint){
 }
 
 function phasors(parts,m,paint,parent){
- const {group,cyl,sleeve,shape,box,text,marine,steel,ink,pack}=parts
+ const {group,cyl,sleeve,shape,box,text,marine,steel,ink}=parts
  const dial=named(group([-.625,.949,0],parent),'相量盘')
  cyl('z',.786,.025,marine,[0,0,.0125],dial)
  sleeve('z',.753,.786,.024,steel,[0,0,.037],dial)
@@ -383,10 +435,10 @@ function phasors(parts,m,paint,parent){
    arrow.holes.push(new T.Path(Array.from({length:64},(_,i)=>
     new T.Vector2(.0483*Math.cos(tau*i/64),.0483*Math.sin(tau*i/64)))))
    named(shape(arrow,.014,tone,[0,0,0],node,0),name+'指针')
+   parts.moving.add(node)
    node.visible=!!m.duration
    return node
   })
- pack(dial)
  const specs=[
   ['相位差 φ',m.duration?round(m.phi/rad)+'°':'—','#ffdc78'],
   ['品质因数 Q',m.assembled?round(m.Q):'—','#71f9e8'],
@@ -404,7 +456,7 @@ function phasors(parts,m,paint,parent){
 }
 
 function instrument(parts,m,paint){
- const {group,soft,box,cyl,mesh,text,face,marine,ink,pack}=parts
+ const {group,soft,box,cyl,mesh,text,face,marine,ink}=parts
  const z=.194
  const housing=named(group([2.356,.459,0]),'相位示波器')
  named(soft([2.997,3.713,z-.084-back],paint.navy,[0,0,(back+z-.084)/2],housing,.086),'仪表外壳')
@@ -421,7 +473,6 @@ function instrument(parts,m,paint){
   if(readout)readout.name=name+'瞬时值'
   for(let i=0;i<=10;i++)box([.009,.507,.004],paint.trim,[width*(i/10-.5),0,.002],row)
   for(const s of [-1,0,1])box([width,.011,.004],s?paint.trim:paint.grid,[0,s*height,.006],row)
-  pack(row)
   const level=p=>m.duration?cosine(p*span*m.omega+phase):0
   if(m.assembled){
    const path=new T.Curve()
@@ -431,6 +482,8 @@ function instrument(parts,m,paint){
   }
   const cursor=named(box([.017,.507,.009],paint.grid,[0,0,.044],row),name+'游标')
   const dot=named(cyl('z',.045,.018,paint.gold,[0,0,.0575],row),name+'光点')
+  parts.moving.add(cursor)
+  parts.moving.add(dot)
   cursor.visible=dot.visible=!!m.duration
   let last
   return (p,q)=>{
@@ -455,7 +508,6 @@ function instrument(parts,m,paint){
  text('0',.147,.137,[-1.291,-1.663,.005],screen)
  text('时间 / ms',1.088,.155,[0,-1.663,.005],screen)
  text('25.133',.523,.143,[1.124,-1.663,.005],screen)
- pack(housing)
  return (p,q)=>{
   rotate(q)
   for(const render of draw)render(p,q)
@@ -464,6 +516,7 @@ function instrument(parts,m,paint){
 
 function create(values){
  const k=makeKit(),parts=workshop(k),{root}=k
+ parts.moving=new Set()
  const paint={navy:parts.mat('#172f50'),trim:parts.mat('#194e65'),gold:parts.basic('#ffd356'),
   grid:parts.basic('#6e99b8'),orange:parts.basic('#ffac44'),teal:parts.basic('#3dffdb')}
  const stops=makeBase(parts,values,paint)
@@ -471,6 +524,7 @@ function create(values){
  const m=measure(values),{duration}=m
  response(parts,m,paint)
  const display=instrument(parts,m,paint)
+ batchBench(k,parts.moving)
  function update(t){
   const p=duration?T.MathUtils.clamp(t/duration,0,1):0,q=measure(values,p)
   current(q)

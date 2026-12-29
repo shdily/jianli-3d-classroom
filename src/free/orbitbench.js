@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit,texture} from '../primitives.js'
 import {named,rad,tau,workshop} from '../instrument-parts.js'
 
@@ -127,6 +128,7 @@ function chassis(p,paint,values){
   box([.019,.238,.012],ice,[x,0,.151],handle)
   box([.019,.012,.156],ice,[x,.2215,0],handle)
  }
+ pack(handle)
  const label=control(group([.093,deck-.2785,front]),2)
  soft([1.246,.443,.045],ink,[0,0,.0225],label,.02)
  text('e = '+eccentricities[values[2]],1.124,.291,[0,0,.051],label,'#ffca60')
@@ -150,12 +152,13 @@ function consolePanel(p,paint,values){
  const display=named(group([0,1.207,.247],panel),'实时读数')
  soft([3.371,1.583,.051],steel,[0,0,.0255],display,.024)
  soft([3.297,1.511,.042],ink,[0,0,.072],display,.02)
- box([3.109,.013,.008],navy,[0,0,.097],display)
+ for(const side of [-1,1])box([1.5475,.013,.008],navy,[side*.78075,0,.097],display)
  box([.014,1.361,.016],navy,[0,0,.101],display)
  for(const [i,label] of ['时间 / h','真近点角 / °','矢径 / km','速率 / km/s'].entries()){
   text(label,1.398,.198,[i%2?.814:-.814,i<2?.552:-.19,.10],display,'#a4c4da')
  }
  const screen=face(3.23,1.47,()=>{},[0,0,.115],display,0,0,0,205)
+ pack(display)
  const scale=control(named(group([0,.176,.247],panel),'周期刻度'),4)
  text('t / T',.512,.227,[-1.366,0,.007],scale)
  // Leave bearing surface under the entire cursor at either limit. The
@@ -169,6 +172,9 @@ function consolePanel(p,paint,values){
  }
  const hand=named(box([.043,.184,.026],amber,[0,.032,.034],scale),'周期游标')
  pack(scale)
+ // Keep each button's rounded picking surfaces in its original local
+ // frame. Only their stationary painted copies share render geometry.
+ const keys=new Map(),hit=new T.MeshBasicMaterial({visible:false})
  for(const [slot,label,list] of [
   [0,'天体',['卸下','地球','月球','火星']],
   [1,'a / Mm',axes.map(a=>String(a/1000))],
@@ -182,13 +188,31 @@ function consolePanel(p,paint,values){
   const pitch=2.703/list.length
   const seat=new RoundedBoxGeometry(pitch-.026,.414,.089,1,.04)
   const cap=new RoundedBoxGeometry(pitch-.056,.362,.051,1,.024)
-  for(const [j,s] of list.entries()){
+  for(const j of list.keys()){
    const on=j===values[slot],color=slot===4?amber:teal
    const key=control(named(group([.357+pitch*(j+.5),0,0],row),slots[slot].name+'键'+j),slot,j)
-   p.mesh(seat,on?color:p.marine,[0,0,.0445],key)
-   p.mesh(cap,on?color:ink,[0,0,.1145],key)
-   text(s,pitch-.075,slot===3?.193:.212,[0,0,.145],key,on?'#0f3046':'#e7f6ff')
+   for(const [shape,paint,z] of [[seat,on?color:p.marine,.0445],[cap,on?color:ink,.1145]]){
+    p.mesh(shape,hit,[0,0,z],key)
+    if(!keys.has(paint))keys.set(paint,[])
+    keys.get(paint).push(shape.clone().translate(row.position.x+key.position.x,y,.247+z))
+   }
   }
+  // One static label strip per row, with the same type size and pitch as
+  // the individual buttons. Hit tests pass through to the rounded keys.
+  const strip=face(2.703,slot===3?.193:.212,(ctx,w,h)=>{
+   ctx.font='700 '+Math.floor(.81*h)+'px -apple-system, BlinkMacSystemFont, Arial, sans-serif'
+   ctx.textAlign='center';ctx.textBaseline='middle'
+   list.forEach((label,j)=>{
+    ctx.fillStyle=j===values[slot]?'#0f3046':'#e7f6ff'
+    ctx.fillText(label,w*(j+.5)/list.length,h*.53,(pitch-.075)*420*.98)
+   })
+  },[.357+2.703/2,0,.145],row,0,0,0,420)
+  if(strip)strip.raycast=()=>{}
+ }
+ for(const [material,pieces] of keys){
+  const row=named(p.mesh(mergeGeometries(pieces),material,[0,0,0],panel),'按键外壳')
+  row.raycast=()=>{}
+  for(const piece of pieces)piece.dispose()
  }
  pack(panel)
  let previous
@@ -217,7 +241,7 @@ function dial(p,paint){
  named(cyl('z',2.18,.156,navy,[0,0,-.17],plate,2.18,128),'表底')
  sleeve('z',2.063,2.18,.115,steel,[0,0,-.0345],plate)
  sleeve('z',2.082,2.16,.023,navy,[0,0,.0345],plate)
- p.ring('z',2.073,.007,chrome,[0,0,.028],plate,128)
+ p.ring('z',2.073,.007,chrome,[0,0,.03],plate,128)
  for(let i=0;i<12;i++){
   const angle=tau*(i+.5)/12
   cyl('z',.023,.012,chrome,[2.12*Math.cos(angle),2.12*Math.sin(angle),.052],plate,.023,12)
@@ -225,9 +249,9 @@ function dial(p,paint){
  named(cyl('z',2.06,.092,ink,[0,0,-.046],plate,2.06,128),'坐标面')
  const blue=p.basic('#143555'),light=p.basic('#386380')
  for(let i=-8;i<=8;i++){
-  const v=i*cell,w=2*Math.sqrt(1.992**2-v*v),h=i?.009:.015
+  const v=i*cell,w=2*Math.sqrt(1.95**2-v*v),h=i?.009:.015
   box([w,h,.003],i?blue:light,[0,v,.0015],plate)
-  box([h,w,.006],i?blue:light,[v,0,.003],plate)
+  box([h,w,.003],i?blue:light,[v,0,.0045],plate)
  }
  for(let i=0;i<120;i++){
   const a=tau*i/120,h=i%5?.035:.075,r=2.049-h/2
@@ -277,7 +301,7 @@ function globe(p,data,body,plate){
   })
  }
  const focus=control(named(p.group([unit*data.a*data.e,0,.05],plate),'引力焦点'),0)
- p.cyl('z',R,.009,p.ink,[0,0,-.0045],focus)
+ p.cyl('z',R,.009,p.ink,[0,0,-.0045],focus,R,64)
  named(p.mesh(shape,material,[0,0,0],focus),'中心天体球面')
 }
 
@@ -334,11 +358,11 @@ function track(p,paint,data,body,plate){
  for(const s of [-1,1]){
   // The hinge is supported by a short yoke on the bus. Keep the
   // panel backs clear of the raised orbit even at periapsis.
-  box([.032,.018,.014],steel,[s*.073,0,0],satellite)
+  box([.006,.018,.014],steel,[s*.062,0,0],satellite)
   cyl('y',.012,.046,gold,[s*.077,0,0],satellite,.012,12)
-  soft([.079,.065,.022],p.marine,[s*.1285,0,0],satellite,.008)
+  soft([.079,.065,.022],p.marine,[s*.1285,0,0],satellite,.003)
   for(const j of [-1,0,1])box([.015,.048,.004],ice,[s*.1285+.022*j,0,.013],satellite)
-  for(const side of [-1,1])box([.072,.005,.006],steel,[s*.1285,side*.027,.012],satellite)
+  for(const side of [-1,1])box([.072,.005,.006],steel,[s*.1285,side*.027,.014],satellite)
   box([.071,.009,.005],steel,[s*.1285,0,-.0135],satellite)
  }
  p.pack(satellite)

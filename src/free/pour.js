@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit,texture} from '../primitives.js'
 import {named,workshop} from '../instrument-parts.js'
 
@@ -121,9 +122,9 @@ function create(values){
   bolt([s*3.52,-1.718,t*1.29],base,.051,'y')
  }
  // The raised collector and the main cup each have a solid, level floor.
- soft([2.16,.39,1.55],navy,[2.49,-1.525,0],base,.064)
- soft([2.1,.07,1.5],teal,[2.49,-1.295,0],base,.024)
- text('接水杯   mL',1.45,.245,[2.49,-1.52,.781],base)
+ soft([2.22,.39,1.55],navy,[2.45,-1.525,0],base,.064)
+ soft([2.14,.07,1.526],teal,[2.45,-1.295,0],base,.024)
+ text('接水杯   mL',1.45,.245,[2.45,-1.52,.781],base)
  const captions=[cup.name,ml(water),...objects.map(p=>p.name),slots[4].options[values[4]],ml(step)+'/格']
  const active=[cream,aqua,...colors,cream,amber]
  for(const [i,label] of captions.entries()){
@@ -135,31 +136,54 @@ function create(values){
 
  // Leave a real opening above the spillway. All other edges have a
  // retaining lip, so the only route out leads into the small cup.
- const gap=.237,wall=.038
+ // Pack also the rounded trim and the matching transparent panels of
+ // each stationary assembly. The glass still has separate front/back passes.
+ function packFrame(parent){
+  pack(parent)
+  const sets=new Map()
+  for(const node of parent.children){
+   if(!node.isMesh||node.material.map||node.geometry.index&&!node.material.transparent)continue
+   if(!sets.has(node.material))sets.set(node.material,[])
+   sets.get(node.material).push(node)
+  }
+  for(const [paint,nodes] of sets){
+   if(nodes.length<2)continue
+   const parts=nodes.map(o=>{
+    o.updateMatrix()
+    return o.geometry.clone().applyMatrix4(o.matrix)
+   })
+   mesh(mergeGeometries(parts),paint,[0,0,0],parent)
+   nodes.forEach(o=>o.removeFromParent())
+   parts.forEach(g=>g.dispose())
+  }
+ }
+ const gap=.237,wall=.038,collar=.069,offset=.05,ruleDepth=offset+collar+.029
  function vessel(x,y,width,depth,h,drain){
   const g=named(group([x,y,0]),drain?'量杯内腔':'接水内腔')
-  const rim=h+.17
+  const rim=h+.17,trim=.056,sideDepth=depth+2*wall
   for(const s of both){
    const z=s*(depth/2+wall/2)
-   box([width,rim,wall],glass,[0,rim/2,z],g)
+   box([width,rim-2*trim,wall],glass,[0,rim/2,z],g)
+   // The collars clear the wet corner on the diagonal. Their front
+   // tangents are the mounting planes for the volume and height rules.
    for(const t of both){
-    const u=t*(width/2+wall/2)
-    cyl('y',.046,rim,edge,[u,rim/2,z],g)
-    for(const end of [.058,rim-.048])cyl('y',.069,.09,teal,[u,end,z],g)
+    const u=t*(width/2+offset),v=s*(depth/2+offset)
+    cyl('y',.046,rim-.18,edge,[u,rim/2,v],g)
+    for(const end of [.045,rim-.045])cyl('y',collar,.09,teal,[u,end,v],g)
    }
-   const cut=drain&&s>0,sideH=cut?h:rim,u=s*(width/2+wall/2)
-   box([wall,sideH,depth],glass,[u,sideH/2,0],g)
+   const cut=drain&&s>0,sideH=cut?h:rim-trim,u=s*(width/2+wall/2)
+   box([wall,sideH-trim,sideDepth],glass,[u,(sideH+trim)/2,0],g)
    for(const end of [.028,rim-.028]){
-    soft([width,.056,.058],teal,[0,end,z],g,.014)
-    if(!cut||end===.028)soft([.058,.056,depth],teal,[u,end,0],g,.014)
+    soft([width,trim,wall],teal,[0,end,z],g,.01)
+    if(!cut||end===.028)soft([wall,trim,sideDepth],teal,[u,end,0],g,.01)
    }
    if(cut)for(const t of both){
-    const d=depth/2-gap,v=t*(gap+d/2)
-    box([wall,.17,d],glass,[u,h+.085,v],g)
-    soft([.058,.056,d],teal,[u,rim-.028,v],g,.014)
+    const d=sideDepth/2-gap,v=t*(gap+d/2)
+    box([wall,.17-trim,d],glass,[u,h+(.17-trim)/2,v],g)
+    soft([wall,trim,d],teal,[u,rim-.028,v],g,.01)
    }
   }
-  pack(g)
+  packFrame(g)
  }
  vessel(main,floor,W,D,H,true)
  vessel(catcher,catchFloor,5*cm,4*cm,6*cm,false)
@@ -178,33 +202,49 @@ function create(values){
   k.rod([u,-.406,z],[u+.737,-.094,z],.029,steel,spout)
   box([1.447,.047,.089],navy,[u+.076,-.0885,z],spout)
  }
- pack(spout)
+ packFrame(spout)
  // A vertical metric rule and a volumetric scale share a single zero.
  // Tick centres are tied to exact volumes, including the spillway mark.
  function ruler(name,index,x,y,z,sign,max,division,major,unit,w,tag){
   const g=part(name,[x,y,z],index)
   soft([w,max*unit+.222,.058],navy,[sign*w/2,max*unit/2+.111,0],g,.024)
   const bars=named(group(undefined,g),'刻线')
+  const marks=[[],[]]
   for(let n=division;n<=max;n+=division){
    const big=n%major===0,len=w*(big?.32:.166)
-   box([len,big?.023:.013,.007],big?cream:steel,[sign*len/2,n*unit,.033],bars)
+   const tick=box([len,big?.023:.013,.007],big?cream:steel,[sign*len/2,n*unit,.033],bars)
+   marks[+big].push(tick)
    if(big)text(String(n),w*.63,.195,[sign*w*.666,n*unit,.04],g)
+  }
+  // Retain the calibrated ticks on the picking layer. Each length
+  // needs just one fixed instance buffer, independent of the scale.
+  for(const ticks of marks){
+   if(!ticks.length)continue
+   const batch=new T.InstancedMesh(ticks[0].geometry,ticks[0].material,ticks.length)
+   ticks.forEach((tick,i)=>{
+    tick.layers.set(1)
+    tick.updateMatrix()
+    batch.setMatrixAt(i,tick.matrix)
+   })
+   batch.raycast=()=>{}
+   g.add(named(batch,'刻线阵列'))
   }
   if(tag)text(tag,w*.78,.15,[sign*w*.585,max*unit+.147,.04],g,'#7de8fa')
   return g
  }
- const left=main-W/2,z=D/2+.098
+ const left=main-W/2,z=D/2+ruleDepth
  ruler('毫升尺',5,left,floor,z,-1,cap,step,100,cm/area,.617,'mL')
  ruler('高度尺',0,main+W/2,floor,z,1,cup.height,1,2,cm,.411,'cm')
- ruler('溢水尺',0,catcher+2.5*cm,catchFloor,2*cm+.099,1,120,10,20,cm/20,.536)
+ ruler('溢水尺',0,catcher+2.5*cm,catchFloor,2*cm+ruleDepth,1,120,10,20,cm/20,.536)
  const before=part('初始标记',[left,floor+water*cm/area,z+.05],1)
  before.visible=!!water
  for(let j=0;j<7;j++)box([.09,.022,.012],amber,[.06+j*.168,0,0],before)
+ pack(before)
  const pointer=part('读数标记',[left,floor,z+.08],1)
  pointer.visible=!!water
  box([.57,.036,.016],aqua,[.118,0,0],pointer)
  cyl('z',.054,.025,aqua,[.391,0,.017],pointer)
- const overflow=part('接水标记',[catcher+2.5*cm,catchFloor,2*cm+.152],0)
+ const overflow=part('接水标记',[catcher+2.5*cm,catchFloor,2*cm+ruleDepth+.053],0)
  box([.42,.031,.016],aqua,[-.092,0,0],overflow)
 
  // Gantry supported behind the vessel, with two independently driven drums.
@@ -273,13 +313,15 @@ function create(values){
   }
   return {body,cord,dial,tip:y*cm}
  })
- pack(base)
+ packFrame(base)
 
  // The liquid is rendered only at its boundary. Retract the surface on
  // either side of each solid while the waterline intersects that layer.
  function liquid(name,x,y,w,d,mainCup){
   const g=named(group([x,y,0]),name),walls=group(undefined,g)
   const sides=basic('#0579d9',.45),top=mat('#25d5fd',.52,.08,.21)
+  // Each patch is a single flat sheet, with no back layer to sort.
+  sides.forceSinglePass=top.forceSinglePass=true
   if(typeof document!=='undefined'){
    sides.map=texture(4,192,(ctx,W,H)=>{
     const grad=ctx.createLinearGradient(0,0,0,H)
@@ -311,6 +353,7 @@ function create(values){
    }
   }
   if(!mainCup)patch(w,d,0,0)
+  pack(surface)
   return (level,bottom)=>{
    g.visible=level>0
    walls.scale.y=surface.position.y=level*cm
@@ -333,6 +376,13 @@ function create(values){
  // A 1 mL tracer leaves when the centre of its portion crosses the lip.
  // Give the collector the same transit delay, including for two bursts.
  const drops=[],blue=basic('#018cf8'),bead=new T.SphereGeometry(.046,12,8)
+ const stream=spill?new T.InstancedMesh(bead,blue,spill):null
+ if(stream){
+  stream.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  stream.frustumCulled=false
+  stream.raycast=()=>{}
+  root.add(named(stream,'溢水滴阵列'))
+ }
  for(let i=0;i<spill;i++){
   let lo=0,hi=duration
   for(let k=0;k<19;k++){
@@ -341,6 +391,7 @@ function create(values){
    else hi=t
   }
   const dot=named(mesh(bead,blue,[0,0,0]),'水滴')
+  dot.layers.set(1)
   drops.push({dot,start:hi,z:((i%3)-1)*.094})
  }
  function update(t){
@@ -359,6 +410,8 @@ function create(values){
    cord.scale.y=anchor-head
    dial.rotation.z=-(11.3-bottom[i])*cm/.109
   })
+  if(!stream)return
+  stream.count=0
   for(const {dot,start,z} of drops){
    const p=(t-start)/transit
    dot.visible=p>=0&&p<1
@@ -367,7 +420,11 @@ function create(values){
    dot.position.set(T.MathUtils.lerp(spout.position.x,exit+.05,Math.min(1,p/.52))+.325*q,
     T.MathUtils.lerp(lip+.054,overflow.position.y+.046,q*q),z)
    dot.scale.setScalar(Math.min(1,p*28,(1-p)*28))
+   dot.updateMatrix()
+   stream.setMatrixAt(stream.count++,dot.matrix)
   }
+  stream.visible=stream.count>0
+  stream.instanceMatrix.needsUpdate=stream.visible
  }
  update(0)
  return {root,duration,update}

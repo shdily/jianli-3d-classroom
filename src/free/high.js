@@ -2,6 +2,7 @@ import * as T from 'three'
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {workshop} from '../instrument-parts.js'
+import {batchRigidParts} from '../batches.js'
 
 const parts=['空','点光源','平行光源','凸透镜 +10 cm','凸透镜 +15 cm','凹透镜 −10 cm','光屏']
 const slots=Array.from({length:7},(_,i)=>({name:i*10+' cm',options:parts}))
@@ -96,8 +97,10 @@ function create(v){
   if(dir==='z')o.rotation.x=Math.PI/2
   return o
  }
- function rim(r,t,m,x,parent){
-  const o=ring(r,t,m,[x,0,0],parent)
+ // The ten-sided wire section has two vertices on each axial crest.
+ // Position the crest against the face, including the recessed emitter.
+ function rim(r,t,m,face,parent,side=1){
+  const o=ring(r,t,m,[face+side*t*Math.sin(.4*Math.PI),0,0],parent)
   o.rotation.set(0,Math.PI/2,0)
   return o
  }
@@ -115,10 +118,10 @@ function create(v){
   const coords={a:[0,1],b:[1,.5],c:[1,-.5],d:[0,-1],e:[-1,-.5],f:[-1,.5],g:[0,0]}
   for(const id of segments[n]){
    const [dx,dy]=coords[id]
-   box(dx?[.014,.064,.005]:[.074,.014,.005],ticks,[x+dx*.038,-1.423+dy*.07,.634])
+   box(dx?[.014,.064,.005]:[.074,.014,.005],ticks,[x+dx*.038,-1.437+dy*.07,.6325])
   }
  }
- soft([7.92,.34,1.26],ink,[0,-1.37,0],root,.04)
+ soft([7.92,.34,1.26],ink,[0,-1.37,0],root,.02)
  soft([7.94,.08,1.28],navy,[0,-1.58,0],root,.02)
  for(const s of [-1,1]){
   for(const z of [-.36,.36]){
@@ -135,7 +138,7 @@ function create(v){
  }
  for(let i=0;i<=60;i++){
   const len=i%10===0?.129:i%5===0?.09:.052
-  box([.015,len,.006],i%10===0?amber:ticks,[X(i),-1.209-len/2,.633])
+  box([.015,len,.006],i%10===0?amber:ticks,[X(i),-1.221-len/2,.633])
   if(i%10===0){
    if(i>0)numeral(i/10,X(i)-.056)
    numeral(0,X(i)+(i>0?.056:0))
@@ -147,8 +150,8 @@ function create(v){
   const radius=aperture*R
   bezel(radius,radius+.103,.13,navy,head)
   for(const sign of [-1,1]){
-   rim(radius+.022,.018,steel,.061*sign,head)
-   rim(radius+.064,.022,accent,.065*sign,head)
+   rim(radius+.022,.018,steel,.065*sign,head,sign)
+   rim(radius+.064,.022,accent,.065*sign,head,sign)
   }
   // The two refracting surfaces meet the ring with a finite edge thickness.
   const profile=[]
@@ -178,22 +181,22 @@ function create(v){
   barrel(r+.025,.065,brass,-.0405,0,0,head)
   barrel(r-.04,.004,ink,-.006,0,0,head)
   barrel(parallel?1.5*R:.086,.004,amber,-.002,0,0,head).name='发光面'
-  if(parallel)for(let j=1;j<=3;j++)rim(.15*j,.009,warm,.009,head)
+  if(parallel)for(let j=1;j<=3;j++)rim(.15*j,.009,warm,0,head)
   else{
-   rim(.112,.018,steel,.014,head)
-   ball(.064,warm,[0,0,0],head)
+   rim(.112,.018,steel,-.004,head)
+   mesh(new T.SphereGeometry(.064,32,11,0,2*Math.PI,0,Math.PI/2).rotateZ(-Math.PI/2),warm,[0,0,0],head)
   }
  }
  function screen(head){
   const r=screenRadius*R
   bezel(r,r+.083,.115,ink,head)
   for(const s of [-1,1]){
-   rim(r+.043,.015,brass,s*.058,head)
+   rim(r+.043,.015,brass,s*.0575,head,s)
    for(let j=0;j<24;j++){
     const a=Math.PI*j/12
     box([.003,.06,j%6?.012:.024],navy,[s*.0095,.81*Math.cos(a),.81*Math.sin(a)],head).rotation.x=a
    }
-   for(const rr of [.34,.68])rim(rr,.004,steel,s*.012,head)
+   for(const rr of [.34,.68])rim(rr,.004,steel,s*.008,head,s)
   }
   barrel(r,.016,ceramic,0,0,0,head).name='screen'
  }
@@ -222,10 +225,14 @@ function create(v){
   mesh(base,brass,[x,top-.0365,0],parent).name='镜架鞍座'
   for(const s of [-1,1])mesh(cheek,brass,[x,top,0],parent).rotation.y=s*Math.PI/2
  }
+ let empty
  const stations=slots.map((slot,i)=>{
-  const p=v[i],g=group([X(i*10),0,0])
+  const p=v[i],g=!p&&empty?empty.clone():group()
+  if(!g.parent)root.add(g)
+  g.position.x=X(i*10)
   g.userData.slot=i
   g.name='station-'+i
+  if(!p&&empty)return g
   soft([.55,.105,.77],p?navy:ink,[0,-1.0305,0],g,.026).name='导轨滑座'
   const postX=isSource(p)?-.105:0
   barrel(.147,.063,p?brass:steel,postX,-.9465,0,g,'y')
@@ -236,6 +243,7 @@ function create(v){
   if(!p){
    barrel(.107,.014,ink,0,-.908,0,g,'y')
    for(const w of [true,false])box(w?[.127,.007,.02]:[.02,.007,.127],ticks,[0,-.8975,0],g)
+   empty=pack(g)
    return g
   }
   const head=group([0,Y,0],g)
@@ -306,7 +314,7 @@ function create(v){
     barrel(Math.max(.035,size),.008,b.sharp?core:basic('#ff9d25',.62),s*.02,Y,0,screen).name='spot'
     if(b.sharp){
      barrel(.018,.009,warm,s*.0285,Y,0,screen)
-     rim(.092,.008,amber,s*.016,screen).position.y=Y
+     rim(.092,.008,amber,s*.008,screen,s).position.y=Y
     }
    }
   }
@@ -317,14 +325,18 @@ function create(v){
     const at=x=>[x,Y+sign*last.y*(x-X(b.focus))/(last.x-X(b.focus)),0]
     for(let x=left;x<last.x;x+=.105)rod(at(x),at(Math.min(last.x,x+.06)),.01,violet,rays)
    }
+   pack(rays)
   }
  }
  paths.forEach(light)
- for(const station of stations)pack(station)
+ stations.forEach((g,i)=>{if(v[i])pack(g)})
  pack(root)
+ // Keep the named ray, pulse and station nodes as the picking and animation
+ // sources. Identical geometry is drawn once across the entire bench.
+ batchRigidParts(k,root)
  const update=t=>pulses.forEach(move=>move(t))
- update(0)
- return {root,update,duration:pulses.length?Infinity:0}
+ update(0);k.flush()
+ return {root,update,flush:k.flush,duration:pulses.length?Infinity:0}
 }
 
 export const lab={

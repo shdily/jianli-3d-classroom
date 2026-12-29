@@ -89,17 +89,21 @@ function makeBack(p,paint,dial,foot){
  const {group,soft,cyl,box,ring,marine,steel,pack}=p
  const back=named(group([0,0,-.36],dial),'钟背检修盖')
  // Offset the cover above the support, while keeping the bearing on the
- // same axis as the three hands. The ribs meet the central seat and rim.
+ // same axis as the three hands. Leave a narrow land at both rib ends.
  cyl('z',.946,.052,marine,[0,.532,-.026],back,.966,72)
- ring('z',.88,.022,steel,[0,.532,-.074],back,56)
- cyl('z',.183,.066,paint.navy,[0,0,-.085],back,.196,36)
+ named(ring('z',.88,.022,steel,[0,.532,-.074],back,56),'检修盖压圈')
+ named(cyl('z',.183,.066,paint.navy,[0,0,-.085],back,.196,36),'钟背轴座')
  cyl('z',.118,.024,steel,[0,0,-.13],back,.13,32)
  cyl('z',.072,.018,p.gold,[0,0,-.151],back,.072,6)
+ const ribs=named(group(undefined,back),'检修盖加强筋')
  for(const a of [-Math.PI/2,0,Math.PI/2]){
-  const r=.532*Math.cos(a)+Math.sqrt(.86**2-(.532*Math.sin(a))**2)
-  const rib=box([.057,r-.179,.031],paint.navy,polar((r+.179)/2,a,-.0675),back)
+  // For the two transverse ribs the outer corner is farther from
+  // the offset cover centre than the midpoint of the end face.
+  const r=.532*Math.cos(a)+Math.sqrt(.85**2-(.532*Math.abs(Math.sin(a))+.0285)**2)
+  const rib=box([.057,r-.203,.031],paint.navy,polar((r+.203)/2,a,-.0675),ribs)
   rib.rotation.z=-a
  }
+ pack(ribs)
  for(let j=0;j<6;j++){
   const a=tau*j/6+tau/12
   rearScrew(p,paint,back,.791*Math.sin(a),.532+.791*Math.cos(a),-.052,a)
@@ -157,7 +161,7 @@ function makeDial(parts,paint){
  }
  const scale=named(group([0,0,0],dial),'分度圈')
  for(let j=0;j<60;j++){
-  const major=j%5===0,h=major?.159:.088
+  const major=j%5===0,h=major?.119:.088
   const mark=named(box([major?.052:.023,h,.014],major?ink:tick,polar(1.389-h/2,tau*j/60,.047),scale),'分度'+j)
   mark.rotation.z=-tau*j/60
   if(major)control(mark,1,j/5)
@@ -181,7 +185,9 @@ function makeHands(parts,dial){
  const hands=names.map((name,i)=>{
   const z=[.102,.184,.257][i],depth=[.056,.044,.028][i]
   const hand=control(named(group([0,0,z],dial),name),i)
-  const L=[1.001,1.209,1.282][i],w=[.098,.055,.021][i],cap=[.166,.108,.059][i]
+  // Leave the five-minute targets exposed even at the oblique view,
+  // where parallax shifts the high second hand toward the scale.
+  const L=[1.001,1.209,1.248][i],w=[.098,.055,.021][i],cap=[.166,.108,.059][i]
   const tail=[.299,.348,.453][i],neck=i===2?.209:.161
   const right=[[0,L],[cap,L-.212],[w,L-.194],[w,neck],[.103,.074],[.103,-.074],
    [w,-.162],[w,-tail+.092],[.084,-tail+.08],[.084,-tail+.028],[.06,-tail]]
@@ -240,6 +246,10 @@ function digital(parts,panel,paint){
   })
  })
  for(const x of [-.415,.415])for(const y of [-.084,.084])cyl('z',.028,.012,on,[x,y,.049],digits,.028,16)
+ // Keep the six original digit targets and their independently lit
+ // bars. Submit only two banks of bars, refreshed on whole seconds.
+ const display={root:digits}
+ batchRigidParts(display,digits)
  let prev
  return now=>{
   const whole=Math.floor(now+1e-10)
@@ -251,6 +261,7 @@ function digital(parts,panel,paint){
    const active=value[i]===' '?'':pattern[value[i]]
    for(const bar of bars)bar.visible=active.includes(bar.name)
   }
+  display.flush()
  }
 }
 

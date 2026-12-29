@@ -70,6 +70,19 @@ function create(values){
  const fixed=group(),slide=named(group(),'滑座')
  const pick=(o,i)=>{o.userData.slot=i;return o}
  const control=(i,p)=>pick(named(group(p),slots[i].name),i)
+ // Coplanar legends travel together. Use one texture per rigid strip,
+ // preserving the size and position of each inscription and its key.
+ function legends(items,width,height,p,parent){
+  face(width,height,(c,w,h)=>{
+   c.textAlign='center';c.textBaseline='middle'
+   for(const [label,x,y,maxWidth,size,color] of items){
+    c.font='700 '+Math.floor(.81*size*h/height)+'px -apple-system, BlinkMacSystemFont, Arial, sans-serif'
+    c.fillStyle=color
+    c.fillText(label,w*(.5+(x-p[0])/width),h*(.5+(p[1]-y+.03*size)/height),maxWidth*w/width*.98)
+   }
+  },p,parent,0,0,0,420)
+ }
+ const fixedNumbers=[],movingNumbers=[]
  // The rear slide travels in front of the two pillars. The scale faces
  // share a plane so the orthographic view has no parallax.
  soft([8.32,.53,1.90],navy,[0,deck-.265,0],fixed,.08)
@@ -94,9 +107,10 @@ function create(values){
  for(let i=-1;i<=45;i++){
   const x=origin+datum+i*pitch,long=i%5===0,h=long?.39:.253
   box([long?.029:.017,h,.006],ink,[x,.623+h/2,.159],fixed)
-  if(long)text(String(i),.43,.268,[x,1.174,.164],fixed,'#102940')
+  if(long)fixedNumbers.push([String(i),x,1.174,.43,.268,'#102940'])
  }
- text('mm',.45,.23,[-3.565,1.187,.166],fixed,'#0e657b')
+ fixedNumbers.push(['mm',-3.565,1.187,.45,.23,'#0e657b'])
+ legends(fixedNumbers,7.73,.29,[0,1.174,.158],fixed)
  for(const x of [-3.72,3.72])bolt([x,.845,.162],fixed,.049)
  // Offset the printed zero on both scales from the jaw face by the same
  // amount. Negative zero error then remains visible even at full closure.
@@ -131,15 +145,19 @@ function create(values){
  for(let i=0;i<=n;i++){
   const x=rulerZero+i*spacing,long=i%5===0,h=long?.293:.18
   box([long?.023:.016,h,.006],i===0?warm:white,[x,.575-h/2,.159],carriage)
-  if(long)text(String(i),.315,.236,[x,.133,.165],carriage,i===0?'#ffc06a':'#e4f6ff')
+  if(long)movingNumbers.push([String(i),x,.133,.315,.236,i===0?'#ffc06a':'#e4f6ff'])
  }
- if(n===10)text('0.1 mm',1.10,.293,[2.40,.267,.168],carriage,'#61ffe0')
+ if(n===10)movingNumbers.push(['0.1 mm',2.40,.267,1.10,.293,'#61ffe0'])
+ legends(movingNumbers,3.2,.43,[1.58,.215,.158],carriage)
  const marks=named(group([0,0,0],slide),'终态指示')
  for(const i of near){
   const x=rulerZero+i*spacing,dx=(whole+i)*pitch-q.indication*unit-i*spacing
   const color=near.length===1?aqua:warm
-  named(box([.045,.285,.008],color,[x,.442,.17],marks),'游标线'+i)
-  named(box([.045,.285,.008],color,[x+dx,.752,.17],marks),'主尺线'+i)
+  // Trace the full engraved tick on each scale. The two strokes end at
+  // their respective reading edges, with the joint between them clear.
+  const lower=i%5?.18:.293,upper=(whole+i)%5?.253:.39
+  named(box([i%5?.022:.029,lower,.004],color,[x,.575-lower/2,.164],marks),'游标线'+i)
+  named(box([(whole+i)%5?.023:.035,upper,.004],color,[x+dx,.623+upper/2,.164],marks),'主尺线'+i)
  }
  // A relieved shank leaves the replaceable flat measuring face in
  // contact with the block. Its x datum stays exactly at the jaw origin.
@@ -175,6 +193,7 @@ function create(values){
    box([block*unit-.115,.034,.01],teal,[0,-.403,s*.36],g)
    text('A',.503,.494,[0,.047,s*.36],g,'#b5edff',0,s<0?Math.PI:0)
   }
+  pack(g)
  }
  if(shim){
   const w=shim*unit
@@ -209,8 +228,8 @@ function create(values){
  slots.forEach(({name},i)=>{
   const key=control(i,[(i-2)*1.35,-1.979,.95])
   soft([1.216,.303,.085],i===2?brass:i===1?blue:teal,[0,0,.0425],key,.032)
-  text(name,1.02,.245,[0,0,.089],key)
  })
+ legends(slots.map(({name},i)=>[name,(i-2)*1.35,-1.979,1.02,.245,'#ecf8fa']),6.48,.25,[0,-1.979,1.037],fixed)
  pack(fixed);pack(carriage);pack(screw);pack(display)
  function update(t){
   const p=T.MathUtils.clamp(t/duration,0,1),ease=p*p*(3-2*p)

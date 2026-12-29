@@ -239,7 +239,8 @@ function makePanel(parts,paint,values,plan){
  const {group,box,cyl,soft,steel,marine,chrome,text,pack}=parts
  const {navy,ink,gold}=paint
  const panel=named(group([panelX,0,0]),'入库面板')
- named(soft([3.165,.102,1.173],marine,[0,floor+.051,0],panel,.04),'面板支座')
+ // Both rear feet need a flat seat before the plinth starts rounding off.
+ named(soft([3.165,.102,1.245],marine,[0,floor+.051,0],panel,.04),'面板支座')
  named(soft([3.204,3.837,.37],navy,[0,.5305,-.263],panel,.069),'面板背壳')
  named(soft([3.109,3.744,.096],marine,[0,.53,-.03],panel,.044),'面板前框')
  // Reinforcing rails, a louvred rear panel and two feet seated on the
@@ -303,18 +304,79 @@ function makePanel(parts,paint,values,plan){
  return {stops,display}
 }
 
+// Keep the original blocks, bays and controls as the picking layer. Their
+// parents are fixed; only a falling block changes height. A backwards seek
+// can also reveal a locating cross anywhere in a partially filled grid.
+function warehouseCopies(root){
+ root.updateMatrixWorld(true)
+ const groups=new Map(),moves=[],digits=[]
+ root.traverse(o=>{
+  if(!o.isMesh||o.isInstancedMesh||o.material.transparent||o.name&&!o.userData.cell)return
+  const key=o.geometry.uuid+o.material.uuid
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(o)
+ })
+ for(const nodes of groups.values()){
+  if(nodes.length<2)continue
+  const first=nodes[0],number=first.parent.name.startsWith('计数位')
+  const material=number?new T.MeshBasicMaterial():first.material
+  const batch=new T.InstancedMesh(first.geometry,material,nodes.length)
+  batch.name=number?'数码段阵列':first.userData.cell?'入库方块阵列':'仓库固定件阵列'
+  batch.userData.helper=true
+  batch.raycast=(ray,hits)=>{
+   if(!ray.layers.isEnabled(1))for(const o of nodes)if(o.visible&&o.parent.visible)o.raycast(ray,hits)
+  }
+  for(const [i,o] of nodes.entries()){
+   o.layers.set(1);o.userData.batchSource=true
+   batch.setMatrixAt(i,o.matrixWorld)
+  }
+  root.add(batch)
+  if(number)digits.push(()=>{
+   nodes.forEach((o,i)=>batch.setColorAt(i,o.material.color))
+   batch.instanceColor.needsUpdate=true
+  })
+  if(!first.userData.cell&&first.geometry.type!=='ExtrudeGeometry')continue
+  if(!first.userData.cell)batch.name='定位标记阵列'
+  batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const rows=nodes.map(o=>({o,m:o.matrixWorld.clone(),dy:o.matrixWorld.elements[13]-o.position.y}))
+  const active=[],heights=[]
+  moves.push(()=>{
+   let n=0,changed=false
+   for(const {o,m,dy} of rows)if(o.visible&&o.parent.visible){
+    const i=n++
+    if(active[i]===o&&heights[i]===o.position.y)continue
+    active[i]=o;heights[i]=o.position.y
+    m.elements[13]=dy+o.position.y
+    batch.setMatrixAt(i,m);changed=true
+   }
+   if(!changed&&batch.count===n)return
+   batch.count=n;batch.visible=n>0
+   if(changed)batch.instanceMatrix.needsUpdate=true
+   batch.boundingBox=batch.boundingSphere=null
+  })
+ }
+ let shown=-1
+ return count=>{
+  for(const move of moves)move()
+  if(shown!==count)for(const light of digits)light()
+  shown=count
+ }
+}
+
 function create(values){
  const k=makeKit(),parts=workshop(k),plan=layout(values)
  const paint={navy:k.mat('#17354f',1,.29,.32),ink:k.basic('#10263e'),gold:k.basic('#ffca3d')}
  makeDock(parts,paint,values)
  const stack=makeStack(parts,paint,plan)
  const {display,stops}=makePanel(parts,paint,values,plan)
+ const sync=warehouseCopies(k.root)
  const duration=plan.count/blocksPerSecond
  function update(seconds){
   const t=T.MathUtils.clamp(seconds*blocksPerSecond,0,plan.count)
   const placed=Math.floor(t+1e-9)
   stack(placed,t-placed)
   display(placed)
+  sync(placed)
  }
  update(0)
  return {root:k.root,stops,update,duration}

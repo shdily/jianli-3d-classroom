@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeKit,texture} from '../primitives.js'
+import {batchRigidParts} from '../batches.js'
 
 const frequencies=[0,1,2,3,4,5,6,7,8,9,10,12,14,16]
 const peaks=[.1,.25,.5,.8,1,1.2],phases=[0,30,45,60,90,150,180,270]
@@ -153,7 +154,7 @@ function create(values){
  const shell=mat('#115774'),dark=mat('#10283a'),rubber=mat('#142333')
  const steel=mat('#b9d1db',1,.68,.24),ivory=mat('#d6e8eb'),graphite=mat('#355265',1,.58)
  const accents=[gold,gold,gold,mint,mint,coral]
- const lamp=basic(mint),off=mat('#376179')
+ const lamp=basic(mint),off=mat('#376179'),inks=new Map([[mint,lamp],[gold,basic(gold)],[coral,basic(coral)]])
  function front(x,y,z,r,d,m,parent=root){
   const part=cyl(r,r,d,m,[x,y,z],parent)
   part.rotation.x=Math.PI/2
@@ -230,7 +231,7 @@ function create(values){
  for(let i=0;i<6;i++){
   const knob=group([(i-2.5)*1.145,-1.338,.84])
   knob.userData.slot=i;knob.name=slots[i].name+'旋钮'
-  const ink=basic(accents[i]),count=slots[i].options.length
+  const ink=inks.get(accents[i]),count=slots[i].options.length
   front(0,0,.031,.351,.062,rubber,knob)
   front(0,0,.078,.307,.032,ink,knob)
   mesh(grip,steel,[0,0,.18],knob)
@@ -249,6 +250,15 @@ function create(values){
    g.fillStyle=navy;g.fillRect(0,0,310,64)
    text(g,title,155,50,accents[i],51,'center')
   })
+ }
+ // Only views that draw the instrument need the instance buffers. Build
+ // these once at first draw, keeping the individual knobs for picking.
+ // Neither the moving cursor nor the switched rear lamps are rigid parts.
+ let hardware=root.children.slice()
+ function flush(){
+  if(!hardware)return
+  batchRigidParts({root},{traverse:visit=>hardware.forEach(o=>o.traverse(visit))})
+  hardware=null
  }
  const screen=group([0,.746,.844])
  screen.name='采样屏';screen.userData.slot=4
@@ -269,10 +279,15 @@ function create(values){
   led.name='量化码位'+(7-i)
   return led
  })
- if(!q)return {root,duration:0,update(){}}
+ if(!q)return {root,duration:0,update(){},flush}
  const mark=mesh(new T.RingGeometry(.062,.082,48),basic('#ffffff'),[0,0,.012],screen)
  mark.name='输出光圈'
- const guide=box([.014,h*366/plot.h,.004],basic('#ffffff',.65),[0,h*(.5-248/plot.h),.005],screen)
+ // Stop on either side of the output ring so the vertical line never
+ // washes out the red sample. At full scale one side may leave the grid.
+ const guide=new T.InstancedMesh(new T.BoxGeometry(.014,1,.004),basic('#ffffff',.65),2)
+ guide.position.set(0,h*(.5-plot.zero/plot.h),.005)
+ guide.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ screen.add(guide)
  guide.name='采样时刻'
  let last=-1
  function update(elapsed){
@@ -281,11 +296,19 @@ function create(values){
   const p=q.points[n]
   guide.position.x=w*(px(p.t)/plot.w-.5)
   mark.position.set(guide.position.x,h*(.5-py(p.out)/plot.h),.012)
+  guide.count=0
+  for(const side of [-1,1]){
+   const edge=mark.position.y-guide.position.y+side*.092,end=side*h*183/plot.h
+   const length=side*(end-edge)
+   if(length>0)guide.setMatrixAt(guide.count++,matrix.makeScale(1,length,1).setPosition(0,(edge+end)/2,0))
+  }
+  guide.instanceMatrix.needsUpdate=true
+  guide.boundingSphere=guide.boundingBox=null
   if(last>=0||n!==0)refresh(g=>strip(g,p))
   const code=q.bits?(p.out+1)/q.step-.5:0
   lights.forEach((m,i)=>{m.material=(code>>(7-i))&1?lamp:off})
   last=n
  }
  update(0)
- return {root,duration:Infinity,update}
+ return {root,duration:Infinity,update,flush}
 }

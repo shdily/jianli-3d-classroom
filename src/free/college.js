@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {makeKit,texture} from '../primitives.js'
 import {workshop} from '../instrument-parts.js'
+import {batchRigidParts} from '../batches.js'
 
 const masses=[.5,.75,1,1.25],ends=[0,8,16,24],coupling=[0,2,6,12]
 const loads=masses.map((m,i)=>i?'共 '+m+' kg':'空车 0.5 kg')
@@ -128,8 +129,8 @@ function create(values){
  }
 
  // 导轨和两端支架。空槽的底座也能被点选。
- soft([7.68,.31,2.73],ink,[0,-1.23,0],root,.12)
- soft([7.8,.2,2.81],enamel,[0,-.99,0],root,.09)
+ soft([7.68,.295,2.73],ink,[0,-1.2375,0],root,.12).name='振子台底座'
+ soft([7.8,.2,2.81],enamel,[0,-.99,0],root,.09).name='导轨台面'
  for(const sign of [-1,1]){
   for(const z of [-.97,.97])cyl(.19,.21,.13,ink,[sign*3.35,-1.45,z])
   const frame=part(sign<0?2:4,'端簧座',[sign*3.59,-.89,track])
@@ -160,13 +161,14 @@ function create(values){
    box([.62,.018,.69],ink,[0,y+.104,0],car)
   }
   for(const z of [-.22,.22])cyl(.06,.06,.045,steel,[0,.3195+.113*values[i],z],car)
-  soft([.59,.14,.03],ink,[0,.01,.527],car,.015)
+  soft([.59,.14,.03],ink,[0,.01,.535],car,.012).name='配重指示窗'
   const light=basic(lights[i])
-  for(let j=0;j<=values[i];j++)box([.065,.083,.01],light,[(j-values[i]/2)*.118,.01,.547],car)
-  // 指针对准下方固定刻度。
+  for(let j=0;j<=values[i];j++)box([.065,.083,.01],light,[(j-values[i]/2)*.118,.01,.555],car)
+  // The stepped bracket sits on the flat part of the car face. The
+  // stem bears on the pointer cap without cutting into the cone.
   cyl(.063,0,.14,color,[0,-.295,.73],car).name='位移指针'
-  rod([0,-.155,.51],[0,-.189,.73],.035,color,car)
-  rod([0,-.189,.73],[0,-.225,.73],.035,steel,car)
+  box([.07,.042,.245],color,[0,-.13,.6425],car).name='指针支臂'
+  box([.07,.074,.07],steel,[0,-.188,.73],car).name='指针连杆'
   pack(car)
   return car
  })
@@ -246,13 +248,17 @@ function create(values){
   })
   face.color.set('#ffffff')
  }
- mesh(new T.PlaneGeometry(5.88,1.8),face,[0,0,.2],display)
+ const panel=new T.BoxGeometry(5.88,1.8,.004).translate(0,0,-.002)
+ const {normal,uv}=panel.attributes
+ for(let i=0;i<uv.count;i++)if(normal.getZ(i)!==1)uv.setXY(i,.005,.995)
+ mesh(panel,face,[0,0,.2],display).name='位移屏网格'
  const samples=320,span=10,gain=.1/.03,step=4.9/samples
  const traces=lights.map((color,i)=>{
   const material=basic(color),curve=new T.PlaneGeometry(4.9,.022,samples,1)
   const trace=mesh(curve,material,[.245,i?-.4:.4,.212],display)
   trace.frustumCulled=false
-  const dot=kit.ball(.046,material,[0,0,.227],display)
+  const dot=kit.ball(.046,material,[0,0,.226],display)
+  dot.scale.z=.014/.046
   const positions=curve.attributes.position.setUsage(T.DynamicDrawUsage)
   return {positions,trace,dot,data:new Float32Array(samples+1)}
  })
@@ -291,5 +297,8 @@ function create(values){
   }
  }
  update(0)
- return {root,update}
+ // Group equal rigid parts across both cars. Reuse the car transforms
+ // after a seek, leaving the deforming wires and plots independent.
+ batchRigidParts(kit,root)
+ return {root,update,flush:kit.flush}
 }

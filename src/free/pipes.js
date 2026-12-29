@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {makeKit} from '../primitives.js'
-import {workshop,named,tau} from '../instrument-parts.js'
+import {workshop,named,tau,batchFixed} from '../instrument-parts.js'
 
 const lengths=[0,20,25,30,35,40,45,50]
 const options=lengths.map(n=>n?n+' 厘米':'空')
@@ -44,7 +44,8 @@ function create(values){
  const trim=mat('#f6b952',1,.56,.28),wood=mat('#df9955',1,.12,.44)
  const rack=named(group(),'rack')
  const origin=[0,0,0]
- const circles=[],markers=[]
+ const circles=[],markers=[],fixedParts=[rack]
+ let airRows
  root.position.set(-.18,.225,-.47)
 
  // Lathed profiles leave the bore open. A half turn exposes the rear wall
@@ -114,11 +115,22 @@ function create(values){
   pack(triplet)
   const rowGeometry=triplet.children[0].geometry
   air.remove(triplet)
+  // Draw the travelling rows in one call, retaining individual hit
+  // targets inside the section and the gold stationary row.
+  airRows=named(new T.InstancedMesh(rowGeometry,basic('#ffffff'),n+1-closed),'空气柱标记')
+  airRows.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  airRows.frustumCulled=false
+  airRows.raycast=(ray,hits)=>{
+   if(!ray.layers.isEnabled(1))for(const {target} of markers)target.raycast(ray,hits)
+  }
+  parent.add(airRows)
   for(let j=0;j<=n-closed;j++){
    const u=j/n,node=!closed&&j===n/2
    const row=named(group([0,-L*u,.05],air),'air-'+j)
-   mesh(rowGeometry,node?fixed:aqua,origin,row)
-   markers.push({row,y:-L*u,amplitude:node?0:.14*Math.cos(Math.PI*u/(closed?2:1))})
+   const target=mesh(rowGeometry,node?fixed:aqua,origin,row)
+   target.layers.set(1)
+   airRows.setColorAt(j,target.material.color)
+   markers.push({target,row,y:-L*u,amplitude:node?0:.14*Math.cos(Math.PI*u/(closed?2:1))})
   }
  }
  // The saddle used to touch the beam along just one vertical line. The
@@ -130,6 +142,28 @@ function create(values){
  outline.closePath()
  const socket=new T.ExtrudeGeometry(outline,{depth:.226,bevelEnabled:false})
  socket.rotateX(Math.PI/2)
+ // Seat each blank's post against the inner facets of the saddle.
+ const tab=new T.Shape()
+ const half=outer*Math.sin(tau/32)
+ tab.moveTo(-half,-.26)
+ for(let i=-2;i<=2;i++)tab.lineTo(outer*Math.sin(i*tau/64),-outer*Math.cos(i*tau/64))
+ tab.lineTo(half,-.26);tab.closePath()
+ const post=new T.ExtrudeGeometry(tab,{depth:.16,bevelEnabled:false})
+ post.rotateX(Math.PI/2)
+ // A raised tick wraps the same meridians as the pipe wall. The back
+ // edge lies on the wall; the small thickness closes the two ends.
+ function graduation(count){
+  const geo=new T.BoxGeometry(count,.025,.004,count)
+  const p=geo.attributes.position
+  for(let j=0;j<p.count;j++){
+   const a=(p.getX(j)+Math.round(3.25-count/2)+count/2)*tau/64
+   const r=outer+.002+p.getZ(j)
+   p.setXYZ(j,r*Math.sin(a),p.getY(j),r*Math.cos(a))
+  }
+  geo.computeVertexNormals()
+  return geo
+ }
+ const ticks=[graduation(6),graduation(3)]
  const seat=-.64
  for(const [i,color] of enamel.entries()){
   const x=(i-2)*1.28,cm=lengths[values[i]],L=cm*scale
@@ -137,7 +171,7 @@ function create(values){
   const slot=named(group([x,mouth,0]),'slot-'+i)
   slot.userData.slot=i
   // The rear saddle supports the pipe without crossing its interior.
-  shell([[outer,-.92],[.49,-.92],[.49,seat],[outer,seat],[outer,-.92]],navy,slot,true)
+  const saddle=named(shell([[outer,-.92],[.49,-.92],[.49,seat],[outer,seat],[outer,-.92]],navy,slot,true),'管托'+i)
   named(mesh(socket,teal,[0,-.667,0],slot),'管托接座'+i)
   cyl('z',.092,.022,trim,[0,-.78,-.801],slot,.092,24)
   cyl('z',.054,.027,ink,[0,-.78,-.8255],slot,.054,6)
@@ -152,11 +186,12 @@ function create(values){
   text(cm?cm+' cm':'＋',.71,.25,[.15,0,.051],tag,active?'#24314b':'#f7fcff')
   pack(tag)
   if(!cm){
-   cyl('z',.099,.148,navy,[0,-.78,-.334],slot)
+   named(mesh(post,navy,[0,-.70,0],slot),'空位按钮支座'+i)
    cyl('z',.294,.044,active?trim:cream,[0,-.78,-.238],slot)
    soft([.073,.33,.018],navy,[0,-.78,-.207],slot,.009)
    for(const s of side)soft([.128,.073,.018],navy,[s*.1005,-.78,-.207],slot,.009)
    pack(slot)
+   fixedParts.push(...slot.children.filter(o=>o!==saddle))
    continue
   }
   const tube=named(group(origin,slot),'pipe-'+i)
@@ -176,9 +211,7 @@ function create(values){
    vibrate(tube,L,cm)
   }else{
    for(let d=5;d<cm;d+=5){
-    const angle=d%10?.30:.57
-    const tick=new T.CylinderGeometry(outer+.003,outer+.003,.025,10,1,true,.32-angle/2,angle)
-    mesh(tick,cream,[0,-d*scale,0],tube)
+    mesh(ticks[d%10?1:0],cream,[0,-d*scale,0],tube)
    }
   }
   const top=named(group(origin,slot),'mouth-'+i)
@@ -215,11 +248,22 @@ function create(values){
   pack(top)
   pack(tube)
   pack(slot)
+  // Keep the bearing faces on the individual slot and the cap inside
+  // the foot. Only the fixed trim can span multiple selectable pipes.
+  fixedParts.push(...slot.children.filter(o=>o!==saddle&&o!==tube&&o!==foot),
+   ...foot.children.filter(o=>o.name!=='stop'),
+   ...tube.children.filter(o=>o.material===cream||o.material===ink||o.material===trim))
  }
+ batchFixed(root,fixedParts,'管架与管口装饰')
  function update(t){
   // One common time scale preserves frequency ratios, even between setups.
   const phase=frequency*t/400,wave=Math.cos(tau*phase)
-  for(const {row,y,amplitude} of markers)row.position.y=y+wave*amplitude
+  for(const [i,{row,y,amplitude}] of markers.entries()){
+   row.position.y=y+wave*amplitude
+   row.updateMatrix()
+   airRows.setMatrixAt(i,row.matrix)
+  }
+  if(airRows)airRows.instanceMatrix.needsUpdate=true
   for(const [i,c] of circles.entries()){
    const u=(phase+i*.5)%1
    c.position.y=.218+.161*u

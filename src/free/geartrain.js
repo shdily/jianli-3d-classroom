@@ -3,6 +3,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {workshop,named,tau} from '../instrument-parts.js'
+import {batchRigidParts} from '../batches.js'
 
 const teeth=[0,12,16,18,24],laps=[1,2,3,4,6],period=2.4
 const directions=['顺时针','逆时针']
@@ -160,7 +161,18 @@ function create(values){
   named(nut,(front?'螺帽':'轴尾螺帽')+i)
   cyl('z',floorRadius,.025,ink,[0,0,base+sign*.0125],rotor,floorRadius,6).rotateY(Math.PI/6)
  }
- const frame=group()
+ // The shop bolt points along its local Z axis. Build out from the
+ // mounting face, seating each layer on the one immediately below it.
+ function fasten(point,parent,r,axis){
+  const fastener=bolt(point,parent,r,axis)
+  let depth=0
+  for(const layer of fastener.children){
+   const h=layer.geometry.parameters.height
+   layer.position.z=depth+h/2
+   depth+=h
+  }
+ }
+ const frame=group(),pedestals=group()
  named(soft([7.86,.54,1.93],navy,[0,deck-.31,0],frame,.083),'底座')
  named(soft([7.8,.04,1.88],marine,[0,deck-.02,0],frame,.02),'台面')
  named(soft([7.64,.115,.684],steel,[0,deck+.0575,-.51],frame,.024),'轴座滑轨')
@@ -170,12 +182,12 @@ function create(values){
   const bottom=deck+.115,top=beam-.597/2
   soft([.294,top-bottom,.352],marine,[s*3.60,(bottom+top)/2,-.51],frame,.035)
   box([.065,top-bottom-.16,.018],steel,[s*3.60,(bottom+top)/2,-.325],frame)
-  bolt([s*3.60,beam,-.318],frame,.085)
+  fasten([s*3.60,beam,-.318],frame,.085)
   const rear=group([s*3.60,beam,-.702],frame)
   rear.rotation.y=Math.PI
-  bolt([0,0,0],rear,.085)
+  fasten([0,0,0],rear,.085)
   box([.098,top-bottom-.16,.018],steel,[s*3.60,(bottom+top)/2,-.695],frame)
-  bolt([s*3.562,deck,.623],frame,.072,'y')
+  fasten([s*3.562,deck,.623],frame,.072,'y')
  }
  pack(frame)
  const captions=counts.map((n,i)=>['主','中','从'][i]+(n?' '+n+' 齿':' 空'))
@@ -225,10 +237,10 @@ function create(values){
  }
 
  function mount(x,i){
-  const post=tag(named(group([x,axle,0]),'支架'+i),i)
+  const post=tag(named(group([x,axle,0],pedestals),'支架'+i),i)
   const bottom=deck+.115-axle
   soft([.986,.17,.572],marine,[0,bottom+.085,-.51],post,.03)
-  for(const s of [-1,1])bolt([s*.379,bottom+.17,-.51],post,.06,'y')
+  for(const s of [-1,1])fasten([s*.379,bottom+.17,-.51],post,.06,'y')
   const foot=bottom+.17
   const upright=new T.Shape(),passage=new T.Path()
   upright.moveTo(-.284,foot);upright.lineTo(.284,foot)
@@ -326,6 +338,9 @@ function create(values){
   wheel(x,i,n)
   x+=n*m/2
  }
+ // Only the fixed supports share draw calls. Their individual slot
+ // targets stay on the picking layer, independent of wheel rotations.
+ if(wheels.length>1)batchRigidParts(k,pedestals)
  const duration=period*amounts[0]
  function update(t){
   const progress=duration?T.MathUtils.clamp(t/duration,0,1):0

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {named,workshop} from '../instrument-parts.js'
 
@@ -106,7 +107,7 @@ function create(values){
  const k=makeKit(),{root}=k
  root.scale.setScalar(.874)
  root.position.y=.415
- const {group,box,soft,mat,basic,cyl,sleeve,mesh,ball,text,pack,chrome,rubber,marine,mint,gold,white,steel}=workshop(k)
+ const {group,box,soft,mat,basic,cyl,sleeve,mesh,ball,text,face,pack,chrome,rubber,marine,mint,gold,white,steel}=workshop(k)
  const navy=mat('#153457',1,.38,.3),jade=mat('#087875'),coral=mat('#eb5456')
  const ice=basic('#9cf9e4'),lemon=basic('#ffdc74'),sides=[-1,1]
  const tag=(o,i)=>{o.userData.slot=i;return o}
@@ -131,16 +132,32 @@ function create(values){
  for(let i=0;i<=60;i++){
   const x=x0+i*unit,major=i%5===0
   box([major?.027:.014,.006,major?.173:.082],major?lemon:white,[x,-1.501,1.283],base)
-  if(i%10===0)text(String(i),.301,.204,[x,-1.492,1.563],base,'#f8fffd',-Math.PI/2)
  }
+ const ruler=face(5.701,.204,(ctx,w,h)=>{
+  ctx.font='700 '+Math.floor(.81*h)+'px -apple-system, BlinkMacSystemFont, Arial, sans-serif'
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f8fffd'
+  for(let i=0;i<=60;i+=10)ctx.fillText(String(i),w*(.5+(x0+i*unit)/5.701),h*.53,.301*420*.98)
+ },[0,-1.492,1.563],base,-Math.PI/2,0,0,420)
+ if(ruler)ruler.raycast=()=>{}
  text('cm',.351,.207,[3.19,-1.492,1.563],base,'#ebfffe',-Math.PI/2)
  pack(base)
  const labels=[slots[0].options[values[0]].split(' ·')[0],cards[card],cm(distance),direction(offset),screen?cm(screen):'空']
+ // Render the repeated fascias once per material while the local solids
+ // retain their exact pick area, even with no text or optical components.
+ const buttons=new Map(),hit=new T.MeshBasicMaterial({visible:false})
  for(const [i,label] of labels.entries()){
   const key=actor(slots[i].name,i,(i-2)*1.47,-1.83)
   key.position.z=1.94
-  soft([1.389,.386,.056],marine,[0,0,.028],key,.028)
-  soft([1.328,.336,.018],navy,[0,0,.065],key,.009)
+  for(const [color,node] of [[marine,soft([1.389,.386,.056],hit,[0,0,.028],key,.028)],
+                           [navy,soft([1.328,.336,.018],hit,[0,0,.065],key,.009)]]){
+   if(!buttons.has(color)){
+    const batch=new T.InstancedMesh(node.geometry,color,labels.length)
+    batch.raycast=()=>{}
+    buttons.set(color,batch)
+    root.add(batch)
+   }
+   buttons.get(color).setMatrixAt(i,new T.Matrix4().makeTranslation(key.position.clone().add(node.position)))
+  }
   box([.052,.204,.012],[lemon,coral,ice,mint,ice][i],[-.581,0,.08],key)
   text(label,1.064,.238,[.045,0,.078],key)
  }
@@ -226,14 +243,20 @@ function create(values){
    card===3?new T.RingGeometry(r/2,r,96):new T.CircleGeometry(r,96)
   const dye=mat('#e54845',1,.18,.35)
   dye.side=T.DoubleSide
-  mesh(polygon,dye,[-.001,0,0],mask).rotation.y=-Math.PI/2
+  // The mask is printed on the glass. Bias the depth samples, not the
+  // physical mask plane, so even the steepest ray meets its actual edge.
+  dye.polygonOffset=true;dye.polygonOffsetFactor=-1;dye.polygonOffsetUnits=-1
+  mesh(polygon,dye,[0,0,0],mask).rotation.y=-Math.PI/2
   if(card===2){
    for(const side of sides){
-    box([.002,.031,2*r],gold,[-.003,side*(r-.0155),0],mask)
-    box([.002,2*r-.062,.031],gold,[-.003,0,side*(r-.0155)],mask)
+    box([.002,.031,2*r],gold,[-.001,side*(r-.0155),0],mask)
+    box([.002,2*r-.062,.031],gold,[-.001,0,side*(r-.0155)],mask)
    }
+   pack(mask)
   }else{
-   mesh(new T.RingGeometry(r-.025,r,96),lemon,[-.003,0,0],mask).rotation.y=-Math.PI/2
+   const border=lemon.clone()
+   border.polygonOffset=true;border.polygonOffsetFactor=-2;border.polygonOffsetUnits=-2
+   mesh(new T.RingGeometry(r-.025,r,96),border,[0,0,0],mask).rotation.y=-Math.PI/2
   }
  }
 
@@ -267,10 +290,11 @@ function create(values){
  // Show rays grazing the edges of the ideal sheet. Terminate the guides
  // at the edge of the viewing window even if the projected point is outside.
  const rays=[],dotRadius=.038
+ let pulses
  if(light!==null){
   const y=y0+light*unit
   const start=new T.Vector3(x0,y,0)
-  const line=basic('#f39b16',.75),spark=basic('#ffbf18')
+  const line=basic('#f39b16',.75),spark=basic('#ffbf18'),segments=[]
   function guide(dy,dz){
    const slope=(offset+dy-light)/distance,zSlope=dz/distance
    const t=Math.min(screen||60,slope?(Math.sign(slope)*H/2-light)/slope:Infinity)
@@ -280,9 +304,16 @@ function create(values){
    // clamps. Only the central ray through the ring passes through the slide.
    const edge=!!(card&&(dy||dz))
    const tail=Math.min(t*unit-.012,slope?(Math.sign(slope)*(H/2*unit-.012)-light*unit)/slope:Infinity)
-   if(edge)k.rod(point(.012),point(distance*unit-.036),.009,line,guide)
-   k.rod(point(edge?distance*unit+.06:.012),point(tail),.009,line,guide)
+   const segment=(a,b)=>{
+    const rod=k.rod(point(a),point(b),.009,line,guide)
+    rod.layers.set(1)
+    rod.updateMatrix()
+    segments.push(rod.geometry.clone().applyMatrix4(rod.matrix))
+   }
+   if(edge)segment(.012,distance*unit-.036)
+   segment(edge?distance*unit+.06:.012,tail)
    const dot=named(ball(dotRadius,spark,[0,0,0],guide),'追光点')
+   dot.layers.set(1)
    rays.push({dot,start,stop:point(t*unit),edge})
   }
   if(!card){
@@ -296,16 +327,33 @@ function create(values){
    for(const side of sides){guide(side*R,0);guide(0,side*R)}
    if(card===3)guide(0,0)
   }
+  // The calibrated centre lines remain available for picking. Their
+  // transparent cylinders share the same two passes in the camera.
+  const beams=named(mesh(mergeGeometries(segments),line),'光路描线')
+  beams.raycast=()=>{}
+  for(const g of segments)g.dispose()
+  pulses=new T.InstancedMesh(rays[0].dot.geometry,spark,rays.length)
+  pulses.name='追光点组'
+  pulses.raycast=()=>{}
+  pulses.frustumCulled=false
+  pulses.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  root.add(pulses)
  }
  function update(t){
   const phase=(t%2.4)/2.4
+  let count=0
   for(const [i,{dot,start,stop,edge}] of rays.entries()){
    const p=dot.position.lerpVectors(start,stop,(phase+(i+.5)/rays.length)%1)
    const clearance=Math.min(p.x-x0,stop.x-p.x,H/2*unit-Math.abs(p.y-y0),
     edge?Math.max(xCard-.024-p.x,p.x-xCard-.048):Infinity)
    dot.visible=clearance>0
    dot.scale.setScalar(Math.max(0,Math.min(1,clearance/dotRadius)))
+   if(dot.visible){
+    dot.updateMatrix()
+    pulses.setMatrixAt(count++,dot.matrix)
+   }
   }
+  if(pulses){pulses.count=count;pulses.instanceMatrix.needsUpdate=true}
  }
  update(0)
  return {root,update,duration:rays.length?Infinity:0}

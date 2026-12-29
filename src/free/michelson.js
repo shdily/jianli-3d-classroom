@@ -342,22 +342,29 @@ function beams(parts,values,end){
  if(!end.lambda)return ()=>{}
  const {group,mesh,basic}=parts
  const color=colors[values[0]],core=basic(color),halo=basic(color,.15)
- const outward=basic('#f6ffff'),inward=basic('#ffda66')
+ // Identical unlit front and back faces blend in either order.
+ halo.forceSinglePass=true
+ const outward=new T.Color('#f6ffff'),inward=new T.Color('#ffda66')
  const head=new T.Shape([[-.062,-.068],[.083,0],[-.062,.068]].map(p=>new T.Vector2(...p)))
  const arrow=new T.ExtrudeGeometry(head,{depth:.019,bevelEnabled:false}).translate(0,0,-.0095)
  const tube=new T.CylinderGeometry(1,1,1,20).rotateZ(-Math.PI/2)
- const moves=[]
+ const moves=[],markers=[]
  function ray(name,angle,start,stop,returns=false,extend=false){
   const g=named(group([X,0,Z]),name)
   g.rotation.z=angle
   const beams=[mesh(tube,core,[0,0,0],g),mesh(tube,halo,[0,0,0],g)]
   beams[0].scale.set(1,.030,.030)
   beams[1].scale.set(1,.081,.081)
-  const arrows=(returns?[1,-1]:[1]).map(dir=>{
-   const pointer=mesh(arrow,dir===1?outward:inward,[0,dir*.127,0],g)
-   if(dir<0)pointer.rotation.z=Math.PI
-   return pointer
-  })
+  const cos=Math.cos(angle),sin=Math.sin(angle)
+  function pointer(side){
+   // The inner wing clears the .081 halo along the entire stroke.
+   const y=side*.163,matrix=new T.Matrix4().makeRotationZ(angle+(side===1?0:Math.PI))
+   const index=markers.push(side===1?outward:inward)-1
+   return x=>{
+    batch.setMatrixAt(index,matrix.setPosition(x*cos-y*sin,x*sin+y*cos,0))
+   }
+  }
+  const forward=pointer(1),backward=returns?pointer(-1):null
   moves.push((time,shift)=>{
    const right=stop+(extend?shift:0),length=right-start
    for(const beam of beams){
@@ -366,8 +373,8 @@ function beams(parts,values,end){
    }
    const a=start===0?.401:start+.171,b=stop===0?-.401:right-.171
    const phase=(.33+time*1.05)%1
-   arrows[0].position.x=a+(b-a)*phase
-   if(returns)arrows[1].position.x=b-(b-a)*phase
+   forward(a+(b-a)*phase)
+   if(returns)backward(b-(b-a)*phase)
   })
  }
  ray('入射光',0,-1.14,0)
@@ -378,7 +385,16 @@ function beams(parts,values,end){
   if(amplitude)ray(name+'镜前光',angle,gate,arm,true,!angle)
  }
  if(end.a||end.b)ray('合束光',-Math.PI/2,0,1.372)
- return (time,shift)=>{for(const move of moves)move(time,shift)}
+ const batch=named(new T.InstancedMesh(arrow,basic('#ffffff'),markers.length),'光路方向箭头')
+ const origin=group([X,0,Z])
+ origin.add(batch)
+ batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ markers.forEach((color,i)=>batch.setColorAt(i,color))
+ return (time,shift)=>{
+  for(const move of moves)move(time,shift)
+  batch.instanceMatrix.needsUpdate=true
+  batch.computeBoundingSphere()
+ }
 }
 
 function create(values){

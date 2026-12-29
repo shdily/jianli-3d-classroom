@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {makeKit} from '../primitives.js'
 import {workshop,named} from '../instrument-parts.js'
 
@@ -58,7 +60,7 @@ const ceiling=1.94,deck=-1.82,loadY=-.89
 function create(values){
  const {G,B,lift,speed,moving,fixed,n,ready,force,direction,duration,efficiency}=measure(values)
  const k=makeKit(),{root}=k
- const {group,soft,box,mat,basic,cyl,ring,sleeve,bolt,shape,mesh,text,pack,chrome,rubber,white,gold}=workshop(k)
+ const {group,soft,box,mat,basic,cyl,sleeve,bolt,shape,mesh,text,pack,chrome,rubber,white,gold}=workshop(k)
  const navy=mat('#13354f',1,.43,.29),marine=mat('#097781',1,.32,.29)
  const amber=mat('#ff7523',1,.12,.32)
  const face=mat('#0b2235'),light=basic('#cbeef3'),aqua=basic('#4ef2cb'),red=basic('#ff7552')
@@ -74,6 +76,8 @@ function create(values){
   return part
  }
  const sides=[-1,1],frame=group()
+ const bezel=new RoundedBoxGeometry(1.395,3.50,.068,1,.034)
+ const dialFace=new RoundedBoxGeometry(1.318,3.42,.042,1,.021)
  soft([7.65,.44,1.92],navy,[0,deck-.28,0],frame,.073)
  named(soft([7.48,.06,1.80],marine,[0,deck-.03,0],frame,.027),'底座台面')
  named(soft([7.56,.312,.75],navy,[0,ceiling+.156,0],frame,.06),'横梁')
@@ -84,7 +88,8 @@ function create(values){
   cyl('y',.107,ceiling-deck,chrome,[x,(ceiling+deck)/2,0],frame)
   for(const y of [deck+.097,ceiling-.097]){
    fitting([[.108,-.097],[.179,-.097],[.179,.097],[.108,.097],[.108,-.097]],marine,[x,y,0],frame,0,40)
-   named(ring('y',.192,.013,gold,[x,y,0],frame,40),(s<0?'左':'右')+(y<0?'下':'上')+'套环')
+   named(fitting([[.179,-.012],[.198,-.012],[.205,-.007],[.205,.007],[.198,.012],[.179,.012],[.179,-.012]],
+    gold,[x,y,0],frame,0,40),(s<0?'左':'右')+(y<0?'下':'上')+'套环')
   }
   bolt([x,ceiling+.17,.394],frame,.063)
   const col=group([s*2.59,.026,-.155],frame)
@@ -95,8 +100,8 @@ function create(values){
   box([1.11,.916,.021],marine,[0,-1.038,-.1455],col)
   for(const j of sides)for(const t of sides)
    cyl('z',.034,.016,chrome,[j*.468,-1.038+t*.373,-.164],col,.034,6)
-  soft([1.395,3.50,.068],marine,[0,0,.169],col,.034)
-  soft([1.318,3.42,.042],face,[0,0,.224],col,.021)
+  mesh(bezel,marine,[0,0,.169],col)
+  mesh(dialFace,face,[0,0,.224],col)
   for(const j of sides)for(const t of sides)bolt([j*.558,t*1.595,.251],col,.038)
   box([1.02,.023,.017],marine,[0,-.375,.2535],col)
   text(s<0?'拉力  N':'效率  %',1.055,.242,[0,1.289,.25],col)
@@ -125,11 +130,22 @@ function create(values){
  }
  pack(frame)
  const captions=[['选绳组','定轮','动轮','组合'][values[0]],'货 '+G+' N','架 '+B+' N',lift+' cm',speed+' cm/s']
+ // Keep a single pickable body per key with a separate accent and legend.
+ const caps=[new RoundedBoxGeometry(1.39,.421,.061,1,.029).translate(0,0,.0305),
+  new RoundedBoxGeometry(1.345,.377,.025,1,.012).translate(0,0,.0735)]
+ for(const [i,geo] of caps.entries()){
+  const colors=new T.BufferAttribute(new Float32Array(geo.attributes.position.count*3),3)
+  const {r,g,b}=(i?face:marine).color
+  for(let j=0;j<colors.count;j++)colors.setXYZ(j,r,g,b)
+  geo.setAttribute('color',colors)
+ }
+ const key=mergeGeometries(caps),glaze=mat('#ffffff',1,.27,.29)
+ for(const g of caps)g.dispose()
+ glaze.vertexColors=true
  for(const [i,label] of captions.entries()){
   const plate=tag(named(group([(i-2)*1.486,deck-.278,.96]),slots[i].name),i)
-  soft([1.39,.421,.061],marine,[0,0,.031],plate,.029)
-  soft([1.345,.377,.025],face,[0,0,.074],plate,.012)
-  box([.052,.22,.01],i===1||i===3?aqua:amber,[-.582,0,.092],plate)
+  mesh(key,glaze,[0,0,0],plate)
+  box([.052,.22,.01],i===1||i===3?aqua:amber,[-.582,0,.091],plate)
   text(label,1.041,.26,[.044,0,.09],plate)
  }
  if(!ready)return {root,duration,update(){}}
@@ -137,9 +153,10 @@ function create(values){
  const handleStart=down?.63:.017
  const fixedX=X+(moving?2:1)*R,endX=fixed?fixedX+R:X+R
  const column=tag(group(),3)
+ const ruleBody=new RoundedBoxGeometry(.48,ceiling-deck,.129,1,.034)
  const rulers=[[-1.595,Y+loadY,1,lift,30],[1.516,handleStart,direction,n*lift,60]]
  for(const [x,y,dir,distance,capacity] of rulers){
-  named(soft([.48,ceiling-deck,.129],navy,[x,(ceiling+deck)/2,.20],column,.034),x<0?'高度尺':'行程尺')
+  named(mesh(ruleBody,navy,[x,(ceiling+deck)/2,.20],column),x<0?'高度尺':'行程尺')
   const orientation=Math.sign(x)
   text('cm',.351,.164,[x,-1.719,.27],column)
   for(let i=0;i<=capacity;i+=5){
@@ -167,7 +184,15 @@ function create(values){
   return m
  }
  const gearset=tag(group(),0)
- const wrapGeometry=new T.TorusGeometry(R,cord,24,96,Math.PI)
+ const around=16,steps=96
+ const wrapGeometry=new T.TorusGeometry(R,cord,around,steps,Math.PI)
+ const straight=new T.CylinderGeometry(cord,cord,1,around,1,true)
+ // The rotating rim retains the liner between two shoulders. Sample
+ // the circular liner at the same angles as the rope's inside edges.
+ const base=R-cord,core=.428,lip=.044,flat=Math.cos(Math.PI/(2*steps))
+ const seat=.04,a=seat*Math.tan(Math.PI/12),b=seat-a
+ const cheek=[[core/flat,lip],[base+Math.sqrt(3)*lip-seat,lip],[base+(b-a)/Math.sqrt(3),b],[base,a]]
+ const liner=[...cheek.map(([r,z])=>[r,-z]),...cheek.slice().reverse(),[core/flat,-lip]]
  // Spokes share the hub and rim polygons. Keep the white position
  // reference separate, and extrude all five green spokes in one mesh.
  const edge=(radius,j)=>new T.Vector2(radius*Math.sin(j*Math.PI/48),radius*Math.cos(j*Math.PI/48))
@@ -182,16 +207,17 @@ function create(values){
  function axle(center,mobile){
   const prefix=mobile?'动轮':'定轮'
   const rotor=named(group(undefined,center),prefix+'轮盘')
-  // The innermost polygon of the half-torus lies just inside its design
-  // radius. Inscribe the groove under its chords, even as the rotor turns.
-  const sheave=(R-cord)*Math.cos(Math.PI/192)
+  const sheave=base*flat
   named(sleeve('z',.074,.15,.134,gold,[0,0,0],rotor),prefix+'轴套')
-  named(sleeve('z',.385,sheave,.104,marine,[0,0,0],rotor),prefix+'绳槽')
+  named(fitting([[.385,-.052],[sheave,-.052],[sheave,-lip],[core,-lip],[core,lip],
+   [sheave,lip],[sheave,.052],[.385,.052],[.385,-.052]],marine,[0,0,0],rotor,Math.PI/2,96),prefix+'绳槽')
+  named(fitting(liner,marine,[0,0,0],center,Math.PI/2,2*steps),prefix+'槽衬')
   named(mesh(arms[0],white,[0,0,0],rotor),prefix+'白辐条')
   mesh(arms[1],marine,[0,0,0],rotor)
   for(const s of sides){
    named(sleeve('z',.385,R+.022,.035,navy,[0,0,s*.0695],rotor),prefix+(s===1?'前轮缘':'后轮缘'))
-   ring('z',.414,.009,gold,[0,0,s*.096],rotor,48)
+   fitting([[.405,0],[.423,0],[.423,.01],[.418,.017],[.41,.017],[.405,.01],[.405,0]],
+    gold,[0,0,s*.087],rotor,s*Math.PI/2,48)
    box([.048,.072,.01],aqua,[0,.464,s*.092],rotor)
   }
   pack(rotor)
@@ -304,7 +330,7 @@ function create(values){
  // one. Both map to the same length scale, in order along the rope.
  const path=[]
  function span(name,x,ends,downward){
-  const solid=tag(named(cyl('y',cord,1,cordMaterial(false),[x,0,0],root,cord,24),name),0)
+  const solid=tag(named(mesh(straight,cordMaterial(false),[x,0,0]),name),0)
   path.push((y,h,start)=>{
    const [bottom,upper]=ends(y,h),length=upper-bottom
    solid.position.y=(upper+bottom)/2
