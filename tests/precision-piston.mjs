@@ -30,7 +30,7 @@ function scene(id,args,check){
   }
   tick(0)
   const start=state(),parts=assemblies(root)
-  assert.equal(parts.length,id==='gas-piston'?7:10)
+  assert.equal(parts.length,id==='gas-piston'?13:15)
   assert(parts.every(p=>p.note&&p.name!=='其余结构'&&p.diameter>0))
   tick(.41);const mid=state()
   check({get,tick,root})

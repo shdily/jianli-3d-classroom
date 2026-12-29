@@ -190,7 +190,7 @@ for(const v of [...line.presets.map(p=>p.values),[10,200,1],[60,50,12]]){
  for(const [i,index] of [0,3].entries()){
   scene.setView(index)
   const pieces=assemblies(k.root)
-  assert.equal(pieces.length,i?4:7)
+  assert.equal(pieces.length,i?5:12)
   for(const p of pieces){
    assert(p.note&&Number.isFinite(p.diameter)&&p.diameter>0)
    p.body.traverse(o=>{if(o.isInstancedMesh)o.dispose()})

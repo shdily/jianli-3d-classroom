@@ -7,7 +7,10 @@ export function buildLine(k,a){
  const {group,soft,box,drum,rod,taper,torus,ball,rim,shell,vane,pipe,pulse,actions,bind}=w
  const main=group(),section=group()
  main.name='transmission corridor';section.name='conductor detail'
- const cable=(o,h)=>unit(o,h>0?'去线':'回线',h>0?'正向导线把约定电流从送端引向受端。它和回线串联，电流大小相同。':'回线让电流返回送端。计算焦耳热时，往返总电阻已经包括这根线。')
+ unit(main,'跨谷地形与基座','两岸的换流站由两根导线相连。中间的铁塔落在河岸上，塔高和河谷宽度只用来说明架线方式。')
+ unit(section,'导线支架与底座','两个支架托住放大的绞合导线。沿轴线看，中心一股，外面六股。夹具只用来展示结构。')
+ const efficiency=o=>unit(o,'输电功率条','整条代表送端功率。蓝段占比是线路效率，橙段占比是两根导线发热消耗的功率比例。两段合起来是 100%。')
+ const cable=(o,h)=>unit(o,h>0?'去线':'回线',h>0?'亮环从送端移向受端，表示约定电流方向。保持送端功率不变，电压加倍时回路电流减半。':'亮环沿回线返回送端。两根导线中的电流一样大，计算发热功率时用往返总电阻，只算一次。')
  const fraction=a.current/1200,dissipated=a.loss/17.28
  const amber='#ffab2e',dark='#12345d',hot='#f45118',cold='#284dce'
  const n=Math.max(4,Math.round(42*fraction))
@@ -20,18 +23,19 @@ export function buildLine(k,a){
  // Two elevated banks and a shallow, faceted river valley. The transmission
  // links and both converters share one unbroken, closed electrical path.
  soft([0,.07775,0],[13.11,.1395,5.307],'#83c3a0',main)
+ const rock=new T.DodecahedronGeometry(1)
  for(const f of [-1,1]){
   soft([f*4.78,.285,0],[3.68,.434,5.224],'#7386a1',main)
   soft([f*4.78,.526,0],[3.69,.185,5.21],'#71bb8e',main)
   soft([f*3.26,.26,0],[1.72,.223,4.615],'#84bd8f',main)
-  const rock=new T.DodecahedronGeometry(1)
   for(let i=0;i<12;i++){
    const x=f*(2.74+.163*Math.sin(i*1.42)),z=i*.398-2.19
    w.put(rock,i%2?'#82999d':'#a3b9ae',[x,.197,z],[.46,.28+.089*Math.cos(i),.457],[.18*i,.438*i,.09],main,'matte')
   }
   for(let i=0;i<8;i++){
-   trees(w,main,f*(3.52+i*.371),.603,-2.23+(i%3)*.089,.62+.17*(i%3))
-   trees(w,main,f*(3.72+i*.313),.603,1.992+.18*(i%2),.338+.113*(i%3))
+   const far=.62+.17*(i%3),near=.338+.113*(i%3)
+   trees(w,main,f*(3.52+i*.371),.6185-.005*far,-2.23+(i%3)*.089,far)
+   trees(w,main,f*(3.72+i*.313),.6185-.005*near,1.992+.18*(i%2),near)
   }
  }
  // The river passes to one side of the middle tower, not through its footing.
@@ -51,14 +55,20 @@ export function buildLine(k,a){
  }
  for(let i=0;i<8;i++)grove(-2.18+(i%4)*.302,1.49+.512*Math.floor(i/4),.512+.203*(i%3))
  soft([0,.238,2.413],[4.535,.187,.352],C.silver,main)
- scaleBar(w,group([0,.322,0],main),0,2.414,4.21,a.eff/100,'#2389ff',hot)
+ scaleBar(w,efficiency(group([0,.333,0],main)),0,2.414,4.21,a.eff/100,'#2389ff',hot)
 
  // Each shaft narrows through a stack of rectangular frusta. The cross arms
  // carry two independent chains, one for each polarity of the DC circuit.
  const az=1.119,susp=.533
  const clamp=sleeve(.054,.076,.156,16),ferrule=sleeve(.0435,.087,.032,16)
- const along=[0,0,-PI/2]
+ const along=[0,0,-PI/2],clampAngle=PI/16
  const towers=[[-2.568,.643,3.731],[0,.2885,4.205],[2.568,.643,3.731]]
+ const chord=new T.CylinderGeometry(1,1,1,10,1,false,PI/10),chordRadius=.042/Math.cos(PI/10)
+ const vertical=new T.Vector3(0,1,0)
+ const supports=unit(group([0,0,0],main),'塔基与塔身','四个塔脚把重量传给地基。塔身的斜杆把框架分成三角形，帮助铁塔承受导线的拉力。')
+ supports.name='铁塔与绝缘子'
+ const arms=unit(group([0,0,0],supports),'横担与拉杆','横担把两根线分开，斜拉杆支撑横担外端。导线和金属塔身之间还要留出绝缘距离。')
+ const strings=unit(group([0,0,0],arms),'绝缘子串与线夹','下端的线夹托住导线，上端的绝缘子串挂在横担上。一层层伞裙让电流沿表面泄漏时要走更长的路。')
  function tower(x,padTop,top,index,main){
   const ground=index===1?.1475:.3715
   if(index!==1)soft([Math.sign(x)*2.255,.2595,0],[.29,.224,1.69],C.steel,main)
@@ -86,9 +96,15 @@ export function buildLine(k,a){
    }
   }
   for(const h of [-1,1]){
+   const main=arms
    const z=az*h
    for(const f of [-1,1]){
-    rod([x+f*.162,top,0],[x+f*.108,top,z*1.153],.042,hot,main)
+    // Align a flat of each decagonal chord with the hanger plate.
+    const dir=new T.Vector3(-f*.054,0,z*1.153),length=dir.length()
+    dir.normalize()
+    const axes=new T.Matrix4().makeBasis(dir.clone().cross(vertical),dir,vertical)
+    w.put(chord,hot,[x+f*.135,top,z*1.153/2],[chordRadius,length,chordRadius],
+     new T.Quaternion().setFromRotationMatrix(axes),main)
     rod([x+f*.162,top+.451,0],[x+f*.108,top,z*1.153],.032,dark,main)
     rod([x+f*.162,top-.363,.21*h],[x+f*.106,top,z*.845],.032,dark,main)
     // Every web end lands on a chord of the tapering crossarm.
@@ -96,20 +112,27 @@ export function buildLine(k,a){
     for(let i=0;i<5;i++)rod(web(i),web(i+1),.017,C.steel,main,7)
     rod([x+f*.155,top,.199*h],[x+f*.05,top+.491,0],.029,C.steel,main)
    }
-   box([x,top,z],[.283,.063,.151],C.navy,main)
+   // Seat the hanger under both rails. Short necks join the skirts face
+   // to face and the final pin rests on a flat of the polygonal clamp.
+   box([x,top-.061,z],[.334,.038,.151],C.navy,arms)
    const y=top-susp
-   rod([x,top-.0315,z],[x,y+.073,z],.029,C.teal,main)
-   for(let j=0;j<7;j++)taper([x,top-.069-j*.058,z],.055,.093,.047,j%2?C.aqua:C.teal,main,Y,14)
-   torus([x,y+.117,z],.128,.017,C.silver,main,Y,'metal',24)
-   for(const sign of [-1,1])rod([x,y+.117,z+sign*.085],[x,y+.117,z+sign*.128],.012,C.silver,main,7)
-   w.put(clamp,C.steel,[x,y,z],undefined,along,main,'metal')
-   for(const dx of [-.094,.094])w.put(ferrule,h===1?amber:C.sky,[x+dx,y,z],undefined,along,main)
+   let upper=top-.08
+   for(let j=0;j<7;j++){
+    const centre=top-.113-j*.051
+    rod([x,upper,z],[x,centre+.0235,z],.029,C.teal,strings,8)
+    taper([x,centre,z],.055,.093,.047,j%2?C.aqua:C.teal,strings,Y,14)
+    upper=centre-.0235
+   }
+   rod([x,upper,z],[x,y+.076*Math.cos(clampAngle),z],.013,C.steel,strings,8)
+   torus([x,y+.114,z],.128,.017,C.silver,strings,Y,'metal',24)
+   for(const sign of [-1,1])rod([x,y+.114,z+sign*.072],[x,y+.114,z+sign*.117],.009,C.silver,strings,8)
+   w.put(clamp,C.steel,[x,y,z],undefined,[clampAngle,0,-PI/2],strings,'metal')
+   for(const dx of [-.094,.094])w.put(ferrule,h===1?amber:C.sky,[x+dx,y,z],undefined,along,strings)
   }
-  box([x,top+.468,0],[.424,.107,.122],hot,main)
-  drum([x,top+.574,0],.055,.124,C.navy,main,Y,8)
-  ball([x,top+.662,0],.065,index===1?amber:C.red,main,'light')
+  box([x,top+.468,0],[.424,.107,.122],hot,arms)
+  drum([x,top+.574,0],.055,.105,C.navy,arms,Y,8)
+  ball([x,top+.662,0],.065,index===1?amber:C.red,arms,'light')
  }
- const supports=unit(group([0,0,0],main),'铁塔与绝缘子','塔身承重，绝缘子串把两根带电导线悬在金属横担下。留出间距，电流才能沿规定回路流动。')
  towers.forEach(([x,b,h],i)=>tower(x,b,h,i,supports))
  // The two paths run in opposite directions. Number of tracers represents I;
  // a separate moving thermal overlay represents I²R, not wire temperature.
@@ -126,7 +149,7 @@ export function buildLine(k,a){
   return new T.Vector3(x0+span*u,y0+(y1-y0)*d-4*sag*d*(1-d),h*az)
  }
  // One shared three-wisp mesh per heat marker, instanced by assembly.
- const wisps=new Map(),points=[],colors=[],indices=[]
+ const wisps=new Map(),points=[],colors=[],indices=[],conductors={}
  const height=.11+.66*Math.sqrt(dissipated)
  for(const j of [-1,0,1]){
   const tint=new T.Color(j?amber:hot)
@@ -154,6 +177,7 @@ export function buildLine(k,a){
  }
  for(const h of [-1,1]){
   const conductor=cable(group([0,0,0],main),h)
+  conductors[h]=conductor
   const v=[]
   for(let s=0;s<4;s++){
    for(let i=0;i<52;i++)v.push(linePoint(s,i/52,h))
@@ -169,7 +193,7 @@ export function buildLine(k,a){
  }
  // AC/DC equipment: cutaway generator and two abstract converter buildings.
  const alternator=group([-5.441,1.547,0],main)
- unit(alternator,'送端发电机','输入轴带动转子，产生交流电。改变输电电压时保持送端功率不变，才能单独观察电流的影响。')
+ unit(alternator,'送端发电机','外壳和端盖固定不动。转子转动时，穿过定子线圈的磁通量发生变化，线圈中产生交变电动势。')
  soft([0,-.81925,0],[1.761,.2185,2.215],dark,alternator)
  const seat=new T.Shape()
  seat.moveTo(-.56,-.71)
@@ -188,11 +212,15 @@ export function buildLine(k,a){
  shell([0,0,0],.648,1.47,.103,C.blue,alternator,Z,4.21,PI*1.38)
  const axle=group([0,0,0],alternator,[PI/2,0,0]),rotor=group([0,0,0],axle)
  rotor.name='alternator rotor'
- drum([0,0,0],.302,1.712,C.navy,rotor)
- drum([0,0,0],.094,2.24,C.silver,rotor,Y,22,'metal')
+ unit(rotor,'发电机转子','从背面看，联轴器把输入轴的转动传给转子。前端风扇随轴转动，帮助散热。比较线路损耗时，送端功率由参数给定。')
+ // One flat for every winding bar. The barrel and end hubs form the
+ // shaft, so only its exposed rear journal needs another solid cylinder.
+ const radius=.302,winding=radius*Math.cos(PI/16)+.037
+ w.put(new T.CylinderGeometry(1,1,1,16),C.navy,[0,0,0],[radius,1.712,radius],[0,PI/16,0],rotor)
+ drum([0,-1.097,0],.094,.046,C.silver,rotor,Y,22,'metal')
  for(let j=0;j<16;j++){
   const z=tau*j/16
-  box([.334*Math.sin(z),0,.334*Math.cos(z)],[.107,1.452,.074],j%2?C.copper:C.orange,rotor,[0,z,0])
+  box([winding*Math.sin(z),0,winding*Math.cos(z)],[.107,1.452,.074],j%2?C.copper:C.orange,rotor,[0,z,0])
   vane([.122*Math.cos(z),.965,-.122*Math.sin(z)],.374,.128,.054,C.sky,rotor,z)
  }
  // The fan roots and the rear coupling both rotate with the shaft.
@@ -204,6 +232,7 @@ export function buildLine(k,a){
   const angle=tau*(i/6+1/36)
   const x=Math.cos(angle),z=Math.sin(angle)
   drum([.165*x,-1.026,.165*z],.014,.024,C.silver,rotor,Y,6,'metal')
+  drum([.12*x,-1.083,.12*z],.012,.018,C.silver,rotor,Y,6,'metal')
   // The stationary end shield lies in XY. Its six guard posts sit
   // halfway between adjacent flange bolts, clear of the turning blades.
   const a=tau*i/6
@@ -214,34 +243,48 @@ export function buildLine(k,a){
  for(const z of [-.69,0,.69])drum([.644,-.417,z],.073,.099,C.copper,alternator,X,16,'metal')
  actions.push(t=>{rotor.rotation.y=1.74*t})
  const townX=5.52,townScale=.71
- const converters=unit(group([0,0,0],main),'两端换流站','送端把交流变为直流，受端再将直流变为交流。两站之间的线路是本实验计算损耗的边界。')
+ const converters=group([0,0,0],main)
+ converters.name='两端换流站'
+ // Terminate the dome on the plane of the uppermost skirt. Keep the
+ // conductor entry at the centre of the terminal in the original view.
+ const dome=new T.SphereGeometry(.081,12,8,0,tau,0,Math.acos(-.066/.081))
+ const stations={}
  for(const f of [-1,1]){
-  const main=converters
+  const main=f<0?unit(group([0,0,0],converters),'送端换流站','送端把交流电变为直流电。送端功率等于两线间电压乘以电流。合拢后点站前的电压面板，对比 100 和 200 千伏。'):
+   unit(group([0,0,0],converters),'受端换流站','受端把直流电变回交流电，供给山城。受端功率等于送端功率减去线路发热功率，模型忽略两站自身的损耗。')
+  stations[f]=main
   const x=f*3.938
   soft([x,.7455,0],[1.11,.254,3.113],dark,main)
   soft([x,1.17825,0],[.96,.6115,2.962],C.silver,main)
   box([x,1.532,0],[1.025,.096,2.992],C.snow,main)
-  for(let i=0;i<11;i++)box([x-f*.498,1.17825,-1.243+i*.246],[.135,.606,.137],C.teal,main)
+  for(let i=0;i<11;i++)box([x-f*.5475,1.17825,-1.243+i*.246],[.135,.547,.137],C.teal,main)
   for(const h of [-1,1]){
    const z=h*az
-   drum([x,1.66,z],.183,.177,C.steel,main)
-   drum([x,1.902,z],.072,.389,C.silver,main)
-   for(let i=0;i<6;i++)taper([x,1.763+.054*i,z],.085,.122,.04,h>0?C.orange:C.blue,main,Y,14)
-   ball([x,2.119,z],.081,C.steel,main)
+   drum([x,1.6615,z],.183,.163,C.steel,main,Y,14)
+   for(let i=0;i<6;i++){
+    taper([x,1.763+.054*i,z],.085,.122,.04,h>0?C.orange:C.blue,main,Y,14)
+    if(i<5)drum([x,1.790+.054*i,z],.072,.014,C.silver,main,Y,8)
+   }
+   w.put(dome,C.steel,[x,2.119,z],undefined,undefined,main)
    torus([x,2.03,z],.162,.021,C.silver,main,Y,'metal',24)
    for(const dz of [-1,1])rod([x,2.03,z+.104*dz],[x,2.03,z+.16*dz],.012,C.steel,main,8)
    const postX=x+f*.267
-   drum([postX,1.603,.703*h],.116,.046,C.steel,main,Y,16)
-   rod([postX,1.626,.703*h],[postX,1.938,.703*h],.068,C.teal,main)
-   for(let i=0;i<5;i++)drum([postX,1.653+i*.066,h*.703],.098,.041,C.sky,main,Y,14)
+   drum([postX,1.603,.703*h],.116,.046,C.steel,main,Y,14)
+   drum([postX,1.62925,.703*h],.068,.0065,C.teal,main,Y,8)
+   for(let i=0;i<5;i++){
+    drum([postX,1.653+i*.066,h*.703],.098,.041,C.sky,main,Y,14)
+    if(i<4)drum([postX,1.686+i*.066,h*.703],.068,.025,C.teal,main,Y,8)
+   }
   }
-  bind([x,1.122,1.497],[.777,.476,.081],f<0?C.blue:C.teal,1,a.voltage===200?100:200,main)
-  for(let i=0;i<4;i++)box([x-.254+i*.166,1.122,1.548],[.094,.31,.024],
+  bind([x,1.122,1.5215],[.777,.476,.081],f<0?C.blue:C.teal,1,a.voltage===200?100:200,main)
+  for(let i=0;i<4;i++)box([x-.254+i*.166,1.122,1.574],[.094,.31,.024],
    i<Math.round(a.voltage/50)?C.lemon:dark,main,undefined,'light')
+  // Return-air louvres sit on the back wall, between the roof and plinth.
+  for(let i=0;i<5;i++)box([x,1.014+i*.082,-1.507],[.717,.036,.052],dark,main)
   for(let i=0;i<5;i++){
    const z=-.396+i*.198
-   box([x,1.673,z],[.606,.19,.119],i%2?C.navy:C.steel,main)
-   for(let j=0;j<4;j++)box([x-.22+j*.142,1.777,z],[.08,.023,.077],C.aqua,main)
+   box([x,1.675,z],[.606,.19,.119],i%2?C.navy:C.steel,main)
+   for(let j=0;j<4;j++)box([x-.22+j*.142,1.7815,z],[.08,.023,.077],C.aqua,main)
   }
   // End each lead at the equipment face rather than inside a rotor or house.
   // Carry the receiving terminals above the tree line. The two legs
@@ -260,7 +303,7 @@ export function buildLine(k,a){
   }
   for(const z of [-.69,0,.69]){
    const end=f<0?alternator.position.x+.6935:4.548,y=f<0?1.13:1.3
-   rod([x+f*.48,y,z],[end,y,z],.057,C.amber,main)
+   rod([x+f*.48,y,z],[end,y,z],.057,C.amber,main,14)
   }
   barrier(w,main,[x+.56*f,.6185,1.664],[x-.568*f,.6185,1.664],.254)
  }
@@ -312,15 +355,15 @@ export function buildLine(k,a){
  pulse(logicPath,.762,C.aqua,1+Math.round(fraction*8),.182,loss)
  for(let i=0;i<16;i++)heat([-2.13+i*.214,.756,.127],loss,1.42)
  soft([0,-1.554,0],[5.946,.187,2.778],C.navy,zoom)
- const macroScale=group([0,-1.459,0],zoom)
+ const macroScale=efficiency(group([0,-1.459,0],zoom))
  scaleBar(w,macroScale,0,.98,4.845,a.eff/100,C.blue,C.orange)
  const marks=[
-  k.label('送端换流站',[-4.042,2.136,1.22],'#184d9d'),
-  k.label('去线电流',[-1.34,3.287,1.127],'#a13713'),
-  k.label('回线电流',[1.296,3.205,-1.127],'#2036ab'),
-  k.label('受端换流站',[3.987,1.938,1.262],'#047975'),
-  k.label('山城负载',[5.582,2.65,-.32],'#175692'),
-  k.label('绞合导线',[1.895,1.598,1.119],'#145595')
+  k.label('送端换流站',[-3.938,2.119,az],'#184d9d',stations[-1]),
+  k.label('去线电流',linePoint(1,.48,1),'#a13713',conductors[1]),
+  k.label('回线电流',linePoint(2,.51,-1),'#2036ab',conductors[-1]),
+  k.label('受端换流站',[3.938,1.944,az],'#047975',stations[1]),
+  k.label('山城负载',[-.13,2.545,-.93],'#175692',city),
+  k.label('绞合导线',samples[87].clone().applyAxisAngle(axis,-tau/3),'#145595',strands)
  ]
  for(const [parent,markers] of wisps){
   const batch=new T.InstancedMesh(trace,heatPaint,markers.length)

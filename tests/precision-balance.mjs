@@ -97,7 +97,7 @@ function inspect(params){
    assert(parent?.userData.assembly.note)
    parts.add(parent.userData.assembly.name)
   })
-  assert.equal(parts.size,6)
+  assert.equal(parts.size,12)
   const pivot=get('balance-pivot'),pointer=get('balance-pointer')
   near(xyz(pivot).x,xyz(beam).x);near(xyz(pivot).y,xyz(beam).y)
   const bore=hub.geometry.parameters

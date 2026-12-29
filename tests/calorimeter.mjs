@@ -68,7 +68,7 @@ function inspect(values){
   })
   assert.ok(digital)
   const groups=assemblies(k.root)
-  assert.equal(groups.length,10)
+  assert.equal(groups.length,15)
   assert.ok(groups.every(part=>part.note&&part.name!=='其余结构'&&Number.isFinite(part.diameter)))
   assert.deepEqual([...k.controls.values()].map(control=>control.index),[0,1,2,3])
   for(const {index,value} of k.controls.values()){

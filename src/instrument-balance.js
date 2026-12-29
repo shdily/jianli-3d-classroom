@@ -12,6 +12,54 @@ function turning(profile,segments=40){
  return geometry
 }
 
+// Cut shallow grooves into the solid rim itself, so the ridges and core
+// share one surface instead of filling the wheel with overlapping boxes.
+function knurled(profile,teeth,first,last){
+ const geometry=turning(profile,teeth*4),p=geometry.attributes.position
+ for(let j=0;j<4*teeth;j+=4)for(let i=first;i<=last;i++){
+  const index=(j+2)*profile.length+i
+  p.setX(index,p.getX(index)*.932)
+  p.setZ(index,p.getZ(index)*.932)
+ }
+ geometry.computeVertexNormals()
+ return geometry
+}
+
+// The lower edge follows the real facets on the cylindrical support.
+// Rotate a pad by a quarter turn for each of the two end screws.
+function radialPad(radius,sides,half,top,depth){
+ const section=new T.Shape(),angle=tau/sides
+ const steps=Math.floor(Math.asin(half/radius)/angle)
+ const end=(radius*Math.cos(angle/2)-half*Math.sin((steps+.5)*angle))/Math.cos((steps+.5)*angle)
+ section.moveTo(-half,top);section.lineTo(-half,end)
+ for(let i=-steps;i<=steps;i++)section.lineTo(radius*Math.sin(i*angle),radius*Math.cos(i*angle))
+ section.lineTo(half,end);section.lineTo(half,top);section.closePath()
+ return new T.ExtrudeGeometry(section,{depth,bevelEnabled:false}).translate(0,0,-depth/2)
+}
+
+// The column narrows between two trim rings. Cut the lower end of each
+// diagonal on the foot and the upper end on the actual tapered facets.
+function diagonal(){
+ const dx=-.404,dy=.7185,slope=(.201-.224)/.655,step=tau/40
+ const geo=new T.CylinderGeometry(.041,.041,Math.hypot(dx,dy),16)
+ geo.rotateZ(-Math.atan2(dx,dy)).translate(.614+dx/2,-1.4305+dy/2,0)
+ const p=geo.attributes.position
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),z=Math.abs(p.getZ(i))
+  let t=(-1.4305-y)/dy
+  if(y>-1){
+   const a=(.224+slope*(y+.987))*Math.cos(step/2)
+   for(const normal of [step/2,step*1.5]){
+    const travel=(a-x*Math.cos(normal)-z*Math.sin(normal))/(dx*Math.cos(normal)-dy*slope*Math.cos(step/2))
+    t=Math.max(t,travel)
+   }
+  }
+  p.setXY(i,x+dx*t,y+dy*t)
+ }
+ geo.computeVertexNormals()
+ return geo
+}
+
 // The bevel changes the triangular opening, especially at its acute tip.
 // Read the straight walls at the bevel shoulder rather than treating the
 // outline on the front face as the size of the hole all the way through.
@@ -68,7 +116,7 @@ export const balance={
  ],
  measure:weigh,
  presets:[preset('先放五枚',65,5,0),preset('还差五克',65,6,0),preset('正好平衡',65,6,1),preset('右边偏重',35,5,1)],
- explain:'从左端和右端到支点的距离相等，两边受到的重力分别让横梁向相反方向转动。空盘已经调平，同一地点的物体质量相等时两侧的作用抵消。先试 10 克的大砝码，再用 5 克的小砝码补足差额。横梁停稳且指针对准中线时，砝码总质量就是物体质量。',
+ explain:'两边的吊点离支点一样远。左盘重，左端下沉，指针向右偏。右盘重，指针就向左偏。看“左减右”的读数，正数表示右盘还差多少克，负数表示右盘多了多少克。先用每枚 10 克的大砝码，再用 5 克的小砝码补足。等指针停在中线，数出右盘砝码的总质量，就是左盘物体的质量。',
  formula:'右盘质量 = 10 g × 大砝码枚数 + 5 g × 小砝码枚数　｜　平衡时左盘质量 = 右盘质量',
  limit:'忽略摩擦、空气浮力及空盘差异。横梁重心略低于支点，偏角只表示轻重方向，摆动是减幅示意，不用偏角或摆动时间反推质量。',
  challenge:{question:'左盘 75 克，右盘有六枚 10 克砝码，还要放入哪些砝码？',answer:'还差 15 克。加一枚 10 克和一枚 5 克，待指针停稳后恰好回到中线。'},
@@ -76,95 +124,136 @@ export const balance={
  related:['lever','equation'],
  build(k,values){
   const [mass,n,small]=values,delta=weigh(values)[0].value
-  const {group,soft,mat,basic,steel,chrome,black,gold,brass,red,cyl,ring,fluted,bolt,shape,text,pack}=workshop(k)
+  const {group,soft,mat,basic,steel,chrome,black,gold,brass,red,cyl,shape,text,pack}=workshop(k)
   const navy=mat('#103b56',1,.45,.28),enamel=mat('#076f6c',1,.27,.26),bronze=mat('#b96628',1,.7,.26)
   const ivory=mat('#fff5da',1,.14,.41),arm=2.025,H=1.192,D=2.095
   const columnZ=-.289,finish=mat('#ffffff',1,.744,.251)
   finish.vertexColors=true
-  soft([5.853,.275,1.762],navy,[0,-1.726,.027],undefined,.134)
-  soft([5.723,.083,1.643],gold,[0,-1.574,.027],undefined,.038)
-  soft([5.622,.051,1.589],enamel,[0,-1.518,.027],undefined,.024)
+  named(soft([5.853,.232,1.762],navy,[0,-1.7475,.027],undefined,.081),'balance-base')
+  named(soft([5.723,.088,1.643],gold,[0,-1.5875,.027],undefined,.038),'base-trim')
+  named(soft([5.622,.051,1.589],enamel,[0,-1.518,.027],undefined,.024),'base-deck')
+  const foot=knurled([[0,-2.05,black],[.17,-2.05,black],[.184,-2.038,black],[.184,-2.01,black],
+   [.194,-2.006,brass],[.194,-1.925,gold],[.181,-1.9165,brass],[.189,-1.909,navy],
+   [.189,-1.8635,navy],[0,-1.8635,navy]],24,4,5)
+  const bolts=turning([[0,0,navy],[.056,0,navy],[.056,.011,black],[.042,.011,steel],
+   [.039,.033,chrome],[.022,.033,black],[.022,.036,black],[0,.036,black]],18)
   for(const side of [-1,1])for(const z of [-.538,.579]){
-   cyl('y',.189,.16,navy,[side*2.322,-1.931,z])
-   fluted('y',.184,.099,brass,[side*2.322,-1.966,z],undefined,24)
-   cyl('y',.184,.04,black,[side*2.322,-2.03,z])
-   bolt([side*2.573,-1.482,z],undefined,.044,'y')
+   k.mesh(foot,finish,[side*2.322,0,z])
+   k.mesh(bolts,finish,[side*2.573,-1.4925,z])
   }
-  for(const [r,h,y,m,r2] of [[.466,.1305,-1.42725,navy],[.448,.107,-1.3085,brass,.33],[.317,.082,-1.214,gold],[.231,1.956,-.195,enamel,.161],[.238,.102,.834,brass],[.212,.075,.9225,gold],[.189,.327,1.1235,navy],[.153,.268,1.421,brass,.043]]){
-   cyl('y',r,h,m,[0,y,columnZ],undefined,r2)
-  }
-  for(const y of [-1.098,-1.005,.688,.762])ring('y',y<0?.229:.173,.018,gold,[0,y,columnZ])
+  const column=named(group([0,0,columnZ]),'balance-column')
+  k.mesh(turning([[0,-1.4925,navy],[.466,-1.4925,navy],[.466,-1.362,navy],[.448,-1.362,brass],
+   [.33,-1.255,brass],[.317,-1.255,gold],[.317,-1.173,gold],[.231,-1.173,enamel],
+   [.229,-1.117,enamel],[.246,-1.11,gold],[.246,-1.086,gold],[.228,-1.08,enamel],
+   [.225,-1.024,enamel],[.241,-1.016,gold],[.241,-.993,gold],[.224,-.987,enamel],
+   [.201,-.332,enamel],[0,-.332,enamel]]),finish,[0,0,0],column)
+  soft([.428,.142,.389],navy,[0,-.261,0],column,.018)
+  k.mesh(turning([[0,-.19,enamel],[.19,-.19,enamel],[.166,.669,enamel],
+   [.187,.676,gold],[.187,.699,gold],[.165,.707,enamel],[.163,.744,enamel],
+   [.187,.75,gold],[.187,.774,gold],[.161,.783,brass],[.238,.783,brass],
+   [.238,.885,brass],[.212,.885,gold],[.212,.96,gold],[0,.96,gold]]),finish,[0,0,0],column)
+  const support=diagonal()
   for(const side of [-1,1]){
-   cyl('y',.092,.062,brass,[side*.614,-1.4615,columnZ],undefined,.074,24)
-   k.rod([side*.614,-1.461,columnZ],[side*.13,-.661,columnZ],.046,gold)
+   cyl('y',.092,.062,brass,[side*.614,-1.4615,0],column,.074,24)
+   k.mesh(support,gold,[0,0,0],column).rotation.y=side<0?Math.PI:0
   }
+  // A real transverse bore through the column leaves the axle exposed
+  // at both ends. The flat land on top carries the finial.
+  const head=new T.Shape(),bore=new T.Path()
+  head.moveTo(-.183,-.232);head.lineTo(.183,-.232);head.lineTo(.183,.081)
+  head.lineTo(.111,.164);head.lineTo(-.111,.164);head.lineTo(-.183,.081);head.closePath()
+  bore.absarc(0,0,.079,0,tau,true);head.holes.push(bore)
+  named(shape(head,.3,navy,[0,H,0],column,0),'pivot-bearing')
+  cyl('y',.109,.199,brass,[0,1.4555,0],column,.043)
+  pack(column)
   // The fixed cross shaft carries the rotating sleeve. Its rear keeper is
   // outside the column and its front face stops before the pointer cap.
-  named(cyl('z',.076,.814,steel,[0,H,-.141]),'balance-pivot')
-  cyl('z',.137,.083,brass,[0,H,-.4805])
-  ring('z',.106,.012,gold,[0,H,-.522])
-  cyl('z',.089,.028,navy,[0,H,-.536],undefined,.089,8)
+  const pivot=named(cyl('z',.076,.814,steel,[0,H,-.141]),'balance-pivot')
+  const keeper=named(k.mesh(turning([[.076,-.55,navy],[.089,-.55,navy],[.089,-.522,navy],
+   [.096,-.522,brass],[.1,-.532,gold],[.114,-.532,gold],[.118,-.522,brass],[.137,-.522,brass],
+   [.137,-.439,brass],[.076,-.439,steel],[.076,-.55,steel]],48).rotateX(Math.PI/2),finish,[0,H,0]),'pivot-keeper')
   // Stationary sector surrounds the pointer tip, with symmetrical scale marks.
   const sector=new T.Shape()
   const alpha=.319,R=1.584,r0=1.116
   sector.absarc(0,0,R,-Math.PI/2-alpha,-Math.PI/2+alpha,false)
   sector.absarc(0,0,r0,-Math.PI/2+alpha,-Math.PI/2-alpha,true);sector.closePath()
-  shape(sector,.105,ivory,[0,H,.232],undefined,.021)
+  const dial=named(shape(sector,.105,ivory,[0,H,.232],undefined,.021),'balance-scale')
+  const graduation=named(group(),'balance-graduations')
   const scale=(a,r,z)=>[r*Math.sin(a),H-r*Math.cos(a),z]
-  for(const radius of [R,r0]){
-   const pts=Array.from({length:35},(_,j)=>new T.Vector3(...scale((j-17)*alpha/17,radius,.295)))
-   const path=new T.CatmullRomCurve3(pts)
-   k.mesh(new T.TubeGeometry(path,42,.016,8,false),gold)
+  for(const face of [-1,1]){
+   const z=.232+face*.0795
+   for(const radius of [R-.024,r0+.024]){
+    // Bend an indexed strip so both rims and their backs share one draw.
+    const strip=new T.BoxGeometry(2,.028,.012,40),p=strip.attributes.position
+    for(let j=0;j<p.count;j++){
+     const a=p.getX(j)*(alpha-.008),r=radius-p.getY(j)
+     p.setXY(j,r*Math.sin(a),-r*Math.cos(a))
+    }
+    strip.computeVertexNormals()
+    k.mesh(strip,gold,[0,H,z],graduation)
+   }
+   for(let i=-12;i<=12;i++){
+    const a=i*.0245,length=i%3?.096:.168
+    k.box([i===0?.02:.01,length,.012],i===0?red:navy,
+     scale(a,1.205+length/2,z),graduation).rotation.z=a
+   }
   }
-  for(let i=-12;i<=12;i++){
-   const a=i*.0245
-   k.rod(scale(a,1.205,.315),scale(a,i%3?1.301:1.373,.315),i===0?.01:.005,i===0?red:navy)
-  }
-  text('0',.121,.123,[0,H-1.479,.318],undefined,'#b6321d')
-  text('右重',.217,.111,[-.344,H-1.432,.318],undefined,'#16415b')
-  text('左重',.217,.111,[.344,H-1.432,.318],undefined,'#16415b')
-  k.rod([0,-.261,.189],[0,-.261,columnZ],.043,brass)
+  text('0',.121,.123,[0,H-1.479,.306],graduation,'#b6321d')
+  text('右重',.217,.111,[-.344,H-1.432,.306],graduation,'#16415b')
+  text('左重',.217,.111,[.344,H-1.432,.306],graduation,'#16415b')
+  // Two spaced mounts hold the scale without obscuring its central mark.
+  for(const side of [-1,1])cyl('z',.042,.253,brass,[side*.118,-.261,.032],graduation)
+  pack(graduation)
   const beam=named(group([0,H,0]),'balance-beam'),guides=[]
   const aperture=[[.281,-.104],[1.723,.017],[.281,.154]].map(([x,y])=>new T.Vector2(x,y))
   let ribs
   const endPin=turning([
-   [0,-.19,gold],[.087,-.19,gold],[.095,-.182,brass],[.095,-.174,brass],
+   [0,-.223,black],[.023,-.223,black],[.023,-.22,chrome],[.043,-.22,chrome],
+   [.048,-.202,steel],[.06,-.202,black],[.06,-.19,black],[.087,-.19,gold],[.095,-.182,brass],[.095,-.174,brass],
    [.065,-.174,steel],[.065,-.096,steel],[.108,-.096,navy],[.118,-.087,navy],
    [.118,.087,navy],[.108,.096,navy],[.065,.096,steel],[.065,.174,steel],
-   [.095,.174,brass],[.095,.182,brass],[.087,.19,gold],[0,.19,gold]
+   [.095,.174,brass],[.095,.182,brass],[.087,.19,gold],[.06,.19,black],[.06,.202,black],
+   [.048,.202,steel],[.043,.22,chrome],[.023,.22,chrome],[.023,.223,black],[0,.223,black]
   ]).rotateX(Math.PI/2)
+  const endPad=radialPad(.118,40,.044,.137,.092)
+  const adjuster=knurled([[0,.137,steel],[.027,.137,steel],[.027,.159,steel],[.092,.159,brass],
+   [.102,.167,gold],[.102,.262,gold],[.093,.27,brass],[.027,.27,steel],[.027,.312,steel],[0,.312,steel]],21,4,5)
   for(const side of [-1,1]){
    const s=new T.Shape()
-   s.moveTo(0,-.227);s.quadraticCurveTo(.957,-.171,arm,-.051);s.lineTo(arm,.082)
+   // Match the two mating arcs vertex for vertex with the journals.
+   // Bevels on these edges would invade the bearing seats.
+   const pinEdge=j=>[arm-.118*Math.sin(j*tau/40),-.118*Math.cos(j*tau/40)]
+   s.moveTo(0,-.227);s.quadraticCurveTo(.957,-.171,...pinEdge(7))
+   for(let j=8;j<=15;j++)s.lineTo(...pinEdge(j))
    s.quadraticCurveTo(.927,.164,0,.253)
-   s.lineTo(0,.096);s.absarc(0,0,.096,Math.PI/2,-Math.PI/2,true);s.closePath()
+   for(let j=0;j<=28;j++)s.lineTo(.207*Math.sin(j*tau/56),.207*Math.cos(j*tau/56))
+   s.closePath()
    const hole=new T.Path(aperture)
    hole.closePath()
    s.holes.push(hole)
-   const brace=shape(s,.117,brass,[0,0,.004],beam,.013)
+   const brace=shape(s,.117,brass,[0,0,.004],beam,0)
    if(side<0)brace.rotation.y=Math.PI
    ribs??=beamRibs(brace.geometry,aperture,arm)
    for(const rib of ribs)k.mesh(rib,gold,[0,0,.013],beam).rotation.y=brace.rotation.y
    named(k.mesh(endPin,finish,[side*arm,0,0],beam),'end-pin-'+side)
-   bolt([side*arm,0,.196],beam,.048)
-   bolt([side*arm,0,-.196],beam,.048).rotation.y=Math.PI
-   k.rod([side*1.871,.086,0],[side*2.337,.086,0],.027,steel,beam)
-   fluted('x',.102,.109,brass,[side*2.224,.086,0],beam,21,gold)
+   for(const [geo,material] of [[endPad,steel],[adjuster,finish]])
+    k.mesh(geo,material,[side*arm,0,0],beam).rotation.z=-side*Math.PI/2
    // These markers compare the equal arms without disturbing either pan.
    guides.push(named(k.ball(.039,basic('#42deef'),[0,0,.475],beam),'arm-guide-'+side))
   }
   const boss=turning([[.082,-.076,steel],[.188,-.076,brass],[.207,-.058,navy],
    [.207,.248,navy],[.188,.2675,brass],[.082,.2675,steel],[.082,-.076,steel]],56)
-  named(k.mesh(boss.rotateX(Math.PI/2),finish,[0,0,0],beam),'beam-hub')
-  cyl('z',.153,.123,gold,[0,0,.329],beam)
-  ring('z',.108,.015,bronze,[0,0,.394],beam)
-  bolt([0,0,.398],beam,.081)
+  const hub=named(k.mesh(boss.rotateX(Math.PI/2),finish,[0,0,0],beam),'beam-hub')
+  const cap=named(k.mesh(turning([[0,.2675,gold],[.153,.2675,gold],[.153,.331,gold],[.124,.331,bronze],
+   [.124,.389,bronze],[.114,.398,brass],[.101,.398,navy],[.101,.404,navy],[.081,.404,chrome],
+   [.071,.423,chrome],[.039,.423,black],[0,.423,black]]).rotateX(Math.PI/2),finish,[0,0,0],beam),'pointer-cap')
   const needle=new T.Shape()
   needle.moveTo(0,-1.415);needle.lineTo(.036,-.38);needle.lineTo(.051,-.143);needle.lineTo(-.051,-.143);needle.lineTo(-.036,-.38);needle.closePath()
-  named(shape(needle,.028,red,[0,0,.351],beam,.006),'balance-pointer')
-  k.rod([0,.197,.17],[0,.437,.17],.038,brass,beam)
-  cyl('y',.098,.113,brass,[0,.408,.17],beam)
-  ring('y',.098,.021,gold,[0,.418,.17],beam)
+  const pointer=named(shape(needle,.028,red,[0,0,.351],beam,.006),'balance-pointer')
+  k.mesh(radialPad(.207,56,.05,.224,.1),brass,[0,0,.17],beam)
+  k.mesh(turning([[0,.224,brass],[.038,.224,brass],[.038,.3515,brass],[.098,.3515,brass],
+   [.098,.397,brass],[.117,.408,gold],[.117,.428,gold],[.098,.439,brass],[.098,.4645,brass],[0,.4645,brass]],28),
+  finish,[0,0,.17],beam)
   // Suspended pans keep a constant world orientation even as their pins move.
   const pans=[],seat=.107,stack=.199
   const bearing=turning([[.069,-.022,brass],[.103,-.022,chrome],[.11,-.015,chrome],
@@ -208,10 +297,10 @@ export const balance={
    if(side<0){
     const r=.329*Math.cbrt(mass/65),height=1.848*r
     const o=named(group([0,-D+seat,0],pan),'balance-specimen')
-    cyl('y',r,height,enamel,[0,height/2,0],o)
-    for(const y of [.084,.916])ring('y',r,.015,gold,[0,y*height,0],o)
-    cyl('y',r*.866,.054,navy,[0,height+.021,0],o)
-    cyl('y',r*.542,.061,steel,[0,height+.063,0],o)
+    const band=y=>[[r,y-.016,enamel],[r+.012,y-.009,gold],[r+.012,y+.009,gold],[r,y+.016,enamel]]
+    k.mesh(turning([[0,0,enamel],[r,0,enamel],...band(.084*height),...band(.916*height),
+     [r,height,enamel],[r*.866,height,navy],[r*.866,height+.048,navy],[r*.542,height+.048,steel],
+     [r*.542,height+.0935,steel],[0,height+.0935,steel]],48),finish,[0,0,0],o)
     text(mass+' g',r*1.41,r*.54,[0,height*.51,r+.014],o)
     k.bind(o,0,mass===100?10:mass+5);pack(o)
    }else{
@@ -241,29 +330,37 @@ export const balance={
    pack(pan)
   }
   // Tappable spare-weight buttons are outside the two load-bearing pans.
-  soft([1.475,.117,.497],navy,[0,-1.45,.565],undefined,.056)
+  named(soft([1.475,.101,.497],navy,[0,-1.442,.565],undefined,.046),'spare-tray')
   const spares=[]
   for(const i of [0,1]){
    const button=named(group([i?.323:-.323,-1.347,.568]),'spare-'+i)
    spares.push(button)
-   cyl('y',.158,.098,i?chrome:gold,[0,0,0],button)
-   ring('y',.163,.017,black,[0,-.04,0],button)
-   text(i?'5 g':'10 g',.215,.133,[0,.053,0],button,'#0a2d43',-Math.PI/2)
+   const metal=i?chrome:gold
+   k.mesh(turning([[0,-.0445,black],[.18,-.0445,black],[.18,-.028,black],[.171,-.02,black],
+    [.158,-.02,metal],[.158,.042,metal],[.151,.049,metal],[0,.049,metal]],32),finish,[0,0,0],button)
+   text(i?'5 g':'10 g',.215,.133,[0,.05,0],button,'#0a2d43',-Math.PI/2)
    k.bind(button,i?2:1,i?1-small:Math.min(10,n+1))
   }
-  text('MASS    /    5 g',1.102,.154,[0,-1.736,.925])
+  text('等臂天平',1.102,.154,[0,-1.736,.909])
   k.label('左盘物体',[0,-D+.69,0],'#00594d',pans[0])
   k.label((10*n+5*small)+' g',[0,-D+.475,0],'#924517',pans[1])
   k.label('支点',[0,H,.448],'#16475c')
   k.label('备用砝码',[.02,-1.322,.608],'#19445c')
   pack(beam);pack()
-  const weights=pans[1].children.filter(o=>o.name.startsWith('weight-')||o.name==='fine-weight')
-  assemblies(k,['支架与分度盘','支架固定中央支点。先确认空载时指针在中线，再比较带载时的偏转方向。'],
-   [beam,'横梁与指针','两端吊点与支点等距。左盘下沉时，横梁下方的红色指针向右偏。等摆动减弱后再判断轻重。'],
-   [pans[0],'左盘与吊架','左盘承载待测物。吊架能在横梁端部转动，所以横梁倾斜时盘面仍保持水平。'],
-   [pans[0].getObjectByName('balance-specimen'),'待测物体','保持左盘物体不变，给右盘加减砝码。两边平衡时，读右盘所有砝码的总质量。'],
-   [pans[1],'右盘与吊架','右盘放已知质量的砝码。两侧力臂相同，砝码越重，越能使右端下沉。'],
-   [[...spares,...weights],'标准砝码','金色大砝码每枚 10 g，银色小砝码每枚 5 g。先用大砝码试配，再用小砝码处理最后的差额。'])
+  const weights=pans[1].children.filter(o=>o.name.startsWith('weight-'))
+  const chip=pans[1].getObjectByName('fine-weight')
+  assemblies(k,['底座与调平脚','底座下的四只脚让天平站稳。称量前先放平天平，检查空盘时指针能不能停在中线。'],
+   [column,'立柱与斜撑','立柱托住横梁中间的支点。两边的斜撑帮立柱站稳，横梁摆动时支点的位置保持不变。'],
+   [[pivot,keeper,hub],'中央支点','横梁绕中间的轴转动。左右两个吊点离这根轴一样远，所以两盘放上同样重的物体就能平衡。'],
+   [[dial,graduation],'分度盘与零线','从正面平视分度盘，找中间的红线。指针停在这里表示两盘平衡。两旁的短线帮助看偏向，不能当作克数来读。'],
+   [beam,'等臂横梁','两枚亮点从中间同时出发，走过一样长的路到达两端吊点。左盘重，横梁左端下沉。右盘重，右端下沉。'],
+   [[pointer,cap],'指针','看红针的尖端。向右偏，说明左盘重，要给右盘添砝码。向左偏，说明右盘重，要从右盘取下砝码。'],
+   [pans,'吊架与悬丝','吊架能绕横梁两头的小轴转动。每只盘由三根悬丝拉住，横梁倾斜时，盘面仍保持水平。'],
+   [pans[0].getObjectByName('balance-dish--1'),'左秤盘','左盘放要称的物体。称量时让物体留在盘里，观察左盘怎样随右盘加减砝码而升降。'],
+   [pans[1].getObjectByName('balance-dish-1'),'右秤盘','右盘放已知质量的砝码。等指针停在中线时，把右盘里每一枚砝码的克数加起来。'],
+   [pans[0].getObjectByName('balance-specimen'),'待测物体','先保持左盘物体不变，再调整右盘。平衡时，如果右盘有六枚大砝码和一枚小砝码，物体就重 65 克。'],
+   [[spares[0],...weights],'十克砝码','金色大砝码每枚 10 克。先十克十克地试着加。只数右盘里的枚数，别把底座上的备用键算进去。'],
+   [chip?[spares[1],chip]:spares[1],'五克砝码','银色小砝码重 5 克。要是右盘还差 5 克，点底座的银色键放入小砝码，再看指针能否回到中线。'])
   // Equivalent restoring load M·h/L = 500 g keeps the pointer in range.
   const equilibrium=Math.atan(delta/500)
   return {update(t){

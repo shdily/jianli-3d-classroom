@@ -10,11 +10,16 @@ export function buildHydro(k,a){
  const main=group(),station=group([.13,0,.091]),jacket=group([0,0,0],station)
  const upper=group([0,0,0],station),statorLid=group([0,0,0],upper)
  upper.name='alternator';statorLid.name='upper casing';jacket.name='runner casing'
- const reservoir=o=>unit(o,'水库与水头尺','上、下游水位差用来示意净水头。固定流量，水头翻倍时每千克水交给机组的能量也翻倍。')
- const turbine=o=>unit(o,'蜗壳与导叶','沿蜗壳分配来水，固定导叶把水流引向可转动的叶片。蜗壳逐渐变窄，因为沿程已有部分水进入转轮。')
+ const reservoir=o=>unit(o,'水库与水头尺','橙色指针跟着上游水面升降，尺上的零点对应下游水面。净水头翻倍，等量的水能交给机组的能量也翻倍。')
+ const guides=o=>unit(o,'固定导叶','围成一圈的导叶把水流引向转轮。观察青色导叶和橙色叶片，水流经过时，导叶固定在机壳上，转轮随水流转动。')
+ const stator=o=>unit(o,'定子与线圈','铜线圈固定在铁芯上。转子的磁极依次经过线圈，穿过线圈的磁场随之变化，线圈两端就会产生电压。')
  const tailrace=o=>unit(o,'尾水管与下游','水流经过转轮后向下转弯，从逐渐扩大的出口排到下游。流量为零时没有过机水流。')
- turbine(station)
- unit(upper,'定子与发电机座','线圈固定在转子周围。转子磁场相对线圈变化，引起感应电动势。')
+ unit(main,'河谷与地基','两岸夹着下游河道，机组和支架立在平整的地基上。模型压缩了地形高度，比较落差时要读水头尺。')
+ unit(station,'蜗壳与分水管','水沿着蓝色蜗壳绕行，分成多股流向导叶。越往末端，留在蜗壳里的水越少，所以管道逐渐变细。')
+ unit(upper,'发电机座','四根立柱托住发电机。平台和上方支架的轴孔对齐，竖轴穿过两个孔，带着转子在定子中间转动。')
+ const guideRing=guides(group([0,0,0],station)),frontGuides=guides(group([0,0,0],jacket))
+ const fixedStator=stator(group([0,0,0],upper))
+ stator(statorLid)
  const tail=.31,ground=.109,upstream=tail+.096*a.head,spinning=a.flow>0
  const coverage=a.lit/a.loads,rate=a.flow*.226
  const cliff='#647898',river='#04aebf',air='#a2f8fc'
@@ -55,7 +60,7 @@ export function buildHydro(k,a){
  water(.825,2.169,5.16,1.53,tail,true)
  // Dam: crest bridge, slab and downstream buttresses. The scale is tied to
  // net head. It does not imply any specific real wall height or load rating.
- const dam=reservoir(group([-3.493,0,-.191],main))
+ const dam=unit(group([-3.493,0,-.191],main),'大坝与坝顶桥','坝体挡住上游的水，让两侧水面保持高度差。靠近坝底的圆孔通向压力引水管，坝顶的桥供人员通行。')
  // The pressure pipe has a dedicated bore halfway between two buttresses.
  const intakeZ=.805
  const wall=new T.Shape()
@@ -85,7 +90,7 @@ export function buildHydro(k,a){
   box([.008,4.624,f*2.277],[.713,.12,.499],C.blue,dam)
   box([.008,4.786,f*2.277],[.779,.062,.538],C.navy,dam)
  }
- const scale=group([-.155,0,2.602],dam)
+ const scale=reservoir(group([-.155,0,2.602],dam))
  scale.name='head scale'
  box([0,2.333,0],[.361,4.187,.105],C.navy,scale)
  for(let j=0;j<=40;j++){
@@ -238,23 +243,28 @@ export function buildHydro(k,a){
  }
  const wheel=group([0,1.041,0],station),upperRotor=group([0,0,0],wheel)
  wheel.name='runner';upperRotor.name='generator rotor'
- unit(wheel,'转轮与同轴转子','水推动转轮，竖轴将转矩传到发电机转子，两者同步转动。功率按水头、流量和总效率计算。')
+ unit(wheel,'转轮与主轴','水流推动弯曲的叶片，使转轮和主轴一起转动。调到零流量，观察主轴停止后山城还有多少灯亮着。')
+ unit(upperRotor,'发电机转子','红、蓝色块表示交替排列的两种磁极。转轮通过主轴带动转子，两者同时转过一圈。动画只示意转动，发电功率要看水头、流量和效率。')
  // Stationary guide vanes, rotating runner blades and the common shaft.
  for(let j=0;j<20;j++){
   const b=tau*j/20
   const x=Math.sin(b),z=Math.cos(b)
-  box([.553*x,1.035,.553*z],[.046,.328,.162],C.teal,z>.23?jacket:station,[0,b+.69,0])
+  box([.553*x,1.035,.553*z],[.046,.328,.162],C.teal,z>.23?frontGuides:guideRing,[0,b+.69,0])
  }
- for(const y of [.824,1.247]){
-  torus([0,y,0],.538,.049,C.silver,station,Y,'metal')
-  for(let j=0;j<20;j++)drum([.54*Math.sin(tau*j/20),y+.049,.54*Math.cos(tau*j/20)],.023,.032,C.steel,station,Y,6,'metal')
+ // Bolt heads belong on the outside of both rings. The extreme height
+ // of a seven-sided torus is a little less than its nominal tube radius.
+ const reach=.538*.091*Math.sin(3*PI/7)
+ for(const side of [-1,1]){
+  const y=1.035+side*(.164+reach),head=y+side*(reach+.016)
+  torus([0,y,0],.538,.049,C.silver,guideRing,Y,'metal')
+  for(let j=0;j<20;j++)drum([.54*Math.sin(tau*j/20),head,.54*Math.cos(tau*j/20)],.023,.032,C.steel,guideRing,Y,6,'metal')
  }
  drum([0,0,0],.136,.439,C.steel,wheel,Y,36)
  for(let i=0;i<13;i++){
   const b=tau*i/13
   vane([.108*Math.cos(b),-.011,-.108*Math.sin(b)],.319,.151,.133,i%3?C.orange:C.amber,wheel,b)
  }
- taper([0,-.228,0],.165,.056,.175,C.steel,wheel)
+ taper([0,-.2675,0],.136,.056,.096,C.steel,wheel,Y,36)
  // Butt the shaft segments against the two flange faces. The upper
  // piece leaves with the alternator, exposing the same joint below.
  drum([0,.31375,0],.107,.1885,C.silver,wheel,Y,30,'metal')
@@ -308,24 +318,26 @@ export function buildHydro(k,a){
   for(const q of [-1,1])box([x+.083*q,.964,z],[.039,1.312,.216],C.silver,upper)
   rod([x,1.238,z],[x*.649,1.704,z*.939],.064,C.steel,upper)
   box([x*.649,1.739,z*.939],[.183,.032,.184],C.steel,upper)
-  box([x,1.68475,z],[.331,.1295,.319],C.silver,upper)
+  box([x,1.6875,z],[.331,.135,.319],C.silver,upper)
  }
- // Annular floor leaves a clear hole for the common vertical shaft.
- function disc(y,inside,outside,c){
-  w.put(new T.RingGeometry(inside,outside,72),c,[0,y,0],[1,1,1],[-PI/2,0,0],upper)
- }
- disc(1.755,.204,1.278,C.navy)
- disc(1.81,.204,1.278,C.silver)
- w.shell([0,1.782,0],1.278,.065,.069,C.steel,upper,Y,0,tau)
+ // The platform skins end at the bearing OD and share all 48 vertices
+ // of the bearing and outside wall. No overlapping annuli underneath.
+ const deckFace=new T.RingGeometry(.284,1.278,48)
+ for(const [y,color] of [[1.755,C.navy],[1.81,C.silver]])
+  w.put(deckFace,color,[0,y,0],[1,1,1],[-PI/2,0,0],upper)
+ w.put(new T.CylinderGeometry(1.278,1.278,.055,48,1,true),C.steel,[0,1.7825,0],[1,1,1],[0,0,0],upper)
  rim([0,1.812,0],.284,.116,C.blue,upper,Y,12,.032,.122)
  for(let i=0;i<24;i++){
   const b=i*tau/24
   drum([Math.sin(b)*1.182,1.831,Math.cos(b)*1.182],.037,.049,C.steel,upper,Y,6,'metal')
  }
- drum([0,1.3265,0],.492,.695,C.navy,upperRotor,Y,48)
+ // Give each pole a flat seat across its full width on the iron core.
+ const coreR=.492,seatR=coreR*Math.cos(PI/12),poleR=.542
+ w.put(new T.CylinderGeometry(1,1,1,12,1,false,PI/12),C.navy,[0,1.3265,0],[coreR,.695,coreR],[0,0,0],upperRotor)
  for(let i=0;i<12;i++){
   const b=i*tau/12
-  box([.471*Math.sin(b),1.3265,.471*Math.cos(b)],[.207,.693,.142],i%2?C.red:C.blue,upperRotor,[0,b,0])
+  const r=(seatR+poleR)/2
+  box([r*Math.sin(b),1.3265,r*Math.cos(b)],[.207,.695,poleR-seatR],i%2?C.red:C.blue,upperRotor,[0,b,0])
  }
  for(const y of [.928,1.725])rim([0,y,0],.537,.102,C.steel,upperRotor,Y,14,.034)
  drum([0,1.887,0],.137,.222,C.amber,upperRotor,Y,32)
@@ -336,7 +348,7 @@ export function buildHydro(k,a){
  torus([0,3.007,0],.378,.025,C.amber,upper)
  for(let i=0;i<18;i++){
   const b=tau*i/18,x=Math.sin(b),z=Math.cos(b)
-  const g=z>.25?statorLid:upper
+  const g=z>.25?statorLid:fixedStator
   box([.958*x,1.825,.958*z],[.172,.03,.246],C.steel,g,[0,b,0])
   drum([.91*x,1.877,.91*z],.055,.074,C.silver,g,Y,12,'metal')
   drum([1.039*x,1.852,1.039*z],.029,.024,C.navy,g,Y,6,'metal')
@@ -351,7 +363,9 @@ export function buildHydro(k,a){
   box([.926*x,2.355,.926*z],[.226,.825,.066],C.teal,g,[0,b,0])
   for(const f of [-1,1])box([.9815*x+f*.062*z,2.358,.9815*z-f*.062*x],[.029,.706,.045],C.sky,g,[0,b,0])
  }
- for(const y of [1.928,2.845])torus([0,y,0],.911,.065,C.navy,upper,Y,'metal')
+ // The lowest vertex of the seven-sided upper hoop rests on the teeth.
+ const hoopTop=2.7675+.911*.071*Math.sin(3*PI/7)
+ for(const y of [1.928,hoopTop])torus([0,y,0],.911,.065,C.navy,fixedStator,Y,'metal')
  for(let i=0;i<6;i++){
   const b=tau*i/6
   rod([.201*Math.sin(b),2.945,.201*Math.cos(b)],[.91*Math.sin(b),2.882,.91*Math.cos(b)],.052,C.silver,upper)
@@ -362,16 +376,16 @@ export function buildHydro(k,a){
  // Rear service crane, hoist carriage parked away from the generating shaft.
  const crane=group([.14,.122,-1.51],main)
  crane.name='service crane'
- crane.userData.assembly=upper.userData.assembly
+ unit(crane,'检修起重机','横梁下方的小车带着吊具沿梁移动。机组停机检修时，可以把重部件吊起。图中小车停在主轴旁边。')
  for(const f of [-1,1]){
   const x=1.65*f
   box([x,.00725,0],[.62,.0405,.61],cliff,crane)
   for(const side of [-1,1])for(const end of [-1,1])
    drum([x+.267*side,.0435,.219*end],.027,.032,C.silver,crane,Y,6,'metal')
   soft([x,.163,0],[.463,.271,.582],C.steel,crane)
-  box([x,1.763,0],[.114,3.194,.131],C.amber,crane)
+  box([x,1.7985,0],[.114,3,.148],C.amber,crane)
   for(const h of [-1,1]){
-   box([x,1.812,h*.093],[.173,3.205,.038],C.orange,crane)
+   box([x,1.7985,h*.093],[.173,3,.038],C.orange,crane)
    rod([x,.912,h*.093],[x,.187,h*.219],.041,C.steel,crane)
    rod([x,2.867,h*.093],[x*.739,3.41,h*.093],.045,C.amber,crane)
   }
@@ -388,7 +402,8 @@ export function buildHydro(k,a){
  }
  for(const x of [.983,1.117])rod([x,3.198,0],[x,2.723,0],.013,C.steel,crane)
  drum([1.052,2.702,0],.096,.115,C.orange,crane,Z,14)
- torus([1.052,2.545,0],.074,.02,C.steel,crane,Z)
+ drum([1.052,2.589,0],.017,.044,C.steel,crane,Y,10)
+ torus([1.052,2.475,0],.074,.02,C.steel,crane,Z)
  // Power pulses on an abstract link show delivery to loads, not the motion
  // of electrons. A blue/amber meter measures demand coverage independently.
  // Keep the link, switchgear and meter in world units. Only the buildings

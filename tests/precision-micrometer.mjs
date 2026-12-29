@@ -45,7 +45,9 @@ function inspect(turns,div){
  const shaft=get('spindle'),block=get('gauge-block'),male=get('micrometer-thread'),female=get('fixed-nut')
  const sleeve=get('micrometer-sleeve'),drum=get('micrometer-thimble')
  const length=P*(turns+div/50)
- const frame=kit.root.children.filter(o=>o.userData.assembly?.name==='尺架与测砧')
+ const frameParts=['弓形尺架','隔热护板','固定测砧','螺杆导套','锁紧旋钮']
+ const frame=kit.root.children.filter(o=>frameParts.includes(o.userData.assembly?.name))
+ assert.deepEqual(new Set(frame.map(o=>o.userData.assembly.name)),new Set(frameParts))
  const groups=new Set()
  let faces=0
  kit.root.updateMatrixWorld(true)
@@ -59,7 +61,7 @@ function inspect(turns,div){
   faces+=(g.index?.count??g.attributes.position.count)/3
   assert(g.attributes.position.array.every(Number.isFinite))
  })
- assert.equal(groups.size,length?6:5)
+ assert.equal(groups.size,length?12:11)
  maxFaces=Math.max(maxFaces,faces)
  near(shaft.position.x,anvil+length)
  near(drum.position.x-sleeve.position.x,length)

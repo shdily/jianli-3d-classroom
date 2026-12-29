@@ -186,7 +186,7 @@ for(const nm of [450,500,550,600,650])for(const density of [300,450,600])for(con
   assert(hits.some(h=>h.object.material.transparent))
  }
  const parts=assemblies(k.root)
- assert.equal(parts.length,7)
+ assert.equal(parts.length,12)
  assert(parts.every(p=>p.note&&p.name!=='其余结构'))
  const snapshot=()=>Array.from({length:3},(_,j)=>get('light-packet-'+j).position.toArray())
  const initial=snapshot()

@@ -97,6 +97,17 @@ function reading([turns,div]){
  const whole=pitch*turns,fine=div*pitch/subdivisions
  return [val('测量间隙',whole+fine,'mm',2),val('固定套筒',whole,'mm',1),val('微分筒',fine,'mm',2)]
 }
+// Match each saddle to the actual polygon of its housing, including
+// the flats between adjacent vertices on the rear half.
+function saddle(shape,parent,x,axis,radius,segments,depth,base,material){
+ const profile=new T.Shape(),step=tau/segments,n=Math.round(.92/step)
+ const reach=radius*Math.sin(n*step)
+ profile.moveTo(-reach,base)
+ profile.lineTo(reach,base)
+ for(let i=n;i>=-n;i--)profile.lineTo(radius*Math.sin(i*step),axis-radius*Math.cos(i*step))
+ profile.closePath()
+ shape(profile,depth,material,[x,0,0],parent,0).rotation.y=Math.PI/2
+}
 export const micrometer={
  id:'instrument-micrometer',name:'螺旋测微器',field:'精密测量',stage:'初中',
  question:'转动半圈，测微螺杆前进多少毫米？',
@@ -109,7 +120,7 @@ export const micrometer={
  ],
  measure:reading,
  presets:[preset('检查零位',0,0),preset('半圈',0,25),preset('进位前',5,49),preset('进位后',6,0)],
- explain:'从两端面刚好接触的零位算起。螺杆的螺距为 0.5 mm，微分筒每圈分成 50 格，每格对应 0.01 mm。转 5 圈再转 17 格时，固定套筒露出 2.5 mm，微分筒的 17 格再贡献 0.17 mm，总读数 2.67 mm。转满第 50 格，应把完整圈数加 1、余下刻度归零。',
+ explain:'先合拢两测面检查零位。固定螺母引导螺杆，每转一圈沿轴移动 0.5 mm，半圈就移动 0.25 mm。微分筒一圈有 50 格，每格对应 0.01 mm。先看筒边露出的最后一条整毫米或半毫米刻线，再找对准水平基准线的格数。例如露出 2.5 mm，第 17 格对齐，读数就是 2.5 + 0.17 = 2.67 mm。第 49 格再转一格，微分筒归零，固定套筒多露出半毫米。',
  formula:'分度值 = 0.5 mm ÷ 50 = 0.01 mm　｜　读数 = 整圈数 × 0.5 mm + 余下格数 × 0.01 mm',
  limit:'采用单线螺纹、零误差为零的理想外径测微器，演示前 4.49 mm 行程。刻度与轴向位移比例一致，其他结构为放大示意。实际测量还涉及零点、测力、温度及读数不确定度。',
  challenge:{question:'固定套筒露出 3.5 mm，微分筒的第 8 格对准基准线，读多少？',answer:'8 格是 0.08 mm，加上露出的 3.5 mm，得到 3.58 mm。若漏读半毫米刻线，会少报 0.50 mm。'},
@@ -122,16 +133,18 @@ export const micrometer={
   const crimson=mat('#cc2544',1,.34,.226),darkred=mat('#8d1333',1,.39,.285),ink=basic('#13243b')
   const brushed=mat('#e3edf5',1,.51,.256),cyan=mat('#1ccdc5',1,.33,.22)
   const y=.639,anvil=-2.387,zero=-.073,head=zero+advance
+  const bow=named(group(),'micrometer-frame'),grips=named(group(),'micrometer-grips')
+  const fixed=named(group(),'micrometer-anvil'),guide=named(group(),'micrometer-guide')
   const frame=new T.Shape()
-  frame.moveTo(-3.099,.807)
+  frame.moveTo(-3.099,.275)
   frame.lineTo(-3.099,.234)
   frame.bezierCurveTo(-3.11,-1.304,-2.49,-1.81,-1.645,-1.81)
   frame.bezierCurveTo(-.77,-1.81,-.313,-1.209,-.313,.199)
-  frame.lineTo(-.313,.341);frame.lineTo(-.734,.341);frame.lineTo(-.734,.243)
+  frame.lineTo(-.313,.25);frame.lineTo(-.734,.25);frame.lineTo(-.734,.199)
   frame.bezierCurveTo(-.734,-.608,-.971,-1.051,-1.655,-1.051)
-  frame.bezierCurveTo(-2.407,-1.051,-2.642,-.58,-2.642,.273)
-  frame.lineTo(-2.642,.807);frame.closePath()
-  shape(frame,.409,crimson,[0,0,0],undefined,.057)
+  frame.bezierCurveTo(-2.407,-1.051,-2.642,-.58,-2.642,.234)
+  frame.lineTo(-2.642,.275);frame.closePath()
+  shape(frame,.409,crimson,[0,0,0],bow,.057)
   // Heat-insulating grips are attached to both sides of the bow.
   const pad=new T.Shape()
   pad.moveTo(-2.787,-1.009);pad.bezierCurveTo(-2.614,-1.472,-2.173,-1.714,-1.633,-1.714)
@@ -139,32 +152,27 @@ export const micrometer={
   pad.lineTo(-.92,-.877);pad.bezierCurveTo(-1.278,-1.351,-2.125,-1.312,-2.434,-.877)
   pad.closePath()
   for(const sign of [-1,1]){
-   shape(pad,.042,rubber,[0,0,.279*sign],undefined,.015)
-   for(const x of [-2.481,-.931])bolt([x,-1.156,.319*sign],undefined,.074).rotation.y=sign<0?Math.PI:0
-   for(let i=-4;i<=4;i++)box([.074,.032,.022],silver,[-1.675+i*.108,-1.571+.006*i*i,.324*sign])
-   text('0.01 mm',.827,.179,[-1.677,-1.392,.325*sign],undefined,'#e0f5ff',0,sign<0?Math.PI:0)
+   // The bevel adds .01 on either side. The back seats on the bow
+   // at .2615 and the outer face carries both washers and raised ribs.
+   shape(pad,.0315,rubber,[0,0,.28725*sign],grips,.01)
+   for(const x of [-2.481,-.931])bolt([x,-1.156,.319*sign],grips,.074).rotation.y=sign<0?Math.PI:0
+   for(let i=-4;i<=4;i++)box([.074,.032,.022],silver,[-1.675+i*.108,-1.571+.006*i*i,.324*sign],grips)
+   text('0.01 mm',.827,.179,[-1.677,-1.392,.3136*sign],grips,'#e0f5ff',0,sign<0?Math.PI:0)
   }
-  // The frame seats under the right bearing. Its saddle and both stepped
-  // bores leave the actual shaft passage open in the cutaway as well.
-  const seat=new T.Shape()
-  seat.moveTo(-.257,.279)
-  seat.lineTo(.257,.279)
-  const half=Math.asin(.257/.307)
-  seat.absarc(0,y,.307,-Math.PI/2+half,-Math.PI/2-half,true)
-  seat.closePath()
-  shape(seat,.423,crimson,[-.527,0,0],undefined,0).rotation.y=Math.PI/2
   const bearingRadius=.314
-  for(const [x,h,r] of [[-2.865,.586,.289],[-.536,.536,bearingRadius]]){
-   if(x<anvil)cyl('x',r,h,darkred,[x,y,0])
-   else bore('x',.23,r,h,darkred,[x,y,0])
-   for(const sign of [-1,1])ring('x',r,.019,crimson,[x+sign*(h/2-.033),y,0])
+  saddle(shape,bow,-2.865,y,.289,48,.425,.332,crimson)
+  saddle(shape,bow,-.527,y,bearingRadius,96,.410,.307,crimson)
+  for(const [x,h,r,parent] of [[-2.865,.586,.289,fixed],[-.536,.536,bearingRadius,guide]]){
+   if(x<anvil)cyl('x',r,h,darkred,[x,y,0],parent)
+   else bore('x',.23,r,h,darkred,[x,y,0],parent)
+   for(const sign of [-1,1])ring('x',r,.019,crimson,[x+sign*(h/2-.033),y,0],parent)
   }
-  bore('x',.162,.232,.099,steel,[-.7685,y,0])
-  bore('x',.162,.249,.024,brass,[-.824,y,0])
-  bore('x',.158,.231,.049,steel,[-2.556,y,0])
-  cyl('x',.159,.234,steel,[anvil-.146,y,0])
-  cyl('x',.157,.021,black,[anvil-.0185,y,0])
-  cyl('x',.149,.008,chrome,[anvil-.004,y,0])
+  bore('x',.162,.23,.085,steel,[-.7615,y,0],guide)
+  bore('x',.162,.249,.032,brass,[-.82,y,0],guide)
+  cyl('x',.231,.0405,steel,[-2.55175,y,0],fixed)
+  cyl('x',.159,.1155,steel,[-2.47375,y,0],fixed)
+  cyl('x',.157,.021,black,[anvil-.0185,y,0],fixed)
+  cyl('x',.149,.008,chrome,[anvil-.004,y,0],fixed)
   // The moving spindle's left face translates exactly one pitch per turn.
   const spindle=named(group([anvil+advance,y,0]),'spindle')
   spindle.rotation.x=angle
@@ -179,12 +187,14 @@ export const micrometer={
    if(gap>=1.2)text('mm',Math.min(advance*.722,.341),.112,[0,-.088,.252],sample,'#113747')
   }else sample.visible=false
   // Body index, spindle lock and cylindrical fixed sleeve.
-  bore('x',.229,.306,.1035,black,[-.21625,y,0])
-  ring('x',.293,.018,gold,[-.164,y,0])
-  const lock=group([-.568,.989,.015]);lock.rotation.z=-.328
+  bore('x',.229,.306,.083,black,[-.2265,y,0],guide)
+  bore('x',.229,.311,.0205,gold,[-.17475,y,0],guide)
+  const lock=named(group([-.568,.989,.015]),'micrometer-lock');lock.rotation.z=-.328
   mesh(lockSeat(lock,y,bearingRadius),brass,[0,0,0],lock)
-  cyl('y',.085,.187,steel,[0,0,0],lock)
+  cyl('y',.085,.1765,steel,[0,-.00525,0],lock)
   fluted('y',.131,.094,black,[0,.13,0],lock,27)
+  cyl('y',.095,.011,chrome,[0,.1825,0],lock)
+  box([.105,.003,.018],ink,[0,.1895,0],lock)
   const sleeve=named(group([zero,y,0]),'micrometer-sleeve')
   // Draw only the exposed sleeve and a short overlap inside the tapered rim.
   // At zero it must not emerge through the far end of the ratchet.
@@ -202,31 +212,39 @@ export const micrometer={
   bore('x',.281,.286,.398,brushed,[.199,0,0],thimble,.472)
   cyl('x',.472,.382,brushed,[.589,0,0],thimble,.472,96)
   ring('x',.471,.009,steel,[.724,0,0],thimble)
+  let aligned,pointer
   for(let j=0;j<subdivisions;j++){
    const g=group([0,0,0],thimble)
    g.rotation.x=-tau*j/subdivisions
    const len=j%5?.156:.285,mid=.018+len/2,s=.186/.398
-   const tick=box([len*Math.hypot(1,s),j%5?.007:.011,.007],ink,[mid,0,.289+mid*s],g)
+   const slope=Math.hypot(1,s)
+   const tick=box([len*slope,j%5?.007:.011,.007],ink,[mid,0,.286+mid*s+.0035*slope],g)
    tick.rotation.y=-Math.atan(s)
    if(j%5===0){
     wrap(text(String(j),.163,.112,[.489,0,0],g,'#0e2536'),.4735,0)
     const target=cyl('z',.081,.014,basic('#121c21',0),[.489,0,.476],g,.081,12)
     k.bind(target,1,j)
    }
-   if(j===div)named(g,'aligned-division')
+   if(j===div){
+    aligned=named(g,'aligned-division')
+    pointer=[mid,0,.286+mid*s+.007*slope]
+   }
   }
   const barrel=named(group([head,y,0]),'micrometer-knurl')
-  barrel.rotation.x=angle
-  fluted('x',.484,.625,black,[1.113,0,0],barrel,68)
-  for(const start of [.806,1.411]){
-   cyl('x',.479,.052,black,[start,0,0],barrel)
-   ring('x',.478,.011,gold,[start,0,0],barrel)
-  }
-  cyl('x',.476,.111,silver,[1.486,0,0],barrel,.328)
-  cyl('x',.241,.193,steel,[1.613,0,0],barrel)
-  fluted('x',.284,.33,crimson,[1.857,0,0],barrel,33,darkred)
-  cyl('x',.232,.056,chrome,[2.043,0,0],barrel)
-  bolt([2.077,0,0],barrel,.102,'x')
+  const ratchet=named(group([head,y,0]),'micrometer-ratchet')
+  barrel.rotation.x=ratchet.rotation.x=angle
+  // Axial shoulders share a boundary, from the thimble to the end screw.
+  const collar=(a,b,r,m,parent,end=r)=>cyl('x',r,b-a,m,[(a+b)/2,0,0],parent,end)
+  collar(.780,.800,.479,black,barrel)
+  collar(.800,.812,.487,gold,barrel)
+  fluted('x',.484,.593,black,[1.1085,0,0],barrel,68)
+  collar(1.405,1.417,.487,gold,barrel)
+  collar(1.417,1.437,.479,black,barrel)
+  collar(1.437,1.5415,.476,silver,barrel,.328)
+  collar(1.5415,1.692,.241,steel,ratchet)
+  fluted('x',.284,.33,crimson,[1.857,0,0],ratchet,33,darkred)
+  collar(2.022,2.071,.232,chrome,ratchet)
+  bolt([2.077,0,0],ratchet,.102,'x')
   // Screw and nut appear only in the sectional view.
   const cut=named(group([head,y,0]),'micrometer-thread')
   cut.rotation.x=angle
@@ -247,20 +265,28 @@ export const micrometer={
   for(const sign of [-1,1])box([.009,.126,.026],black,[.501+sign*P*.5,.397,0],nut)
   box([P,.008,.026],black,[.501,.433,0],nut)
   text('0.5 mm',.522,.139,[.501,.584,.018],nut,'#102e54')
-  k.label('固定测砧',[anvil-.031,y,.166],'#7d1740')
-  k.label('测微螺杆',[.053,0,.172],'#103c6c',spindle)
-  k.label('完整圈 '+turns,[.038,.188,.163],'#263d62',sleeve)
-  k.label('第 '+div+' 格',[head+.298,y-.257,.297],'#104a67')
-  k.label('测力装置',[head+1.826,y,.31],'#8c2639')
-  k.label('固定螺母',[.778,-.263,0],'#864012',nut)
-  for(const g of [spindle,sleeve,thimble,barrel,sample,cut,nut])pack(g)
+  const front=(x,r)=>[x,r*Math.sin(angle),r*Math.cos(angle)]
+  const indexArc=(turns%2?-.046:.057)/.2724
+  k.label('固定测砧',[anvil-.031,y,.159],'#7d1740',fixed)
+  k.label('测微螺杆',front(.053,.151),'#103c6c',spindle)
+  k.label('完整圈 '+turns,[turns*P-.005,.2724*Math.sin(indexArc),.2724*Math.cos(indexArc)],'#263d62',sleeve)
+  k.label('第 '+div+' 格',pointer,'#104a67',aligned)
+  k.label('测力装置',front(1.857,.284*.967),'#8c2639',ratchet)
+  k.label('固定螺母',[.698,-.271,0],'#864012',nut)
+  for(const g of [bow,grips,fixed,guide,lock,spindle,sleeve,thimble,barrel,ratchet,sample,cut,nut])pack(g)
   pack()
-  assemblies(k,['尺架与测砧','左端测砧给出固定基准。先合拢检查零位，再比较两测面之间的距离。'],
-   [[spindle,cut],'测微螺杆','螺杆转过一圈便沿轴移动一个螺距。这里每圈走 0.5 mm，左端面决定测量间隙。'],
-   [sample,'标准量块','量块的两个平行端面同时贴合测砧和螺杆。前后滑动不改变厚度，也不改变读数。'],
-   [[sleeve,nut],'固定套筒与螺母','螺母约束轴向进给，套筒上排标整毫米，下排补半毫米。先读微分筒左边最后露出的刻线。'],
-   [thimble,'微分筒','沿水平基准线找对齐的一格。每格是 0.5 ÷ 50 = 0.01 mm，满 50 格就进半毫米。'],
-   [barrel,'转柄与测力装置','转柄带动微分筒。实测接近工件时用末端棘轮限制测力，减少用力过大导致的形变。'])
+  assemblies(k,['弓形尺架','尺架两端分别托住测砧和螺杆导套，使两个测量面正对。中间留出的空间可以放入被测物。'],
+   [grips,'隔热护板','手握尺架两侧的护板，可以减慢手向金属尺架传热，减小尺架热胀对读数的影响。'],
+   [fixed,'固定测砧','左端光亮的平面是测量起点。空尺轻轻合拢时，两测面接触，检查微分筒的零线是否对准基准线。'],
+   [guide,'螺杆导套','导套内孔支撑螺杆，限制它左右进退时的侧向晃动。沿轴观察，两测量面的中心在同一直线上。'],
+   [lock,'锁紧旋钮','测好后可锁住螺杆，保持两测面间的距离，方便取下后读数。再调节开度前要先松开锁紧旋钮。'],
+   [[spindle,cut],'测微螺杆','螺杆端面与测砧之间的距离就是开度。每转一圈，端面沿轴移动 0.5 mm，半圈移动 0.25 mm。'],
+   [sample,'标准量块','青色量块有两个平行的测量面，厚度等于当前开度。量块前后移出时两测面间距保持不变。'],
+   [sleeve,'固定套筒','先找筒边左侧最后露出的刻线。上排读整毫米，如果下排还露出一条半毫米刻线，就要再加 0.5 mm。'],
+   [nut,'固定螺母','剖面中，螺母固定在尺架一侧，内螺纹引导螺杆旋进或旋出。相邻两圈螺纹沿轴相距 0.5 mm。'],
+   [thimble,'微分筒','沿水平基准线找对齐的格数。每格是 0.5 ÷ 50 = 0.01 mm。把格数乘 0.01 mm，加到固定套筒读数上。'],
+   [barrel,'滚花转柄','握住带有防滑纹的转柄，可以使微分筒与螺杆一起转动。测面快接触物体时，改用末端的小棘轮。'],
+   [ratchet,'测力棘轮','轻转末端棘轮使测面接触物体。达到设定测力后棘轮会打滑，避免继续用力压紧物体，便于重复测量。'])
   let showBlock=true
   return {
    setView(j){

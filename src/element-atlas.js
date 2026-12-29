@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {unit} from './workshop-units.js'
 import {elements,element,sameFamily,periodEnds} from './element-data.js'
-import {palette as C,tau,polar,batch,bars,pads,dots,hoop,pickers,printBatch,panel,type,fasteners,rgb} from './element-tools.js'
+import {palette as C,tau,polar,batch,bars,pads,pickers,printBatch,panel,type,fasteners,rgb} from './element-tools.js'
 
 const modeNames=['同周期','同族或系','相邻序号']
 const periodColors=['#ff92a3','#ffb268','#ffda63','#6ee5b8','#57d6fa','#86a9ff','#c59ffa']
@@ -68,10 +68,14 @@ function keybed(k,chosen,mode,pick){
   const node=pick('element-key',[x,y,z-.014],[.495,.466,.158],0,a.z)
   node.userData={z:a.z,symbol:a.symbol,period:a.period,group:a.group,series:a.series,active}
  }
- const socketsGroup=unit(k.group(),'键座与升降柱','每个键座对应一个元素。高亮模式改变键帽抬升的高度，原子序数保持不变。')
- batch(k,'element sockets',keyProfile([[-.5,.5],[.18,.5],[.5,.462]]),sockets,socketsGroup)
- batch(k,'element risers',keyProfile([[-.5,.5],[.5,.46]]),seams,socketsGroup)
- batch(k,'element gilding',keyProfile([[-.5,.482],[0,.5],[.5,.493]]),rim)
+ unit(batch(k,'element sockets',keyProfile([[-.5,.5],[.18,.5],[.5,.462]]),sockets),
+  '元素键座','118 个键座各对应一种元素。主表里有些位置空着，是为了让同族元素上下对齐。')
+ // The wider foot seats on the socket. The narrower shaft supports the cap
+ // or the gold shoulder of the current key, including at minimum travel.
+ unit(batch(k,'element risers',keyProfile([[-.5,.5],[-.22,.426],[.5,.426]]),seams),
+  '分组升降柱','当前元素的柱子最高，符合“'+modeNames[mode]+'”条件的其他柱子也会抬升。柱高只帮助比较位置，不表示原子大小。')
+ const selected=unit(k.group(),'当前元素金框','金框标出 '+chosen.symbol+'，原子序数为 '+chosen.z+'。它在第 '+chosen.period+' 周期排第 '+chosen.inPeriod+'，换一种高亮方式，序号仍然不变。')
+ batch(k,'element gilding',keyProfile([[-.5,.482],[0,.5],[.5,.493]]),rim,selected)
  batch(k,'element caps',keyProfile([[-.5,.486],[.19,.5],[.426,.464],[.5,.43]]),
   caps,undefined,k.mat('#ffffff',1,.09,.33))
  bars(k,'index glints',sides)
@@ -81,7 +85,7 @@ function keybed(k,chosen,mode,pick){
   type(ctx,a.symbol,64,77,67,ink,800,'center',112)
  })
  const [x,y]=keyLocation(chosen)
- const pulse=k.group([x,y,.516]);pulse.name='selection corners'
+ const pulse=k.group([x,y,.516],selected);pulse.name='selection corners'
  const corners=[]
  for(const u of [-1,1])for(const v of [-1,1]){
   corners.push([[.196*u,.228*v,0],[.119,.025,.025],C.gold])
@@ -89,6 +93,55 @@ function keybed(k,chosen,mode,pick){
  }
  bars(k,'focus brackets',corners,pulse,k.basic('#ffffff'))
  return pulse
+}
+
+// Surface printing is flush with its carrier, with a depth bias for the ink.
+function printed(face){
+ Object.assign(face.material,{polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2})
+ return face
+}
+
+// The standard workshop screws are recessed. This thin faceplate needs the
+// washer, hex head and driver mark stacked entirely outside its surface.
+function faceScrews(k,centers,parent=k.root){
+ const start=parent.children.length
+ fasteners(k,centers,parent)
+ const stack=parent.children.slice(start),m=new T.Matrix4()
+ for(const [i,[,,z,r]] of centers.entries()){
+  let contact=z-r*.185
+  for(const part of stack){
+   part.getMatrixAt(i,m)
+   const depth=m.elements[10]
+   m.elements[14]=contact+depth/2
+   part.setMatrixAt(i,m)
+   contact+=depth
+  }
+ }
+}
+
+function periodGuide(k,back,a,rails){
+ // These two plates rotate with the rear shell. Each small band on the
+ // lower scale stands for one key in increasing atomic-number order.
+ const cards=[1.473,-1.473].map(y=>({p:[0,y,.032],size:[9.18,.944]}))
+ for(const {p} of cards)rails.push([[0,p[1],.016],[9.34,1.046,.032],C.ink])
+ printed(printBatch(k,'period guide print',cards,1,1680,172,(ctx,entry,w,h,index)=>{
+  if(!index){
+   periodEnds.forEach((end,i)=>{
+    const x=(i+.5)*240,n=end-(periodEnds[i-1]||0)
+    ctx.fillStyle=periodColors[i]
+    ctx.fillRect(x-111,4,222,i+1===a.period?15:5)
+    type(ctx,'第 '+(i+1)+' 周期',x,58,47,periodColors[i])
+    type(ctx,n+' 个',x,132,64,C.white)
+   })
+  }else{
+   type(ctx,a.symbol+'　原子序数 '+a.z+'　　第 '+a.period+' 周期的第 '+a.inPeriod+' 个元素',w/2,47,63,C.white)
+   for(const e of elements){
+    const active=e.z===a.z
+    ctx.fillStyle=active?C.white:periodColors[e.period-1]
+    ctx.fillRect(14+(e.z-1)*14,active?92:112,10,active?76:36)
+   }
+  }
+ },back))
 }
 
 // The dark inserts seat on the inner shell, behind the edges of the
@@ -122,7 +175,7 @@ function datumFrame(k,pick,chosen,mode){
  k.soft([10.58,5.92,.189],C.navy,[0,0,-.2375],k.root,.094)
  k.soft([10.51,5.83,.104],k.mat('#96b7ce',1,.65,.25),[0,0,-.091],k.root,.05)
  k.soft([10.37,5.674,.0975],k.mat('#e8f1f5',1,.22,.42),[0,.021,.00975],k.root,.048)
- const back=k.group([0,0,-.332])
+ const back=unit(k.group([0,0,-.332]),'背面周期对照图','翻到背面，上排列出每个周期有多少种元素。下排每格代表一种元素，白色长线标出 '+chosen.symbol+'。第六、第七周期把表外的十五个元素算进去，各有 32 个。')
  back.rotation.y=Math.PI
  const rails=[[[0,0,.008],[3.669,1.329,.016],C.ink]]
  const screws=[]
@@ -133,12 +186,13 @@ function datumFrame(k,pick,chosen,mode){
    screws.push([4.93*t,2.61*s,.075*.185,.075],[1.586*t,.41*s,.046+.052*.185,.052])
   }
  }
+ periodGuide(k,back,chosen,rails)
  pads(k,'rear access cover and rails',rails,back,.041)
- fasteners(k,screws,back)
+ faceScrews(k,screws,back)
  ventCover(k,back)
- const bolts=[],ticks=[],inscriptions=[],gates=[]
+ const bolts=[],ticks=[],inscriptions=[],gates=[],ranges=[]
  for(const side of [-1,1])for(const end of [-1,1])bolts.push([5.037*side,2.672*end,faceZ+.063*.185,.063])
- fasteners(k,bolts)
+ faceScrews(k,bolts)
  for(let j=1;j<=18;j++){
   const x=colX(j)
   inscriptions.push({p:[x,2.614,.071],size:[.32,.245],text:String(j)})
@@ -148,38 +202,42 @@ function datumFrame(k,pick,chosen,mode){
   inscriptions.push({p:[-5.002,rowY(j),.074],size:[.307,.257],text:String(j)})
   ticks.push([[4.977,rowY(j),faceZ+.0095],[.129,.041,.019],periodColors[j-1]])
  }
+ const series=unit(k.group(),'镧系与锕系入口','主表中的 57 至 71 接到镧系，89 至 103 接到锕系。每行有十五个元素，仍属于原来的周期。')
  for(const row of [6,7]){
   const x=colX(3),y=rowY(row),a=row===6?57:89,tone=periodColors[row-1]
   gates.push([[x,y,faceZ+.031],[.472,.421,.062],C.navy])
-  inscriptions.push({p:[x,y,.13],size:[.453,.426],text:String(a),second:String(a+14)})
+  ranges.push({p:[x,y,.1205],size:[.41,.364],text:String(a),second:String(a+14)})
   const yy=row===6?-1.708:-2.218
   gates.push([[-4.081,yy,faceZ+.033],[1.61,.441,.066],C.navy])
   ticks.push([[-4.736,yy,.1295],[.043,.282,.01],tone])
   pick('series bridge',[x,y,.12],[.472,.421,.089],0,a)
   pick('series name',[-4.081,yy,.124],[1.61,.441,.082],0,a)
-  panel(k,'detached series '+row,[-4,yy,.129],[1.377,.338],[420,100],ctx=>{
-   ctx.fillStyle=C.navy;ctx.fillRect(0,0,420,100)
-   type(ctx,(row===6?'镧系':'锕系')+'  ·  第 '+row+' 周期',210,52,51,tone,720)
-  })
+  ranges.push({p:[-4.05,yy,.1245],size:[1.326,.338],text:(row===6?'镧系':'锕系')+'  ·  第 '+row+' 周期',tone})
  }
- unit(pads(k,'series bays',gates,undefined,.06),'镧系与锕系入口','从 57 或 89 开始，各接出十五个元素。两条独立横排分别属于第六、第七周期。')
- printBatch(k,'table indices',inscriptions,8,100,90,(ctx,{text,second})=>{
-  if(second){
-   type(ctx,text,50,24,39,C.white)
-   type(ctx,second,50,67,39,C.white)
-   ctx.fillStyle=C.aqua;ctx.fillRect(29,43,42,4)
-  }else type(ctx,text,50,49,65,C.ink,740)
+ pads(k,'series bays',gates,series,.06)
+ printed(printBatch(k,'series ranges',ranges,2,420,108,(ctx,{text,second,tone})=>{
+  if(!second)return type(ctx,text,210,56,54,tone,720)
+  ctx.scale(4.2,1.2)
+  type(ctx,text,50,24,39,C.white)
+  type(ctx,second,50,67,39,C.white)
+  ctx.fillStyle=C.aqua;ctx.fillRect(29,43,42,4)
+ },series))
+ printBatch(k,'table indices',inscriptions,8,100,90,(ctx,{text})=>{
+  type(ctx,text,50,49,65,C.ink,740)
  })
+ bars(k,'table marks',ticks)
  // Bottom linear indicator puts the chosen Z back in numerical order.
+ const scale=unit(k.group(),'原子序数直尺','每格相差一个原子序数。沿直尺从 18 走到 19，主表上就从第三周期末尾的氩跳到第四周期开头的钾。')
+ const marks=[]
  const scaleX=i=>-4.78+(i-1)*9.56/117
- ticks.push([[0,-2.651,.0655],[9.809,.188,.014],C.ice])
+ marks.push([[0,-2.651,.0655],[9.809,.188,.014],C.ice])
  for(let i=1;i<=118;i++){
-  ticks.push([[scaleX(i),-2.651,.082],[.038,i%10===0?.156:.075,.019],i<=chosen.z?C.marine:'#9db6c8'])
+  marks.push([[scaleX(i),-2.651,.082],[.038,i%10===0?.156:.075,.019],i<=chosen.z?C.marine:'#9db6c8'])
  }
- const cursor=k.soft([.116,.22,.082],C.orange,[scaleX(chosen.z),-2.651,.1325],k.root,.032)
+ const cursor=k.soft([.116,.22,.082],C.orange,[scaleX(chosen.z),-2.651,.1325],scale,.032)
  cursor.name='atomic number cursor'
- ticks.push([[cursor.position.x,-2.651,.176],[.019,.144,.005],C.ink])
- bars(k,'reference marks',ticks)
+ marks.push([[cursor.position.x,-2.651,.176],[.019,.144,.005],C.ink])
+ bars(k,'reference marks',marks,scale)
  // Separate the group identifiers from the height selector.
  const keys=[]
  for(let i=0;i<modeNames.length;i++){
@@ -188,73 +246,76 @@ function datumFrame(k,pick,chosen,mode){
   pick('highlight mode',[x,y,.14],[.802,.406,.16],1,i)
  }
  const controls=unit(k.group(),'高亮方式选择器','横向比较同周期，纵向找同族。相邻序号模式能追踪跨行时原子序数如何连续增加。')
- pads(k,'grouping keys',keys,controls)
- printBatch(k,'grouping captions',keys.map(([p],i)=>({p:[p[0],p[1],.173],size:[.766,.303],text:modeNames[i],lit:i===mode})),3,256,100,(ctx,o)=>{
+ pads(k,'grouping keys',keys,controls,.05)
+ printed(printBatch(k,'grouping captions',keys.map(([p],i)=>({p:[p[0],p[1],.1605],size:[.714,.303],text:modeNames[i],lit:i===mode})),3,256,100,(ctx,o)=>{
   type(ctx,o.text,128,53,51,o.lit?C.white:C.navy,730,'center',234)
- },controls)
+ },controls))
 }
 
 function selector(k,pick,a){
  const base=k.group([colX(7.5),1.623,0])
- unit(base,'元素读数窗','中央显示当前元素和原子序数。用右侧的加一、减一键找相邻元素。')
+ unit(base,'元素读数窗',a.symbol+' 的原子序数是 '+a.z+'，说明原子核内有 '+a.z+' 个质子。中性原子的电子数也等于 '+a.z+'。')
  k.soft([5.267,1.408,.111],C.navy,[0,0,.114],base,.055)
  k.soft([5.156,1.29,.071],C.marine,[0,0,.205],base,.035)
  k.soft([5.058,1.192,.073],C.ink,[0,0,.277],base,.036)
- const dial=k.group([-1.837,0,.32],base)
+ const dial=unit(k.group([-1.837,0,.32],base),'元素符号盘','中央的 '+a.symbol+' 是元素符号。第一个字母大写，第二个字母如果有就小写。外圈的灯和刻线只用来提示当前选择。')
  // A fixed centre carries the symbol. Two concentric races rotate
  // independently around it; the lights can never run through a tick.
  function section(name,profile,color,parent){
-  const geometry=new T.LatheGeometry(profile.map(v=>new T.Vector2(...v)),64)
+  const geometry=new T.LatheGeometry(profile.map(v=>new T.Vector2(...v)),48)
   geometry.rotateX(Math.PI/2)
   const part=k.mesh(geometry,color,[0,0,0],parent)
   part.name=name
  }
- batch(k,'rotor rim',new T.CylinderGeometry(1,1,1,64).rotateX(Math.PI/2),[
+ batch(k,'rotor rim',new T.CylinderGeometry(1,1,1,48).rotateX(Math.PI/2),[
   [[0,0,.0185],[.636,.636,.05],C.steel],
   [[0,0,.0745],[.583,.583,.062],C.ink],
-  [[0,0,.123],[.405,.405,.035],C.ink]
+  [[0,0,.12425],[.405,.405,.0375],C.ink]
  ],dial)
  section('dial bezel',[[.585,.0435],[.631,.0435],[.631,.093],[.611,.117],
   [.585,.117],[.585,.0435]],C.metal,dial)
  const rotor=k.group([0,0,.14],dial),teeth=[]
- section('graduation carrier',[[.438,-.033],[.58,-.033],[.58,-.012],
-  [.438,-.012],[.438,-.033]],C.navy,rotor)
+ section('graduation carrier',[[.438,-.0345],[.58,-.0345],[.58,-.012],
+  [.438,-.012],[.438,-.0345]],C.navy,rotor)
  for(let i=0;i<52;i++){
   const u=tau*i/52
   teeth.push([polar(.509,u),[i%13===0?.136:.079,.022,.024],i%13===0?C.gold:C.ice,u])
  }
  bars(k,'dial gradations',teeth,rotor)
- panel(k,'selected symbol',[0,0,.143],[.638,.487],[304,235],ctx=>{
+ printed(panel(k,'selected symbol',[0,0,.143],[.638,.487],[304,235],ctx=>{
   ctx.fillStyle=C.ink;ctx.fillRect(0,0,304,235)
   type(ctx,a.symbol,152,123,192,C.white,800,'center',269)
- },dial)
+ },dial))
  const halo=k.group([0,0,.144],dial)
- section('light carrier',[[.409,-.037],[.434,-.037],[.434,0],[.409,0],[.409,-.037]],C.marine,halo)
- hoop(k,.422,.008,C.aqua,[0,0,.008],halo)
- dots(k,'dial lights',[[polar(.422,.34,.036),.02,C.gold],[polar(.422,.34+Math.PI,.036),.02,C.gold]],halo)
- k.soft([2.245,1.09,.015],C.ink,[-.007,0,.321],base,.007)
- panel(k,'element readout',[-.007,0,.332],[2.213,1.064],[800,380],ctx=>{
+ section('light carrier',[[.409,-.0385],[.434,-.0385],[.434,0],[.409,0],[.409,-.0385]],C.marine,halo)
+ const rail=k.mesh(new T.TorusGeometry(.422,.008,8,64),C.aqua,[0,0,.008],halo)
+ rail.name='light track';rail.rotation.z=.34
+ batch(k,'dial lights',new T.SphereGeometry(1,16,12),[[polar(.422,.34,.036),.02,C.gold],[polar(.422,.34+Math.PI,.036),.02,C.gold]],halo)
+ k.soft([2.245,1.09,.0185],C.ink,[-.007,0,.32275],base,.007).name='readout plate'
+ printed(panel(k,'element readout',[-.007,0,.332],[2.213,1.064],[800,380],ctx=>{
   ctx.fillStyle=C.ink;ctx.fillRect(0,0,800,380)
   // Older mobile systems may lack the uncommon post-Lr CJK extensions.
   // Keep the international name and Z readable regardless of installed fonts.
   const title=a.z<=103?a.zh+'   '+a.name:a.name
   type(ctx,title,14,66,86,C.white,720,'left',765)
-  type(ctx,'原子序数  '+a.z,14,197,78,C.aqua,740,'left',740)
+  type(ctx,'原子序数  '+a.z,14,197,76,C.aqua,740,'left',422)
+  type(ctx,'质子 '+a.z+' 个',786,197,63,C.gold,700,'right',316)
   type(ctx,'第 '+a.period+' 周期    ·    '+(a.series||'第 '+a.group+' 族'),14,310,67,C.ice,650,'left',764)
- },base)
+ },base))
+ const neighbors=unit(k.group(undefined,base),'相邻序号键','每按一次加一键，就选中核内多一个质子的下一种元素。沿序号经过 56、57、71、72，看看镧系怎样接回主表。')
  const keys=[]
  for(const dir of [-1,1]){
   const neighbor=element(a.z+dir)
   const p=[1.797,-dir*.274,.372]
   keys.push([p,[1.216,.459,.117],neighbor?C.marine:C.navy])
-  if(neighbor)pick('neighbor',p,[1.222,.462,.151],0,neighbor.z,base)
+  if(neighbor)pick('neighbor',p,[1.222,.462,.151],0,neighbor.z,neighbors)
  }
- pads(k,'adjacent selectors',keys,base)
- printBatch(k,'adjacent labels',keys.map(([p],i)=>({p:[p[0],p[1],.436],size:[1.11,.422],next:element(a.z+(i?1:-1))})),2,340,132,(ctx,{next},w,h,i)=>{
+ pads(k,'adjacent selectors',keys,neighbors,.04)
+ printed(printBatch(k,'adjacent labels',keys.map(([p],i)=>({p:[p[0],p[1],.4305],size:[1.11,.422],next:element(a.z+(i?1:-1))})),2,340,132,(ctx,{next},w,h,i)=>{
   if(!next){type(ctx,'—',170,66,61,C.metal);return}
   type(ctx,(i?'＋':'−')+'1',62,69,58,C.aqua)
   type(ctx,next.symbol,227,69,78,C.white)
- },base)
+ },neighbors))
  return {rotor,halo}
 }
 
@@ -295,7 +356,7 @@ export const atlas={
    {label:'高亮元素总数',value:elements.filter(e=>highlighted(e,a,mode)).length,unit:'个',digits:0}]
  },
  presets:[{name:'氩与钾',values:[18,2]},{name:'卤素所在列',values:[17,1]},{name:'镧系回到第六周期',values:[57,0]},{name:'第七周期末端',values:[118,0]}],
- explain:'每个键左上角是原子序数，中央是元素符号。原子序数等于核内质子数。周期表按原子序数排列，并把电子结构具有周期性变化的元素排成行。氩的第三层外层排布为 3s²3p⁶，钾的基态原子多出的电子进入 4s，所以从第四周期开始。把 56 调到 57，再从 71 调到 72，会看到下方第一行连接钡和铪。另一行同样连接镭（Ra）和 104 号元素（Rf）。这样排版能容纳两个各有 32 个元素的长周期。',
+ explain:'键面左上角的原子序数等于核内质子数。按加一键，从 18 号氩转到 19 号钾。氩原子的 18 个电子分三层排列，从内到外是 2、8、8。钾原子有 19 个电子，排成 2、8、8、1，多出一层，所以钾排在第四周期。第六和第七周期各有 32 个元素。为了缩短表格，每行借用下方一排放 15 个元素。沿序号从 56 走到 57，再从 71 走到 72，就能看出镧系怎样连接钡和铪。',
  formula:'Z = 质子数。中性原子的电子数 = Z。七个周期的元素数依次为 '+periodEnds.map((z,i)=>z-(periodEnds[i-1]||0)).join('、')+'。',
  limit:'族号采用 1 至 18。镧系 La 至 Lu、锕系 Ac 至 Lr 各自独立列示，不据此判定第三族归属。氢位于第一列，不能由此把氢归为碱金属。颜色和键高用于选取，不代表质量、原子大小或化学活性。',
  challenge:{question:'从第 7 周期的 Ra 连续增加原子序数，经过下方整行后，主表的下一个元素是谁？',answer:'Ra 是 88 号。89 至 103 号共 15 个元素组成锕系，接回主表的是 104 号 Rf，仍属于第七周期。'},

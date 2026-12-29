@@ -1,7 +1,47 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {unit} from './workshop-units.js'
-import {workshop,deck,scaleBar,barrier,pal as C,tau,PI,X,Y,Z,elbow} from './energy-kit.js'
+import {workshop,deck,scaleBar,barrier,pal as C,tau,PI,X,Y,Z} from './energy-kit.js'
+
+// The feedwater pipe crosses the removable half of the boiler. Sample
+// both skins at the same x along the port so the through-hole is circular
+// in the plane normal to the pipe, even on the smaller inner radius.
+function frontJacket(w,parent,outer,inner,bottom,top,inlet){
+ const face=[],back=[],edge=[],bore=.127
+ const quad=(list,a,b,c,d)=>list.push(...a,...b,...c,...a,...c,...d)
+ const section=(r,x,h)=>{
+  const z=Math.sqrt(Math.max(0,r*r-x*x))
+  return [bottom,inlet-h,inlet+h,top].map(y=>[x,y,z])
+ }
+ // Replace the four centre facets of the half-cylinder with sixteen
+ // strips across the bore. Retain the original pitch everywhere else.
+ let prev
+ for(let i=-30;i<=30;i++){
+  const hole=Math.abs(i)<=8,angle=(i-Math.sign(i)*6)*PI/48
+  const h=hole?bore*Math.cos(i*PI/16):0
+  const [a,b]=[outer,inner].map(r=>section(r,hole?bore*Math.sin(i*PI/16):r*Math.sin(angle),h))
+  if(prev){
+   const [p,q]=prev
+   for(const j of [0,2]){
+    quad(face,p[j],a[j],a[j+1],p[j+1])
+    quad(back,q[j+1],b[j+1],b[j],q[j])
+   }
+   quad(edge,p[0],q[0],b[0],a[0])
+   quad(edge,p[3],a[3],b[3],q[3])
+   if(i>-8&&i<=8){
+    quad(edge,p[1],a[1],b[1],q[1])
+    quad(edge,p[2],q[2],b[2],a[2])
+   }
+  }
+  prev=[a,b]
+ }
+ for(const [verts,tint] of [[face,'#ff8b1c'],[back,'#65281f'],[edge,C.snow]]){
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(verts,3))
+  geo.computeVertexNormals()
+  w.put(geo,tint,undefined,undefined,undefined,parent,verts===face?'paint':'metal')
+ }
+}
 
 // The steam path, condensate return and cooling loop are independent curves.
 // All sparks and collars are illustrative tracers, not separate fluid jets.
@@ -31,21 +71,25 @@ export function buildCycle(k,a,closed){
  const rotate=group([0,2.58,-.64],main,[0,0,-PI/2]),spin=group([0,0,0],rotate)
  const condenser=group([.02,.9,1.52]),endPlate=group([.02,.9,1.52],covers)
  const cooler=group([4.24,0,1.28])
- const heater=o=>unit(o,'锅炉与受热盘管','给水在螺旋盘管中吸热。工质流量乘入口与出口的比焓差，得到锅炉供热率。')
- heater(boiler);heater(boilerLid)
- const turbine=o=>unit(o,'汽轮机静叶与机壳','固定叶片改变蒸汽流向，动叶接受蒸汽作用而带动转轴。各级叶片向排汽端逐渐加长。')
- turbine(rotate);turbine(covers)
+ const jacket=o=>unit(o,'锅炉外壳与检修梯','外壳包围受热区，检修梯沿背部通向顶盖。合拢后点选外壳，可以查看盘管的进水端和出汽端。')
+ jacket(boiler);jacket(boilerLid)
+ const heater=unit(group([0,0,0],boiler),'热源与受热盘管','沿亮环从下往上追踪工质。给水受热、汽化并过热，锅炉供热率等于工质质量流量乘以进出口比焓的增加量。')
+ const turbine=o=>unit(o,'汽轮机分段机壳','机壳沿轴向逐段加宽。蒸汽膨胀后比容增大，在质量流量相同、轴向速度接近时，需要更大的通流面积。')
  const casing=turbine(group())
+ turbine(covers)
+ unit(rotate,'汽轮机静叶与导向环','观察固定在导向环上的叶片。蒸汽流过静叶时改变速度和方向，随后进入相邻的动叶排并对转轴做功。')
  const gen=o=>unit(o,'发电机定子与绕组','定子环绕同轴转子。这里的净功率扣除了给水泵耗功，尚未扣除发电损耗。')
  const stator=gen(group()),statorCover=gen(group([0,0,0],covers))
- unit(main,'机座与轴承','轴承固定轴心，支承平台承托设备。台前的双色条把供热率分为净功和排热两部分。')
+ unit(main,'机座与能量分配条','台前金色段表示净轴功率占供热率的比例，青色段表示排热占比。稳态下两段之和为 1，金色段占比就是循环热效率。')
+ const bearings=unit(group([0,0,0],main),'主轴轴承与轴座','三个轴承支承同一根主轴，载荷经轴座传到平台。沿轴向看，轴承内孔和转轴同心，转轴旋转时轴座保持静止。')
  unit(spin,'动叶与同轴转子','汽轮机动叶、传动轴和发电机转子共用一根轴。调高等熵效率，同样的进汽量可输出更多轴功。')
  const steamPath=unit(group(),'蒸汽与排汽管路','高温蒸汽从锅炉流向汽轮机，膨胀做功后的排汽进入凝汽器壳侧。')
- const cond=o=>unit(o,'凝汽器与换热管','蒸汽在管外放热凝结，冷却水在管内吸热。两种流体隔着管壁换热。')
- cond(condenser);cond(endPlate)
- const cooling=o=>unit(o,'独立冷却回路','冷却水经风冷器散热，送回凝汽器。排热率不变时，冷却水流量越大，温升越低。')
- cooling(cooler)
- const coolingPath=cooling(group())
+ unit(condenser,'换热管束与水室','冷却水从右侧水室分流，穿过平行换热管后在左侧汇集。热量穿过管壁，管内冷却水与管外循环工质各走各的回路。')
+ const cond=o=>unit(o,'凝汽器壳体与凝结水','排汽进入壳体，在换热管外放热并凝结。蓝色液滴落到下方，凝结水经给水泵返回锅炉。')
+ const vessel=cond(group([0,0,0],condenser))
+ cond(endPlate)
+ unit(cooler,'风冷器与风扇','风扇推动空气流经散热片，冷却水把热量交给空气后返回凝汽器。模型计算净轴功率时忽略了风扇耗功。')
+ const coolingPath=unit(group(),'独立冷却回路','左表表示冷却水流量，右表表示温升。固定排热率时，流量加倍，分给每千克冷却水的热量减半，温升也减半。')
  spin.name='compound shaft';covers.name='thermal covers'
  condenser.name='condenser';cooler.name='cooling water';boiler.name='boiler'
  const steam='#f74619',water='#1476db',chill='#00a5a9'
@@ -63,49 +107,75 @@ export function buildCycle(k,a,closed){
  for(let i=0;i<12;i++){
   const b=tau*i/12,x=Math.cos(b),z=Math.sin(b)
   box([x,.47325,z],[.12,.2695,.155],C.steel,boiler,[0,-b,0])
-  drum([x*1.13,.362,z*1.13],.054,.055,C.ink,boiler,Y,6,'metal')
+  drum([x*1.13,.366,z*1.13],.054,.055,C.ink,boiler,Y,6,'metal')
  }
- rim([0,.673,0],1.146,.13,C.steel,boiler,Y,24,.04)
- shell([0,2.407,0],1.045,3.37,.103,'#df5c17',boiler,Y,PI/2,PI,'#65281f')
- shell([0,2.407,0],1.045,3.37,.103,'#ff8b1c',boilerLid,Y,-PI/2,PI,'#65281f')
+ const bottom=.738,top=4.0625,wallRadius=1.045,inlet=.89
+ drum([0,.673,0],1.146,.13,C.steel,boiler,Y,64,'metal')
+ shell([0,(bottom+top)/2,0],wallRadius,top-bottom,.103,'#df5c17',boiler,Y,PI/2,PI,'#65281f')
+ frontJacket(w,boilerLid,wallRadius,wallRadius-.103,bottom,top,inlet)
  // Resistive-looking luminous ribs denote an external heat supply without
  // prescribing a fuel, a flame pattern or an actual burner arrangement.
- drum([0,2.35,0],.355,3.18,'#912527',boiler,Y,36)
+ drum([0,.779,0],.42,.082,C.steel,heater,Y,32)
+ drum([0,2.355,0],.317,3.07,'#912527',heater,Y,32)
+ drum([0,3.916,0],.42,.052,C.steel,heater,Y,32)
  for(let i=0;i<16;i++){
   const b=tau*i/16
   rod([.36*Math.sin(b),.82,.36*Math.cos(b)],[.36*Math.sin(b),3.89,.36*Math.cos(b)],
-   .042,i%2?C.red:C.amber,boiler,8,'light')
+   .042,i%2?C.red:C.amber,heater,8,'light')
  }
  const coilPoints=[]
  for(let i=0;i<=160;i++){
   const u=i/160,b=tau*6*u
-  coilPoints.push(new T.Vector3(Math.sin(b)*.717,.755+3.3*u,Math.cos(b)*.717))
+  coilPoints.push(new T.Vector3(Math.sin(b)*.717,inlet+(4.055-inlet)*u,Math.cos(b)*.717))
  }
  const coil=new T.CatmullRomCurve3(coilPoints)
- pipe(coil,.083,'#f77a16',boiler,420,10)
- pulse(coil,.091,C.lemon,23,inletFlow*.29,boiler)
+ pipe(coil,.083,'#f77a16',heater,420,10)
+ pulse(coil,.091,C.lemon,23,inletFlow*.29,heater)
  for(let j=0;j<=2;j++){
-  const y=.78+j*1.62
+  const y=1.128+j*1.345
   torus([0,y,0],1.038,.056,C.silver,boiler,Y,'metal',64)
   for(const f of [-1,1])box([f*1.052,y,0],[.128,.196,.166],C.steel,boiler)
  }
- rim([0,4.129,0],1.143,.133,C.steel,boiler,Y,24,.038)
- drum([0,4.258,0],1.022,.141,C.orange,boiler,Y,56)
- drum([0,4.35,-.18],.58,.091,C.navy,boiler,Y,40)
- rim([0,4.417,-.18],.43,.1,C.silver,boiler,Y,12,.042)
- drum([0,4.48,-.18],.31,.07,C.orange,boiler)
- for(const f of [-1,1]){
-  rod([f*.164,.277,-1.28],[f*.164,4.41,-1.28],.028,C.amber,boiler)
-  for(let j=0;j<4;j++)rod([f*.164,.59+j*1.11,-1],[f*.164,.59+j*1.11,-1.28],.024,C.steel,boiler)
+ // An open flange and a bored top plate pass the steam riser and its
+ // moving tracer. Each successive cap bears on the previous flat face.
+ const ringProfile=(r,bore,height,n=48)=>new T.LatheGeometry(
+  [[bore,-1],[r,-1],[r,1],[bore,1],[bore,-1]].map(([x,y])=>new T.Vector2(x,y*height/2)),n)
+ w.put(ringProfile(1.143,.899,.133,64),C.steel,[0,4.129,0],undefined,undefined,boiler,'metal')
+ const lid=new T.Shape(),port=new T.Path()
+ lid.absarc(0,0,1.022,0,tau,false)
+ port.absarc(0,-.717,.185,0,tau,true)
+ lid.holes.push(port)
+ w.put(new T.ExtrudeGeometry(lid,{depth:.0585,curveSegments:32,bevelEnabled:false})
+  .rotateX(-PI/2),C.orange,[0,4.1955,0],undefined,undefined,boiler)
+ drum([0,4.2995,-.18],.58,.091,C.navy,boiler,Y,40)
+ drum([0,4.395,-.18],.43,.1,C.silver,boiler,Y,40,'metal')
+ drum([0,4.48,-.18],.31,.07,C.orange,boiler,Y,40)
+ for(let j=0;j<24;j++){
+  const t=tau*(j+.5)/24,x=Math.sin(t),z=Math.cos(t)
+  for(const h of [bottom,4.1955])drum([x*1.091,h+.018,z*1.091],.032,.036,C.snow,boiler,Y,6,'metal')
+  if(j%2===0)drum([x*.37,4.461,z*.37-.18],.032,.032,C.snow,boiler,Y,6,'metal')
  }
- for(let i=0;i<18;i++)rod([-.164,.4+i*.223,-1.28],[.164,.4+i*.223,-1.28],.018,C.snow,boiler)
- for(const f of [-1,1]){
-  const x=f*1.095
-  box([x,2.44,0],[.115,3.35,.152],C.steel,boiler)
-  for(let i=0;i<7;i++)drum([x,1+i*.48,.085],.032,.038,C.snow,boiler,Z,6)
+ // Four ladder brackets on each side follow the actual rear jacket
+ // facets. Their other ends meet the flat faces of the two stiles.
+ const bracket=new T.BoxGeometry(.04,.046,1),q=bracket.attributes.position
+ const middle=2.5*PI/48
+ for(let j=0;j<q.count;j++){
+  const x=.164+q.getX(j)
+  q.setZ(j,q.getZ(j)<0?-1.254:(x*Math.sin(middle)-wallRadius*Math.cos(PI/96))/Math.cos(middle))
  }
- bind([0,2.39,1.077],[.47,.529,.086],C.navy,3,0,boilerLid)
- for(const x of [-.118,0,.118])box([x,2.39,1.124],[.05,.278,.01],C.amber,boilerLid,[0,0,-.23],'light')
+ bracket.computeVertexNormals()
+ for(const f of [-1,1]){
+  box([f*.164,2.335,-1.28],[.052,4.15,.052],C.amber,boiler)
+  for(const y of [.932,1.872,2.966,3.612])w.put(bracket,C.steel,[f*.164,y,0],undefined,[0,0,f<0?PI:0],boiler)
+ }
+ for(let i=0;i<18;i++)rod([-.138,.4+i*.223,-1.28],[.138,.4+i*.223,-1.28],.018,C.snow,boiler)
+ for(const f of [-1,1]){
+  const x=f*1.1
+  box([x,(bottom+top)/2,0],[.11,top-bottom,.152],C.steel,boiler)
+  for(let i=0;i<7;i++)drum([x,.917+i*.455,.095],.032,.038,C.snow,boiler,Z,6)
+ }
+ bind([0,2.1,1.088],[.47,.529,.086],C.navy,3,0,boilerLid)
+ for(const x of [-.118,0,.118])box([x,2.1,1.136],[.05,.278,.01],C.amber,boilerLid,[0,0,-.23],'light')
  // Header across the top, down into the small-radius high-pressure stages.
  route([[-4,4.055,.717],[-4,4.71,.717],[-2.14,4.71,.717],[-2.14,4.71,-.64],
   [-1.446,4.71,-.64],[-1.446,3.176,-.64]],.132,steam,steamPath,C.lemon,10,inletFlow,.235)
@@ -131,11 +201,29 @@ export function buildCycle(k,a,closed){
  soft([1.19,1.612,-.7595],[7.81,.051,2.445],C.silver,main)
  barrier(w,main,[-2.6,1.636,-1.923],[4.986,1.636,-1.923],.43)
  for(let i=0;i<36;i++)box([-2.572+i*.211,1.645,-1.645],[.031,.014,.389],C.steel,main)
+ // Reuse closed annular profiles for all three bearings. The saddle
+ // follows the lower fourteen facets, including both ends of every face.
+ const housing=ringProfile(.326,.148,.323).rotateZ(-PI/2)
+ const collar=ringProfile(.204,.143,.081).rotateZ(-PI/2)
+ const arc=Array.from({length:15},(_,j)=>{
+  const q=(j-7)*tau/48
+  return new T.Vector2(.326*Math.sin(q),-.326*Math.cos(q))
+ })
+ const edge=arc.at(-1).x
+ arc.push(new T.Vector2(edge,1.6375-2.58),new T.Vector2(-edge,1.6375-2.58))
+ const saddle=new T.ExtrudeGeometry(new T.Shape(arc),{depth:.312,bevelEnabled:false})
+  .translate(0,0,-.156).rotateY(PI/2)
  for(const x of [-2.059,1.705,4.68]){
-  seat(main,x,2.58,-.64,.326,1.6375,.312,.91)
-  for(const f of [-1,1])box([x,1.676,-.64+f*.3245],[.392,.077,.147],C.navy,main)
-  rim([x,2.58,-.64],.326,.323,C.navy,main,X,10,.031,.148)
-  for(const f of [-1,1])shell([x+f*.203,2.58,-.64],.204,.081,.061,C.amber,main,X,0,tau)
+  w.put(saddle,C.steel,[x,2.58,-.64],undefined,undefined,bearings,'metal')
+  w.put(housing,C.navy,[x,2.58,-.64],undefined,undefined,bearings)
+  for(const f of [-1,1]){
+   box([x,1.676,-.64+f*(edge+.0735)],[.392,.077,.147],C.navy,bearings)
+   w.put(collar,C.amber,[x+f*.202,2.58,-.64],undefined,undefined,bearings)
+   for(let j=0;j<10;j++){
+    const a=tau*j/10
+    drum([x+f*.1765,2.58+.28*Math.sin(a),-.64+.28*Math.cos(a)],.031,.03,C.snow,bearings,X,6,'metal')
+   }
+  }
  }
  drum([0,1.2925,0],.127,7.385,C.silver,spin,Y,36,'metal')
  // The guide rows hang from the bore. The third guide row stays fully
@@ -239,15 +327,15 @@ export function buildCycle(k,a,closed){
  // Two-sided handles remain clickable with the jacket open and closed.
  for(const xx of [-1,1]){
   const x=xx*1.083
-  box([x,1.661,.389],[.447,.047,.143],C.steel,main)
-  bind([x,1.82,.443],[.513,.271,.18],closed?C.amber:C.blue,3,openSwitch,main)
-  for(const off of [-.098,.098])box([x+off,1.817,.538],[.097,.04,.011],C.snow,main,[0,0,xx*.57],'light')
+  box([x,1.661,.389],[.447,.047,.143],C.steel,casing)
+  bind([x,1.82,.443],[.513,.271,.18],closed?C.amber:C.blue,3,openSwitch,casing)
+  for(const off of [-.098,.098])box([x+off,1.817,.538],[.097,.04,.011],C.snow,casing,[0,0,xx*.57],'light')
  }
  // Exhaust steam enters the shell side, outside the cooling tubes.
  route([[1.117,2.319,.224],[1.117,2.184,.659],[1.117,1.903,1.52],[1.117,1.448,1.52]],
   .217,'#e0834b',steamPath,'#ffe4b8',5,inletFlow*1.47,.244)
  for(const y of [1.535,1.716])rim([1.117,y,1.52],.284,.075,C.steel,steamPath,Y,10,.026)
- shell([0,0,0],.582,3.264,.045,C.teal,condenser,X,.88,PI*1.36,C.navy)
+ shell([0,0,0],.582,3.264,.045,C.teal,vessel,X,.88,PI*1.36,C.navy)
  shell([0,0,0],.582,3.264,.045,C.sky,endPlate,X,.88+PI*1.36,PI*.64)
  // Two sealed water boxes separated from the steam space by tube sheets.
  for(const f of [-1,1]){
@@ -269,12 +357,18 @@ export function buildCycle(k,a,closed){
   for(const f of [-1,1])drum([f*1.595,y,z],.058,.074,C.amber,condenser,X,8)
   if(iz===2)pulse(new T.LineCurve3(new T.Vector3(1.558,y,z),new T.Vector3(-1.558,y,z)),.049,C.aqua,5,coolFlow*2,condenser,iy*.012+.05)
  }
- for(let i=0;i<11;i++){
-  const x=-1.39+i*.277
-  const drop=group([x,0,.394],condenser)
-  ball([0,0,0],[.026,.043,.026],C.sky,drop,'light')
-  actions.push(t=>{drop.position.y=.263-.526*((.25*i+(.45+a.mass*.033)*t)%1)})
- }
+ const drops=new T.InstancedMesh(new T.SphereGeometry(1,12,8),k.basic(C.sky),11)
+ drops.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ drops.boundingSphere=new T.Sphere(new T.Vector3(0,0,.394),1.49)
+ vessel.add(drops)
+ const drop=new T.Matrix4().makeScale(.026,.043,.026)
+ actions.push(t=>{
+  for(let i=0;i<drops.count;i++){
+   const y=.263-.526*((.25*i+(.45+a.mass*.033)*t)%1)
+   drops.setMatrixAt(i,drop.setPosition(-1.39+i*.277,y,.394))
+  }
+  drops.instanceMatrix.needsUpdate=true
+ })
  // A single condensate pump before the feed-water return.
  const pump=group([-2.715,.737,1.52]),wheel=group([0,0,.264],pump,[PI/2,0,0])
  const feed=o=>unit(o,'给水泵与回水管','水泵消耗部分轴功，把低压凝结水送回锅炉。蓝色回水管与外侧的冷却回路互不连通。')
@@ -312,7 +406,7 @@ export function buildCycle(k,a,closed){
  suction.add(new T.LineCurve3(V(B,H+corner),V(B,.321)))
  pipe(suction,.067,water,feedwater,86,10)
  pulse(suction,.067*1.07,C.aqua,6,inletFlow,feedwater)
- route([[-3.127,.79,1.52],[-3.5,.79,1.52],[-4,.79,1.52],[-4,.755,.717]],.087,water,feedwater,C.aqua,4,inletFlow*1.29)
+ route([[-3.127,.79,1.52],[-3.5,.79,1.52],[-4,inlet,1.52],[-4,inlet,.717]],.087,water,feedwater,C.aqua,4,inletFlow*1.29)
  // External dry cooler. The coil runs from the left water box back to the
  // cooler and returns to the right water box, never to the boiler.
  const warm=new T.Color(chill).lerp(new T.Color('#f39c3a'),Math.min(1,a.rise/28)).getHex()
@@ -363,21 +457,21 @@ export function buildCycle(k,a,closed){
  }
  actions.push(t=>{fan.rotation.y=1.98*t})
  // Meters face the operator side and are functional shortcut targets.
- soft([4.24,1.067,2.2015],[1.836,.296,.04],C.steel,main)
+ soft([4.24,1.067,2.2015],[1.836,.296,.04],C.steel,coolingPath)
  for(let i=0;i<2;i++){
   const x=3.62+i*1.234,z=2.27
-  drum([x,1.067,z],.203,.097,C.navy,main,Z)
-  drum([x,1.067,z+.059],.171,.021,C.snow,main,Z)
+  drum([x,1.067,z],.203,.097,C.navy,coolingPath,Z)
+  drum([x,1.067,z+.059],.171,.021,C.snow,coolingPath,Z)
   const q=i===0?a.water/2400:a.rise/28,b=PI*(1.23-1.46*q)
-  drum([x,1.067,z+.082],.025,.025,C.steel,main,Z,12,'metal')
-  rod([x,1.067,z+.107],[x+.13*Math.cos(b),1.067+.13*Math.sin(b),z+.107],.0125,i?C.red:C.blue,main)
+  drum([x,1.067,z+.082],.025,.025,C.steel,coolingPath,Z,12,'metal')
+  rod([x,1.067,z+.107],[x+.13*Math.cos(b),1.067+.13*Math.sin(b),z+.107],.0125,i?C.red:C.blue,coolingPath)
   for(let j=0;j<9;j++){
    const u=PI*(1.23-1.46*j/8)
-   drum([x+.148*Math.cos(u),1.067+.148*Math.sin(u),z+.0785],.009,.018,C.steel,main,Z,6)
+   drum([x+.148*Math.cos(u),1.067+.148*Math.sin(u),z+.0785],.009,.018,C.steel,coolingPath,Z,6)
   }
  }
- bind([4.24,.612,2.2375],[.54,.24,.112],C.amber,2,a.water===2000?1000:2000,main)
- for(let j=-1;j<=1;j++)box([4.24+j*.139,.616,2.304],[.064,.122,.021],C.navy,main)
+ bind([4.24,.612,2.2375],[.54,.24,.112],C.amber,2,a.water===2000?1000:2000,coolingPath)
+ for(let j=-1;j<=1;j++)box([4.24+j*.139,.616,2.304],[.064,.122,.021],C.navy,coolingPath)
  const marks=[
   k.label('受热盘管',[-4,4.42,.19],'#aa381d'),
   k.label('汽轮机',[-.27,3.45,-.6],'#1f52a1'),

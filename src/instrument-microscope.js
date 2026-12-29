@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {workshop,tau,view,val,param,choices,preset,named} from './instrument-parts.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {workshop,tau,view,val,param,choices,preset,named,batchFixed} from './instrument-parts.js'
 import {assemblies} from './instrument-assemblies.js'
 
 const objectives=[4,10,40]
@@ -13,15 +14,15 @@ export const microscope={
  question:'换上高倍物镜，为什么看见的范围反而变小？',
  params:[choices('物镜',['4×','10×','40×'],1),param('刻线间距',50,200,50,100,'μm'),param('标尺平移',-100,100,25,0,'μm')],
  views:[
-  view('仪器与视野',.34,.22,[.02,.07,0],5.32,'黄色光点沿光轴进入物镜，橙色短划沿标尺原点扫动。切换物镜，比较右侧视野直径能容纳的格数。'),
-  view('物镜转盘',-.79,-.12,[-1.31,.02,-.2],2.11,'只有接近玻片、与镜筒同轴的物镜参与成像。三色识别环分别标出 4×、10×、40×。'),
-  view('目镜读数',0,.005,[1.65,.05,.42],2.91,'蓝色标线固定，中心纵线为红色的标尺随样品移动。分数格也计入直径，屏幕上的图形已经过放大。'),
-  view('透射照明',-.31,.12,[-1.35,.03,0],5.37,'外壳剖开后，亮点沿光轴由下向上标示照明和观察方向。实物中的光束要经过多组透镜。')
+  view('仪器与视野',.34,.22,[.02,.07,0],5.32,'黄点标出玻片与工作物镜之间的光轴。保持刻线间距不变，换用高倍物镜，比较右侧圆内能容纳的格数。'),
+  view('物镜转盘',-.79,-.12,[-1.31,.02,-.2],2.11,'红、黄、蓝环分别标出 4×、10×、40× 物镜。找出与玻片中央通光孔对齐的那一支，再看它的前端离玻片有多远。'),
+  view('目镜读数',0,.005,[1.65,.05,.42],2.91,'沿蓝色水平直径数相邻刻线之间的间隔，两端不足一格的部分也要计入。橙色短划沿红色零刻线移动，便于观察倒像向哪边偏。'),
+  view('透射照明',-.31,.12,[-1.35,.03,0],5.37,'沿黄点从底座往上看。聚光镜把光送到标尺，物镜形成放大的倒像，目镜再把这个像放大。蓝线只标示光路方向。')
  ],
  measure:measures,
  presets:[preset('找全貌',0,100,0),preset('逐格观察',1,100,0),preset('放大十倍',2,100,0),preset('移动标尺',2,50,100)],
- explain:'以一块等间距标尺作样品。固定目镜 10×，它在中间像面容许通过的视场直径为 18 mm。10× 物镜把样品放大 10 倍，所以标尺上有 1.8 mm 能落入视野。换成 40× 后只剩 0.45 mm。移动标尺会改变圆内出现的刻线，直径本身保持不变。标尺向右移，倒像向左移。橙色短划指向红色原点，方便追踪它与蓝色中心线的偏离。',
- formula:'总放大倍数 = 物镜倍数 × 目镜倍数　｜　视野直径 = 视场数 ÷ 物镜倍数',
+ explain:'物镜把标尺放大，形成倒立的中间像。10× 目镜能看到的中间像直径固定为 18 mm。用 10× 物镜时，这段直径对应标尺上的 1.8 mm。换成 40× 物镜，总倍率升至 400×，但标尺上能看见的长度只有 0.45 mm。若每格为 100 μm，沿直径能数出 450 ÷ 100 = 4.5 格。标尺向右移时，倒像向左移，可见格数保持不变。',
+ formula:'总倍率 = 物镜倍数 × 目镜倍数　｜　样品视野直径 = 视场数 ÷ 物镜倍数　｜　跨越格数 = 视野直径（μm）÷ 格距（μm）',
  limit:'取普通倒像光路、匹配的镜筒、无附加放大和理想圆形视场。标尺的间距与移动量按样品面计算，仪器、照明亮点和外置取景圆为结构示意。放大倍数本身不能决定分辨率。',
  challenge:{question:'用 40× 物镜替下 4× 物镜，圆形视野的面积还有原来的多少？',answer:'直径缩至原来的十分之一。圆面积与直径的平方成正比，所以面积只剩百分之一。'},
  sources:[['Nikon MicroscopyU · Field of View','https://www.microscopyu.com/microscopy-basics/field-of-view'],['Nikon MicroscopyU · Total Magnification','https://www.microscopyu.com/glossary/total-magnification']],
@@ -32,41 +33,59 @@ export const microscope={
   const x=-1.33,center=[1.65,.05,.42],turret=named(group([x,.704,-.454]),'nosepiece')
   const enamel=mat('#f1f7f3',1,.12,.27),deep=mat('#114667',1,.39,.29)
   const shell=named(group(),'microscope-shell')
+  const focus=named(group(),'focus-drive'),stage=named(group(),'stage')
+  const condenser=named(group(),'condenser'),lamp=named(group(),'illuminator')
+  const eyepiece=named(group([0,0,0],shell),'eyepiece')
   // The foot, spring clips and focusing rack remain stationary during a lens change.
   // Keep the supporting arm behind the entire sweep of the nosepiece.
   const rear=-1.602
-  soft([2.64,.24,3.065],deep,[x,-1.925,-.438],undefined,.107)
-  soft([2.62,.26,3.055],enamel,[x,-1.796,-.438],undefined,.117)
+  named(soft([2.64,.119,3.065],deep,[x,-1.9855,-.438],undefined,.043),'base-trim')
+  named(soft([2.62,.26,3.055],enamel,[x,-1.796,-.438],undefined,.043),'base-cover')
   for(const d of [-1,1])for(const z of [-1.478,.77]){
-   cyl('y',.14,.138,black,[x+d*.982,-2.053,z])
-   bolt([x+d*1.044,-1.667,z],undefined,.05,'y')
+   cyl('y',.14,.077,black,[x+d*.982,-2.0835,z])
+   bolt([x+d*1.044,-1.66,z],undefined,.05,'y')
   }
-  soft([1.106,.144,.03],marine,[x,-1.827,1.092])
-  text('OPTICS   /   10×',.96,.118,[x,-1.827,1.111])
+  soft([1.106,.144,.03],marine,[x,-1.796,1.1045])
+  text('OPTICS   /   10×',.96,.118,[x,-1.796,1.122])
   const arch=new T.Shape()
-  arch.moveTo(-.76,-1.73);arch.lineTo(.816,-1.73);arch.bezierCurveTo(1.52,-.98,1.47,.23,.874,.956)
+  arch.moveTo(-.76,-1.626);arch.lineTo(.816,-1.626);arch.bezierCurveTo(1.52,-.98,1.47,.23,.874,.956)
   arch.bezierCurveTo(.46,1.497,-.156,1.688,-.944,1.37)
   arch.lineTo(-.939,.997);arch.bezierCurveTo(-.18,1.137,.669,.462,.659,-.481)
   arch.bezierCurveTo(.645,-1.22,-.149,-1.327,-.76,-1.419);arch.closePath()
-  shape(arch,.51,enamel,[x,-.01,rear],undefined,.055)
-  const inside=new T.Shape()
-  inside.moveTo(.272,-1.482);inside.bezierCurveTo(1.152,-1.046,1.058,.49,.44,.955)
-  inside.bezierCurveTo(1.382,.452,1.453,-1.005,.73,-1.478);inside.closePath()
-  shape(inside,.023,marine,[x,-.014,rear+.307])
-  const armY=1.193,armFace=-.573
-  soft([.631,.281,.81],enamel,[x,armY,armFace-.405],undefined,.068)
-  soft([.326,.117,.609],black,[x+.914,-.876,-1.0765],undefined,.029)
-  // Coaxial coarse and fine adjustments with machined radial knurling.
-  cyl('x',.297,1.082,steel,[x+1.025,-.404,rear])
+  const bore=new T.Path(),axisX=x+1.025,axisY=-.404
+  bore.absarc(1.025,axisY+.01,.149,0,tau,true)
+  arch.holes.push(bore)
+  named(shape(arch,.56,enamel,[x,-.01,rear],undefined,.03),'microscope-arm')
+  // Split the raised ribs at the axle and the stage bracket. Both faces
+  // share the same flat seats, including the back of the arm.
+  const rib=new T.Shape()
+  rib.moveTo(.91,.02);rib.quadraticCurveTo(.865,.481,.429,.894)
+  rib.lineTo(.662,.894);rib.quadraticCurveTo(1.058,.522,1.124,.02);rib.closePath()
+  const heel=new T.Shape()
+  heel.moveTo(.257,-1.454);heel.quadraticCurveTo(.607,-1.261,.714,-1.051)
+  heel.lineTo(.98,-1.051);heel.quadraticCurveTo(.851,-1.354,.594,-1.454);heel.closePath()
   for(const d of [-1,1]){
-   const hub=x+1.025+d*.541
-   fluted('x',.342,.229,deep,[hub+d*.1145,-.404,rear],undefined,42,black)
-   cyl('x',.245,.078,silver,[hub+d*.268,-.404,rear])
-   fluted('x',.159,.149,gold,[hub+d*.3815,-.404,rear],undefined,24)
+   named(shape([rib,heel],.022,marine,[x,0,rear+d*.321],undefined,0),'arm-rib')
+   for(const [u,y] of [[1.006,.108],[.599,.798],[.777,-1.142]]){
+    const fastener=bolt([x+u,y,rear+d*.338],undefined,.041)
+    if(d<0)fastener.rotation.y=Math.PI
+   }
   }
-  cyl('z',.181,.104,marine,[-.227,-.253,rear+.315])
-  ring('z',.131,.018,chrome,[-.227,-.253,rear+.376])
-  bolt([-.227,-.253,rear+.392],undefined,.063)
+  const armY=1.193,armFace=-.573
+  named(soft([.631,.281,.719],enamel,[x,armY,armFace-.3595],undefined,.045),'head-bridge')
+  soft([.326,.117,.52],black,[x+.914,-.876,-1.032],stage,.029)
+  // The spindle runs through the actual arm bore. Its shoulders and
+  // wheels meet at the same axial stations on both sides of the frame.
+  named(cyl('z',.115,.762,steel,[axisX,axisY,rear],focus),'focus-shaft')
+  for(const d of [-1,1]){
+   const at=z=>[axisX,axisY,rear+d*z]
+   named(sleeve('z',.118,.238,.071,steel,at(.3455),focus),'focus-bearing')
+   fluted('z',.342,.191,deep,at(.4765),focus,42,black)
+   cyl('z',.245,.058,silver,at(.601),focus)
+   fluted('z',.159,.124,gold,at(.692),focus,24)
+   const lock=bolt(at(.76),focus,.064)
+   if(d<0)lock.rotation.y=Math.PI
+  }
   // The stage and both nosepiece plates are machined through. The local
   // extrusion plane maps (u,v) to (x,-z), including each socket centre.
   function plate(outline,holes,depth,m,p,parent){
@@ -80,31 +99,37 @@ export const microscope={
   for(const [a,b,h,y,m] of [[1.112,.772,.1285,-.87025,black],[1.0985,.752,.044,-.784,steel]]){
    const c=.062
    const corners=[[-a+c,-b],[a-c,-b],[a,-b+c],[a,b-c],[a-c,b],[-a+c,b],[-a,b-c],[-a,-b+c]]
-   plate(new T.Shape(corners.map(([u,v])=>new T.Vector2(u,v))),[[0,0,.205]],h,m,[x,y,0])
+   plate(new T.Shape(corners.map(([u,v])=>new T.Vector2(u,v))),[[0,0,.205]],h,m,[x,y,0],stage)
   }
-  cyl('y',.205,.011,basic('#d1ffff',.34),[x,-.775,0])
+  cyl('y',.205,.011,basic('#d1ffff',.34),[x,-.775,0],stage,.205,40)
   const slide=named(group([x+shift*.00024,-.736,0]),'specimen')
   soft([1.536,.031,.603],mat('#64ceda',.46,.05,.11),[0,0,0],slide,.011)
   box([1.24,.012,.395],lens,[0,.0215,0],slide)
   const tickCount=Math.floor(2500/period)
   for(let z=-tickCount;z<=tickCount;z++)box([z?.003:.006,.004,z%5?.163:.281],z?black:red,[z*period*.00024,.0295,0],slide)
+  const clips=[]
   for(const d of [-1,1]){
    // Clamp only the bare ends, clear of the cover slip at both travel limits.
-   box([.078,.0105,.45],black,[x+d*.687,-.75675,0])
-   soft([.307,.043,.113],chrome,[x+d*.819,-.699,.079],undefined,.012)
-   bolt([x+d*.922,-.6715,.079],undefined,.035,'y')
-   box([.089,.0415,.687],steel,[x+d*.925,-.74125,-.208])
+   clips.push(named(box([.078,.0105,.45],black,[x+d*.687,-.75675,0]),'slide-rest'),
+    named(soft([.307,.043,.113],chrome,[x+d*.819,-.699,.079],undefined,.012),'slide-spring'))
+   bolt([x+d*.922,-.6715,.079],stage,.035,'y')
+   box([.089,.0415,.687],steel,[x+d*.925,-.74125,-.208],stage)
   }
-  for(const [y,r,h,m] of [[-1.02525,.372,.1815,black],[-1.159,.395,.086,black],[-1.2295,.295,.055,steel],[-1.2775,.224,.041,marine]]){
-   sleeve('y',.205,r,h,m,[x,y,0])
+  for(const [y,r,h,m] of [[-1.02525,.372,.1815,black],[-1.2295,.295,.055,steel],[-1.2775,.224,.041,marine]]){
+   sleeve('y',.205,r,h,m,[x,y,0],condenser)
   }
-  for(let j=0;j<36;j++){
-   const a=tau*j/36
-   box([.023,.074,.022],black,[x+.4*Math.sin(a),-1.159,.4*Math.cos(a)]).rotation.y=a
+  // Leave a flat on the aperture wheel for the lever. The flutes are
+  // machined into the outer profile, clear of the through hole.
+  const wheel=[]
+  for(let j=1;j<36;j++)for(const [offset,r] of [[-.49,.395],[-.16,.395],[-.14,.411],[.14,.411],[.16,.395],[.49,.395]]){
+   const a=tau*(j+offset)/36
+   wheel.push(new T.Vector2(r*Math.cos(a),r*Math.sin(a)))
   }
-  cyl('x',.029,.056,steel,[x+.42,-1.159,0])
-  soft([.151,.098,.135],mint,[x+.5235,-1.159,0])
-  for(const [y,r,h,m] of [[-1.608,.456,.116,deep],[-1.514,.392,.072,steel],[-1.4615,.293,.033,basic('#77eeff')]])cyl('y',r,h,m,[x,y,0])
+  plate(new T.Shape(wheel),[[0,0,.205]],.086,black,[x,-1.159,0],condenser)
+  const seatX=wheel[0].x
+  cyl('x',.029,.448-seatX,steel,[x+(.448+seatX)/2,-1.159,0],condenser)
+  soft([.151,.098,.135],mint,[x+.5235,-1.159,0],condenser,.017)
+  for(const [y,r,h,m] of [[-1.608,.456,.116,deep],[-1.514,.392,.072,steel],[-1.4615,.293,.033,basic('#77eeff')]])cyl('y',r,h,m,[x,y,0],lamp)
   // Exact 120° rotation brings the selected barrel onto the central axis.
   turret.rotation.y=-index*tau/3
   const sockets=objectives.map((_,i)=>[.454*Math.sin(i*tau/3),.454*Math.cos(i*tau/3),.18])
@@ -113,11 +138,12 @@ export const microscope={
    disk.absarc(0,0,r,0,tau,false)
    plate(disk,sockets,h,m,[0,y,0],turret)
   }
-  ring('y',.749,.017,mint,[0,.067,0],turret)
-  const barrels=[],lengths=[.933,1.087,1.229]
+  mesh(new T.LatheGeometry([[.771,-.013],[.78,-.013],[.78,.013],[.771,.013],[.771,-.013]]
+   .map(p=>new T.Vector2(...p)),40),mint,[0,.044,0],turret)
+  const barrels=[],lengths=[.933,1.087,1.229],spares=named(group([0,0,0],turret),'spare-objectives')
   for(let i=0;i<3;i++){
    const a=i*tau/3,[u,z]=sockets[i]
-   const b=named(group([u,-.116,z],turret),'objective-'+objectives[i])
+   const b=named(group([u,-.116,z],i===index?turret:spares),'objective-'+objectives[i])
    b.rotation.y=a
    const len=lengths[i],stripe=[red,gold,blue][i]
    cyl('y',.217,.0905,black,[0,-.05575,0],b)
@@ -126,36 +152,41 @@ export const microscope={
    cyl('y',.189,.052,stripe,[0,-.314,0],b)
    cyl('y',.185,.019,chrome,[0,-.3495,0],b)
    cyl('y',.188,.226,deep,[0,-.472,0],b)
-   cyl('y',.185,len-.7495,chrome,[0,-.585-(len-.7495)*.5,0],b)
+   cyl('y',.185,len-.7495,chrome,[0,-.585-(len-.7495)*.5,0],b,.185,96)
    text(objectives[i]+'×',.204,.121,[0,-.47,.189],b)
-   for(const h of [.625,.671])ring('y',.185,.008,steel,[0,-h,0],b)
+   for(const h of [.625,.671])sleeve('y',.185,.193,.012,steel,[0,-h,0],b)
    cyl('y',.107,.153,steel,[0,-len+.088,0],b,.187)
    cyl('y',.086,.024,black,[0,-len-.0005,0],b)
    cyl('y',.061,.009,lens,[0,-len-.017,0],b)
    k.bind(b,0,i);pack(b);barrels.push(b)
   }
-  cyl('y',.116,.2235,black,[x,.88725,-.454],shell)
+  // The pivot clears the main tube even above the narrower silver skirt.
+  cyl('y',.072,.2235,black,[x,.88725,-.454],shell)
   cyl('y',.299,.1455,silver,[x,.84825,0],shell)
-  ring('y',.302,.021,mint,[x,.865,0],shell)
-  soft([1.059,.563,.72],white,[x+.027,1.193,-.366],shell,.14)
-  cyl('y',.374,.662,enamel,[x,1.228,0],shell)
-  cyl('y',.332,.214,marine,[x,1.579,0],shell)
-  cyl('y',.251,.459,black,[x,1.861,0],shell)
-  ring('y',.252,.016,gold,[x,1.766,0],shell)
-  fluted('y',.341,.173,black,[x,2.062,0],shell,48)
-  cyl('y',.325,.103,black,[x,2.192,0],shell,.386)
-  cyl('y',.282,.015,lens,[x,2.249,0],shell)
-  text('FN 18',.337,.117,[x,1.613,.345],shell)
-  cyl('y',.379,.129,deep,[x,1.265,0],shell)
-  text('10×',.277,.109,[x,1.265,.38],shell)
+  const cradle=Array.from({length:49},(_,i)=>new T.Vector2(.374*Math.sin((i-24)*tau/96),.374*Math.cos((i-24)*tau/96)))
+  for(const [u,v] of [[.46,0],[.49,.03],[.49,.34],[.269,-armFace],[-.269,-armFace],[-.49,.34],[-.49,.03],[-.46,0]]){
+   cradle.push(new T.Vector2(u,v))
+  }
+  plate(new T.Shape(cradle),[],.41,white,[x,1.204,0],shell)
+  for(const [a,b,m] of [[.921,1.2005,enamel],[1.2005,1.3295,deep],[1.3295,1.472,enamel]]){
+   cyl('y',.374,b-a,m,[x,(a+b)/2,0],shell,.374,96)
+  }
+  cyl('y',.332,.214,marine,[x,1.579,0],eyepiece)
+  cyl('y',.251,.2895,black,[x,1.83075,0],eyepiece,.251,96)
+  sleeve('y',.251,.268,.021,gold,[x,1.766,0],eyepiece)
+  fluted('y',.341,.173,black,[x,2.062,0],eyepiece,48)
+  cyl('y',.325,.093,black,[x,2.195,0],eyepiece,.386)
+  cyl('y',.282,.015,lens,[x,2.249,0],eyepiece)
+  text('FN 18',.337,.117,[x,1.613,.336],eyepiece)
+  text('10×',.277,.109,[x,1.265,.378],shell)
   const optic=named(group(),'transmission')
   const cut=mat('#46c6e5',.13,.24,.13)
   const noseY=turret.position.y+barrels[index].position.y-lengths[index]-.0215
   const sampleY=slide.position.y+.0315,gap=noseY-sampleY
   // Both cutaway ends meet the same sockets as the intact lens barrels.
   const tubeRadius=.291
-  sleeve('y',.267,tubeRadius,1.481,cut,[x,1.516,0],optic)
-  sleeve('y',.187,.196,.5775-noseY,cut,[x,(noseY+.5775)/2,0],optic)
+  const upper=sleeve('y',.267,tubeRadius,1.481,cut,[x,1.516,0],optic)
+  const lower=sleeve('y',.187,.196,.5775-noseY,cut,[x,(noseY+.5775)/2,0],optic)
   // The section removes the outer head, leaving a rear saddle and the
   // nosepiece pivot. Match the 96-sided tube, with its front half open.
   const saddle=[],thickness=.14,seatY=armY-thickness/2
@@ -168,13 +199,17 @@ export const microscope={
   plate(new T.Shape(saddle.map(([u,v])=>new T.Vector2(u,v))),[],thickness,enamel,[x,armY,0],optic)
   const pivotY=turret.position.y+.143/2
   cyl('y',.116,seatY-pivotY,black,[x,(seatY+pivotY)/2,turret.position.z],optic)
+  const lenses=[[],[],[]],rims=lenses.map(()=>group([0,0,0],optic))
   for(const y of [-1.206,-.189,.053,.867,1.536,2.08]){
    const outer=y<-.8?.205:y<.5775?.187:.267
-   cyl('y',.168,.042,lens,[x,y,0],optic)
-   sleeve('y',.168,outer,.029,steel,[x,y,0],optic)
+   const bank=y<-.8?0:y<.5775?1:2
+   lenses[bank].push(cyl('y',.168,.042,lens,[x,y,0],optic,.168,96))
+   sleeve('y',.168,outer,.029,steel,[x,y,0],rims[bank])
   }
+  for(const [i,seat] of rims.entries()){pack(seat);lenses[i].push(seat)}
   pack(optic)
-  for(const dx of [-.03,0,.03])k.rod([x+dx,-1.44,0],[x+dx,2.313,0],.008,basic('#51d8ff',.72),optic)
+  const paths=[-.03,0,.03].map(dx=>new T.CylinderGeometry(.008,.008,3.753,12).translate(dx,0,0))
+  const beam=named(mesh(mergeGeometries(paths),basic('#51d8ff',.72),[x,.4365,0],optic),'transmission-beams')
   const pulse=new T.SphereGeometry(.045,16,10),goldLight=basic('#ffb623')
   const packets=Array.from({length:7},()=>mesh(pulse,goldLight,[x,0,0],optic))
   const ray=named(spark('#ffaf21',Math.min(.032,gap*.28),[x,0,0]),'objective-light')
@@ -246,13 +281,26 @@ export const microscope={
   k.label('物镜 '+objectives[index]+'×',[x,-.077,.22],'#a84318')
   k.label('标尺玻片',[0,.02,.301],'#0a695d',slide)
   k.label('样品面 '+diameter+' mm',[0,1.114,.13],'#145e72',scope)
-  pack(scope);pack(shell);pack(turret);pack(slide);pack()
-  assemblies(k,['镜架与调焦机构','镜臂连接底座、载物台和镜筒。换高倍物镜后工作距离缩短，先留出玻片上方的空间。'],
-   [turret,'物镜转盘','转盘每次转过 120°，让一支物镜对准照明轴。倍率越高，同一细节占据的视场比例越大。'],
-   [barrels[index],'工作物镜','这支 '+objectives[index]+'× 物镜产生放大的中间像。样品向右移，倒像中的红色原点向左移。'],
-   [slide,'测微标尺玻片','每相邻两条刻线相隔 '+period+' μm。用横跨视野的格数乘以格距，便能估算样品面直径。'],
-   [[shell,optic,ray],'目镜与照明光路','光从下方穿过玻片。物镜先成像，10× 目镜再放大中间像，不能把两个倍数相加。'],
-   [scope,'圆形视野','目镜视场数固定为 18 mm。样品面直径等于 18 mm 除以物镜倍数，换高倍后可见范围缩小。'])
+  for(const unit of [focus,stage,condenser,lamp,eyepiece,scope,shell,turret,slide])pack(unit)
+  pack()
+  // Draw identical finishes together only within one inspection unit.
+  // The individual objective sockets remain the targets for picking.
+  for(const unit of [focus,stage,condenser,spares])batchFixed(unit,[unit])
+  clips.push(...batchFixed(k.root,clips))
+  batchFixed(k.root,k.root.children.filter(o=>o.material===enamel||o.material===marine))
+  const mag=objectives[index],count=measures(values)[2].value
+  assemblies(k,['镜座与镜臂','底座承托镜臂。沿弯曲的镜臂往上找，载物台和镜筒分别接在两处，通光孔和镜筒中心上下对齐。'],
+   [focus,'粗调与微调旋钮','大轮用于粗调，小轮用于微调。实物调焦时先用低倍物镜找到标尺，换高倍后用微调把刻线调清晰。'],
+   [[stage,...clips],'载物台与压片夹','两片弹簧夹压住玻片的边缘。台面中央留有通光孔，移动玻片时要让待观察的刻线经过孔的上方。'],
+   [slide,'测微标尺玻片','相邻刻线相隔 '+period+' μm。红线标记零点。向右平移玻片时，视野中的零点向左移，刻线间距保持不变。'],
+   [[lamp,beam,...packets],'透射光源','底座上的光源向上照亮透明标尺。剖面中的黄点表示光的传播方向，光点的间隔和速度只为便于观察。'],
+   [[condenser,...lenses[0]],'聚光镜与光阑','聚光镜把光会聚到样品附近。光阑控制照明光束的张角，影响亮度和对比度。换物镜才能改变本实验的放大倍数。'],
+   [turret,'物镜转盘','三个安装孔相隔 120°。每次换一档，就有另一支物镜对准上方的镜筒和下方的通光孔。'],
+   [spares,'备用物镜','红、黄、蓝环分别标出 4×、10×、40×。转盘上偏离光轴的两支物镜暂不参与成像。'],
+   [[barrels[index],ray,lower,...lenses[1]],'工作物镜','当前 '+mag+'× 物镜把标尺放大成倒立的实像。物镜越长，前端离玻片越近。观察时留意两者之间的空隙。'],
+   [[shell,optic,upper],'镜筒与接座','接座把镜筒固定在镜臂上，让中间像落在目镜能观察的位置。剖面中可以沿着光轴追踪从物镜到目镜的路径。'],
+   [[eyepiece,...lenses[2]],'目镜','10× 目镜再放大物镜形成的中间像，总倍率为 '+mag+' × 10 = '+mag*ocular+' 倍。FN 18 表示中间像面上可见区域的直径为 18 mm。'],
+   [scope,'圆形视野','样品面直径为 18 ÷ '+mag+' = '+diameter+' mm，合 '+diameter*1000+' μm。沿蓝色直径读数，按每格 '+period+' μm 算，视野横跨 '+count+' 格。'])
   return {
    setView(i){
     const section=i===3

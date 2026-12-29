@@ -55,6 +55,7 @@ const calorimeter={
   const copper=mat('#dd884e',1,.58,.28),jacket=mat('#176c83',1,.46,.28)
   const low=-1.3,high=1.16,waterBase=low+.001,level=waterBase+.0058*mass
   const halfWindow=Math.PI/2-.43
+  const a=halfWindow-Math.PI/2,b=tau/2-a
   // Extrusions use local (x,-z) as the horizontal plane. Leave a cutaway
   // facing the observer, with solid edges on all three nested walls.
   function slab(shape,bottom,top,m,parent){
@@ -64,17 +65,26 @@ const calorimeter={
    return part
   }
   function wall(inside,outside,bottom,top,m,parent){
-   const a=halfWindow-Math.PI/2,b=tau/2-a
    const shape=new T.Shape().absarc(0,0,outside,a,b,false)
    shape.absarc(0,0,inside,b,a,true)
    shape.closePath()
    return slab(shape,bottom,top,m,parent)
   }
-  for(const [r,h,y,m,parent] of [[1.127,.13,-1.555,carbon,vessel],[1.085,.129,-1.4255,coated,vessel],[.933,.061,-1.3305,copper,liner]]){
-   cyl(r,r,h,m,[0,y,0],parent)
+  cyl(1.127,1.127,.13,carbon,[0,-1.555,0],vessel)
+  const underlay=cyl(1.085,1.085,.129,coated,[0,-1.4255,0],vessel)
+  underlay.name='cup-underlay'
+  // Continue the same arc across the copper floor and the liner wall.
+  // A regular polygon here leaves slivers along the insulating layer.
+  const floor=new T.Shape().absarc(0,0,.933,a,b,false)
+  for(let j=1;j<56;j++){
+   const angle=b+(tau+a-b)*j/56
+   floor.lineTo(.933*Math.cos(angle),.933*Math.sin(angle))
   }
+  floor.closePath()
+  slab(floor,-1.361,low,copper,liner).name='cup-floor'
   wall(1.032,1.085,-1.361,high,jacket,vessel).name='cup-shell'
-  wall(.94,1.031,-1.361,high,coated,vessel)
+  const insulation=wall(.933,1.032,-1.361,high,coated,vessel)
+  insulation.name='cup-insulation'
   wall(.877,.933,low,high,copper,liner).name='cup-liner'
   for(const y of [-1.29,.997])wall(1.085,1.105,y,y+.069,metal,vessel)
   const glass=mat('#b4edff',.11,.02,.1)
@@ -109,11 +119,11 @@ const calorimeter={
   // They stay with the lid when the assemblies are separated.
   const lip=new T.TorusGeometry(.11,.035,10,40)
   for(const [x,r] of [[mixer.position.x,.055],[probe.position.x,.068]]){
-   mesh(lip,gold,[x,1.384,0],lid).rotation.x=-Math.PI/2
+   mesh(lip,gold,[x,1.349+.035*Math.cos(Math.PI/10),0],lid).rotation.x=-Math.PI/2
    const points=[[r,0],[.074,0],[.074,.077],[.096,.077],[.096,.094],[.087,.103],[r,.103],[r,0]]
    mesh(new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),32),alloy,[x,1.349,0],lid).name='cup-bushing'
   }
-  for(let i=0;i<6;i++)bolt([.971*Math.sin(tau*i/6),1.355,.971*Math.cos(tau*i/6)],lid,.055)
+  for(let i=0;i<6;i++)bolt([.971*Math.sin(tau*i/6),1.349+.055*.115,.971*Math.cos(tau*i/6)],lid,.055)
   pack(base);pack(lid)
   const seatY=1.4545,tipY=-1.103,dialR=.613
   cyl(.061,.061,seatY-tipY,metal,[0,(seatY+tipY)/2,0],probe).name='sensor'
@@ -133,6 +143,7 @@ const calorimeter={
   mesh(socket,satin,[0,seatY,-.089],probe).name='sensor-socket'
   cyl(.471,.511,.042,satin,[0,0,-.23555],dial).rotation.x=Math.PI/2
   cyl(.386,.386,.018,carbon,[0,0,-.26555],dial).rotation.x=Math.PI/2
+  print('每小格 1 ℃',.613,.144,[0,0,-.27555],c.white,dial).rotation.y=Math.PI
   cyl(.048,.048,2.7,satin,[0,.23,0],mixer).name='stir-shaft'
   cyl(.078,.078,.212,gold,[0,-1.121,0],mixer)
   for(const y of [-1.236,-1.006])cyl(.081,.081,.018,alloy,[0,y,0],mixer)
@@ -161,12 +172,23 @@ const calorimeter={
   cyl(.05,.05,.043,c.orange,[.267,1.814,0],mixer).name='stir-grip'
   k.tick(t=>{mixer.rotation.y=t*2.8})
 
-  const panel=group([1.43,0,0]),display=group([0,0,.877],panel)
-  soft([2.815,3.04,1.57],satin,[0,-.1,0],panel,.145)
-  soft([2.729,2.962,.095],coated,[0,-.1,.831],panel,.041)
-  for(const x of [-1.238,1.238])for(const y of [-1.453,1.252])bolt([x,y,.884],panel,.044,true)
-  print('平衡温度',.729,.216,[-.729,1.023,.883],c.navy,panel)
-  readout(end.toFixed(2),'℃',[.508,1.019,.994],1.179,.375,panel)
+  const panel=group([1.43,0,0]),front=.785+.095,display=group([0,0,front],panel)
+  soft([2.815,3.04,1.57],satin,[0,-.1,0],panel,.145).name='recorder-case'
+  soft([2.729,2.962,.095],coated,[0,-.1,front-.0475],panel,.041).name='recorder-face'
+  for(const x of [-1.238,1.238])for(const y of [-1.453,1.252])bolt([x,y,front+.044*.115],panel,.044,true)
+  print('平衡温度',.729,.216,[-.729,1.023,front+.001],c.navy,panel)
+  readout(end.toFixed(2),'℃',[.508,1.019,front+.125],1.179,.375,panel).name='equilibrium-reading'
+  // A rear reference plate faces the back of the instrument. Keep its
+  // printing and its fasteners together when inspecting the recorder.
+  const rear=group([0,-.1,-.785],panel)
+  rear.rotation.y=Math.PI
+  soft([2.412,2.572,.046],carbon,[0,0,.023],rear,.021).name='recorder-rear'
+  soft([2.324,2.484,.028],coated,[0,0,.06],rear,.013).name='recorder-plate'
+  for(const x of [-1.01,1.01])for(const y of [-1.09,1.09])bolt([x,y,.074+.046*.115],rear,.046,true)
+  print('冷水和量热器初温均为 20 ℃',2.047,.224,[0,.355,.075],c.slate,rear)
+  print('热水放热',1.42,.282,[0,0,.075],c.red,rear)
+  print('＝ 冷水吸热 ＋ 量热器吸热',2.104,.222,[0,-.343,.075],c.navy,rear)
+  pack(rear)
   soft([2.446,1.336,.094],carbon,[0,.048,.047],display,.046)
   face(2.355,1.25,(g,w,h)=>{
    const hot='#ff935d',cold='#5fd7ff',brass='#ffd063'
@@ -185,26 +207,34 @@ const calorimeter={
    label('冷水吸热',.052,.663,cold);label(amount(gained),.948,.663,cold,true)
    label('量热器吸热',.052,.87,brass);label(amount(cup),.948,.87,brass,true)
   },[0,.048,.097],display).name='heat-balance'
-  const dials=group(undefined,panel)
+  const dials=group(undefined,panel),knobs=[]
   for(const [i,p] of calorimeter.params.entries()){
    const x=(i-1.5)*.61,value=values[i],angle=4.2*((value-p.min)/(p.max-p.min)-.5)
-   const control=knob([x,-.943,.908],.176,dials,angle,[c.orange,c.azure,c.red,c.brass][i])
+   const setting=group([x,0,0],dials),r=.176
+   const control=knob([0,-.943,front+.14*r],r,setting,angle,[c.orange,c.azure,c.red,c.brass][i])
+   pack(control)
    k.bind(control,i,value===p.max?p.min:value+p.step)
-   print(['热水','冷水','初温','热容'][i],.43,.147,[x,-1.257,.883],c.navy,dials)
-   print(value+' '+p.unit,.519,.136,[x,-1.421,.883],c.slate,dials)
+   print(['热水','冷水','初温','热容'][i],.43,.147,[0,-1.257,front+.001],c.navy,setting)
+   print(value+' '+p.unit,.519,.136,[0,-1.421,front+.001],c.slate,setting)
+   knobs.push(setting)
   }
   k.label('混合水 · '+mass+' g',[0,level,.734],c.azure,fluid)
   k.label('热量分配',[0,1.389,.47],c.teal,panel)
-  assemblies(k,['量热记录仪','右侧记录仪显示平衡温度。把温度读数和左侧表针核对，留意表盘的分度值。'],
+  assemblies(k,['量热记录仪','数字窗显示混合后的平衡温度，保留两位小数。转到背面，按铭牌上的等式核对三项热量。'],
    [base,'仪器底座','底座支撑量热器和记录仪，使内杯保持直立，液面保持水平。'],
-   [vessel,'外壳与保温层','剖口处的白色夹层减慢传热。计算时假设没有热量穿过外壳传给环境。'],
+   [vessel,'量热器外壳','蓝色外壳支撑内杯和杯盖。转到剖口一侧，可以看到内杯与外壳之间留给保温层的空间。'],
+   [[insulation,underlay],'保温层','白色夹层包住内杯的侧面和底部，减慢热量向外传递。计算时假设量热器与外界没有热交换。'],
    [liner,'内杯与观察窗','铜色内杯接触混合水。透明窗口用来观察水位和探头。量热器的热容越大，升高相同温度吸收的热量越多。'],
    [fluid,'混合水','液面高度随两份水的总质量变化。充分混合后，水和量热器达到相同的温度。'],
    [lid,'双孔保温盖','保温盖减少蒸发。两个独立的孔分别容纳温度探头和搅拌轴。'],
-   [probe,'温度探头与表盘','探头下端浸在水里，避开内壁、杯底和搅拌桨。表盘指示热平衡时的温度。'],
+   [probe,'温度探头','感温端浸在水里，避开杯底、内壁和搅拌桨。改变水量，检查最低液面能否盖住感温端。'],
+   [dial,'温度表盘','正对表盘，按每小格 1 ℃ 估读红针指示的温度，再与记录仪的 '+end.toFixed(2)+' ℃ 比较。'],
    [mixer,'搅拌器','手轮带动桨叶，使水温趋于均匀。模型忽略搅拌器对水做的功。'],
    [display,'热量分配屏','橙色条代表热水的全部放热。蓝色和黄色两段合起来等长，分别代表冷水与量热器吸收的热量。'],
-   [dials,'条件旋钮','从左到右依次调节热水质量、冷水质量、热水初温和量热器热容。每次点击增加一格，到达上限后回到起点。'])
+   [knobs[0],'热水质量旋钮','热水有 '+values[0]+' g。保持其他条件不变，增加热水质量，平衡温度会更接近热水初温。'],
+   [knobs[1],'冷水质量旋钮','冷水有 '+values[1]+' g，初温为 20 ℃。保持其他条件不变，增加冷水质量，平衡温度会降低。'],
+   [knobs[2],'热水初温旋钮','热水起初为 '+values[2]+' ℃。合拢后点一次增加 5 ℃，超过 90 ℃ 会回到 40 ℃。对照热量分配屏看放热量的变化。'],
+   [knobs[3],'热容旋钮','当前热容为 '+values[3]+' J/K，表示量热器每升高 1 ℃ 吸收 '+values[3]+' J 热量。调到 0 时，热水放出的热量全部由冷水吸收。'])
  }
 }
 
